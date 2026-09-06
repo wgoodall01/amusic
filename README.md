@@ -18,31 +18,50 @@ Rust server with a React front end and Sonos playback.
 
 ## The model in one paragraph
 
-A **comp** is something a composer wrote; comps form a tree, and a comp with
-no parent is a **work**. A **rec** is one performance, played end to end, and
-is flat. A rec is made of **spans**: ordered, half-open sample ranges of
-**media** files, each span performing one comp or none at all (applause, an
-intermission, the conductor talking). People and ensembles are first-class,
-and the role they play lives on the **credit**, not on the person. Everything
-descriptive is a **tag** from a curated vocabulary with aliases, implications,
-and values. Whether a rec "is a recording of" a work is not stored; it is
-derived from its spans.
+There are **things**: pieces of music (comps), which can have parts; recordings
+(recs); people and groups; tags; and, behind the scenes, spans and media files.
+Every thing has a prefixed id (`cmp_…`, `rec_…`, `psn_…`), a name, and an
+optional description. People, groups and tags also have **handles**, short
+lower_snake_case names that are unique across every kind of thing, so `mahler`
+and `concerto` can't collide; other things usually don't need one.
+Things are connected by **links**, directed typed edges with a free-text label,
+read "on <type> to": this piece *composed_by* this person, this recording
+*conducted_by* that one, this recording *sung_by* Nilsson "Brünnhilde, soprano". Things carry **tags**,
+which are boolean and curated, with aliases and implications. Things carry
+**properties**, `key=value` facts like `key=E minor` or `recorded=1987`. A
+recording is made of **spans**, ordered ranges of media files measured in
+samples (one sample is one PCM value, 44,100 of them a second on a CD), each
+performing one comp or none at all (applause, an intermission). One rule drives
+search: a thing knows about itself, the work it belongs to, the recording it is
+part of, and the music it performs. So `wagner solti` finds recordings of Wagner
+conducted by Solti.
 
 ## Concepts
 
 | Term | Meaning |
 |---|---|
-| **node** | Every entity row is also a row in `node(id, kind)`. One id space, so tags, credits, aliases and external ids attach to anything with a real foreign key. |
-| **comp** | A composition. `parent_id` + `position` make the tree. `Der Ring des Nibelungen › Die Walküre › Act III › Scene 3 › Leb wohl, du kühnes, herrliches Kind!` is five levels. |
-| **work** | View: comps with no parent. |
-| **rec** | One performance: same performers, same occasion, played end to end. A four-hour Walküre is one rec. A compilation album is many. Carries the tags and credits that apply to the whole performance. `rec(id, title, notes)` and nothing else. |
-| **media** | One file. Usually audio; a dozen in this library are video. Sample rate, duration in samples, codec, container, iTunes persistent id, raw source record. A file may hold more than one rec. |
-| **span** | `(rec_id, position, media_id, start_sample, end_sample, comp_id, title)`. The rec's playback sequence, in `position` order. `end_sample` NULL means to the end of the file. `comp_id` NULL means not a composition; then `title` says what it is. |
-| **release** | An album, box or single. Provenance only: `release_item` records disc and track for each media file. |
-| **person / ensemble** | Named entities with `sort_name`; `ensemble_member` links them. Schnittke is a composer on his own works and a prepared-piano player on Tabula Rasa; the role is on the credit. |
-| **credit** | `(node_id, person_id | ensemble_id, role, detail, position)`. Roles are a small controlled table: composer, lyricist, librettist, poet, arranger, completer for comps; performer, soloist, singer, conductor, ensemble, leader, narrator for recs and spans; producer, label. `detail` holds instrument, voice type, or character. |
-| **alias** | Alternative names for any node: translations, nicknames, iTunes spellings. |
-| **external_id** | Ids in other systems, keyed by source: iTunes persistent ids today, MusicBrainz and IMSLP later. |
+| **thing** | Each kind has its own table: `comp`, `rec`, `span`, `media`, `person`, `grp` (because `group` is a SQL keyword), `tag`. There is no shared node table; `node_v` unions them (id, kind, name, description) for lookup and for application-level cascades. Every thing has a `name` (nullable only on spans) and an optional `description`. Ids are `<3-letter prefix>_<12 random chars>`: `cmp_`, `rec_`, `spn_`, `med_`, `psn_`, `grp_`, `tag_`; links use `lnk_`. Primary keys check their prefix; the polymorphic columns (`link.on_id`, `link.to_id`, `tagging.node_id`, `property.node_id`, `handle.id`) are plain text with no foreign key. |
+| **handle** | `handle(handle, id)`, handle is the primary key. Handles are `[a-z0-9_]` only; the API normalises ("Strauss, Richard" becomes `strauss_richard`). People, groups and tags have one (`mahler`, `solti`, `vpo`, `symphony`); works, recs, spans and media usually don't, though nothing stops you (`kaiserquartett`). A thing may have several handles; the extra ones are its aliases, and the first one written is the one shown. |
+| **comp** | A piece of music, or any authored, performable text (the Kipling stories are comps). `parent_id` + `sort_order` make the tree: a child must have a `sort_order`, unique among its siblings. A comp with no parent is a **work**. "Part", "movement", "number", "act" are all just children; this document uses "part" generically. |
+| **rec** | One performance, played end to end: same performers, same occasion. Flat. Nothing beyond a name and description; its structure is its spans, its people are links, its facts are properties. |
+| **span** | `(rec_id, sort_order, media_id, start_sample, end_sample, comp_id, name)`. The rec's playback sequence. `end_sample` NULL means to the end of the file. `comp_id` NULL means not a composition and then `name` is required (`Applause`); otherwise `name` is usually NULL and the comp's name serves. |
+| **media** | One file. `name` (the track title as imported), `kind` audio or video, `location`, `sample_rate`, `duration_samples` (an estimate until probed), codec, container, bit rate, size, and slots for encoder delay and a content hash for the playback layer. No external keys: the iTunes persistent id, album, disc, track and year are properties on the file. A file may hold more than one rec. |
+| **person / group** | People, and orchestras, choirs, quartets, bands, duos. Just a name and a sort name each; the role they play lives on the link. |
+| **link** | `(type, on_id, to_id, label, sort_order)`, read "on_id <type> to_id", so `rec conducted_by person`, `person member_of group`, `comp dedicated_to person`, `media same_performance_as media`. A thing can't link to itself; the same type, ends and label can't be stored twice. `sort_order` is billing order. Which kinds may sit at each end is application knowledge (`LINK_TYPES` in the vocabulary), not a database rule. |
+| **tag** | A thing of kind `tag`. Its `name` is what the UI shows ("string quartet"); its handle is what you type (`string_quartet`). `category` groups tags for display. Tagging is boolean: `tagging(node_id, tag_id)`; `tag_implication(tag_id, implied_tag_id)` gives the hierarchy. |
+| **property** | `(node_id, key, value)`, strings, keys `[a-z0-9_]`. Several values per key are allowed; an identical repeat is refused. Which keys are numeric is application knowledge (`PROPERTY_DEFS`), used by search for comparisons. |
+
+**Ordering.** Every `sort_order` column (comp children, a rec's spans, a
+thing's links) is a fractional-indexing string: keys like `a0`, `a1`, `a0V`
+that sort lexicographically and can always be generated between two
+neighbours, so inserting a movement or a cut point never renumbers anything.
+`AmusicDb.sortKeys(n)` makes a fresh run of n keys.
+
+**Deletes.** Foreign keys RESTRICT where they exist (a span's rec, media and
+comp; a comp's parent; a tagging's or implication's tag). Nothing cascades in
+the database; `AmusicDb.deleteNode` removes a thing together with its handles,
+links, taggings and properties, a rec's spans, and a comp's children, and the
+application asks first.
 
 ## Spans
 
@@ -51,116 +70,186 @@ rec's spans are one performance's structure, cut as finely as that recording
 actually is. Three shapes cover everything we found:
 
 ```
-Karajan / Berlin Philharmonic 1972, Verdi Requiem     19 spans over 15 files
-  pos 1   media A  [0, end)          Requiem e Kyrie
-  pos 2   media B  [0, end)          Dies irae › Dies irae
-  …
-  pos 11  media K  [0, 15.3M)        Offertorio › Domine Jesu Christe
-  pos 12  media K  [15.3M, end)      Offertorio › Hostias          {boundary_estimated}
-  …
-  pos 16  media O  [0, 9.1M)         Libera me › Libera me
-  pos 17  media O  [9.1M, 18.3M)     Libera me › Dies irae         {boundary_estimated}
-  pos 18  media O  [18.3M, 27.4M)    Libera me › Requiem aeternam  {boundary_estimated}
-  pos 19  media O  [27.4M, end)      Libera me › Libera me (fuga)  {boundary_estimated}
+rec "Karajan / Berlin Philharmonic, 1972"  (Verdi, Messa da Requiem)      19 spans over 15 files
+   1.  media A  [0, end)          → Requiem e Kyrie
+   2.  media B  [0, end)          → Dies irae › Dies irae            (the section, then a movement inside it)
+   …
+  11.  media K  [0, 15.3M)        → Offertorio › Domine Jesu Christe
+  12.  media K  [15.3M, end)      → Offertorio › Hostias             {boundary_estimated}
+   …
+  16.  media O  [0, 9.1M)         → Libera me › Libera me
+  17.  media O  [9.1M, 18.3M)     → Libera me › Dies irae            {boundary_estimated}
+  18.  media O  [18.3M, 27.4M)    → Libera me › Requiem aeternam     {boundary_estimated}
+  19.  media O  [27.4M, end)      → Libera me › Libera me (fuga)     {boundary_estimated}
 
-Kremer / Grindenko / Schnittke 1977, Tabula Rasa      1 span, 1 file
-  pos 1   media P  [0, end)          Tabula Rasa                    ← the whole work
+rec "Kremer / Grindenko / Schnittke / Lithuanian CO / Sondeckis, 1977"  (Pärt, Tabula Rasa)   1 span
+   1.  media P  [0, end)          → Tabula Rasa                       ← the whole work on one file
 
-Dubeau / La Pietà 2009, Tabula Rasa                    2 spans, 2 files
-  pos 1   media Q  [0, end)          Tabula Rasa › Ludus
-  pos 2   media R  [0, end)          Tabula Rasa › Silentium
+rec "Dubeau / La Pietà, 2009"  (Pärt, Tabula Rasa)                                              2 spans
+   1.  media Q  [0, end)          → Tabula Rasa › Ludus
+   2.  media R  [0, end)          → Tabula Rasa › Silentium
 
-Kipling, Just So Stories (disc 1)                      13 spans, 13 files
-  pos 1   media S  [0, end)          How the Whale Got His Throat
-  pos 2   media T  [0, end)          How the Whale Got His Throat   ← same comp, next file
-  …
+rec "Just So Stories, audiobook, disc 1"  (Kipling)                                             13 spans
+   1.  media S  [0, end)          → How the Whale Got His Throat
+   2.  media T  [0, end)          → How the Whale Got His Throat      ← same comp, next file
+
+rec "some live concert"
+   1.  media U  [0, end)          → (no comp) name "Conductor's remarks"   {spoken_intro}
+   2.  media U  …
 ```
+
+The numbers on the left are display order; in the table each span carries a
+`sort_order` string. `[0, 15.3M)` means from sample 0 up to but not including
+sample 15,300,000, about 5.8 minutes at 44.1 kHz. The right-hand column shows
+the comp each span performs, as `Work › part › part`; the span's own `name` is
+NULL for those and required only for the comp-less span.
 
 One file holding several comps becomes several spans on one media with cut
 points. One comp spread over several files becomes several spans with the same
-`comp_id` on consecutive positions. Non-composed material gets a span with no
-comp and a title. A cut point nobody has verified is a span tagged
+`comp_id` next to each other. Non-composed material gets a span with no comp
+and a name. A cut point nobody has verified is a span tagged
 `boundary_estimated`.
 
 Offsets are in the media's own samples. Microseconds would also resolve every
 sample, but the sample rate is on the media row anyway, integers are exact,
-and the `span_interval` view gives seconds for the UI. Durations imported
+and the `span_interval` query gives seconds for the UI. Durations imported
 from iTunes are millisecond estimates until a file is probed, which is why a
-span that runs to the end of its file stores NULL rather than a number.
+span that runs to the end of its file stores NULL rather than a number. The
+in-bounds check runs when a span is written, and only if the file has a known
+duration; re-probing a file later does not re-check existing spans.
 
 ### Invariants
 
-Enforced by triggers in `src/db/schema.sql`; each has a test in
+Enforced by triggers in `schema.sql`; each has a test in
 `src/db/span.test.ts`.
 
-1. **Contiguity.** Consecutive spans of a rec on the same media abut exactly: the previous span's `end_sample` equals this one's `start_sample`. A NULL-ended span cannot be followed by another span on the same media.
-2. **No interleaving.** A rec's spans on one media occupy a consecutive run of positions. File A, file B, file A is refused.
+1. **Contiguity.** Neighbouring spans of a rec (in `sort_order`) on the same media abut exactly: the previous span's `end_sample` equals this one's `start_sample`. A NULL-ended span cannot be followed by another span on the same media.
+2. **No interleaving.** A rec's spans on one media sit next to each other in `sort_order`. File A, file B, file A is refused.
 3. **No overlap across recs.** Two recs sharing a file never claim the same samples.
-4. **In bounds.** `end_sample` is at most the media's `duration_samples`.
-5. **Immutable geometry.** `position`, `media_id`, `start_sample`, `end_sample` are never UPDATEd. A rec's spans are replaced wholesale in one transaction, deleting from the last position backwards and inserting first to last so the triggers always see a consistent neighbour. `AmusicDb.replaceRecSpans` does this and is the shape of the eventual `POST /rec/:id`. `splitSpan` is built on it. Only `comp_id`, `title`, `notes` change in place.
-6. Deleting a span from the middle of a same-media run is refused; deleting from either end, or cascading from a rec delete, is fine. Deleting any entity row deletes its `node` row.
+4. **In bounds.** `end_sample` is at most the media's `duration_samples`, when that is known. Also `start_sample ≥ 0`, `end_sample > start_sample`, and `(rec_id, sort_order)` is unique.
+5. **Immutable geometry.** `rec_id`, `sort_order`, `media_id`, `start_sample`, `end_sample` are never UPDATEd. A rec's spans are replaced wholesale in one transaction: `AmusicDb.replaceRecSpans` deletes the old spans from the end backwards and inserts the new ones first to last, so the triggers always see a consistent neighbour. That call is also the shape of the eventual `POST /rec/:id`; `splitSpan` is built on it. Only `comp_id`, `name`, `description` change in place.
+6. Deleting a span from the middle of a same-media run is refused; deleting from either end is fine.
 
 ### Playback resolution
 
-The `span_for_comp` view lists, for a comp, every span that plays it and how:
+The `span_for_comp` query lists, for a comp, every span that plays it and how:
 
 - `exact`: the span's comp is this comp.
-- `within`: the span performs a descendant (play them all, in position order).
+- `within`: the span performs a descendant (play them all, in `sort_order`).
 - `superset`: the span performs an ancestor and was never cut finer. Play it whole and tell the user. The 1977 Tabula Rasa resolves this way for "Silentium".
 
-`rec_comp` is a **view**, not a table: the distinct (rec, comp) pairs implied
-by spans, including every ancestor of each span's comp, so "recordings of
-Kreisleriana" and "recordings of its third piece" are the same one-line
-query. It replaces the many-to-many table we briefly considered; a span
-performs exactly one comp.
+`rec_comp` is derived, not stored: the distinct rec/comp pairs implied by spans,
+including every ancestor of each span's comp, so "recordings of Kreisleriana"
+and "recordings of its third piece" are the same one-line query. A span
+performs at most one comp; there is no many-to-many table.
 
 Spans on one file with contiguous samples collapse into a single file play.
 Seams between files are the only place gaplessness costs anything, and the
 plan is to render them server-side (below).
 
+## Links
+
+A link is a directed, typed edge with an optional free-text label, stored as
+`on_id`, `type`, `to_id` and read in that order: the rec is `conducted_by`
+Solti; Peterson is `member_of` the trio; the Swingle rec is `arrangement_of`
+the cantata; the second file is `same_performance_as` the first. Credits are
+links: the Solti Walküre rec has eight, `conducted_by` Solti, `performed_by`
+the Vienna Philharmonic, and six `sung_by` links whose labels read
+"Brünnhilde (soprano)". Kremer is `soloist` on the 1977 Tabula Rasa with label
+"violin"; Schnittke is `performed_by` with label "prepared piano". Labels are
+free text; the convention is instrument, or voice type, or "character
+(voice type)". `sort_order` on a link is billing order among a thing's links
+of one type.
+
+Each link type says which kinds may sit at either end (a comp can be
+`composed_by` a person or a group but never a media file); today that lives in
+`LINK_TYPES` in the vocabulary and is checked by the builder, not the database.
+Types today: `composed_by`, `words_by`, `arranged_by`, `completed_by`,
+`dedicated_to`, `arrangement_of`, `performed_by`, `soloist`, `sung_by`,
+`conducted_by`, `led_by`, `narrated_by`, `member_of`, `same_performance_as`.
+Each has an inverse reading for display ("composed", "sang", "has member").
+
+Labels are deliberately not searchable, though they are part of a link's
+identity: the same type, ends and label can only be stored once. If you want
+to find recordings with a fortepiano, tag the recording `fortepiano`; that is
+what tags are for. Links carry no tags or properties of their own, and a thing
+cannot link to itself.
+
 ## Tags
 
-A curated vocabulary with aliases and implications, plus values.
+Boolean, curated, with aliases and implications.
 
-- **Curated.** Tagging a node with an unknown name throws. Every tag has a `category`, used for grouping and display: form, genre, era, instrumentation, voice, attribute, performance, theme, role, meta. Around 275 tags today.
-- **Aliases** redirect variant spellings to the canonical tag: `quartett` and `streichquartett` to `string_quartet`, `xmas` to `christmas`.
-- **Implications** say "X also means Y" and chain. `string_quartet` implies `quartet`, `chamber_music`, `strings`, `violin`, `viola`, `cello`; `chamber_music` implies `classical`. Only asserted tags are stored; the `node_tag` view computes the closure with a recursive CTE at query time, so changing an implication retroactively fixes every node. Around 285 implications today.
-- **Values.** A tag declares `value_type` none, text, integer or real and is written `name=value`: `key=E minor`, `opus=110`, `composed=1960`, `label=Decca`, `recorded=1987`. Values live in an `ANY` column so integers compare as integers.
-- **Valued implications.** An implication may match on a value and set a value: `key=E minor` implies `tonic=E` and `mode=minor`. This is what makes the tag layer feel like a small property graph.
-- **Inheritance.** A span's effective tags and credits are its own plus its rec's (`span_tag`, `span_credit`). Comp credits are inherited down the comp tree (`comp_credit`). Comp *tags* are not inherited down the tree: a movement in E minor inside a G major symphony must not match `key=G`. Join `comp_ancestor` when you want "movements of works tagged X".
-- **Search.** `src/db/search.ts` parses tag expressions: `string_quartet mode=minor -incomplete`, `jazz cover`, `composed>=1800`, and turns them into EXISTS clauses over `node_tag`, optionally restricted to a node kind.
+- **Curated.** A tag is a thing of kind `tag` with a handle in the shared namespace, so tagging with an unknown handle fails to resolve. Its `name` is for display ("string quartet"); the handle (`string_quartet`) is what you type and what the seed files use. Every tag has a `category` for grouping and display: form, genre, era, instrumentation, voice, performance, theme, role, meta. About 245 tags today.
+- **Aliases** are extra handles on the tag: `quartett` and `streichquartett` resolve to `string_quartet`, `xmas` to `christmas`.
+- **Implications** say "X also means Y" and chain: `string_quartet` implies `quartet`, `chamber_music`, `strings`, `violin`, `viola`, `cello`; `chamber_music` implies `classical`. Only asserted tags are stored; the `tag_closure` and `node_tag` queries compute the rest with recursive CTEs, so changing an implication retroactively fixes every thing. About 230 implications today.
+- **Inheritance** follows the search rule: a movement carries its work's tags, a span carries its rec's and its comp's, a rec carries its spans' comps'. `node_tag` carries `inherited` and `via_id` so each effective tag can say whether it was inherited and which asserted tag implied it.
 
 Implication discipline matters. Brahms's Ein deutsches Requiem is deliberately
 not tagged `requiem`, because `requiem` implies `mass` and `liturgical` and
-neither is true of it. Verdi's is. Britten's War Requiem is, since it sets
-the Missa pro defunctis.
+neither is true of it. Verdi's is.
+
+## Properties
+
+Facts with values: `key=E minor`, `opus=110`, `catalog=BWV 988`,
+`composed=1741`, `recorded=1987`, `label=Decca`, `language=German`,
+`character=Wotan`. Stored as strings in `property(node_id, key, value)`; the
+vocabulary's `PROPERTY_DEFS` says which keys are numeric, so `composed>=1800`
+compares as a number. A thing may hold several values for one key (War
+Requiem: `language=Latin` and `language=English`). Nothing is derived from a
+value: `key=E minor` is just that string; there is no `tonic` or `mode`.
+
+Inheritance is "own value wins, otherwise inherited": a movement in E minor
+inside a G major symphony matches `key=E minor` and not `key=G major`; a
+movement with no key of its own matches its work's. The `node_property` query
+does this.
+
+## Search
+
+`src/db/search.ts`. Terms are handles, properties, or negations:
+
+```
+mahler                      anything linked to Mahler, or that is / is part of / performs something linked to him
+concerto                    anything tagged concerto, implications included
+wagner solti                recordings of Wagner conducted by Solti
+key="E minor" -incomplete   property match (quote multi-word values), negation
+composed>=1800 symphony     numeric comparison on a key the vocabulary marks numeric
+```
+
+A term is resolved by id, then handle (aliases are handles too; "Mahler" is
+normalised to `mahler`). If it names a tag, the result must carry that tag;
+otherwise the result must be linked to that thing in either direction, or be
+it, or know about it. Works have no handle by default, so you reach
+one through its composer and tags (`bach variations`) or through the UI. Results default to comps, recs, people and groups;
+pass a kind to search spans, media or tags.
 
 ## Layout
 
 ```
 src/itunes/plist.ts       dependency-free Apple plist parser
 src/itunes/library.ts     typed Track / Playlist / Library from Library.xml
-src/db/schema.sql         tables, triggers, views
+schema.sql                tables, triggers, and the one view (node_v)
+src/db/queries.ts         derived queries as CTEs: knows_about, node_tag, comp_path, span_for_comp…
 src/db/db.ts              typed API over bun:sqlite; tag normalisation; replaceRecSpans, splitSpan
-src/db/search.ts          tag-expression search → SQL
-src/db/span.test.ts       trigger tests for the span invariants (bun test)
-src/seed/vocabulary.ts    tag categories, tags, aliases, implications, credit roles
-src/seed/types.ts         declarative seed format: people, ensembles, works with parts, recs with track slots
-src/seed/build.ts         seed → rows; maps iTunes tracks onto the leaves of comp trees
+src/db/search.ts          search terms → SQL over the knows_about rule
+src/db/span.test.ts       tests: ids and handles, links, span invariants, search (bun test)
+src/seed/vocabulary.ts    tag categories, tags, aliases, implications; link types; property keys
+src/seed/types.ts         declarative seed format: people, groups, works with parts, recs with track slots
+src/seed/build.ts         seed → rows; credits become links, tokens become tags or properties
 src/seed/sample.ts        the curated 27-work sample
 scripts/explore.ts        library statistics and lookups
 scripts/build-db.ts       build data/amusic.sqlite from vocabulary + sample + Library.xml
-scripts/query.ts          showcase queries: works, recs, spans, search, tree, person, why
+scripts/query.ts          showcase queries: works, recs, spans, search, tree, thing, why
 scripts/dump-tracks.ts    pull raw track records for a batch, as TSV
 scripts/check-import.ts   apply an import script to a scratch copy and grade it
 import/batch2.sql         the agent-written second batch, plus its notes and my grade
 ```
 
-Views worth knowing: `node_tag` and `node_tag_named` (effective tags with
-depth and the tag that implied them), `span_tag`, `span_credit`, `work`,
-`comp_ancestor`, `comp_path` (`Work › Part › Movement` strings and the root
-work id), `comp_credit`, `span_interval` (effective end, lengths, seconds),
-`rec_media` (files a rec uses, in order, derived), `rec_duration`,
+The schema has one view, `node_v`. Everything derived is a CTE in
+`src/db/queries.ts`, prepended to queries with `withPrelude()`: `knows_about`
+(the search rule), `tag_closure`, `node_tag` (effective tags, inherited or
+implied, and by what), `node_property`, `node_link`, `comp_ancestor`,
+`comp_path` (`Work › Part › Movement` strings and the root work id),
+`span_interval` (effective end, lengths, seconds), `rec_duration`,
 `rec_comp`, `span_for_comp`.
 
 ## Running
@@ -177,26 +266,27 @@ bun test                                                        # span invariant
 bun scripts/query.ts                                            # every showcase section
 bun scripts/query.ts data/amusic.sqlite recs "Silentium"        # exact + superset resolution
 bun scripts/query.ts data/amusic.sqlite spans "Karajan / Berlin"
-bun scripts/query.ts data/amusic.sqlite search comp "string_quartet mode=minor"
-bun scripts/query.ts data/amusic.sqlite tree "Walküre"
-bun scripts/query.ts data/amusic.sqlite why "Emperor"           # where each effective tag came from
-bun scripts/query.ts data/amusic.sqlite person Schnittke
+bun scripts/query.ts data/amusic.sqlite search "wagner solti"
+bun scripts/query.ts data/amusic.sqlite search comp 'string_quartet key="C minor"'
+bun scripts/query.ts data/amusic.sqlite tree "Symphony No. 5"
+bun scripts/query.ts data/amusic.sqlite why Emperor                  # where each tag/property came from
+bun scripts/query.ts data/amusic.sqlite thing schnittke         # a thing and all its links
 bun run typecheck
-bun scripts/check-import.ts import/batch2.sql                   # grade an import against a scratch copy
+bun scripts/check-import.ts some-import.sql [baseline.sqlite] [tracks.tsv]   # grade an import on a scratch copy
 ```
 
 ## The sample
 
-27 works, 43 recs, 316 spans over 310 files, 101 people, 27 ensembles, 38
-releases. Chosen to exercise the design rather than to be representative:
+27 works, 43 recs, 316 spans over 310 files, 101 people, 27 groups, 180
+links, 452 handles. Chosen to exercise the design rather than to be representative:
 
 - **Many recordings of one work.** Kreisleriana by Horowitz, Argerich and Ashkenazy. The Emperor Concerto on a modern piano (Ashkenazy/Solti) and a fortepiano (Tan/Norrington). Night and Day three times by Oscar Peterson. White Christmas by Crosby, Sinatra and Charlie Parker.
 - **Deep hierarchy.** The Ring as one work containing four operas, Walküre split into acts, scenes and numbers. Mahler's Fifth with five movements in three parts. Verdi's Dies irae with nine sub-sections.
 - **Recordings cut differently from the score.** Karajan's Libera me on one track, four spans with estimated boundaries. Gardiner's Messiah with Nos. 8 and 9 on one track. Tabula Rasa unsplit in 1977 and split in 2009.
 - **Incomplete.** Winterreise is missing "Gute Nacht" in the library: 23 spans against a 24-song comp, tagged `incomplete missing_tracks`.
-- **Excerpts and arrangements.** The Goldberg Aria on the English Patient soundtrack is a rec whose single span performs the Aria comp. The Swingle Singers' vocalese of two movements of BWV 140.
-- **One person, several roles.** Wagner composer and librettist. Bernstein and Ashkenazy conductor and pianist. Schnittke composer elsewhere, prepared-piano player here. Berlin and Porter composer and lyricist. Flanders lyricist, Swann composer.
-- **No composer.** Go Down, Moses is `traditional` with no composer credit.
+- **Excerpts and arrangements.** The Goldberg Aria on the English Patient soundtrack is a rec whose single span performs the Aria comp. The Swingle Singers' vocalese (jazz voices singing an instrumental piece) of two movements of BWV 140.
+- **One person, several roles.** Wagner `composed_by` and `words_by` on the Ring. Bernstein and Ashkenazy conducting and playing. Schnittke composer elsewhere, `performed_by` "prepared piano" here. Flanders `words_by`, Swann `composed_by`.
+- **No composer.** Go Down, Moses is `traditional` with no `composed_by` link.
 - **Data-quality flags.** `needs_review` on Argerich's Kreisleriana (iTunes mis-titles No. 3) and Solti's Verdi (garbage artist fields on disc 2).
 
 ## What the export looks like
@@ -210,60 +300,68 @@ releases. Chosen to exercise the design rather than to be representative:
 ## Authoring guide
 
 The contract for anyone, human or agent, adding music. The sample uses the
-TypeScript seed format; bulk import will use plain SQL against
-`data/amusic.sqlite` with `PRAGMA foreign_keys = ON`. Same rules either way.
+TypeScript seed format; an import may use it too, or plain SQL against
+`data/amusic.sqlite`. Same rules either way.
 
 **Start from the work.** Identify the composition, its structure, and every
 recording of it or of its parts among the source tracks. Never start from an
 album.
 
-**Identity and reuse.** Insert the `node(id, kind)` row first, then the entity
-row with the same id; SQL scripts pick explicit ids from a block they own
-(the sample is below 5,000; the second batch starts at 500,000). Look people,
-ensembles, releases and media up by name, alias, or `(source, source_id)`
-before creating them. Full names in natural order with a surname-first
-`sort_name`; iTunes spellings as aliases.
+**Identity and reuse.** Every thing is a row in its kind's table with a
+prefixed random id (`cmp_…`, `rec_…`, `spn_…`, `med_…`, `psn_…`, `grp_…`,
+`tag_…`). Give people and groups a handle (works only when one is genuinely
+useful); look things up by handle before creating them. Full names in natural
+order with a surname-first `sort_name` for people and groups alike; iTunes
+spellings as extra handles, normalised to `[a-z0-9_]`. Say "group", not
+"ensemble".
 
 **Comps.** Canonical title in the original language; catalog, opus, key,
-dates and nickname go in tags, not the title, unless the nickname is how the
-work is known. Children are the score's structure, as deep as the score
-warrants, never a level invented because a recording splits it that way.
-Composer credits on the root; text authors as poet, librettist or lyricist;
-traditional material tagged `traditional` with no composer. One form tag, an
-era tag for classical, `key=`, `opus=`, `catalog=`, `composed=`, `language=`
-when known, plus theme and instrumentation tags that are not already implied.
-Movements carry their part-type and their own key when it differs.
+dates and nickname go in properties, not the title, unless the nickname is how
+the work is known. Children are the score's structure, as deep as the score
+warrants, never a level invented because a recording splits it that way; each
+child gets a `sort_order` (use `sortKeys(n)` for a fresh list).
+`composed_by` links on the root; text authors as `words_by` with the label
+saying poet, librettist or lyricist; traditional material tagged `traditional`
+with no composer. One form tag, an era tag for classical, `key=`, `opus=`,
+`catalog=`, `composed=`, `language=` properties when known, plus theme and
+instrumentation tags that are not already implied. Movements carry their
+part-type tag and their own key when it differs.
 
-**Recs.** One per performance. `title` is performers and year:
-`"Rattle / Berlin Philharmonic, 2002"`. Credits with instrument, voice type or
-character in `detail`. Tags: `recorded=` for the session year, `label=`,
-`live` or `studio`, `hip` or `period_instruments`, `mono`, `cover`,
-`arrangement`, `excerpt`, `incomplete` plus `missing_tracks` when the library
-lacks parts, `reference_recording` sparingly, `needs_review` whenever you
-guessed.
+**Recs.** One per performance. The name is performers and year:
+`"Rattle / Berlin Philharmonic, 2002"`. People and groups attach by link:
+`conducted_by`, `performed_by`, `soloist`, `sung_by`, `led_by`, `narrated_by`,
+with instrument, voice type or character in the label. Properties:
+`recorded=` for the session year, `label=`. Tags: `live` or `studio`, `hip` (historically informed performance) or
+`period_instruments`, `mono`, `cover`, `arrangement`, `excerpt`, `incomplete`
+plus `missing_tracks` when the library lacks parts, `reference_recording`
+sparingly, `needs_review` whenever you guessed.
 
 **Spans.** One per source track in the common case, `start_sample = 0`,
-`end_sample = NULL`, `comp_id` the comp that track performs. Several comps on
+`end_sample = NULL`, `comp_id` the comp that track performs, `name` left NULL. Several comps on
 one track: several spans on one media with boundaries proportional to typical
 section lengths when you know them and evenly spaced when you don't, every
 span after the first tagged `boundary_estimated`. One comp over several
-tracks: several spans with the same comp on consecutive positions.
-Non-musical material that belongs to the performance: a span with no comp, a
-title, and one of `applause`, `spoken_intro`, `narration`, `intermission`,
-`tuning`, `encore`. Insert in position order inside one transaction and let
-the triggers check you.
+tracks: several spans with the same comp next to each other. Non-musical
+material that belongs to the performance: a span with no comp, a `name`, and
+one of `applause`, `spoken_intro`, `narration`, `intermission`, `tuning`,
+`encore`. Write a rec's spans in one go (`replaceRecSpans`) and let the
+triggers check you.
 
-**Media and releases.** One media row per file keyed by the iTunes persistent
-id, with `duration_samples = round(totalTimeMs × sampleRate / 1000)`, codec
-and container from the iTunes kind, the raw title and the raw record kept for
-auditing. One release per album title, found or created, with disc and track
-in `release_item`. The same performance on two albums is one rec; the second
-file is media plus `release_item` only, and the schema does not yet make it
-playable.
+**Media.** One media row per file, with `name` = the track title,
+`duration_samples = round(totalTimeMs × sampleRate / 1000)`, codec and
+container from the iTunes kind, and `itunes_id`, `album`, `disc`, `track` and
+`released` as properties. The same performance on two albums is one rec; the
+second file gets a `same_performance_as` link to the first.
 
-**Honesty.** iTunes fields are evidence. Correct them and say so in `notes`.
+**Honesty.** iTunes fields are evidence. Correct them and say so in `description`.
 Omit what you don't know. Tag what you guessed. Strip performer
 disambiguators from comp titles; they belong to the rec.
+
+**Format.** Prefer the seed format in `src/seed/types.ts` over raw SQL: one
+line per track, credits as `{ who, role, detail }` which the builder turns
+into links, tags and `key=value` properties in one `tags` list. The second
+import batch showed that raw SQL costs five to ten times the tokens for the
+same content.
 
 ## Playback plan (not built)
 
@@ -299,14 +397,17 @@ a country album with multi-author composer strings) and handed them to a
 fresh agent with this document, the schema, the vocabulary and the sample.
 
 It wrote 3,070 lines of SQL in 20 minutes and 231k tokens: 31 works, 149
-comps, 45 recs, 152 spans, 148 media, 26 releases, 58 people, 16 ensembles, 4
+comps, 45 recs, 152 spans, 148 media, 26 releases, 58 people, 16 groups, 4
 new tags and 1 new role, applying cleanly with every trigger satisfied. It
-reused the 18 people and 7 ensembles that already existed. Its judgement was
+reused the 18 people and 7 groups that already existed. Its judgement was
 at or above the hand-curated sample: it corrected my brief on the Enigma
 Variations, remapped the Rite of Spring's sections onto mistitled tracks by
 duration, fixed BWV 1060 to BWV 1080, refused to credit choirs in a cantata
 with no chorus, and flagged every fact it supplied from knowledge with
 `needs_review`. Its mistakes were an era tag or two and a voice type.
+
+The script targets the schema as it stood that day (integer ids, a credit
+table, valued tags) and no longer applies; it is kept as the record.
 
 What that says about the harness: judgement is not the bottleneck, output
 format is. Most of the cost was emitting SQL at twenty lines per track; the
@@ -318,9 +419,11 @@ exists. The notes file it wrote was the most useful artefact for grading, and
 
 ## Open questions
 
-- **Alternative media for a span.** The same performance on two releases came up three times in twenty works. A second media row per span, or a `media_variant` table, is needed before bulk import or many files stay unreachable from playback.
+- **Alternative media for a span.** The same performance on two albums came up three times in twenty works. Today it is a `same_performance_as` link between the two files; playback will need to honour it.
 - **Studio albums.** Is a pop studio album one rec with twelve spans (one session by the guide's definition) or twelve recs? The sample says twelve; the guide should decide.
 - **Era tags** are chronological and stylistic at once. Debussy in 1890 and Allegri in 1638 both needed a note. Either add stylistic tags or state that era means date.
-- **Materialised effective tags.** The recursive view is fine at this size; the Rust server may want a triggered `effective_tag` table for indexed search.
+- **Handle curation.** People and groups take their seed keys as handles (`vpo`, `fs`, `part`); works have none unless given one. The import harness needs a rule for disambiguation (`bach` vs `cpe_bach`) and a review step, since handles are what people type.
+- **Link types and property keys as configuration.** `LINK_TYPES` (with allowed end kinds and inverse readings) and `PROPERTY_DEFS` (with value types) are TypeScript constants today. They should become a global schema configuration the database can check.
+- **Materialised effective tags.** The recursive CTEs are fine at this size; the Rust server may want a triggered `effective_tag` table for indexed search.
 - **Cut points.** Estimated boundaries should be replaced by silence detection at import and a mark-while-listening tool in the UI.
-- **Comp identity across the import.** Matching twenty spellings of "Symphony No.5 in C minor, Op.67" to one comp is the harness's job; `alias` and `external_id` are its hooks.
+- **Comp identity across the import.** Matching twenty spellings of "Symphony No.5 in C minor, Op.67" to one comp is the harness's job; extra handles and the `itunes_id` property on media are its hooks.

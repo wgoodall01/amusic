@@ -1,28 +1,30 @@
 /**
- * The tag vocabulary: categories, tags, aliases, implications.
+ * The vocabulary: tag categories, tags, aliases, implications; link types;
+ * property keys.
  *
- * This is the curated part of the system. Tagging a node with a name that
- * isn't here throws, exactly so that the vocabulary stays deliberate: a tag
- * system rots when anyone can mint tags casually.
+ * This is the curated part of the system. Tagging with an unknown tag, linking
+ * with an unknown type, or setting an unknown property key throws, exactly so
+ * that the vocabulary stays deliberate: a tag system rots when anyone can mint
+ * tags casually.
  *
- * Categories are namespaces for humans and UIs; implications carry the
- * semantics. A tag with `value_type` other than "none" must always be
- * written `name=value`.
+ * Tags are boolean. Facts with values (key, opus, composed year…) are
+ * properties. People and groups attach through links.
  */
-import type { AmusicDb, ValueType } from "../db/db.ts";
+import type { AmusicDb, NodeKind } from "../db/db.ts";
 
-type TagDef = [name: string, description?: string, valueType?: ValueType];
+export type ValueType = "text" | "integer" | "real";
 
-export const CATEGORIES: [name: string, description: string][] = [
+type TagDef = [name: string, description?: string];
+
+export const CATEGORIES: [name: string, description: string][] = [  // informational; stored on tag.category
   ["form", "What kind of piece it is: symphony, aria, jazz standard, movement…"],
   ["genre", "Broad tradition: classical, jazz, pop, folk…"],
   ["era", "Historical period of the composition"],
   ["instrumentation", "Forces required or used: orchestra, solo piano, string quartet…"],
   ["voice", "Voice types and vocal forces"],
-  ["attribute", "Valued facts: key, opus, catalog number, dates, language, label"],
   ["performance", "Facts about a particular recording: live, period instruments, cover, incomplete…"],
   ["theme", "Subject matter and occasion: sacred, christmas, love song, political…"],
-  ["role", "What a person or ensemble does: composer, pianist, conductor, orchestra…"],
+  ["role", "What a person or group does: composer, pianist, conductor, orchestra…"],
   ["meta", "Bookkeeping: needs review, imported from iTunes, missing tracks…"],
 ];
 
@@ -67,19 +69,6 @@ export const TAGS: Record<string, TagDef[]> = {
     ["soprano"], ["mezzo_soprano"], ["alto"], ["contralto"], ["tenor"], ["baritone"], ["bass_voice"], ["bass_baritone"],
     ["male_voice"], ["female_voice"], ["vocal_jazz"], ["countertenor"], ["treble", "Boy soprano"],
   ],
-  attribute: [
-    ["key", "Key of the piece, e.g. 'E minor'", "text"], ["tonic", "Derived from key", "text"], ["mode", "major / minor / modal", "text"],
-    ["opus", "Opus number", "text"], ["catalog", "Thematic catalog number, e.g. 'BWV 988'", "text"], ["number", "Number within a series (Symphony No. 5)", "integer"],
-    ["nickname", "Popular nickname ('Emperor')", "text"],
-    ["composed", "Year (or year range start) of composition", "integer"], ["premiered", "Year of first performance", "integer"],
-    ["recorded", "Year recorded", "integer"], ["released", "Year of release", "integer"], ["label", "Record label", "text"],
-    ["language", "Language of the text", "text"], ["text_by", "Author of the text, when not a credited person", "text"],
-    ["text_source", "Bible, liturgy, poet…", "text"], ["venue", "Recording venue", "text"], ["duration_note", "e.g. 'c. 26 min'", "text"],
-    ["tempo", "Tempo marking", "text"], ["born", "Birth year", "integer"], ["died", "Death year", "integer"], ["nationality", "", "text"],
-    ["founded", "Year an ensemble was founded", "integer"], ["based_in", "City of an ensemble", "text"],
-    ["dedicatee", "", "text"], ["written_for", "Occasion or commission", "text"], ["film", "Film title for soundtrack material", "text"],
-    ["character", "Character singing this number", "text"], ["meter", "Time signature, e.g. 5/4", "text"], ["arranged_by", "Arranger when not a credited person", "text"], ["chart_peak", "Peak chart position", "integer"],
-  ],
   performance: [
     ["live"], ["studio"], ["historical_recording", "Pre-1950 recording"], ["mono"], ["stereo"], ["remastered"],
     ["cover", "Performance by someone other than the original artist"], ["arrangement", "The work is performed in an arrangement"],
@@ -98,7 +87,7 @@ export const TAGS: Record<string, TagDef[]> = {
   role: [
     ["composer"], ["performer"], ["pianist"], ["cellist"], ["violinist"], ["organist"], ["conductor"], ["singer"], ["trumpeter"], ["saxophonist"],
     ["bandleader"], ["songwriter"], ["lyricist"], ["poet"], ["instrumentalist"], ["keyboardist"], ["librettist"], ["arranger"], ["drummer"], ["bassist"], ["guitarist"], ["harmonica_player"],
-    ["symphony_orchestra"], ["period_ensemble"], ["chamber_ensemble"], ["choir_ensemble", "The ensemble is a choir"], ["jazz_group"], ["band"], ["duo"],
+    ["symphony_orchestra"], ["period_group"], ["chamber_group"], ["choir_group", "The group is a choir"], ["jazz_group"], ["band"], ["duo"],
   ],
   meta: [
     ["needs_review", "Metadata should be checked by a human"], ["itunes_import", "Node created from the iTunes export"],
@@ -113,7 +102,7 @@ export const ALIASES: [alias: string, canonical: string][] = [
   ["standard", "jazz_standard"], ["dixieland", "trad_jazz"], ["xmas", "christmas"], ["christmas_carol", "carol"],
   ["lieder", "lied"], ["art_songs", "art_song"], ["negro_spiritual", "spiritual"], ["orchestral", "orchestra"],
   ["hot_5", "hot_five"], ["ost", "soundtrack"], ["film_music", "film_score"], ["hist", "historical_recording"],
-  ["needs_check", "needs_review"], ["opus_number", "opus"], ["tonality", "key"],
+  ["needs_check", "needs_review"],
 ];
 
 /** `[antecedent, consequent]` — both may carry `=value`. */
@@ -173,49 +162,68 @@ export const IMPLICATIONS: [string, string][] = [
   ["pianist", "instrumentalist"], ["cellist", "instrumentalist"], ["violinist", "instrumentalist"], ["organist", "instrumentalist"], ["keyboardist", "instrumentalist"],
   ["trumpeter", "instrumentalist"], ["saxophonist", "instrumentalist"], ["instrumentalist", "performer"], ["conductor", "performer"], ["singer", "performer"],
   ["bandleader", "performer"], ["songwriter", "composer"], ["lyricist", "poet"], ["drummer", "instrumentalist"], ["bassist", "instrumentalist"], ["guitarist", "instrumentalist"], ["harmonica_player", "instrumentalist"],
-  ["symphony_orchestra", "orchestra"], ["period_ensemble", "period_instruments"], ["choir_ensemble", "choir"], ["jazz_group", "jazz"], ["band", "performer"], ["duo", "performer"],
-  // -- valued implications: key → tonic + mode (the graph-database part)
-  ...keyImplications(),
+  ["symphony_orchestra", "orchestra"], ["period_group", "period_instruments"], ["choir_group", "choir"], ["jazz_group", "jazz"], ["band", "performer"], ["duo", "performer"],
 ];
 
-function keyImplications(): [string, string][] {
-  const tonics = ["C", "C sharp", "D flat", "D", "E flat", "E", "F", "F sharp", "G", "A flat", "A", "B flat", "B"];
-  const out: [string, string][] = [];
-  for (const t of tonics) {
-    for (const mode of ["major", "minor"]) {
-      out.push([`key=${t} ${mode}`, `tonic=${t}`]);
-      out.push([`key=${t} ${mode}`, `mode=${mode}`]);
-    }
-  }
-  return out;
-}
-
-export const ROLES: [name: string, appliesTo: "comp" | "rec" | "release" | "any", description: string][] = [
-  ["composer", "comp", "Wrote the music"],
-  ["lyricist", "comp", "Wrote the words of a song"],
-  ["librettist", "comp", "Wrote the libretto"],
-  ["poet", "comp", "Author of a pre-existing text that was set"],
-  ["arranger", "any", "Arranged/orchestrated (on a comp: the arrangement is the comp; on a rec: arranged for this performance)"],
-  ["completer", "comp", "Completed an unfinished work"],
-  ["performer", "rec", "Generic performer; `detail` names the instrument"],
-  ["soloist", "rec", "Featured soloist; `detail` names the instrument"],
-  ["singer", "rec", "Vocalist; `detail` names voice type and/or character"],
-  ["conductor", "rec", ""],
-  ["ensemble", "rec", "Orchestra, choir, band, quartet…"],
-  ["leader", "rec", "Bandleader / director of a group"],
-  ["narrator", "rec", ""],
-  ["producer", "any", ""],
-  ["label", "release", ""],
+/** Link types: name, allowed from-kinds, allowed to-kinds, description, inverse reading. Not enforced by the database yet. */
+export const LINK_TYPES: [string, NodeKind[], NodeKind[], string, string][] = [
+  ["composed_by", ["comp"], ["person", "group"], "Wrote the music", "composed"],
+  ["words_by", ["comp"], ["person", "group"], "Wrote the words: poet, librettist, lyricist (say which in the label)", "wrote the words of"],
+  ["arranged_by", ["comp", "rec"], ["person", "group"], "Arranged or orchestrated; on a rec, for that performance", "arranged"],
+  ["completed_by", ["comp"], ["person"], "Completed an unfinished work", "completed"],
+  ["dedicated_to", ["comp"], ["person", "group"], "Dedicatee", "dedicatee of"],
+  ["arrangement_of", ["comp", "rec"], ["comp"], "This is an arrangement, transcription or excerpt of that comp", "arranged as"],
+  ["performed_by", ["rec", "span"], ["person", "group"], "Plays on the recording; label = instrument or role", "performed"],
+  ["soloist", ["rec", "span"], ["person"], "Featured soloist; label = instrument", "soloist on"],
+  ["sung_by", ["rec", "span"], ["person", "group"], "Vocalist; label = voice type and/or character", "sang"],
+  ["conducted_by", ["rec", "span"], ["person"], "", "conducted"],
+  ["led_by", ["rec", "span"], ["person"], "Bandleader or director", "led"],
+  ["narrated_by", ["rec", "span"], ["person"], "", "narrated"],
+  ["member_of", ["person"], ["group"], "Label = instrument and/or years", "has member"],
+  ["same_performance_as", ["media"], ["media"], "Two files of one performance (reissue, compilation)", "same performance as"],
 ];
+
+/** Property keys and their value types. Not enforced by the database yet; search uses them to decide numeric comparison. */
+export const PROPERTY_DEFS: [key: string, valueType: ValueType, description: string][] = [
+  ["key", "text", "Key of the piece, e.g. 'E minor'"],
+  ["itunes_id", "text", "iTunes Persistent ID of a file, for provenance"],
+  ["opus", "text", "Opus number"],
+  ["catalog", "text", "Thematic catalog number, e.g. 'BWV 988'"],
+  ["number", "integer", "Number within a series (Symphony No. 5)"],
+  ["nickname", "text", "Popular nickname ('Emperor')"],
+  ["composed", "integer", "Year (or year range start) of composition"],
+  ["premiered", "integer", "Year of first performance"],
+  ["recorded", "integer", "Year recorded"],
+  ["released", "integer", "Year of release"],
+  ["label", "text", "Record label"],
+  ["language", "text", "Language of the text"],
+  ["text_by", "text", "Author of the text, when not a credited person"],
+  ["text_source", "text", "Bible, liturgy, poet…"],
+  ["venue", "text", "Recording venue"],
+  ["duration_note", "text", "e.g. 'c. 26 min'"],
+  ["tempo", "text", "Tempo marking"],
+  ["born", "integer", "Birth year"],
+  ["died", "integer", "Death year"],
+  ["nationality", "text", ""],
+  ["founded", "integer", "Year a group was founded"],
+  ["based_in", "text", "City of a group"],
+  ["dedicatee", "text", ""],
+  ["written_for", "text", "Occasion or commission"],
+  ["film", "text", "Film title for soundtrack material"],
+  ["character", "text", "Character singing this number"],
+  ["meter", "text", "Time signature, e.g. 5/4"],
+  ["arranged_by", "text", "Arranger when not a credited person"],
+  ["chart_peak", "integer", "Peak chart position"],
+
+  ];
 
 export function seedVocabulary(db: AmusicDb) {
   db.transaction(() => {
-    CATEGORIES.forEach(([name, desc], i) => db.ensureTagCategory(name, desc, i));
     for (const [category, defs] of Object.entries(TAGS)) {
-      for (const [name, desc, vt] of defs) db.ensureTag(name, category, vt ?? "none", desc);
+      for (const [name, desc] of defs) db.createTag({ handle: name, category, description: desc });
     }
-    for (const [alias, canonical] of ALIASES) db.addTagAlias(alias, canonical);
+    for (const [alias, canonical] of ALIASES) db.addHandle(db.requireTag(canonical).id, alias);
     for (const [a, c] of IMPLICATIONS) db.addImplication(a, c);
-    for (const [name, appliesTo, desc] of ROLES) db.ensureRole(name, appliesTo, desc);
+    // LINK_TYPES and PROPERTY_DEFS are documentation for now; they will become the global schema configuration.
   });
 }

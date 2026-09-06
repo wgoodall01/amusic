@@ -1,33 +1,31 @@
 /**
- * Declarative seed format. A seed file describes people, ensembles, and works
- * (comp trees) together with recordings that map iTunes tracks onto the leaves
- * of those trees. The builder in ./build.ts turns this into rows.
+ * Declarative seed format. Describes people, groups and works (comp trees)
+ * with recordings that map iTunes tracks onto the leaves of those trees.
  *
- * This is also a sketch of the record the future import agent should emit:
- * small, declarative, and checkable, with the iTunes track IDs as the only
- * link back to the raw library.
+ * Tokens: a bare token is a tag handle ("symphony"); "key=E minor" is a property.
+ * Handles: every person/group key in the seed becomes that thing's handle.
  */
 
 export interface PersonSpec {
   name: string;
   sort?: string;
-  tags?: string[];
+  tags?: string[];          // tokens
   aliases?: string[];
-  notes?: string;
+  description?: string;
 }
 
-export interface EnsembleSpec {
+export interface GroupSpec {
   name: string;
   sort?: string;
   tags?: string[];
   aliases?: string[];
-  /** [person handle, detail] */
+  /** [person handle, label such as "piano" or "bass, 1959–65"] */
   members?: [string, string?][];
-  notes?: string;
+  description?: string;
 }
 
+/** A credit becomes a link (rec/comp <type> person/group); `role` maps to a link type, `detail` becomes the label. */
 export interface CreditSpec {
-  /** handle into `people` or `ensembles` */
   who: string;
   role: string;
   detail?: string;
@@ -35,32 +33,30 @@ export interface CreditSpec {
 
 export interface CompSpec {
   title: string;
+  handle?: string;           // optional; most comps have none
   tags?: string[];
   credits?: CreditSpec[];
   aliases?: string[];
-  notes?: string;
-  /** Children, in order. */
+  description?: string;
   parts?: CompSpec[];
 }
 
 /**
- * One iTunes track slot per leaf comp (depth-first, in order):
+ * One iTunes track slot per leaf comp (depth-first):
  *   number             the track that performs this leaf
- *   null               leaf not present in this recording (missing, or excerpted)
+ *   null               leaf not present in this recording
  *   { id, covers: n }  one track that performs the next n leaves
  */
 export type TrackSlot = number | null | { id: number; covers: number };
 
 export interface RecSpec {
-  /** Title path from the work root to the comp this rec performs; [] / omitted = the whole work. */
   of?: string[];
   title?: string;
+  handle?: string;
   tags?: string[];
   credits?: CreditSpec[];
-  notes?: string;
-  /** Movement-split recording: one slot per leaf under `of`. */
+  description?: string;
   tracks?: TrackSlot[];
-  /** Un-split recording: one or more files covering the whole of `of`, in order. */
   whole?: number[];
 }
 
@@ -70,11 +66,10 @@ export interface WorkSpec extends CompSpec {
 
 export interface SampleSpec {
   people: Record<string, PersonSpec>;
-  ensembles: Record<string, EnsembleSpec>;
+  groups: Record<string, GroupSpec>;
   works: WorkSpec[];
 }
 
-/** iTunes track IDs `start, start+step, ...` (`count` of them). Track IDs in this export step by 2. */
 export function ids(start: number, count: number, step = 2): number[] {
   return Array.from({ length: count }, (_, i) => start + i * step);
 }

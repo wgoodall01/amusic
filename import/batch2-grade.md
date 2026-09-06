@@ -100,3 +100,5 @@ Nothing here is wrong in a way that would corrupt the database; every questionab
   seed-spec output format to measure the token saving; and batch sizing (20 works in one shot
   worked, but the agent spent tool calls re-checking what already existed, which a pre-computed
   "existing entities" list would remove).
+
+> **Schema note (later the same day):** this script targets the schema as it stood at the time of the experiment (integer ids, a `credit` table, valued tags). The schema has since moved to prefixed string ids, links, boolean tags and properties, so `batch2.sql` no longer applies to the current database. It is kept as the record of the experiment; the conclusions stand.

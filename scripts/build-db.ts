@@ -22,7 +22,9 @@ const report = buildSample(db, lib, SAMPLE);
 
 const count = (table: string) => (db.db.query(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 console.log(`built ${outPath} in ${Math.round(performance.now() - t0)} ms`);
-console.log(`  works ${report.works}  comps ${count("comp")}  recs ${count("rec")}  spans ${count("span")}  media ${count("media")}  releases ${count("release")}`);
-console.log(`  people ${count("person")}  ensembles ${count("ensemble")}  credits ${count("credit")}`);
-console.log(`  tags ${count("tag")}  aliases ${count("tag_alias")}  implications ${count("tag_implication")}  taggings ${count("tagging")}  effective ${count("node_tag")}`);
+const kinds = db.db.query("SELECT kind, COUNT(*) AS n FROM node_v GROUP BY kind ORDER BY kind").all() as { kind: string; n: number }[];
+console.log(`  things: ${kinds.map((k) => `${k.kind} ${k.n}`).join("  ")}`);
+console.log(`  works ${report.works}  links ${count("link")}  handles ${count("handle")}`);
+console.log(`  implications ${count("tag_implication")}  taggings ${count("tagging")}  properties ${count("property")}`);
+db.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
 db.close();

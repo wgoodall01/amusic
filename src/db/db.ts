@@ -1,70 +1,84 @@
 /**
- * Thin, typed layer over bun:sqlite for the amusic schema.
- *
- * Everything here is deliberately boring: create nodes, tag them, credit them.
- * Tag semantics (aliases, implications) live in SQL; this module only makes
- * sure names are normalized and values are typed before they hit the tables.
+ * Typed layer over bun:sqlite for the amusic schema: things, links, tags, properties.
  */
 import { Database } from "bun:sqlite";
+import { generateNKeysBetween } from "fractional-indexing";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export type NodeKind = "comp" | "rec" | "span" | "person" | "ensemble" | "release" | "media";
-export type TagValue = string | number | null;
-export type ValueType = "none" | "text" | "integer" | "real";
+export type NodeKind = "comp" | "rec" | "span" | "media" | "person" | "group" | "tag";
 
-const SCHEMA_PATH = join(dirname(fileURLToPath(import.meta.url)), "schema.sql");
+const SCHEMA_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "schema.sql");
 
-/** Tag names are lower_snake_case; this is the one place that enforces it. */
-export function normalizeTagName(raw: string): string {
+/** Every id is `<3-letter prefix>_<12 base-36 chars>`. */
+const PREFIX: Record<NodeKind | "link", string> = { comp: "cmp", rec: "rec", span: "spn", media: "med", person: "psn", group: "grp", tag: "tag", link: "lnk" };
+const TABLE: Record<NodeKind, string> = { comp: "comp", rec: "rec", span: "span", media: "media", person: "person", group: "grp", tag: "tag" };
+const ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+
+export function newId(kind: NodeKind | "link"): string {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  let s = "";
+  for (const b of bytes) s += ALPHABET[b % ALPHABET.length];
+  return `${PREFIX[kind]}_${s}`;
+}
+
+const ID_RE = /^(cmp|rec|spn|med|psn|grp|tag|lnk)_[a-z0-9]{12}$/;
+
+export function isId(s: string): boolean {
+  return ID_RE.test(s);
+}
+
+export function kindOf(id: string): NodeKind | "link" | undefined {
+  if (!isId(id)) return undefined;
+  const p = id.slice(0, 3);
+  return (Object.keys(PREFIX) as (NodeKind | "link")[]).find((k) => PREFIX[k] === p);
+}
+
+/** Handles are lower_snake_case, unique across all things. */
+export function normalizeHandle(raw: string): string {
   const s = raw
-    .trim()
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
-    .replace(/[\s\-]+/g, "_")
-    .replace(/[^a-z0-9_.]/g, "");
-  if (!/^[a-z0-9]/.test(s)) throw new Error(`invalid tag name: ${JSON.stringify(raw)}`);
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  if (!/^[a-z0-9]/.test(s)) throw new Error(`cannot make a handle from ${JSON.stringify(raw)}`);
   return s;
 }
 
-/**
- * Parse a tag token as written in seed files / search boxes:
- *   "symphony"          -> { name: "symphony", value: null }
- *   "key=E minor"       -> { name: "key", value: "E minor" }
- *   "opus=16"           -> { name: "opus", value: 16 }
- */
-export function parseTagToken(token: string): { name: string; value: TagValue } {
-  const eq = token.indexOf("=");
-  if (eq < 0) return { name: normalizeTagName(token), value: null };
-  const name = normalizeTagName(token.slice(0, eq));
-  const raw = token.slice(eq + 1).trim();
-  return { name, value: coerceValue(raw) };
-}
+/** A seed token is either a tag handle ("symphony") or a property ("key=E minor"). */
+export type Token = { kind: "tag"; handle: string } | { kind: "property"; key: string; value: string };
 
-export function coerceValue(raw: string | number | null): TagValue {
-  if (raw === null || raw === undefined) return null;
-  if (typeof raw === "number") return raw;
-  if (/^-?\d+$/.test(raw)) return Number.parseInt(raw, 10);
-  if (/^-?\d+\.\d+$/.test(raw)) return Number.parseFloat(raw);
-  return raw;
+export function parseToken(token: string): Token {
+  const eq = token.indexOf("=");
+  if (eq < 0) return { kind: "tag", handle: normalizeHandle(token) };
+  return { kind: "property", key: normalizeHandle(token.slice(0, eq)), value: token.slice(eq + 1).trim() };
 }
 
 export interface SpanInput {
-  mediaId: number;
-  startSample?: number;          // default 0
-  endSample?: number | null;     // null = to the end of the media
-  compId?: number | null;        // null = not a composition (applause, remarks…)
-  title?: string | null;
-  notes?: string | null;
-  tags?: string[];
+  mediaId: string;
+  startSample?: number;
+  endSample?: number | null;
+  compId?: string | null;
+  name?: string | null;    // needed for comp-less spans ("Applause"); otherwise the comp's name serves
+  description?: string | null;
+  tokens?: string[];       // tags and properties for the span itself
 }
 
-export interface TagRow {
-  id: number;
-  name: string;
-  category: string;
-  value_type: ValueType;
+/** n fractional-indexing keys in order, for a fresh list. */
+export function sortKeys(n: number): string[] {
+  return generateNKeysBetween(null, null, n);
+}
+
+export interface NodeRow {
+  id: string;
+  kind: NodeKind;
+  name: string | null;     // NULL only for spans that take their comp's name
   description: string | null;
+  handle: string | null;   // its first handle, if any
 }
 
 export class AmusicDb {
@@ -83,71 +97,90 @@ export class AmusicDb {
     return this.db.transaction(fn)();
   }
 
-  // ---- nodes ------------------------------------------------------------
+  // ---- things -------------------------------------------------------------
 
-  private newNode(kind: NodeKind): number {
-    const row = this.db.query<{ id: number }, [string]>("INSERT INTO node(kind) VALUES (?) RETURNING id").get(kind);
-    return row!.id;
+  private static readonly NODE_SQL = "SELECT n.id, n.kind, n.name, n.description, (SELECT handle FROM handle WHERE id = n.id ORDER BY rowid LIMIT 1) AS handle FROM node_v n";
+
+  getNode(id: string): NodeRow | undefined {
+    return this.db.query<NodeRow, [string]>(`${AmusicDb.NODE_SQL} WHERE n.id = ?`).get(id) ?? undefined;
   }
 
-  createComp(o: { title: string; parentId?: number | null; position?: number | null; notes?: string | null }): number {
-    const id = this.newNode("comp");
-    this.db.run("INSERT INTO comp(id, parent_id, position, title, notes) VALUES (?, ?, ?, ?, ?)", [
-      id,
-      o.parentId ?? null,
-      o.position ?? null,
-      o.title,
-      o.notes ?? null,
-    ]);
+  /** Resolve a term: id, then handle (normalised, so "Mahler" works). */
+  resolve(term: string): NodeRow | undefined {
+    const t = term.trim();
+    if (isId(t)) return this.getNode(t);
+    let h: string;
+    try {
+      h = normalizeHandle(t);
+    } catch {
+      return undefined;
+    }
+    const id = this.db.query<{ id: string }, [string]>("SELECT id FROM handle WHERE handle = ?").get(h)?.id;
+    return id ? this.getNode(id) : undefined;
+  }
+
+  require(term: string, kind?: NodeKind): NodeRow {
+    const n = this.resolve(term);
+    if (!n) throw new Error(`unknown handle: ${term}`);
+    if (kind && n.kind !== kind) throw new Error(`${term} is a ${n.kind}, expected ${kind}`);
+    return n;
+  }
+
+  /** Give a thing a handle. A thing may have several; a handle belongs to one thing. */
+  addHandle(id: string, handle: string) {
+    const h = normalizeHandle(handle);
+    const taken = this.db.query<{ id: string }, [string]>("SELECT id FROM handle WHERE handle = ?").get(h);
+    if (taken && taken.id !== id) {
+      const other = this.getNode(taken.id);
+      throw new Error(`handle ${h} is already taken by ${other?.kind ?? "?"} ${taken.id} (${other?.name ?? "?"})`);
+    }
+    this.db.run("INSERT OR IGNORE INTO handle(handle, id) VALUES (?, ?)", [h, id]);
+  }
+
+  createComp(o: { title: string; handle?: string | null; parentId?: string | null; sortOrder?: string | null; description?: string | null }): string {
+    const id = newId("comp");
+    this.db.run("INSERT INTO comp(id, parent_id, sort_order, name, description) VALUES (?, ?, ?, ?, ?)", [id, o.parentId ?? null, o.sortOrder ?? null, o.title, o.description ?? null]);
+    if (o.handle) this.addHandle(id, o.handle);
     return id;
   }
 
-  createRec(o: { title?: string | null; notes?: string | null }): number {
-    const id = this.newNode("rec");
-    this.db.run("INSERT INTO rec(id, title, notes) VALUES (?, ?, ?)", [id, o.title ?? null, o.notes ?? null]);
+  createRec(o: { title: string; handle?: string | null; description?: string | null }): string {
+    const id = newId("rec");
+    this.db.run("INSERT INTO rec(id, name, description) VALUES (?, ?, ?)", [id, o.title, o.description ?? null]);
+    if (o.handle) this.addHandle(id, o.handle);
     return id;
   }
 
-  createPerson(o: { name: string; sortName?: string | null; notes?: string | null }): number {
-    const id = this.newNode("person");
-    this.db.run("INSERT INTO person(id, name, sort_name, notes) VALUES (?, ?, ?, ?)", [
-      id,
-      o.name,
-      o.sortName ?? null,
-      o.notes ?? null,
-    ]);
+  createPerson(o: { name: string; handle: string; sortName?: string | null; description?: string | null }): string {
+    const id = newId("person");
+    this.db.run("INSERT INTO person(id, name, sort_name, description) VALUES (?, ?, ?, ?)", [id, o.name, o.sortName ?? null, o.description ?? null]);
+    this.addHandle(id, o.handle);
     return id;
   }
 
-  createEnsemble(o: { name: string; sortName?: string | null; notes?: string | null }): number {
-    const id = this.newNode("ensemble");
-    this.db.run("INSERT INTO ensemble(id, name, sort_name, notes) VALUES (?, ?, ?, ?)", [
-      id,
-      o.name,
-      o.sortName ?? null,
-      o.notes ?? null,
-    ]);
+  createGroup(o: { name: string; handle: string; sortName?: string | null; description?: string | null }): string {
+    const id = newId("group");
+    this.db.run("INSERT INTO grp(id, name, sort_name, description) VALUES (?, ?, ?, ?)", [id, o.name, o.sortName ?? null, o.description ?? null]);
+    this.addHandle(id, o.handle);
     return id;
   }
 
-  addEnsembleMember(o: { ensembleId: number; personId: number; detail?: string | null; fromYear?: number | null; toYear?: number | null }) {
-    this.db.run(
-      "INSERT INTO ensemble_member(ensemble_id, person_id, detail, from_year, to_year) VALUES (?, ?, ?, ?, ?)",
-      [o.ensembleId, o.personId, o.detail ?? null, o.fromYear ?? null, o.toYear ?? null],
-    );
-  }
-
-  createRelease(o: { title: string; notes?: string | null }): number {
-    const id = this.newNode("release");
-    this.db.run("INSERT INTO release(id, title, notes) VALUES (?, ?, ?)", [id, o.title, o.notes ?? null]);
+  /** `name` is what the UI shows ("string quartet"); defaults to the handle with spaces. */
+  createTag(o: { handle: string; name?: string | null; category: string; description?: string | null }): string {
+    const handle = normalizeHandle(o.handle);
+    const existing = this.resolve(handle);
+    if (existing) {
+      if (existing.kind !== "tag") throw new Error(`handle ${handle} is already a ${existing.kind}`);
+      return existing.id;
+    }
+    const id = newId("tag");
+    this.db.run("INSERT INTO tag(id, name, category, description) VALUES (?, ?, ?, ?)", [id, o.name ?? handle.replace(/_/g, " "), o.category, o.description ?? null]);
+    this.addHandle(id, handle);
     return id;
-  }
-
-  findRelease(title: string): number | undefined {
-    return this.db.query<{ id: number }, [string]>("SELECT id FROM release WHERE title = ?").get(title)?.id;
   }
 
   createMedia(o: {
+    name?: string | null;
     kind?: "audio" | "video";
     location?: string | null;
     sampleRate?: number | null;
@@ -158,230 +191,142 @@ export class AmusicDb {
     container?: string | null;
     bitRate?: number | null;
     sizeBytes?: number | null;
-    source?: string;
-    sourceId?: string | null;
-    sourceTitle?: string | null;
-    sourceJson?: string | null;
-  }): number {
-    const id = this.newNode("media");
+    description?: string | null;
+  }): string {
+    const id = newId("media");
     this.db.run(
-      `INSERT INTO media(id, kind, location, sample_rate, duration_samples, channels, bit_depth, codec, container, bit_rate, size_bytes, source, source_id, source_title, source_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO media(id, name, kind, location, sample_rate, duration_samples, channels, bit_depth, codec, container, bit_rate, size_bytes, description)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        id,
-        o.kind ?? "audio",
-        o.location ?? null,
-        o.sampleRate ?? null,
-        o.durationSamples ?? null,
-        o.channels ?? null,
-        o.bitDepth ?? null,
-        o.codec ?? null,
-        o.container ?? null,
-        o.bitRate ?? null,
-        o.sizeBytes ?? null,
-        o.source ?? "itunes",
-        o.sourceId ?? null,
-        o.sourceTitle ?? null,
-        o.sourceJson ?? null,
+        id, o.name ?? o.location ?? "media", o.kind ?? "audio", o.location ?? null, o.sampleRate ?? null, o.durationSamples ?? null, o.channels ?? null, o.bitDepth ?? null,
+        o.codec ?? null, o.container ?? null, o.bitRate ?? null, o.sizeBytes ?? null, o.description ?? null,
       ],
     );
     return id;
   }
 
-  findMediaBySource(source: string, sourceId: string): number | undefined {
-    return this.db
-      .query<{ id: number }, [string, string]>("SELECT id FROM media WHERE source = ? AND source_id = ?")
-      .get(source, sourceId)?.id;
+  /**
+   * Delete a thing and what hangs off it: handles, links, taggings, properties;
+   * a rec's spans (last first); a comp's children (deepest first). Foreign keys
+   * RESTRICT, so a comp still performed by some span, or a media still used,
+   * refuses to go — the application decides what to do about that.
+   */
+  deleteNode(id: string) {
+    const kind = kindOf(id);
+    if (!kind || kind === "link") throw new Error(`not a thing id: ${id}`);
+    this.transaction(() => {
+      if (kind === "rec") {
+        for (const { id: sid } of this.db.query<{ id: string }, [string]>("SELECT id FROM span WHERE rec_id = ? ORDER BY sort_order DESC").all(id)) this.deleteNode(sid);
+      }
+      if (kind === "comp") {
+        for (const { id: cid } of this.db.query<{ id: string }, [string]>("SELECT id FROM comp WHERE parent_id = ?").all(id)) this.deleteNode(cid);
+      }
+      this.db.run(`DELETE FROM ${TABLE[kind]} WHERE id = ?`, [id]);
+      this.db.run("DELETE FROM handle WHERE id = ?", [id]);
+      this.db.run("DELETE FROM link WHERE on_id = ? OR to_id = ?", [id, id]);
+      this.db.run("DELETE FROM tagging WHERE node_id = ?", [id]);
+      this.db.run("DELETE FROM property WHERE node_id = ?", [id]);
+    });
   }
 
+  // ---- links --------------------------------------------------------------
+
+  /** A directed link: `onId <type> toId`, e.g. rec conducted_by Solti. */
+  addLink(o: { type: string; onId: string; toId: string; label?: string | null; sortOrder?: string | null }): string {
+    const id = newId("link");
+    this.db.run("INSERT OR IGNORE INTO link(id, type, on_id, to_id, label, sort_order) VALUES (?, ?, ?, ?, ?, ?)", [id, o.type, o.onId, o.toId, o.label ?? null, o.sortOrder ?? null]);
+    return id;
+  }
+
+  // ---- tags ---------------------------------------------------------------
+
+  requireTag(handle: string): NodeRow {
+    return this.require(handle, "tag");
+  }
+
+  addImplication(tagHandle: string, impliedHandle: string) {
+    this.db.run("INSERT OR IGNORE INTO tag_implication(tag_id, implied_tag_id) VALUES (?, ?)", [this.requireTag(tagHandle).id, this.requireTag(impliedHandle).id]);
+  }
+
+  tagNode(nodeId: string, tagHandle: string) {
+    this.db.run("INSERT OR IGNORE INTO tagging(node_id, tag_id) VALUES (?, ?)", [nodeId, this.requireTag(tagHandle).id]);
+  }
+
+  // ---- properties ---------------------------------------------------------
+
+  setProperty(nodeId: string, key: string, value: string | number) {
+    const k = normalizeHandle(key);
+    const v = String(value).trim();
+    this.db.run("INSERT OR IGNORE INTO property(node_id, key, value) VALUES (?, ?, ?)", [nodeId, k, v]);
+  }
+
+  /** Apply seed tokens: bare = tag, key=value = property. */
+  applyTokens(nodeId: string, tokens: readonly string[] | undefined) {
+    for (const raw of tokens ?? []) {
+      const t = parseToken(raw);
+      if (t.kind === "tag") this.tagNode(nodeId, t.handle);
+      else this.setProperty(nodeId, t.key, t.value);
+    }
+  }
+
+  // ---- spans --------------------------------------------------------------
+
   /**
-   * Replace all spans of a rec, in order, inside one transaction. This is the
-   * only way span geometry changes (the future API is a single POST of the
-   * whole rec). Existing spans are deleted from the last position backwards so
-   * the gap trigger never fires; new spans are inserted first to last so the
-   * contiguity triggers see their predecessors. Returns the new span ids.
+   * Replace all spans of a rec, in order, inside one transaction (the only way
+   * span geometry changes). Deletes from the end backwards, inserts first to
+   * last, so the triggers always see a consistent neighbour.
    */
-  replaceRecSpans(recId: number, spans: readonly SpanInput[]): number[] {
+  replaceRecSpans(recId: string, spans: readonly SpanInput[]): string[] {
     return this.transaction(() => {
-      const old = this.db
-        .query<{ id: number }, [number]>("SELECT id FROM span WHERE rec_id = ? ORDER BY position DESC")
-        .all(recId);
-      for (const { id } of old) this.db.run("DELETE FROM span WHERE id = ?", [id]);
+      const old = this.db.query<{ id: string }, [string]>("SELECT id FROM span WHERE rec_id = ? ORDER BY sort_order DESC").all(recId);
+      for (const { id } of old) this.deleteNode(id);
+      const keys = sortKeys(spans.length);
       return spans.map((sp, i) => {
-        const id = this.newNode("span");
-        this.db.run(
-          "INSERT INTO span(id, rec_id, position, media_id, start_sample, end_sample, comp_id, title, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-          [id, recId, i + 1, sp.mediaId, sp.startSample ?? 0, sp.endSample ?? null, sp.compId ?? null, sp.title ?? null, sp.notes ?? null],
-        );
-        this.tagNodes(id, sp.tags, "seed");
+        const id = newId("span");
+        if (!sp.compId && !sp.name) throw new Error(`span ${i + 1} of rec ${recId} has neither a comp nor a name`);
+        this.db.run("INSERT INTO span(id, rec_id, sort_order, media_id, start_sample, end_sample, comp_id, name, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+          id, recId, keys[i], sp.mediaId, sp.startSample ?? 0, sp.endSample ?? null, sp.compId ?? null, sp.name ?? null, sp.description ?? null,
+        ]);
+        this.applyTokens(id, sp.tokens);
         return id;
       });
     });
   }
 
-  getRecSpans(recId: number): (SpanInput & { id: number; position: number; startSample: number })[] {
+  getRecSpans(recId: string): (SpanInput & { id: string; sortOrder: string; startSample: number })[] {
     return this.db
-      .query<{ id: number; position: number; media_id: number; start_sample: number; end_sample: number | null; comp_id: number | null; title: string | null; notes: string | null }, [number]>(
-        "SELECT id, position, media_id, start_sample, end_sample, comp_id, title, notes FROM span WHERE rec_id = ? ORDER BY position",
+      .query<{ id: string; sort_order: string; media_id: string; start_sample: number; end_sample: number | null; comp_id: string | null; name: string | null; description: string | null }, [string]>(
+        "SELECT id, sort_order, media_id, start_sample, end_sample, comp_id, name, description FROM span WHERE rec_id = ? ORDER BY sort_order",
       )
       .all(recId)
-      .map((r) => ({ id: r.id, position: r.position, mediaId: r.media_id, startSample: r.start_sample, endSample: r.end_sample, compId: r.comp_id, title: r.title, notes: r.notes }));
+      .map((r) => ({ id: r.id, sortOrder: r.sort_order, mediaId: r.media_id, startSample: r.start_sample, endSample: r.end_sample, compId: r.comp_id, name: r.name, description: r.description }));
   }
 
-  /**
-   * Cut a span in two at `atSample` (absolute, in the media's samples). The
-   * first half keeps the span's comp; the second gets `compId`. Tags on the
-   * original are re-applied to both halves. Implemented as a wholesale
-   * replace, per the geometry-immutable rule.
-   */
-  splitSpan(spanId: number, atSample: number, second: { compId?: number | null; title?: string | null; tags?: string[] }): [number, number] {
+  /** Cut a span in two at `atSample`. The first half keeps its comp; the second gets `second.compId`. */
+  splitSpan(spanId: string, atSample: number, second: { compId?: string | null; name?: string | null; tokens?: string[] }): [string, string] {
     return this.transaction(() => {
-      const row = this.db.query<{ rec_id: number }, [number]>("SELECT rec_id FROM span WHERE id = ?").get(spanId);
+      const row = this.db.query<{ rec_id: string }, [string]>("SELECT rec_id FROM span WHERE id = ?").get(spanId);
       if (!row) throw new Error(`no span ${spanId}`);
-      const spans = this.getRecSpans(row.rec_id);
-      const tagsOf = (id: number) =>
-        this.db
-          .query<{ name: string; value: string | number | null }, [number]>("SELECT t.name, g.value FROM tagging g JOIN tag t ON t.id = g.tag_id WHERE g.node_id = ?")
-          .all(id)
-          .map((t) => (t.value === null ? t.name : `${t.name}=${t.value}`));
+      const tokensOf = (id: string) => [
+        ...this.db.query<{ handle: string }, [string]>("SELECT h.handle FROM tagging g JOIN handle h ON h.id = g.tag_id WHERE g.node_id = ? GROUP BY g.tag_id").all(id).map((t) => t.handle),
+        ...this.db.query<{ key: string; value: string }, [string]>("SELECT key, value FROM property WHERE node_id = ?").all(id).map((p) => `${p.key}=${p.value}`),
+      ];
       const next: SpanInput[] = [];
       let idx = -1;
-      for (const sp of spans) {
-        const tags = tagsOf(sp.id);
+      for (const sp of this.getRecSpans(row.rec_id)) {
+        const tokens = tokensOf(sp.id);
         if (sp.id !== spanId) {
-          next.push({ ...sp, tags });
+          next.push({ ...sp, tokens });
           continue;
         }
-        const end = sp.endSample ?? this.db.query<{ d: number | null }, [number]>("SELECT duration_samples AS d FROM media WHERE id = ?").get(sp.mediaId)?.d ?? null;
+        const end = sp.endSample ?? this.db.query<{ d: number | null }, [string]>("SELECT duration_samples AS d FROM media WHERE id = ?").get(sp.mediaId)?.d ?? null;
         if (atSample <= sp.startSample || (end !== null && atSample >= end)) throw new Error(`split point ${atSample} outside span [${sp.startSample}, ${end})`);
         idx = next.length;
-        next.push({ ...sp, endSample: atSample, tags });
-        next.push({ mediaId: sp.mediaId, startSample: atSample, endSample: sp.endSample, compId: second.compId ?? null, title: second.title ?? null, tags: [...tags, ...(second.tags ?? [])] });
+        next.push({ ...sp, endSample: atSample, tokens });
+        next.push({ mediaId: sp.mediaId, startSample: atSample, endSample: sp.endSample, compId: second.compId ?? null, name: second.name ?? null, tokens: [...tokens, ...(second.tokens ?? [])] });
       }
       const ids = this.replaceRecSpans(row.rec_id, next);
       return [ids[idx], ids[idx + 1]];
     });
-  }
-
-  addReleaseItem(o: { releaseId: number; mediaId: number; disc?: number | null; track?: number | null }) {
-    this.db.run("INSERT OR IGNORE INTO release_item(release_id, media_id, disc, track) VALUES (?, ?, ?, ?)", [
-      o.releaseId,
-      o.mediaId,
-      o.disc ?? null,
-      o.track ?? null,
-    ]);
-  }
-
-  addAlias(nodeId: number, name: string, kind?: string | null) {
-    this.db.run("INSERT OR IGNORE INTO alias(node_id, name, kind) VALUES (?, ?, ?)", [nodeId, name, kind ?? null]);
-  }
-
-  addExternalId(nodeId: number, source: string, value: string) {
-    this.db.run("INSERT OR IGNORE INTO external_id(node_id, source, value) VALUES (?, ?, ?)", [nodeId, source, value]);
-  }
-
-  // ---- credits ----------------------------------------------------------
-
-  ensureRole(name: string, appliesTo: "comp" | "rec" | "release" | "any", description?: string) {
-    this.db.run("INSERT OR IGNORE INTO role(name, applies_to, description) VALUES (?, ?, ?)", [
-      name,
-      appliesTo,
-      description ?? null,
-    ]);
-  }
-
-  addCredit(o: {
-    nodeId: number;
-    personId?: number | null;
-    ensembleId?: number | null;
-    role: string;
-    detail?: string | null;
-    position?: number | null;
-  }) {
-    this.db.run("INSERT INTO credit(node_id, person_id, ensemble_id, role, detail, position) VALUES (?, ?, ?, ?, ?, ?)", [
-      o.nodeId,
-      o.personId ?? null,
-      o.ensembleId ?? null,
-      o.role,
-      o.detail ?? null,
-      o.position ?? null,
-    ]);
-  }
-
-  // ---- tags -------------------------------------------------------------
-
-  ensureTagCategory(name: string, description?: string, sortOrder = 0) {
-    this.db.run("INSERT OR IGNORE INTO tag_category(name, description, sort_order) VALUES (?, ?, ?)", [
-      name,
-      description ?? null,
-      sortOrder,
-    ]);
-  }
-
-  ensureTag(name: string, category: string, valueType: ValueType = "none", description?: string): number {
-    const n = normalizeTagName(name);
-    const existing = this.getTag(n);
-    if (existing) return existing.id;
-    const row = this.db
-      .query<{ id: number }, [string, string, string, string | null]>(
-        "INSERT INTO tag(name, category, value_type, description) VALUES (?, ?, ?, ?) RETURNING id",
-      )
-      .get(n, category, valueType, description ?? null);
-    return row!.id;
-  }
-
-  /** Resolve a tag name through aliases. Returns undefined if unknown. */
-  getTag(name: string): TagRow | undefined {
-    const n = normalizeTagName(name);
-    return this.db
-      .query<TagRow, [string, string]>(
-        `SELECT t.* FROM tag t WHERE t.name = ?
-         UNION ALL
-         SELECT t.* FROM tag_alias a JOIN tag t ON t.id = a.tag_id WHERE a.alias = ?
-         LIMIT 1`,
-      )
-      .get(n, n) ?? undefined;
-  }
-
-  requireTag(name: string): TagRow {
-    const t = this.getTag(name);
-    if (!t) throw new Error(`unknown tag: ${name} (add it to the vocabulary first)`);
-    return t;
-  }
-
-  addTagAlias(alias: string, canonical: string) {
-    const t = this.requireTag(canonical);
-    this.db.run("INSERT OR IGNORE INTO tag_alias(alias, tag_id) VALUES (?, ?)", [normalizeTagName(alias), t.id]);
-  }
-
-  /** `implies("string_quartet", "chamber_music")` or `implies("key=E minor", "mode=minor")`. */
-  addImplication(antecedent: string, consequent: string) {
-    const a = parseTagToken(antecedent);
-    const c = parseTagToken(consequent);
-    const at = this.requireTag(a.name);
-    const ct = this.requireTag(c.name);
-    this.db.run(
-      "INSERT INTO tag_implication(tag_id, value, implied_tag_id, implied_value) VALUES (?, ?, ?, ?)",
-      [at.id, a.value, ct.id, c.value],
-    );
-  }
-
-  /** Tag a node. `token` is "name" or "name=value". Unknown tags throw: vocabulary is curated. */
-  tagNode(nodeId: number, token: string, source = "seed") {
-    const { name, value } = parseTagToken(token);
-    const t = this.requireTag(name);
-    if (t.value_type === "none" && value !== null) throw new Error(`tag ${t.name} does not take a value (got ${token})`);
-    if (t.value_type !== "none" && value === null) throw new Error(`tag ${t.name} requires a value`);
-    if (t.value_type === "integer" && typeof value !== "number") throw new Error(`tag ${t.name} wants an integer (got ${token})`);
-    this.db.run("INSERT OR IGNORE INTO tagging(node_id, tag_id, value, source) VALUES (?, ?, ?, ?)", [
-      nodeId,
-      t.id,
-      value,
-      source,
-    ]);
-  }
-
-  tagNodes(nodeId: number, tokens: readonly string[] | undefined, source = "seed") {
-    for (const tk of tokens ?? []) this.tagNode(nodeId, tk, source);
   }
 }
