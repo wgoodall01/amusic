@@ -1,0 +1,7 @@
+AJGiTunes.zip
+data/*.xml
+data/*.json
+data/*.sqlite
+node_modules/
+node_modules/
+data/*.sqlite-*
