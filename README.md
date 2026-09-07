@@ -10,11 +10,13 @@ place for any of that, so this library's 11,921 tracks smuggle it into titles
 like `Kreisleriana, Op.16 - 3. Molto agitato` and album names like
 `Schumann, Piano Works`.
 
-This repo is the first cut: a SQLite schema, a TypeScript toolchain on Bun, a
-parser for the iTunes export, a hand-curated sample of 27 works and 43
-recordings, and one experiment in having an agent import a second batch. Next
-is an agent harness to import the whole library cheaply, then a self-hosted
-Rust server with a React front end and Sonos playback.
+This repo holds the model (the rules below) and the server that implements
+it: `pkg/api`, a Rust HTTP API over SQLite and the start of the single
+self-hosted binary the roadmap ends in. A TypeScript prototype came first; it
+produced a hand-curated sample of 27 works and 43 recordings and one
+experiment in having an agent import a second batch, and it lives in git
+history. Next is an agent harness to import the whole library cheaply, then a
+React front end and Sonos playback.
 
 ## The model in one paragraph
 
@@ -24,11 +26,11 @@ Every thing has a prefixed id (`cmp_…`, `rec_…`, `psn_…`), a name, and an
 optional description. People, groups and tags also have **handles**, short
 lower_snake_case names that are unique across every kind of thing, so `mahler`
 and `concerto` can't collide; other things usually don't need one.
-Things are connected by **links**, directed typed edges with a free-text label,
-read "on <type> to": this piece *composed_by* this person, this recording
+Things are connected by **links**, directed edges with a kind and a free-text label,
+read "on <kind> to": this piece *composed_by* this person, this recording
 *conducted_by* that one, this recording *sung_by* Nilsson "Brünnhilde, soprano". Things carry **tags**,
 which are boolean and curated, with aliases and implications. Things carry
-**properties**, `key=value` facts like `key=E minor` or `recorded=1987`. A
+**attributes**, `key=value` facts like `key=E minor` or `recorded=1987`. A
 recording is made of **spans**, ordered ranges of media files measured in
 samples (one sample is one PCM value, 44,100 of them a second on a CD), each
 performing one comp or none at all (applause, an intermission). One rule drives
@@ -40,28 +42,28 @@ conducted by Solti.
 
 | Term | Meaning |
 |---|---|
-| **thing** | Each kind has its own table: `comp`, `rec`, `span`, `media`, `person`, `grp` (because `group` is a SQL keyword), `tag`. There is no shared node table; `node_v` unions them (id, kind, name, description) for lookup and for application-level cascades. Every thing has a `name` (nullable only on spans) and an optional `description`. Ids are `<3-letter prefix>_<12 random chars>`: `cmp_`, `rec_`, `spn_`, `med_`, `psn_`, `grp_`, `tag_`; links use `lnk_`. Primary keys check their prefix; the polymorphic columns (`link.on_id`, `link.to_id`, `tagging.node_id`, `property.node_id`, `handle.id`) are plain text with no foreign key. |
-| **handle** | `handle(handle, id)`, handle is the primary key. Handles are `[a-z0-9_]` only; the API normalises ("Strauss, Richard" becomes `strauss_richard`). People, groups and tags have one (`mahler`, `solti`, `vpo`, `symphony`); works, recs, spans and media usually don't, though nothing stops you (`kaiserquartett`). A thing may have several handles; the extra ones are its aliases, and the first one written is the one shown. |
+| **thing** | Each kind has its own table: `comp`, `rec`, `span`, `media`, `person`, `grp` (because `group` is a SQL keyword), `tag`. There is no shared node table; `node_v` unions them (id, kind, name, description) for lookup and for application-level cascades. Every thing has a `name` (nullable only on spans) and an optional `description`. Ids are `<3-letter prefix>_<26 base32 chars>` (a UUIDv7 underneath, so they sort by creation): `cmp_`, `rec_`, `spn_`, `med_`, `psn_`, `grp_`, `tag_`; links use `lnk_`, and the connecting rows have ids too (`hdl_`, `tgg_`, `imp_`, `att_`) so every row can be addressed. The server checks the prefix when it parses an id; the polymorphic columns (`link.on_id`, `link.to_id`, `tagging.node_id`, `attribute.node_id`, `handle.node_id`) are plain text with no foreign key. |
+| **handle** | `handle(id, handle, node_id)`, handle unique. Handles are `[a-z0-9_]` only; the API normalises ("Strauss, Richard" becomes `strauss_richard`). People, groups and tags have one (`mahler`, `solti`, `vpo`, `symphony`); works, recs, spans and media usually don't, though nothing stops you (`kaiserquartett`). A thing may have several handles; the extra ones are its aliases, and the first one written is the one shown. |
 | **comp** | A piece of music, or any authored, performable text (the Kipling stories are comps). `parent_id` + `sort_order` make the tree: a child must have a `sort_order`, unique among its siblings. A comp with no parent is a **work**. "Part", "movement", "number", "act" are all just children; this document uses "part" generically. |
-| **rec** | One performance, played end to end: same performers, same occasion. Flat. Nothing beyond a name and description; its structure is its spans, its people are links, its facts are properties. |
+| **rec** | One performance, played end to end: same performers, same occasion. Flat. Nothing beyond a name and description; its structure is its spans, its people are links, its facts are attributes. |
 | **span** | `(rec_id, sort_order, media_id, start_sample, end_sample, comp_id, name)`. The rec's playback sequence. `end_sample` NULL means to the end of the file. `comp_id` NULL means not a composition and then `name` is required (`Applause`); otherwise `name` is usually NULL and the comp's name serves. |
-| **media** | One file. `name` (the track title as imported), `kind` audio or video, `location`, `sample_rate`, `duration_samples` (an estimate until probed), codec, container, bit rate, size, and slots for encoder delay and a content hash for the playback layer. No external keys: the iTunes persistent id, album, disc, track and year are properties on the file. A file may hold more than one rec. |
+| **media** | One file. `name` (the track title as imported), `kind` audio or video, `location`, `sample_rate`, `duration_samples` (an estimate until probed), codec, container, bit rate, size, and slots for encoder delay and a content hash for the playback layer. No external keys: the iTunes persistent id, album, disc, track and year are attributes on the file. A file may hold more than one rec. |
 | **person / group** | People, and orchestras, choirs, quartets, bands, duos. Just a name and a sort name each; the role they play lives on the link. |
-| **link** | `(type, on_id, to_id, label, sort_order)`, read "on_id <type> to_id", so `rec conducted_by person`, `person member_of group`, `comp dedicated_to person`, `media same_performance_as media`. A thing can't link to itself; the same type, ends and label can't be stored twice. `sort_order` is billing order. Which kinds may sit at each end is application knowledge (`LINK_TYPES` in the vocabulary), not a database rule. |
+| **link** | `(kind, on_id, to_id, label, sort_order)`, read "on_id <kind> to_id", so `rec conducted_by person`, `person member_of group`, `comp dedicated_to person`, `media same_performance_as media`. A thing can't link to itself; the same kind, ends and label can't be stored twice. `sort_order` is billing order. Which kinds of thing may sit at each end is convention for now, checked by nobody (see Open questions). |
 | **tag** | A thing of kind `tag`. Its `name` is what the UI shows ("string quartet"); its handle is what you type (`string_quartet`). `category` groups tags for display. Tagging is boolean: `tagging(node_id, tag_id)`; `tag_implication(tag_id, implied_tag_id)` gives the hierarchy. |
-| **property** | `(node_id, key, value)`, strings, keys `[a-z0-9_]`. Several values per key are allowed; an identical repeat is refused. Which keys are numeric is application knowledge (`PROPERTY_DEFS`), used by search for comparisons. |
+| **attribute** | `(node_id, key, value)`, strings, keys `[a-z0-9_]`. Several values per key are allowed; an identical repeat is refused. Which keys are numeric is application knowledge (`NUMERIC_KEYS` in `services/query.rs`), used by search for comparisons. |
 
 **Ordering.** Every `sort_order` column (comp children, a rec's spans, a
 thing's links) is a fractional-indexing string: keys like `a0`, `a1`, `a0V`
 that sort lexicographically and can always be generated between two
 neighbours, so inserting a movement or a cut point never renumbers anything.
-`AmusicDb.sortKeys(n)` makes a fresh run of n keys.
+The API stores whatever key it is given; the client generates them.
 
-**Deletes.** Foreign keys RESTRICT where they exist (a span's rec, media and
-comp; a comp's parent; a tagging's or implication's tag). Nothing cascades in
-the database; `AmusicDb.deleteNode` removes a thing together with its handles,
-links, taggings and properties, a rec's spans, and a comp's children, and the
-application asks first.
+**Deletes.** There are no foreign keys and nothing cascades in the database.
+The API's delete removes a thing together with its handles, links, taggings and
+attributes, a rec's spans, and a comp's children, and refuses (409) to delete a
+comp still performed by a span, a tag still applied or implied, or a media file
+still used.
 
 ## Spans
 
@@ -120,14 +122,14 @@ duration; re-probing a file later does not re-check existing spans.
 
 ### Invariants
 
-Enforced by triggers in `schema.sql`; each has a test in
-`src/db/span.test.ts`.
+Enforced by triggers (`EXTRA_DDL` in `pkg/api/src/db.rs`). The prototype had a
+test for each; those tests have not been ported yet.
 
 1. **Contiguity.** Neighbouring spans of a rec (in `sort_order`) on the same media abut exactly: the previous span's `end_sample` equals this one's `start_sample`. A NULL-ended span cannot be followed by another span on the same media.
 2. **No interleaving.** A rec's spans on one media sit next to each other in `sort_order`. File A, file B, file A is refused.
 3. **No overlap across recs.** Two recs sharing a file never claim the same samples.
 4. **In bounds.** `end_sample` is at most the media's `duration_samples`, when that is known. Also `start_sample ≥ 0`, `end_sample > start_sample`, and `(rec_id, sort_order)` is unique.
-5. **Immutable geometry.** `rec_id`, `sort_order`, `media_id`, `start_sample`, `end_sample` are never UPDATEd. A rec's spans are replaced wholesale in one transaction: `AmusicDb.replaceRecSpans` deletes the old spans from the end backwards and inserts the new ones first to last, so the triggers always see a consistent neighbour. That call is also the shape of the eventual `POST /rec/:id`; `splitSpan` is built on it. Only `comp_id`, `name`, `description` change in place.
+5. **Immutable geometry.** `rec_id`, `sort_order`, `media_id`, `start_sample`, `end_sample` are never UPDATEd. A rec's spans are replaced wholesale in one transaction: delete the old spans from the end backwards and insert the new ones first to last, so the triggers always see a consistent neighbour. That is the shape of the eventual `PUT /api/recs/{id}/spans`; splitting a span is built on it. Only `comp_id`, `name`, `description` change in place.
 6. Deleting a span from the middle of a same-media run is refused; deleting from either end is fine.
 
 ### Playback resolution
@@ -149,8 +151,8 @@ plan is to render them server-side (below).
 
 ## Links
 
-A link is a directed, typed edge with an optional free-text label, stored as
-`on_id`, `type`, `to_id` and read in that order: the rec is `conducted_by`
+A link is a directed edge with a kind and an optional free-text label, stored as
+`on_id`, `kind`, `to_id` and read in that order: the rec is `conducted_by`
 Solti; Peterson is `member_of` the trio; the Swingle rec is `arrangement_of`
 the cantata; the second file is `same_performance_as` the first. Credits are
 links: the Solti Walküre rec has eight, `conducted_by` Solti, `performed_by`
@@ -159,60 +161,60 @@ the Vienna Philharmonic, and six `sung_by` links whose labels read
 "violin"; Schnittke is `performed_by` with label "prepared piano". Labels are
 free text; the convention is instrument, or voice type, or "character
 (voice type)". `sort_order` on a link is billing order among a thing's links
-of one type.
+of one kind.
 
-Each link type says which kinds may sit at either end (a comp can be
-`composed_by` a person or a group but never a media file); today that lives in
-`LINK_TYPES` in the vocabulary and is checked by the builder, not the database.
-Types today: `composed_by`, `words_by`, `arranged_by`, `completed_by`,
+Each link kind says which kinds of thing may sit at either end (a comp can be
+`composed_by` a person or a group but never a media file); today that is
+convention, checked by nobody (see Open questions). Kinds today: `composed_by`, `words_by`, `arranged_by`, `completed_by`,
 `dedicated_to`, `arrangement_of`, `performed_by`, `soloist`, `sung_by`,
 `conducted_by`, `led_by`, `narrated_by`, `member_of`, `same_performance_as`.
 Each has an inverse reading for display ("composed", "sang", "has member").
 
 Labels are deliberately not searchable, though they are part of a link's
-identity: the same type, ends and label can only be stored once. If you want
+identity: the same kind, ends and label can only be stored once. If you want
 to find recordings with a fortepiano, tag the recording `fortepiano`; that is
-what tags are for. Links carry no tags or properties of their own, and a thing
+what tags are for. Links carry no tags or attributes of their own, and a thing
 cannot link to itself.
 
 ## Tags
 
 Boolean, curated, with aliases and implications.
 
-- **Curated.** A tag is a thing of kind `tag` with a handle in the shared namespace, so tagging with an unknown handle fails to resolve. Its `name` is for display ("string quartet"); the handle (`string_quartet`) is what you type and what the seed files use. Every tag has a `category` for grouping and display: form, genre, era, instrumentation, voice, performance, theme, role, meta. About 245 tags today.
+- **Curated.** A tag is a thing of kind `tag` with a handle in the shared namespace, so tagging with an unknown handle fails to resolve. Its `name` is for display ("string quartet"); the handle (`string_quartet`) is what you type. Every tag has a `category` for grouping and display: form, genre, era, instrumentation, voice, performance, theme, role, meta. The prototype's vocabulary had about 245 tags; it is in git history until it is re-seeded through the API.
 - **Aliases** are extra handles on the tag: `quartett` and `streichquartett` resolve to `string_quartet`, `xmas` to `christmas`.
-- **Implications** say "X also means Y" and chain: `string_quartet` implies `quartet`, `chamber_music`, `strings`, `violin`, `viola`, `cello`; `chamber_music` implies `classical`. Only asserted tags are stored; the `tag_closure` and `node_tag` queries compute the rest with recursive CTEs, so changing an implication retroactively fixes every thing. About 230 implications today.
+- **Implications** say "X also means Y" and chain: `string_quartet` implies `quartet`, `chamber_music`, `strings`, `violin`, `viola`, `cello`; `chamber_music` implies `classical`. Only asserted tags are stored; the `tag_closure` and `node_tag` queries compute the rest with recursive CTEs, so changing an implication retroactively fixes every thing. The prototype's vocabulary had about 230.
 - **Inheritance** follows the search rule: a movement carries its work's tags, a span carries its rec's and its comp's, a rec carries its spans' comps'. `node_tag` carries `inherited` and `via_id` so each effective tag can say whether it was inherited and which asserted tag implied it.
 
 Implication discipline matters. Brahms's Ein deutsches Requiem is deliberately
 not tagged `requiem`, because `requiem` implies `mass` and `liturgical` and
 neither is true of it. Verdi's is.
 
-## Properties
+## Attributes
 
 Facts with values: `key=E minor`, `opus=110`, `catalog=BWV 988`,
 `composed=1741`, `recorded=1987`, `label=Decca`, `language=German`,
-`character=Wotan`. Stored as strings in `property(node_id, key, value)`; the
-vocabulary's `PROPERTY_DEFS` says which keys are numeric, so `composed>=1800`
-compares as a number. A thing may hold several values for one key (War
+`character=Wotan`. Stored as strings in `attribute(node_id, key, value)`;
+`NUMERIC_KEYS` in `pkg/api/src/services/query.rs` says which keys are numeric,
+so `composed>=1800` compares as a number. A thing may hold several values for one key (War
 Requiem: `language=Latin` and `language=English`). Nothing is derived from a
 value: `key=E minor` is just that string; there is no `tonic` or `mode`.
 
 Inheritance is "own value wins, otherwise inherited": a movement in E minor
 inside a G major symphony matches `key=E minor` and not `key=G major`; a
-movement with no key of its own matches its work's. The `node_property` query
+movement with no key of its own matches its work's. The `node_attribute` query
 does this.
 
 ## Search
 
-`src/db/search.ts`. Terms are handles, properties, or negations:
+`GET /api/search?q=…&kind=…` (`pkg/api/src/services/query.rs`). Terms are
+handles, attributes, or negations:
 
 ```
 mahler                      anything linked to Mahler, or that is / is part of / performs something linked to him
 concerto                    anything tagged concerto, implications included
 wagner solti                recordings of Wagner conducted by Solti
-key="E minor" -incomplete   property match (quote multi-word values), negation
-composed>=1800 symphony     numeric comparison on a key the vocabulary marks numeric
+key="E minor" -incomplete   attribute match (quote multi-word values), negation
+composed>=1800 symphony     numeric comparison on a numeric key
 ```
 
 A term is resolved by id, then handle (aliases are handles too; "Mahler" is
@@ -222,63 +224,78 @@ it, or know about it. Works have no handle by default, so you reach
 one through its composer and tags (`bach variations`) or through the UI. Results default to comps, recs, people and groups;
 pass a kind to search spans, media or tags.
 
-## Layout
+## The server
+
+A Cargo workspace; `pkg/api` is the crate. axum for HTTP, utoipa for the
+OpenAPI document, [derepo](https://crates.io/crates/derepo) over SQLite for
+storage.
 
 ```
-src/itunes/plist.ts       dependency-free Apple plist parser
-src/itunes/library.ts     typed Track / Playlist / Library from Library.xml
-schema.sql                tables, triggers, and the one view (node_v)
-src/db/queries.ts         derived queries as CTEs: knows_about, node_tag, comp_path, span_for_comp…
-src/db/db.ts              typed API over bun:sqlite; tag normalisation; replaceRecSpans, splitSpan
-src/db/search.ts          search terms → SQL over the knows_about rule
-src/db/span.test.ts       tests: ids and handles, links, span invariants, search (bun test)
-src/seed/vocabulary.ts    tag categories, tags, aliases, implications; link types; property keys
-src/seed/types.ts         declarative seed format: people, groups, works with parts, recs with track slots
-src/seed/build.ts         seed → rows; credits become links, tokens become tags or properties
-src/seed/sample.ts        the curated 27-work sample
-scripts/explore.ts        library statistics and lookups
-scripts/build-db.ts       build data/amusic.sqlite from vocabulary + sample + Library.xml
-scripts/query.ts          showcase queries: works, recs, spans, search, tree, thing, why
-scripts/dump-tracks.ts    pull raw track records for a batch, as TSV
-scripts/check-import.ts   apply an import script to a scratch copy and grade it
-import/batch2.sql         the agent-written second batch, plus its notes and my grade
+pkg/api/src/config.rs         config.toml: listen address, JWT secret, [[auth]] entries
+pkg/api/src/ctx.rs            Context: config + database + the caller's Access; a derepo executor
+pkg/api/src/db.rs             open the catalog, create the schema: derepo DDL, then node_v and the span triggers
+pkg/api/src/auth.rs           API keys, passwords, 12-hour JWTs
+pkg/api/src/model/mod.rs      one derepo Model per table; handle normalisation
+pkg/api/src/model/queries.rs  the CTE prelude, detail and /full loaders, cascade delete
+pkg/api/src/services/query.rs  the query language; query/parser.rs is its syntax
+pkg/api/src/api/              axum handlers with utoipa docs, one module per resource; tests.rs drives the router end to end
+pkg/api/src/bin/openapi.rs    prints the OpenAPI document without starting a server
+pkg/api/config.example.toml   a config to copy
 ```
 
-The schema has one view, `node_v`. Everything derived is a CTE in
-`src/db/queries.ts`, prepended to queries with `withPrelude()`: `knows_about`
-(the search rule), `tag_closure`, `node_tag` (effective tags, inherited or
-implied, and by what), `node_property`, `node_link`, `comp_ancestor`,
-`comp_path` (`Work › Part › Movement` strings and the root work id),
-`span_interval` (effective end, lengths, seconds), `rec_duration`,
-`rec_comp`, `span_for_comp`.
+The schema has one view, `node_v`. Everything derived is a CTE in the prelude
+in `queries.rs`, prepended to any query that needs it: `knows_about` (the
+search rule), `tag_closure`, `node_tag` (effective tags, inherited or implied,
+and by what), `node_attribute`, `node_link`, `comp_ancestor`, `comp_path`
+(`Work › Part › Movement` strings and the root work id), `span_interval`
+(effective end, lengths, seconds), `rec_duration`, `rec_comp`,
+`span_for_comp`.
 
-## Running
-
-Tooling is pinned in `.tool-versions` for mise: Bun 1.3.
+An **app directory** holds `config.toml` and `catalog.sqlite3`; the catalog is
+created and migrated on start. Migration is, for now, the schema's
+`CREATE … IF NOT EXISTS` statements.
 
 ```sh
-bun install
-unzip -j AJGiTunes.zip "iTunes Library.xml" -d data/
-bun scripts/explore.ts "data/iTunes Library.xml"               # library summary
-bun scripts/explore.ts "data/iTunes Library.xml" tracks Kreisleriana
-bun scripts/build-db.ts                                         # → data/amusic.sqlite, ~300 ms
-bun test                                                        # span invariants
-bun scripts/query.ts                                            # every showcase section
-bun scripts/query.ts data/amusic.sqlite recs "Silentium"        # exact + superset resolution
-bun scripts/query.ts data/amusic.sqlite spans "Karajan / Berlin"
-bun scripts/query.ts data/amusic.sqlite search "wagner solti"
-bun scripts/query.ts data/amusic.sqlite search comp 'string_quartet key="C minor"'
-bun scripts/query.ts data/amusic.sqlite tree "Symphony No. 5"
-bun scripts/query.ts data/amusic.sqlite why Emperor                  # where each tag/property came from
-bun scripts/query.ts data/amusic.sqlite thing schnittke         # a thing and all its links
-bun run typecheck
-bun scripts/check-import.ts some-import.sql [baseline.sqlite] [tracks.tsv]   # grade an import on a scratch copy
+cargo test                                          # unit tests and end-to-end API tests on an in-memory catalog
+cargo run --bin amusic-openapi > openapi.json       # the API document, for generating the front end
+cargo run --bin amusic-openapi -- --format yaml
+mkdir -p ~/amusic && cp pkg/api/config.example.toml ~/amusic/config.toml   # then edit the credentials
+cargo run --bin amusic -- --app-dir ~/amusic        # serves http://127.0.0.1:3000/api
 ```
+
+**Authentication.** Each `[[auth]]` entry in the config is an API key (usable
+directly as `Authorization: Bearer <key>`) or a username and password
+(exchanged at `POST /api/auth/token` for a JWT that works the same way), with
+`access = "read"` or `"read_write"`. A write with a read credential is a 403
+that says which action needed write access. Access is re-read from the config
+on every request, so removing a user cuts off their tokens.
+
+**The API**, all under `/api`; `GET /api/openapi.json` (or `.yaml`) is the
+full document and needs no credential.
+
+| | |
+|---|---|
+| `POST /auth/token`, `GET /auth/me` | log in; who am I and what may I do |
+| `POST /comps`, `GET/PUT/DELETE /comps/{id}`, `GET /comps/{id}/full` | a comp; `/full` adds its ancestors, its whole subtree, and every rec performing it, a part of it, or a whole it belongs to, with spans and media |
+| `POST /recs`, `GET/PUT/DELETE /recs/{id}`, `GET /recs/{id}/full` | a rec; `/full` adds its spans, their media, and the full tree of every work its spans perform |
+| `GET/POST /tags`, `GET/PUT/DELETE /tags/{id}`, `PUT/DELETE /tags/{id}/implications/{implied}` | the vocabulary |
+| `PUT/DELETE /nodes/{id}/tags/{tag}` | tag a thing (by the tag's id or handle) |
+| `POST /links`, `GET/PUT/DELETE /links/{id}` | links |
+| `POST /attributes`, `GET/PUT/DELETE /attributes/{id}` | attributes |
+| `GET /nodes/{id-or-handle}`, `GET /nodes/{id}/detail`, `…/tags`, `…/links`, `…/attributes` | any thing: lookup, and its effective tags, links and attributes with `inherited`, `implied` and `via` saying where each came from |
+| `POST /nodes/{id}/handles`, `DELETE /nodes/{id}/handles/{handle}` | handles and aliases |
+| `GET /search?q=…&kind=…` | the query language above, over tags, links and attributes only |
+
+People, groups, media and spans have no endpoints yet; spans will get the
+wholesale replace described under [Invariants](#invariants). Nor is there a
+seed or import path yet: a fresh catalog is empty until things are created
+through the API.
 
 ## The sample
 
-27 works, 43 recs, 316 spans over 310 files, 101 people, 27 groups, 180
-links, 452 handles. Chosen to exercise the design rather than to be representative:
+Built by the prototype and in git history until it is re-imported: 27 works,
+43 recs, 316 spans over 310 files, 101 people, 27 groups, 180 links, 452
+handles. Chosen to exercise the design rather than to be representative:
 
 - **Many recordings of one work.** Kreisleriana by Horowitz, Argerich and Ashkenazy. The Emperor Concerto on a modern piano (Ashkenazy/Solti) and a fortepiano (Tan/Norrington). Night and Day three times by Oscar Peterson. White Christmas by Crosby, Sinatra and Charlie Parker.
 - **Deep hierarchy.** The Ring as one work containing four operas, Walküre split into acts, scenes and numbers. Mahler's Fifth with five movements in three parts. Verdi's Dies irae with nine sub-sections.
@@ -299,9 +316,8 @@ links, 452 handles. Chosen to exercise the design rather than to be representati
 
 ## Authoring guide
 
-The contract for anyone, human or agent, adding music. The sample uses the
-TypeScript seed format; an import may use it too, or plain SQL against
-`data/amusic.sqlite`. Same rules either way.
+The contract for anyone, human or agent, adding music, whichever way the rows
+get in.
 
 **Start from the work.** Identify the composition, its structure, and every
 recording of it or of its parts among the source tracks. Never start from an
@@ -316,21 +332,21 @@ spellings as extra handles, normalised to `[a-z0-9_]`. Say "group", not
 "ensemble".
 
 **Comps.** Canonical title in the original language; catalog, opus, key,
-dates and nickname go in properties, not the title, unless the nickname is how
+dates and nickname go in attributes, not the title, unless the nickname is how
 the work is known. Children are the score's structure, as deep as the score
 warrants, never a level invented because a recording splits it that way; each
-child gets a `sort_order` (use `sortKeys(n)` for a fresh list).
+child gets a `sort_order` (a fractional-indexing key).
 `composed_by` links on the root; text authors as `words_by` with the label
 saying poet, librettist or lyricist; traditional material tagged `traditional`
 with no composer. One form tag, an era tag for classical, `key=`, `opus=`,
-`catalog=`, `composed=`, `language=` properties when known, plus theme and
+`catalog=`, `composed=`, `language=` attributes when known, plus theme and
 instrumentation tags that are not already implied. Movements carry their
 part-type tag and their own key when it differs.
 
 **Recs.** One per performance. The name is performers and year:
 `"Rattle / Berlin Philharmonic, 2002"`. People and groups attach by link:
 `conducted_by`, `performed_by`, `soloist`, `sung_by`, `led_by`, `narrated_by`,
-with instrument, voice type or character in the label. Properties:
+with instrument, voice type or character in the label. Attributes:
 `recorded=` for the session year, `label=`. Tags: `live` or `studio`, `hip` (historically informed performance) or
 `period_instruments`, `mono`, `cover`, `arrangement`, `excerpt`, `incomplete`
 plus `missing_tracks` when the library lacks parts, `reference_recording`
@@ -344,24 +360,23 @@ span after the first tagged `boundary_estimated`. One comp over several
 tracks: several spans with the same comp next to each other. Non-musical
 material that belongs to the performance: a span with no comp, a `name`, and
 one of `applause`, `spoken_intro`, `narration`, `intermission`, `tuning`,
-`encore`. Write a rec's spans in one go (`replaceRecSpans`) and let the
-triggers check you.
+`encore`. Write a rec's spans in one go and let the triggers check you.
 
 **Media.** One media row per file, with `name` = the track title,
 `duration_samples = round(totalTimeMs × sampleRate / 1000)`, codec and
 container from the iTunes kind, and `itunes_id`, `album`, `disc`, `track` and
-`released` as properties. The same performance on two albums is one rec; the
+`released` as attributes. The same performance on two albums is one rec; the
 second file gets a `same_performance_as` link to the first.
 
 **Honesty.** iTunes fields are evidence. Correct them and say so in `description`.
 Omit what you don't know. Tag what you guessed. Strip performer
 disambiguators from comp titles; they belong to the rec.
 
-**Format.** Prefer the seed format in `src/seed/types.ts` over raw SQL: one
-line per track, credits as `{ who, role, detail }` which the builder turns
-into links, tags and `key=value` properties in one `tags` list. The second
-import batch showed that raw SQL costs five to ten times the tokens for the
-same content.
+**Format.** Prefer a declarative seed format over raw SQL or one API call per
+row: one line per track, credits as `{ who, role, detail }` which a builder
+turns into links, tags and `key=value` attributes in one list. The prototype's
+`types.ts` (in git history) is the model. The second import batch showed that
+raw SQL costs five to ten times the tokens for the same content.
 
 ## Playback plan (not built)
 
@@ -415,7 +430,7 @@ declarative seed format is closer to one line per track. Agents should emit
 seed specs and let the builder make rows. The README-as-contract worked with
 triggers as the safety net. Noise is handled well when the agent is told it
 exists. The notes file it wrote was the most useful artefact for grading, and
-`scripts/check-import.ts` catches structure but not judgement.
+the grading script caught structure but not judgement.
 
 ## Open questions
 
@@ -423,7 +438,7 @@ exists. The notes file it wrote was the most useful artefact for grading, and
 - **Studio albums.** Is a pop studio album one rec with twelve spans (one session by the guide's definition) or twelve recs? The sample says twelve; the guide should decide.
 - **Era tags** are chronological and stylistic at once. Debussy in 1890 and Allegri in 1638 both needed a note. Either add stylistic tags or state that era means date.
 - **Handle curation.** People and groups take their seed keys as handles (`vpo`, `fs`, `part`); works have none unless given one. The import harness needs a rule for disambiguation (`bach` vs `cpe_bach`) and a review step, since handles are what people type.
-- **Link types and property keys as configuration.** `LINK_TYPES` (with allowed end kinds and inverse readings) and `PROPERTY_DEFS` (with value types) are TypeScript constants today. They should become a global schema configuration the database can check.
-- **Materialised effective tags.** The recursive CTEs are fine at this size; the Rust server may want a triggered `effective_tag` table for indexed search.
+- **Link kinds and attribute keys as configuration.** Allowed end kinds and inverse readings for each link kind, and value types for attribute keys, were TypeScript constants in the prototype; the server only has `NUMERIC_KEYS`. They should become a global schema configuration the server checks.
+- **Materialised effective tags.** The recursive CTEs are fine at this size; the server may want a triggered `effective_tag` table for indexed search.
 - **Cut points.** Estimated boundaries should be replaced by silence detection at import and a mark-while-listening tool in the UI.
-- **Comp identity across the import.** Matching twenty spellings of "Symphony No.5 in C minor, Op.67" to one comp is the harness's job; extra handles and the `itunes_id` property on media are its hooks.
+- **Comp identity across the import.** Matching twenty spellings of "Symphony No.5 in C minor, Op.67" to one comp is the harness's job; extra handles and the `itunes_id` attribute on media are its hooks.
