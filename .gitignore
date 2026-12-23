@@ -1,6 +1,0 @@
-AJGiTunes.zip
-data/*.xml
-data/*.json
-data/*.sqlite
-data/*.sqlite-*
-target/
