@@ -5,9 +5,11 @@ A music library built around **compositions and recordings**, not albums.
 Most music software treats the album as the unit and the track as the atom.
 Classical music has neither: a symphony has movements, an opera has acts and
 scenes, and the same work exists in many recordings, each worth having. This
-is a library that knows that, for a collection of about 12,000 tracks.
+is a library that knows that. It is meant for up to about 100,000 tracks, 500
+composers and 10,000 artists.
 
-The design is [`schema.sql`](schema.sql). There is no code yet.
+The design is [`schema.sql`](schema.sql). [`bench.py`](bench.py) searches a fake
+library of that size, and shows how the app should build its SQL.
 
 ## Music
 
@@ -57,39 +59,55 @@ tagging something *symphony* replaces an *orchestral* already there.
 was not. So a remark about a tag itself always needs an attribute: tag
 *symphony* with a bare *needs review* and every symphony needs review.
 
-## Querying
+## Searching
 
 The music and the performance are searched separately, so `year` on a comp is
 when it was written and `year` on a rec is when it was recorded.
 
-| view | |
-|---|---|
-| `comp_fact` | A comp's name and taggings, and those of every comp above it. |
-| `track_fact` | A track's title and taggings, and those of its rec. |
-| `track_plays` | The comps heard on a track, down to the smallest part. |
+- A comp has its own taggings, and those of every comp above it.
+- A track has its own taggings, and those of its rec. Not those of its comps.
+- A search finds comps for which every music condition holds, then the tracks
+  that play them, a part of them, or a whole that contains them. Those must also
+  meet every performance condition.
+- A bare word like `bernstein` can match a tag or a name on either side.
 
-Both fact views include implied tags. A search picks comps, takes the tracks
-that play them, and narrows those by performance. "Mahler, in a minor key,
-conducted by Solti after 1960, not live":
+There are no views. The app builds each query:
+
+1. It keeps all tags in memory, and turns each condition into a list of tag ids:
+   *minor* becomes the ids of *minor*, *C minor*, *C-sharp minor* and so on.
+2. It starts from the condition whose tags are used least, and walks from there
+   to comps or tracks. It tests the other conditions only on those.
+
+"Mahler, in a minor key, not live" comes out like this, with a JSON list of ids
+for each `:name`:
 
 ```sql
-SELECT t.path
-FROM playlist p JOIN track t ON t.id = p.track_id
-WHERE t.id IN (
-    SELECT track_id FROM track_plays
-    WHERE comp_id IN (SELECT comp_id FROM comp_fact WHERE attr = 'composer' AND value LIKE '%mahler%')
-      AND comp_id IN (SELECT comp_id FROM comp_fact WHERE attr = 'key' AND value = 'minor'))
-  AND t.id IN     (SELECT track_id FROM track_fact WHERE attr = 'conductor' AND value LIKE '%solti%')
-  AND t.id IN     (SELECT track_id FROM track_fact WHERE attr = 'year' AND value > 1960)
-  AND t.id NOT IN (SELECT track_id FROM track_fact WHERE attr IS NULL AND value = 'live')
-ORDER BY p.seq;
+WITH RECURSIVE
+base(id) AS (            -- everything by Mahler, and its parts
+  SELECT node_id FROM tagging
+  WHERE attr_id = :composer AND tag_id IN (SELECT value FROM json_each(:mahler))
+  UNION SELECT c.id FROM base CROSS JOIN comp c ON c.parent_id = base.id),
+heard(id) AS (           -- the minor ones, and what contains them
+  SELECT id FROM base b WHERE EXISTS (
+    WITH RECURSIVE a(id) AS (
+      SELECT b.id UNION ALL
+      SELECT c.parent_id FROM a CROSS JOIN comp c ON c.id = a.id WHERE c.parent_id IS NOT NULL)
+    SELECT 1 FROM a CROSS JOIN tagging g ON g.node_id = a.id
+    WHERE g.attr_id = :key AND +g.tag_id IN (SELECT value FROM json_each(:minor)))
+  UNION SELECT c.parent_id FROM heard CROSS JOIN comp c ON c.id = heard.id WHERE c.parent_id IS NOT NULL)
+SELECT DISTINCT t.id
+FROM heard CROSS JOIN track_comp tc ON tc.comp_id = heard.id CROSS JOIN track t ON t.id = tc.track_id
+WHERE NOT EXISTS (SELECT 1 FROM tagging g WHERE g.node_id IN (t.id, t.rec_id)
+                  AND g.attr_id IS NULL AND +g.tag_id IN (SELECT value FROM json_each(:live)));
 ```
 
-A bare word like `bernstein` could be either, so the app looks on both sides.
+`CROSS JOIN` and `+` hold SQLite to that order. Without them it can pick plans
+hundreds of times slower.
 
-The view `playlist` puts tracks in listening order: by composer, then the
-work's year, then work, then rec, then position in the rec. Movements never play
-out of order, and two recordings of a work never interleave.
+**Listening order.** By composer, then the work's year, then work, then rec, then
+position in the rec. A rec stays together, filed under the first work it plays.
+So movements never play out of order, and two recordings of a work never
+interleave.
 
 ## Ids
 
@@ -108,7 +126,8 @@ millisecond. They are case-sensitive: don't use them as file names on a Mac.
 
 - A disc with two symphonies is two recs. A pop album or a live set is one rec,
   and plays in its own order.
-- A comp's `composer` and `year` go on the work, where `playlist` looks for them.
+- A comp's `composer` and `year` go on the work, where
+  the listening order looks for them.
 - Tag people only *person* or *group*. Tag Bernstein *composer*, and everything
   he conducted matches it.
 - Tag names are unique: *John Williams (guitarist)*.
