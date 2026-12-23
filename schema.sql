@@ -1,6 +1,6 @@
 -- amusic: compositions, recordings, tags. SQLite.
 -- Each connection must also run: PRAGMA foreign_keys = ON;
--- Ids are made by the app, e.g. cmp_VefX9kArbg1hm1w: see README.
+-- Ids are made by the app, e.g. cmp_0VefX9kArbg1hm1w: see README.
 
 -- A piece of music, or a part of one: opera > act > scene. No parent = a "work".
 CREATE TABLE comp (
@@ -51,14 +51,16 @@ CREATE TABLE tag (
   notes     TEXT
 ) STRICT;
 
--- In what capacity it is said: composer, key, bpm. Set the last three before use;
--- existing taggings are not rechecked.
+-- In what capacity it is said: composer, key, bpm. The rules are checked when a
+-- tagging is added; changing them later doesn't recheck old ones.
 CREATE TABLE attr (
   id         TEXT PRIMARY KEY CHECK (id GLOB 'atr_*'),
-  name       TEXT NOT NULL UNIQUE CHECK (name <> 'name'),  -- see track_fact
+  name       TEXT NOT NULL UNIQUE CHECK (name <> 'name'),  -- see node_fact
   applies_to TEXT NOT NULL,             -- id prefixes: 'cmp', 'cmp,rec'
   type       TEXT NOT NULL CHECK (type IN ('tag', 'text', 'number')),
-  single     INTEGER NOT NULL CHECK (single IN (0, 1))     -- one value per node?
+  within_tag TEXT REFERENCES tag(id),   -- values must imply this tag: composer, person
+  single     INTEGER NOT NULL CHECK (single IN (0, 1)),    -- one value per node?
+  CHECK (within_tag IS NULL OR type = 'tag')
 ) STRICT;
 
 -- node [attr] = tag or value. A node is a comp, rec, track or tag.
@@ -98,6 +100,9 @@ CREATE TRIGGER tagging_insert BEFORE INSERT ON tagging BEGIN
     FROM attr WHERE id = NEW.attr_id AND type <> CASE
       WHEN NEW.tag_id IS NOT NULL THEN 'tag' WHEN typeof(NEW.value) = 'text' THEN 'text'
       WHEN typeof(NEW.value) IN ('integer', 'real') THEN 'number' ELSE '' END;
+  SELECT RAISE(ABORT, 'tagging: attr does not accept this tag')
+    FROM attr WHERE id = NEW.attr_id AND within_tag IS NOT NULL AND NOT EXISTS
+     (SELECT 1 FROM tag_implies WHERE tag_id = NEW.tag_id AND implied_id = within_tag);
   SELECT RAISE(ABORT, 'tagging: a tag cannot imply itself')
    WHERE NEW.attr_id IS NULL AND EXISTS
      (SELECT 1 FROM tag_implies WHERE tag_id = NEW.tag_id AND implied_id = NEW.node_id);
@@ -133,33 +138,34 @@ WITH RECURSIVE up(comp_id, ancestor_id) AS (
 )
 SELECT comp_id, ancestor_id FROM up;
 
--- The nodes that describe a track: itself, its rec, the comps it plays, all they
--- contain, and all that contain them.
-CREATE VIEW track_node(track_id, node_id) AS
-SELECT id, id FROM track
-UNION
-SELECT id, rec_id FROM track
-UNION
-SELECT tc.track_id, w.ancestor_id FROM track_comp tc JOIN comp_within w ON w.comp_id = tc.comp_id
-UNION
-SELECT tc.track_id, w.comp_id FROM track_comp tc JOIN comp_within w ON w.ancestor_id = tc.comp_id;
-
--- Everything searchable about a track. attr is NULL for a plain tag, and 'name' for
--- the names of its nodes. value is a tag's name, implied tags included, or a literal.
-CREATE VIEW track_fact(track_id, attr, value) AS
-WITH n AS MATERIALIZED (SELECT track_id, node_id FROM track_node)  -- compute once; faster
-SELECT n.track_id, a.name, t.name
-  FROM n JOIN tagging g ON g.node_id = n.node_id
-  JOIN tag_implies i ON i.tag_id = g.tag_id JOIN tag t ON t.id = i.implied_id
+-- The facts of a node itself. attr is NULL for a plain tag, and 'name' for the
+-- node's name. value is a tag's name, implied tags included, or a literal.
+CREATE VIEW node_fact(node_id, attr, value) AS
+SELECT g.node_id, a.name, +t.name  -- the + avoids a bad index choice for value > 1960
+  FROM tagging g JOIN tag_implies i ON i.tag_id = g.tag_id JOIN tag t ON t.id = i.implied_id
   LEFT JOIN attr a ON a.id = g.attr_id
-UNION
-SELECT n.track_id, a.name, g.value
-  FROM n JOIN tagging g ON g.node_id = n.node_id JOIN attr a ON a.id = g.attr_id
+UNION ALL
+SELECT g.node_id, a.name, g.value FROM tagging g JOIN attr a ON a.id = g.attr_id
  WHERE g.value IS NOT NULL
-UNION
-SELECT n.track_id, 'name', node.name FROM n JOIN node ON node.id = n.node_id;
+UNION ALL
+SELECT id, 'name', name FROM node;
 
--- Every track in listening order: composer, year composed, work, rec, position.
+-- A comp has its own facts and those of every comp above it.
+CREATE VIEW comp_fact(comp_id, attr, value) AS
+SELECT w.comp_id, f.attr, f.value FROM comp_within w JOIN node_fact f ON f.node_id = w.ancestor_id;
+
+-- A track has its own facts and those of its rec. Not those of the comps it plays.
+CREATE VIEW track_fact(track_id, attr, value) AS
+SELECT t.id, f.attr, f.value FROM track t JOIN node_fact f ON f.node_id = t.id
+UNION ALL
+SELECT t.id, f.attr, f.value FROM track t JOIN node_fact f ON f.node_id = t.rec_id;
+
+-- The comps heard on a track: those it plays, and everything they contain.
+CREATE VIEW track_plays(track_id, comp_id) AS
+SELECT DISTINCT tc.track_id, w.comp_id
+  FROM track_comp tc JOIN comp_within w ON w.ancestor_id = tc.comp_id;
+
+-- Every track in listening order: composer, the work's year, work, rec, position.
 -- A rec stays together, filed under the first work it plays.
 CREATE VIEW playlist(seq, track_id, rec_id, work_id) AS
 WITH opening AS (
@@ -172,13 +178,13 @@ WITH opening AS (
             FROM tagging g JOIN attr a ON a.id = g.attr_id JOIN tag t ON t.id = g.tag_id
            WHERE g.node_id = w.id AND a.name = 'composer') AS composer,
          (SELECT min(g.value) FROM tagging g JOIN attr a ON a.id = g.attr_id
-           WHERE g.node_id = w.id AND a.name = 'composed') AS composed
+           WHERE g.node_id = w.id AND a.name = 'year') AS year
   FROM opening o
   JOIN comp_within cw ON cw.comp_id = o.comp_id
   CROSS JOIN comp w ON w.id = cw.ancestor_id AND w.parent_id IS NULL  -- CROSS pins the join order; much faster
   WHERE o.n = 1
 )
-SELECT row_number() OVER (ORDER BY f.composer NULLS LAST, f.composed NULLS LAST, f.work, f.work_id,
+SELECT row_number() OVER (ORDER BY f.composer NULLS LAST, f.year NULLS LAST, f.work, f.work_id,
                                    r.name, r.id, t.position),
        t.id, r.id, f.work_id
 FROM track t JOIN rec r ON r.id = t.rec_id LEFT JOIN filed f ON f.rec_id = r.id;

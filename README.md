@@ -32,9 +32,10 @@ value. A node is a comp, rec, track or tag.
 |---|---|---|
 | Symphony No. 5 | | *symphony* |
 | Symphony No. 5 | composer | *Gustav Mahler* |
-| Symphony No. 5 | composed | 1902 |
+| Symphony No. 5 | year | 1902 |
 | Trauermarsch | key | *C-sharp minor* |
 | Solti / Chicago, 1970 | conductor | *Georg Solti* |
+| Solti / Chicago, 1970 | year | 1970 |
 | *symphony* | | *orchestral* |
 | *C-sharp minor* | | *minor* |
 | *Gustav Mahler* | | *person* |
@@ -42,8 +43,10 @@ value. A node is a comp, rec, track or tag.
 
 A **tag** (in italics) is what is said; an **attribute** is in what capacity.
 Each attribute declares which kinds of node it applies to, whether its value is
-a tag, text or a number, and whether a node can have more than one. Use a tag
-for anything you might browse by, and text for one-offs like `BWV 988`.
+a tag, text or a number, and whether a node can have more than one. It can also
+name a tag that every value must imply: `composer` takes only a *person*, so
+`composer` = *symphony* is refused. Use a tag for anything you might browse by,
+and text for one-offs like `BWV 988`.
 
 **No attribute means "is a", and it chains.** A symphony is orchestral, so
 Symphony No. 5 is too. That is worked out when queried; only the most specific
@@ -56,35 +59,46 @@ was not. So a remark about a tag itself always needs an attribute: tag
 
 ## Querying
 
-A track is described by its own taggings and name, and those of its rec, of the
-comps it plays, of everything those contain, and of everything that contains
-them. The view `track_fact` lists all of this, implied tags included.
+The music and the performance are searched separately, so `year` on a comp is
+when it was written and `year` on a rec is when it was recorded.
 
-A search is a set of conditions on `track_fact`; the result is a playlist.
-"Mahler, conducted by Solti, in a minor key, not live":
+| view | |
+|---|---|
+| `comp_fact` | A comp's name and taggings, and those of every comp above it. |
+| `track_fact` | A track's title and taggings, and those of its rec. |
+| `track_plays` | The comps heard on a track, down to the smallest part. |
+
+Both fact views include implied tags. A search picks comps, takes the tracks
+that play them, and narrows those by performance. "Mahler, in a minor key,
+conducted by Solti after 1960, not live":
 
 ```sql
 SELECT t.path
 FROM playlist p JOIN track t ON t.id = p.track_id
-WHERE t.id IN     (SELECT track_id FROM track_fact WHERE value LIKE '%mahler%')
+WHERE t.id IN (
+    SELECT track_id FROM track_plays
+    WHERE comp_id IN (SELECT comp_id FROM comp_fact WHERE attr = 'composer' AND value LIKE '%mahler%')
+      AND comp_id IN (SELECT comp_id FROM comp_fact WHERE attr = 'key' AND value = 'minor'))
   AND t.id IN     (SELECT track_id FROM track_fact WHERE attr = 'conductor' AND value LIKE '%solti%')
-  AND t.id IN     (SELECT track_id FROM track_fact WHERE attr = 'key' AND value = 'minor')
+  AND t.id IN     (SELECT track_id FROM track_fact WHERE attr = 'year' AND value > 1960)
   AND t.id NOT IN (SELECT track_id FROM track_fact WHERE attr IS NULL AND value = 'live')
 ORDER BY p.seq;
 ```
 
-The view `playlist` puts tracks in listening order: by composer, then year
-composed, then work, then rec, then position in the rec. Movements never play
+A bare word like `bernstein` could be either, so the app looks on both sides.
+
+The view `playlist` puts tracks in listening order: by composer, then the
+work's year, then work, then rec, then position in the rec. Movements never play
 out of order, and two recordings of a work never interleave.
 
 ## Ids
 
-`cmp_VefX9kArbg1hm1w`: a type, then 15 base62 characters.
+`cmp_0VefX9kArbg1hm1w`: 20 characters, a type and then base62.
 
 | part | size | |
 |---|---|---|
 | type | 3 letters and `_` | `cmp` `rec` `trk` `tag` `atr` |
-| time | 7 characters | Unix milliseconds, zero-padded. Lasts until 2081. |
+| time | 8 characters | Unix milliseconds, zero-padded. Lasts for 6,900 years. |
 | random | 8 characters | 47.6 bits, from a secure source |
 
 The alphabet is `0-9A-Za-z`, in that order, so ids sort by creation time to the
@@ -94,9 +108,7 @@ millisecond. They are case-sensitive: don't use them as file names on a Mac.
 
 - A disc with two symphonies is two recs. A pop album or a live set is one rec,
   and plays in its own order.
-- `composer` and `composed` go on the work, where `playlist` looks for them.
-- The year goes in `composed` on a comp and `recorded` on a rec, never a shared
-  `year`: a track has the facts of both.
+- A comp's `composer` and `year` go on the work, where `playlist` looks for them.
 - Tag people only *person* or *group*. Tag Bernstein *composer*, and everything
   he conducted matches it.
 - Tag names are unique: *John Williams (guitarist)*.
