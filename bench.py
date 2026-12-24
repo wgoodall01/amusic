@@ -25,7 +25,7 @@ def new_id(kind):
 
 
 # A condition is (side, attr, op, value, negate).
-#   side  "comp" or "rec"; or "word", which looks for value in every tag and name
+#   side  "comp", "rec" or "release"; or "word", which looks for value in every tag and name
 #   attr  an attribute's name, or None for a plain tag
 #   op    "=" with a tag's name, or a comparison with a number
 class App:
@@ -105,7 +105,11 @@ class App:
                 UNION SELECT id FROM track WHERE title LIKE {like}
                 UNION SELECT node_id FROM tagging WHERE tag_id IN {tags} AND node_id GLOB 'trk_*'
                 UNION SELECT t.id FROM (SELECT node_id AS id FROM tagging WHERE tag_id IN {tags} AND node_id GLOB 'rec_*'
-                                        UNION SELECT id FROM rec WHERE name LIKE {like}) r
+                                        UNION SELECT id FROM rec WHERE name LIKE {like}
+                                        UNION SELECT rr.rec_id FROM (
+                                            SELECT node_id AS id FROM tagging WHERE tag_id IN {tags} AND node_id GLOB 'rel_*'
+                                            UNION SELECT id FROM release WHERE name LIKE {like}) x
+                                        CROSS JOIN release_rec rr ON rr.release_id = x.id) r
                       CROSS JOIN track t ON t.rec_id = r.id)""")
             tests.append(f"+t.id {'NOT ' if negate else ''}IN w{n}")
             if not negate:
@@ -115,9 +119,20 @@ class App:
         start = cs[0] if cs and not cs[0]["negate"] else None
         comp_conds = [c for c in cs if c["side"] == "comp"]
         tests += [test(c, "t.id, t.rec_id") for c in cs if c["side"] == "rec" and c is not start]
+        rel_conds = [c for c in cs if c["side"] == "release"]
+        if rel_conds:  # recs on a release that meets all of them
+            c = rel_conds[0]
+            by_tag = c["tags"] and not c["negate"]
+            base = f"(SELECT g.node_id AS id FROM tagging g WHERE {where(c)})" if by_tag else "release"
+            rest = [test(c, "x.id") for c in rel_conds[1 if by_tag else 0:]]
+            ctes.append(f"""released(id) AS MATERIALIZED (
+                SELECT DISTINCT rr.rec_id FROM {base} x CROSS JOIN release_rec rr ON rr.release_id = x.id
+                WHERE {' AND '.join(rest) or '1'})""")
+            if start is not c:
+                tests.append("+t.rec_id IN released")
         source = f"{words[0]} CROSS JOIN track t ON t.id = {words[0]}.id" if words else "track t"
-        if start and start["side"] == "rec":
-            ctes.append(f"start(id) AS (SELECT g.node_id FROM tagging g WHERE {where(start)})")
+        if start and start["side"] != "comp":
+            ctes.append(f"start(id) AS ({'SELECT id FROM released' if start['side'] == 'release' else f'SELECT g.node_id FROM tagging g WHERE {where(start)}'})")
             ctes.append(f"""ok(id) AS MATERIALIZED (
                 SELECT t.id FROM (SELECT t.id FROM start CROSS JOIN track t ON t.rec_id = start.id
                                   UNION SELECT t.id FROM start CROSS JOIN track t ON t.id = start.id) s
@@ -138,24 +153,34 @@ class App:
         ctes.append(f"""result AS MATERIALIZED (
             SELECT DISTINCT t.id, t.rec_id, t.position FROM {source} WHERE {' AND '.join(tests) or '1'})""")
 
-        # Listening order: each rec is filed under the first work it plays.
-        composer, year = param(self.attrs["composer"]), param(self.attrs["year"])
+        # Listening order: file each rec under its earliest release with an artist, or
+        # else under the first work it plays.
+        composer, artist, year = (param(self.attrs[a]) for a in ("composer", "artist", "year"))
+        who = lambda node, attr: (f"(SELECT min(coalesce(t.sort_name, t.name)) FROM tagging g CROSS JOIN tag t ON t.id = g.tag_id "
+                                  f"WHERE g.node_id = {node} AND g.attr_id = {attr})")
+        when = lambda node: f"(SELECT min(value) FROM tagging WHERE node_id = {node} AND attr_id = {year})"
+        ctes.append(f"""home AS MATERIALIZED (
+            SELECT rr.rec_id, rr.release_id AS id, rr.position FROM (SELECT DISTINCT rec_id FROM result) r
+            CROSS JOIN release_rec rr ON rr.rec_id = r.rec_id AND rr.release_id = (
+                SELECT x.release_id FROM release_rec x WHERE x.rec_id = r.rec_id
+                AND EXISTS (SELECT 1 FROM tagging g WHERE g.node_id = x.release_id AND g.attr_id = {artist})
+                ORDER BY {when('x.release_id')} NULLS LAST, x.release_id LIMIT 1))""")
         ctes.append("""first(rec_id, id, parent_id, name) AS (
-            SELECT r.rec_id, c.id, c.parent_id, c.name FROM (SELECT DISTINCT rec_id FROM result) r
+            SELECT r.rec_id, c.id, c.parent_id, c.name FROM (SELECT rec_id FROM result EXCEPT SELECT rec_id FROM home) r
             CROSS JOIN comp c ON c.id = (
                 SELECT tc.comp_id FROM track t CROSS JOIN track_comp tc ON tc.track_id = t.id
                 WHERE t.rec_id = r.rec_id ORDER BY t.position, tc.position LIMIT 1)
             UNION ALL SELECT f.rec_id, c.id, c.parent_id, c.name FROM first f CROSS JOIN comp c ON c.id = f.parent_id)""")
         ctes.append(f"""filed AS MATERIALIZED (
-            SELECT rec_id, id AS work_id, name AS work,
-                (SELECT min(coalesce(t.sort_name, t.name)) FROM tagging g CROSS JOIN tag t ON t.id = g.tag_id
-                  WHERE g.node_id = first.id AND g.attr_id = {composer}) AS composer,
-                (SELECT min(value) FROM tagging WHERE node_id = first.id AND attr_id = {year}) AS year
-            FROM first WHERE parent_id IS NULL)""")
+            SELECT rec_id, {who('first.id', composer)} AS who, {when('first.id')} AS year, name, id, NULL AS position
+            FROM first WHERE parent_id IS NULL
+            UNION ALL
+            SELECT home.rec_id, {who('home.id', artist)}, {when('home.id')}, release.name, home.id, home.position
+            FROM home CROSS JOIN release ON release.id = home.id)""")
         return "WITH RECURSIVE " + ",\n".join(ctes) + """
             SELECT result.id FROM result JOIN rec ON rec.id = result.rec_id
             LEFT JOIN filed f ON f.rec_id = result.rec_id
-            ORDER BY f.composer NULLS LAST, f.year NULLS LAST, f.work, f.work_id, rec.name, rec.id, result.position""", params
+            ORDER BY f.who NULLS LAST, f.year NULLS LAST, f.name, f.id, f.position, rec.name, rec.id, result.position""", params
 
     def search(self, conds):
         return [r[0] for r in self.db.execute(*self.sql(conds))]
@@ -180,20 +205,28 @@ class Check:
         self.taggings = defaultdict(list)
         for n, a, t, v in q("SELECT node_id, attr_id, tag_id, value FROM tagging"):
             self.taggings[n].append((attr.get(a), t, v))
+        self.release = dict(q("SELECT id, name FROM release"))
+        self.on = defaultdict(list)
+        for x, pos, r in q("SELECT release_id, position, rec_id FROM release_rec"):
+            self.on[r].append((x, pos))
         self.implied, self.own = {}, {}
         opening = {}
         for t, (r, pos, _) in self.track.items():
             if self.plays[t] and (r not in opening or pos < opening[r][0]):
                 opening[r] = (pos, self.plays[t][0])
         last = (1, 0)
+        who = lambda n, attr: min(((0, self.tag[t][1] or self.tag[t][0]) for a, t, _ in self.taggings[n] if a == attr), default=last)
+        when = lambda n: min(((0, v) for a, _, v in self.taggings[n] if a == "year"), default=last)
         self.order = {}
         for r, name in self.rec.items():
-            key = (last, last, "", "")
-            if r in opening:
+            key = (last, last, "", "", 0)
+            albums = [(when(x), x, pos) for x, pos in self.on[r] if who(x, "artist") != last]
+            if albums:
+                year, x, pos = min(albums)
+                key = (who(x, "artist"), year, self.release[x], x, pos)
+            elif r in opening:
                 w = self.above(opening[r][1])[-1]
-                who = [self.tag[t][1] or self.tag[t][0] for a, t, _ in self.taggings[w] if a == "composer"]
-                when = [v for a, _, v in self.taggings[w] if a == "year"]
-                key = ((0, min(who)) if who else last, (0, min(when)) if when else last, self.comp[w][1], w)
+                key = (who(w, "composer"), when(w), self.comp[w][1], w, 0)
             self.order[r] = key + (name, r)
 
     def above(self, c):
@@ -230,13 +263,17 @@ class Check:
                                  for n in nodes for a, v in self.facts(n))
 
         by_side = lambda s: [c for c in conds if c[0] == s]
-        comp_ok, word_comp, rec_ok, out = {}, {}, {}, []
+        comp_ok, word_comp, rec_ok, rel_ok, out = {}, {}, {}, {}, []
         for t, (r, pos, title) in self.track.items():
-            heard = None
             if by_side("rec"):
                 if self.taggings.get(t) or r not in rec_ok:
                     rec_ok[r] = all(holds(c, (t, r), ()) for c in by_side("rec"))
                 if not rec_ok[r]:
+                    continue
+            if by_side("release"):
+                if r not in rel_ok:
+                    rel_ok[r] = any(all(holds(c, (x,), ()) for c in by_side("release")) for x, _ in self.on[r])
+                if not rel_ok[r]:
                     continue
             if by_side("comp"):
                 for p in self.plays[t]:
@@ -246,7 +283,8 @@ class Check:
                     continue
             ok = True
             for c in by_side("word"):
-                found = holds(c, (t, r), (title, self.rec[r]))
+                albums = [x for x, _ in self.on[r]]
+                found = holds(c, (t, r, *albums), (title, self.rec[r], *(self.release[x] for x in albums)))
                 for p in self.plays[t]:
                     if (c, p) not in word_comp:
                         nodes = set(self.above(p) + self.below(p))
@@ -278,7 +316,7 @@ def build(tracks=100_000, composers=500, artists=10_000):
             tagging(id, None, tags[t])
         return id
 
-    for t in ("artist", "classical", "musical key", "minor", "major", "live", "studio", "mono"):
+    for t in ("artist", "classical", "musical key", "minor", "major", "live", "studio", "mono", "popular", "album", "compilation"):
         tag(t)
     for t in ("orchestral", "chamber", "vocal"):
         tag(t, "classical")
@@ -291,13 +329,15 @@ def build(tracks=100_000, composers=500, artists=10_000):
     attrs = {}
     for name, on, type, within, single in (
         ("composer", "cmp", "tag", "person", 0), ("key", "cmp", "tag", "musical key", 1),
-        ("catalog", "cmp", "text", None, 0), ("year", "cmp,rec", "number", None, 1),
-        ("conductor", "rec", "tag", "person", 0), ("performer", "rec", "tag", "artist", 0)):
+        ("catalog", "cmp", "text", None, 0), ("year", "cmp,rec,rel", "number", None, 1),
+        ("conductor", "rec", "tag", "person", 0), ("performer", "rec", "tag", "artist", 0),
+        ("artist", "rel", "tag", "artist", 0)):
         attrs[name] = new_id("atr")
         db.execute("INSERT INTO attr(id, name, applies_to, type, within_tag, single) VALUES (?, ?, ?, ?, ?, ?)",
                    (attrs[name], name, on, type, tags.get(within), single))
     works = []
-    for w in range(tracks * 15 // 100):
+    classical = tracks * 3 // 4
+    for w in range(classical * 15 // 100):
         work = new_id("cmp")
         db.execute("INSERT INTO comp(id, name) VALUES (?, ?)", (work, f"Work {w}"))
         tagging(work, "composer", often_first(who))
@@ -313,7 +353,7 @@ def build(tracks=100_000, composers=500, artists=10_000):
         works.append((work, parts))
     people = [a for i, a in enumerate(act) if i % 5]
     n = 0
-    while n < tracks:
+    while n < classical:
         rec = new_id("rec")
         db.execute("INSERT INTO rec(id, name) VALUES (?, ?)", (rec, f"Recording {n}"))
         tagging(rec, "conductor", often_first(people))
@@ -327,6 +367,43 @@ def build(tracks=100_000, composers=500, artists=10_000):
             db.execute("INSERT INTO track(id, rec_id, position, path, title) VALUES (?, ?, ?, ?, ?)", (t, rec, i, f"/{t}", f"File {i}"))
             db.execute("INSERT INTO track_comp VALUES (?, 1, ?)", (t, comp))
             n += 1
+
+    def release(name, kind, year, recs, artist=None):
+        id = new_id("rel")
+        db.execute("INSERT INTO release(id, name) VALUES (?, ?)", (id, name))
+        tagging(id, None, tags[kind])
+        tagging(id, "year", value=year)
+        if artist:
+            tagging(id, "artist", artist)
+        db.executemany("INSERT INTO release_rec VALUES (?, ?, ?)", [(id, i, r) for i, r in enumerate(recs)])
+
+    songs, sung, albums = [], [], 0
+    for i in range(tracks // 10):
+        songs.append(new_id("cmp"))
+        db.execute("INSERT INTO comp(id, name) VALUES (?, ?)", (songs[-1], f"Song {i}"))
+        tagging(songs[-1], "composer", often_first(who))
+        tagging(songs[-1], None, tags["popular"])
+        tagging(songs[-1], "year", value=rnd.randint(1920, 2020))
+    while n < tracks:
+        artist, year, recs = often_first(act), rnd.randint(1950, 2020), []
+        for song in rnd.sample(songs, 12):
+            recs.append(new_id("rec"))
+            db.execute("INSERT INTO rec(id, name) VALUES (?, ?)", (recs[-1], f"Recording {n}"))
+            tagging(recs[-1], "performer", artist)
+            tagging(recs[-1], None, tags[rnd.choice(("live", "studio", "studio"))])
+            tagging(recs[-1], "year", value=year)
+            t = new_id("trk")
+            db.execute("INSERT INTO track(id, rec_id, position, path, title) VALUES (?, ?, 0, ?, ?)", (t, recs[-1], f"/{t}", f"File {n}"))
+            db.execute("INSERT INTO track_comp VALUES (?, 1, ?)", (t, song))
+            n += 1
+        sung += recs
+        albums += 1
+        if rnd.random() < 0.9:  # some are on no release
+            release(f"Album {albums}", "album", year, recs, artist)
+        if rnd.random() < 0.2:
+            release(f"Album {albums} (Deluxe)", "album", year + 1, recs + rnd.sample(sung[:-12] or [], min(3, len(sung) - 12)), artist)
+        if rnd.random() < 0.2:
+            release(f"Hits {albums}", "compilation", rnd.randint(1980, 2020), rnd.sample(sung, 12))
     db.commit()
     return db
 
@@ -336,6 +413,8 @@ def random_search(check, rnd, tracks):
     t = rnd.choice(tracks)
     comp = check.plays[t][0]
     facts = [("rec", f) for f in check.facts(check.track[t][0])] + [("comp", f) for c in check.above(comp) for f in check.facts(c)]
+    for x, _ in check.on[check.track[t][0]][:1]:
+        facts += [("release", f) for f in check.facts(x)] * 2
     conds = []
     for side, (attr, value) in rnd.sample(facts, min(len(facts), rnd.randint(1, 9))):
         if attr == "year":
@@ -358,6 +437,9 @@ EXAMPLES = {
         ("rec", "year", ">", 1960, 0), ("rec", None, "=", "live", 1)],
     "artist, classical, studio": [
         ("rec", "performer", "=", "Artist 40", 0), ("comp", None, "=", "classical", 0), ("rec", None, "=", "studio", 0)],
+    "one album artist": [("release", "artist", "=", "Artist 40", 0)],
+    "live, on a compilation after 1990": [
+        ("rec", None, "=", "live", 0), ("release", None, "=", "compilation", 0), ("release", "year", ">", 1990, 0)],
     "ten broad conditions": [
         ("comp", None, "=", "classical", 0), ("comp", None, "=", "orchestral", 0), ("comp", "key", "=", "minor", 0),
         ("comp", "composer", "=", "person", 0), ("comp", "year", ">", 1700, 0), ("comp", "year", "<", 1950, 0),
@@ -373,7 +455,7 @@ def main():
     t = clock()
     db = build()
     taken = clock() - t
-    size = {x: db.execute(f"SELECT count(*) FROM {x}").fetchone()[0] for x in ("track", "comp", "rec", "tag", "tagging")}
+    size = {x: db.execute(f"SELECT count(*) FROM {x}").fetchone()[0] for x in ("track", "comp", "rec", "release", "tag", "tagging")}
     print("built", ", ".join(f"{n:,} {x}s" for x, n in size.items()), f"in {taken:.0f}s")
     t = clock()
     app = App(db)

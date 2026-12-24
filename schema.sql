@@ -1,4 +1,4 @@
--- amusic: compositions, recordings, tags. SQLite.
+-- amusic: compositions, recordings, releases, tags. SQLite.
 -- Each connection must also run: PRAGMA foreign_keys = ON;
 -- Ids are made by the app, e.g. cmp_0VefX9kArbg1hm1w: see README.
 
@@ -41,6 +41,21 @@ CREATE TABLE track_comp (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX track_comp_comp ON track_comp(comp_id);
 
+-- An album, single, EP or compilation: recs in order. A rec can be on several
+-- releases, or none.
+CREATE TABLE release (
+  id    TEXT PRIMARY KEY CHECK (id GLOB 'rel_*'),
+  name  TEXT NOT NULL,
+  notes TEXT
+) STRICT;
+CREATE TABLE release_rec (
+  release_id TEXT NOT NULL REFERENCES release(id) ON DELETE CASCADE,
+  position   INTEGER NOT NULL,
+  rec_id     TEXT NOT NULL REFERENCES rec(id) ON DELETE CASCADE,
+  PRIMARY KEY (release_id, position),
+  UNIQUE (rec_id, release_id)
+) STRICT, WITHOUT ROWID;
+
 -- Tagging ------------------------------------------------------------------
 
 -- Something to say about other things: symphony, E major, live, Gustav Mahler.
@@ -56,14 +71,14 @@ CREATE TABLE tag (
 CREATE TABLE attr (
   id         TEXT PRIMARY KEY CHECK (id GLOB 'atr_*'),
   name       TEXT NOT NULL UNIQUE,
-  applies_to TEXT NOT NULL,             -- id prefixes: 'cmp', 'cmp,rec'
+  applies_to TEXT NOT NULL,             -- id prefixes: 'cmp', 'cmp,rec,rel'
   type       TEXT NOT NULL CHECK (type IN ('tag', 'text', 'number')),
   within_tag TEXT REFERENCES tag(id),   -- values must imply this tag: composer, person
   single     INTEGER NOT NULL CHECK (single IN (0, 1)),    -- one value per node?
   CHECK (within_tag IS NULL OR type = 'tag')
 ) STRICT;
 
--- node [attr] = tag or value. A node is a comp, rec, track or tag.
+-- node [attr] = tag or value. A node is a comp, rec, track, release or tag.
 -- No attr means "is a", and it chains: a comp tagged symphony is orchestral if the
 -- tag symphony is tagged orchestral.
 CREATE TABLE tagging (
@@ -83,7 +98,8 @@ CREATE INDEX tagging_tag ON tagging(tag_id, attr_id, node_id);
 CREATE TRIGGER tagging_insert BEFORE INSERT ON tagging BEGIN
   SELECT RAISE(ABORT, 'tagging: no such node') WHERE NOT EXISTS (
     SELECT 1 FROM comp WHERE id = NEW.node_id UNION ALL SELECT 1 FROM rec WHERE id = NEW.node_id UNION ALL
-    SELECT 1 FROM track WHERE id = NEW.node_id UNION ALL SELECT 1 FROM tag WHERE id = NEW.node_id);
+    SELECT 1 FROM track WHERE id = NEW.node_id UNION ALL SELECT 1 FROM release WHERE id = NEW.node_id UNION ALL
+    SELECT 1 FROM tag WHERE id = NEW.node_id);
   SELECT RAISE(ABORT, 'tagging: attr does not apply to this kind of node')
     FROM attr WHERE id = NEW.attr_id AND NOT instr(applies_to, substr(NEW.node_id, 1, 3));
   SELECT RAISE(ABORT, 'tagging: wrong type of value for attr')
@@ -123,7 +139,8 @@ CREATE TRIGGER tagging_update BEFORE UPDATE ON tagging BEGIN
 END;
 
 -- node_id can't be a foreign key, so clean up by hand.
-CREATE TRIGGER comp_delete  AFTER DELETE ON comp  BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
-CREATE TRIGGER rec_delete   AFTER DELETE ON rec   BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
-CREATE TRIGGER track_delete AFTER DELETE ON track BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
-CREATE TRIGGER tag_delete   AFTER DELETE ON tag   BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
+CREATE TRIGGER comp_delete    AFTER DELETE ON comp    BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
+CREATE TRIGGER rec_delete     AFTER DELETE ON rec     BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
+CREATE TRIGGER track_delete   AFTER DELETE ON track   BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
+CREATE TRIGGER release_delete AFTER DELETE ON release BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
+CREATE TRIGGER tag_delete     AFTER DELETE ON tag     BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
