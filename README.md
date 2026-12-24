@@ -16,7 +16,7 @@ It has two layers:
   list of tracks for a player. The opinions live here.
 
 There is no app yet. [`bench.py`](bench.py) runs queries on a fake library, and
-shows how to turn them into SQL.
+shows how to turn them into SQL. [`test.py`](test.py) tests that and the schema.
 
 # Metadata
 
