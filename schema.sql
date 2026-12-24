@@ -1,4 +1,6 @@
 -- amusic: compositions, recordings, releases, tags. SQLite.
+-- Everything up to "Playlists" is metadata: facts about the music, not opinions on
+-- how to play it.
 -- Each connection must also run: PRAGMA foreign_keys = ON;
 -- Ids are made by the app, e.g. cmp_0VefX9kArbg1hm1w: see README.
 
@@ -72,7 +74,7 @@ CREATE TABLE attr (
   id         TEXT PRIMARY KEY CHECK (id GLOB 'atr_*'),
   name       TEXT NOT NULL UNIQUE,
   applies_to TEXT NOT NULL,             -- id prefixes: 'cmp', 'cmp,rec,rel'
-  type       TEXT NOT NULL CHECK (type IN ('tag', 'text', 'number')),
+  type       TEXT NOT NULL CHECK (type IN ('tag', 'text', 'number', 'date')),
   within_tag TEXT REFERENCES tag(id),   -- values must imply this tag: composer, person
   single     INTEGER NOT NULL CHECK (single IN (0, 1)),    -- one value per node?
   CHECK (within_tag IS NULL OR type = 'tag')
@@ -85,7 +87,7 @@ CREATE TABLE tagging (
   node_id TEXT NOT NULL,
   attr_id TEXT REFERENCES attr(id),
   tag_id  TEXT REFERENCES tag(id),
-  value   ANY,                          -- text or number
+  value   ANY,                          -- text, number, or date: 1970, 1970-03, 1970-03-26
   CHECK ((tag_id IS NULL) <> (value IS NULL)),
   CHECK (attr_id IS NOT NULL OR tag_id IS NOT NULL),
   UNIQUE (node_id, attr_id, value)
@@ -103,9 +105,12 @@ CREATE TRIGGER tagging_insert BEFORE INSERT ON tagging BEGIN
   SELECT RAISE(ABORT, 'tagging: attr does not apply to this kind of node')
     FROM attr WHERE id = NEW.attr_id AND NOT instr(applies_to, substr(NEW.node_id, 1, 3));
   SELECT RAISE(ABORT, 'tagging: wrong type of value for attr')
-    FROM attr WHERE id = NEW.attr_id AND type <> CASE
-      WHEN NEW.tag_id IS NOT NULL THEN 'tag' WHEN typeof(NEW.value) = 'text' THEN 'text'
-      WHEN typeof(NEW.value) IN ('integer', 'real') THEN 'number' ELSE '' END;
+    FROM attr WHERE id = NEW.attr_id AND NOT CASE type
+      WHEN 'tag'    THEN NEW.tag_id IS NOT NULL
+      WHEN 'number' THEN typeof(NEW.value) IN ('integer', 'real')
+      WHEN 'text'   THEN typeof(NEW.value) = 'text'
+      WHEN 'date'   THEN typeof(NEW.value) = 'text' AND length(NEW.value) IN (4, 7, 10)
+        AND date(substr(NEW.value || '-01-01', 1, 10)) IS substr(NEW.value || '-01-01', 1, 10) END;
   SELECT RAISE(ABORT, 'tagging: attr does not accept this tag')
     FROM attr WHERE id = NEW.attr_id AND within_tag NOT IN (
     WITH RECURSIVE up(id) AS (
@@ -144,3 +149,12 @@ CREATE TRIGGER rec_delete     AFTER DELETE ON rec     BEGIN DELETE FROM tagging 
 CREATE TRIGGER track_delete   AFTER DELETE ON track   BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
 CREATE TRIGGER release_delete AFTER DELETE ON release BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
 CREATE TRIGGER tag_delete     AFTER DELETE ON tag     BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
+
+-- Playlists ----------------------------------------------------------------
+
+-- A stored query, not a list of tracks. See README for the format.
+CREATE TABLE playlist (
+  id    TEXT PRIMARY KEY CHECK (id GLOB 'ply_*'),
+  name  TEXT NOT NULL,
+  query TEXT NOT NULL CHECK (json_valid(query))
+) STRICT;

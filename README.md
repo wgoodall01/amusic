@@ -8,8 +8,17 @@ scenes, and the same work exists in many recordings, each worth having. This
 is a library that knows that. It is meant for up to about 100,000 tracks, 500
 composers and 10,000 artists.
 
-The design is [`schema.sql`](schema.sql). [`bench.py`](bench.py) searches a fake
-library of that size, and shows how the app should build its SQL.
+It has two layers:
+
+- **Metadata**: facts about the music, with little opinion. This is
+  [`schema.sql`](schema.sql).
+- **Queries**: finds music, puts it in a sensible order, and flattens it into a
+  list of tracks for a player. The opinions live here.
+
+There is no app yet. [`bench.py`](bench.py) runs queries on a fake library, and
+shows how to turn them into SQL.
+
+# Metadata
 
 ## Music
 
@@ -40,23 +49,25 @@ value. A node is a comp, rec, track, release or tag.
 |---|---|---|
 | Symphony No. 5 | | *symphony* |
 | Symphony No. 5 | composer | *Gustav Mahler* |
-| Symphony No. 5 | year | 1902 |
+| Symphony No. 5 | composed | 1902 |
 | Trauermarsch | key | *C-sharp minor* |
 | Solti / Chicago, 1970 | conductor | *Georg Solti* |
-| Solti / Chicago, 1970 | year | 1970 |
+| Solti / Chicago, 1970 | recorded | 1970-03 |
 | 1989 (Deluxe) | | *album* |
 | 1989 (Deluxe) | artist | *Taylor Swift* |
+| 1989 (Deluxe) | released | 2014-10-27 |
 | *symphony* | | *orchestral* |
 | *C-sharp minor* | | *minor* |
 | *Gustav Mahler* | | *person* |
-| *Gustav Mahler* | born | 1860 |
+| *Gustav Mahler* | born | 1860-07-07 |
 
 A **tag** (in italics) is what is said; an **attribute** is in what capacity.
 Each attribute declares which kinds of node it applies to, whether its value is
-a tag, text or a number, and whether a node can have more than one. It can also
+a tag, text, a number or a date, and whether a node can have more than one. It can also
 name a tag that every value must imply: `composer` takes only a *person*, so
 `composer` = *symphony* is refused. Use a tag for anything you might browse by,
-and text for one-offs like `BWV 988`.
+and text for one-offs like `BWV 988`. A date is `1970`, `1970-03` or `1970-03-26`:
+leave off what you don't know.
 
 **No attribute means "is a", and it chains.** A symphony is orchestral, so
 Symphony No. 5 is too. That is worked out when queried; only the most specific
@@ -67,72 +78,13 @@ tagging something *symphony* replaces an *orchestral* already there.
 was not. So a remark about a tag itself always needs an attribute: tag
 *symphony* with a bare *needs review* and every symphony needs review.
 
-## Searching
-
-The music, the performance and the release are searched separately. So `year` is
-when a comp was written, when a rec was recorded, and when a release came out.
-
-- A comp has its own taggings, and those of every comp above it.
-- A track has its own taggings, and those of its rec. Not those of its comps.
-- A search finds comps for which every music condition holds, then the tracks
-  that play them, a part of them, or a whole that contains them. Those must also
-  meet every performance condition.
-- Release conditions must all hold for one release that the rec is on. Recs don't
-  inherit from releases: a 1957 recording on a 2008 compilation is still from 1957.
-- A bare word like `bernstein` can match a tag or a name in any of the three.
-
-There are no views. The app builds each query:
-
-1. It keeps all tags in memory, and turns each condition into a list of tag ids:
-   *minor* becomes the ids of *minor*, *C minor*, *C-sharp minor* and so on.
-2. It starts from the condition whose tags are used least, and walks from there
-   to comps, releases or tracks. It tests the other conditions only on those.
-
-"Mahler, in a minor key, not live" comes out like this, with a JSON list of ids
-for each `:name`:
-
-```sql
-WITH RECURSIVE
-base(id) AS (            -- everything by Mahler, and its parts
-  SELECT node_id FROM tagging
-  WHERE attr_id = :composer AND tag_id IN (SELECT value FROM json_each(:mahler))
-  UNION SELECT c.id FROM base CROSS JOIN comp c ON c.parent_id = base.id),
-heard(id) AS (           -- the minor ones, and what contains them
-  SELECT id FROM base b WHERE EXISTS (
-    WITH RECURSIVE a(id) AS (
-      SELECT b.id UNION ALL
-      SELECT c.parent_id FROM a CROSS JOIN comp c ON c.id = a.id WHERE c.parent_id IS NOT NULL)
-    SELECT 1 FROM a CROSS JOIN tagging g ON g.node_id = a.id
-    WHERE g.attr_id = :key AND +g.tag_id IN (SELECT value FROM json_each(:minor)))
-  UNION SELECT c.parent_id FROM heard CROSS JOIN comp c ON c.id = heard.id WHERE c.parent_id IS NOT NULL)
-SELECT DISTINCT t.id
-FROM heard CROSS JOIN track_comp tc ON tc.comp_id = heard.id CROSS JOIN track t ON t.id = tc.track_id
-WHERE NOT EXISTS (SELECT 1 FROM tagging g WHERE g.node_id IN (t.id, t.rec_id)
-                  AND g.attr_id IS NULL AND +g.tag_id IN (SELECT value FROM json_each(:live)));
-```
-
-`CROSS JOIN` and `+` hold SQLite to that order. Without them it can pick plans
-hundreds of times slower.
-
-**Listening order.** Each rec is filed in one of two ways, in one alphabetical list:
-
-- **By album**, if it is on a release with an `artist`: artist, release year,
-  release, position on it. If there are several, the earliest counts.
-- **By work**, otherwise: composer, year, work, rec. The work is the first one the
-  rec plays.
-
-A rec always stays together. So movements never play out of order, and two
-recordings of a work never interleave.
-
-To play one particular release, skip all this and follow its own positions.
-
 ## Ids
 
 `cmp_0VefX9kArbg1hm1w`: 20 characters, a type and then base62.
 
 | part | size | |
 |---|---|---|
-| type | 3 letters and `_` | `cmp` `rec` `trk` `rel` `tag` `atr` |
+| type | 3 letters and `_` | `cmp` `rec` `trk` `rel` `tag` `atr` `ply` |
 | time | 8 characters | Unix milliseconds, zero-padded. Lasts for 6,900 years. |
 | random | 8 characters | 47.6 bits, from a secure source |
 
@@ -143,14 +95,12 @@ millisecond. They are case-sensitive: don't use them as file names on a Mac.
 
 - A disc with two symphonies is two recs. An album of twelve songs is twelve recs,
   and a release that puts them in order.
-- Give a release an `artist` only if it should play as an album. Leave it off
-  classical discs and various-artists compilations.
 - Make a release only for something that was really released, not for a home-made
   grouping like *Beethoven, Symphonies*. Tie editions together with `edition of`.
 - A release lists whole recs. One movement on a highlights disc is its own rec,
   tagged *excerpt*.
-- A comp's `composer` and `year` go on the work, where
-  the listening order looks for them.
+- A comp's `composer` and `composed` go on the work. If it took years, use the one
+  it was finished in.
 - Tag people only *person* or *group*. Tag Bernstein *composer*, and everything
   he conducted matches it.
 - Tag names are unique: *John Williams (guitarist)*.
@@ -158,9 +108,109 @@ millisecond. They are case-sensitive: don't use them as file names on a Mac.
   releases.
 - Anything guessed gets `status` = *needs review*, with the reason in `notes`.
 
+# Queries
+
+A query is JSON, built by the UI. A playlist is a stored query, so it changes as
+the library does. This is the whole format:
+
+```ts
+type Query = {
+  v: 1;
+  find: "TRACKS" | "RELEASES";
+  where: Expr;
+  sort?: { attr: AttrId; desc?: boolean }[];  // omitted: use the default
+};
+
+type Expr =
+  | { _op: "AND"; terms: Expr[] }
+  | { _op: "OR"; terms: Expr[] }
+  | { _op: "NOT"; term: Expr }
+  | { _op: "TAG"; tag: TagId; attr?: AttrId }  // this tag, or one that implies it; as this attr, or as any
+  | { _op: "ATTR"; attr: AttrId; cmp: "=" | "<" | "<=" | ">" | ">="; value: string | number }
+  | { _op: "HAS"; attr: AttrId }               // any value at all
+  | { _op: "NODE"; id: NodeId }                // this comp (or a part of it), rec, track or release
+  | { _op: "ON"; term: Expr };                 // is on a release for which term is true
+
+type TagId = `tag_${string}`;
+type AttrId = `atr_${string}`;
+type NodeId = `${"cmp" | "rec" | "trk" | "rel"}_${string}`;
+```
+
+Mahler, either in a minor key or a symphony, recorded after 1960, and not on any
+compilation:
+
+```ts
+const query: Query = {
+  v: 1,
+  find: "TRACKS",
+  where: { _op: "AND", terms: [
+    { _op: "TAG", attr: "atr_composer", tag: "tag_mahler" },
+    { _op: "OR", terms: [
+      { _op: "TAG", attr: "atr_key", tag: "tag_minor" },
+      { _op: "TAG", tag: "tag_symphony" },
+    ] },
+    { _op: "ATTR", attr: "atr_recorded", cmp: ">", value: "1960" },
+    { _op: "NOT", term: { _op: "ON", term: { _op: "TAG", tag: "tag_compilation" } } },
+  ] },
+};
+```
+
+## What it means
+
+**TRACKS** tests `where` on one track and one comp heard on it at a time. The track
+is found if any of its comps passes. So "Mahler, in a minor key" has to be true of
+one piece. What counts as true of the pair:
+
+- the taggings of the comp, and of every comp above it;
+- the taggings of the track, and of its rec.
+
+A track is heard to play its comps and everything inside them. If it plays
+nothing, only its own taggings and its rec's count.
+
+**Releases are separate**, because a rec can be on several. Their taggings count only
+inside `ON`, where `term` has to be true of one release. A 1957 recording on a 2008
+compilation is still from 1957.
+
+**RELEASES** tests `where` on each release, as inside `ON`, and plays each one it
+finds in full. `ON` itself isn't allowed there.
+
+**Dates** cover the whole period named. `= "1970"` includes March 1970, and
+`> "1960"` starts in 1961.
+
+**Missing ids are errors.** Ids survive a rename but not a delete. A query that
+names something deleted must not run: ignoring a lost `NOT live` would let
+everything live in.
+
+## Order
+
+`sort` lists attributes, and things without a value go last.
+
+| | default sort | then always |
+|---|---|---|
+| **TRACKS** | composer, composed | work, rec, position in the rec |
+| **RELEASES** | artist, released | release, position on it, position in the rec |
+
+For a track, the value comes from the track, or else its rec, or else the work:
+the first one the rec plays. So a rec stays together and its movements in order,
+unless its tracks have values of their own. TRACKS never repeats a track. RELEASES
+does, if it is on two releases that are both found.
+
+**Handmade playlists** are a tag, or a number attribute that holds the order: give
+each thing its number under `road trip`, then find `HAS` *road trip* and sort by it.
+
+## Running it
+
+The app keeps all tags in memory, and how often each is used. It turns a tag into
+the list of ids that imply it: *minor* becomes *C minor*, *C-sharp minor* and so on.
+Then it starts from the rarest condition, walks from there to comps, releases or
+tracks, and tests the rest only on those. The SQL uses `CROSS JOIN` and `+` to hold
+SQLite to that plan. Without them it can be hundreds of times slower.
+
 ## Open questions
 
-- **Several recordings of one work.** A search for Kreisleriana plays all three,
-  back to back. Should it pick one?
+- **Several recordings of one work.** A query for Kreisleriana plays all three, back
+  to back. Should it pick one?
+- **Songs** sort by songwriter by default, which scatters an artist's. Should the
+  default depend on what is found?
 - **Spelling.** `dvorak` doesn't find `Dvořák`. Fold accents in the app, or store
   aliases?
