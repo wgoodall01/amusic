@@ -32,8 +32,8 @@ shows how to turn them into SQL.
 
 One file normally plays one comp. If it plays several, we record which and in
 what order, but not where each begins. If one comp runs over several files,
-those tracks all point to it. A whole symphony on one file points to the
-symphony. Applause points to nothing.
+those tracks all point to it. A whole symphony on one file points to each
+movement, so that a search for one finds it. Applause points to nothing.
 
 A rec can be on any number of releases. Fourteen editions of *1989* are fourteen
 releases that share most of their recs; the re-recorded *Taylor's Version* has
@@ -111,25 +111,41 @@ millisecond. They are case-sensitive: don't use them as file names on a Mac.
 # Queries
 
 A query is JSON, built by the UI. A playlist is a stored query, so it changes as
-the library does. This is the whole format:
+the library does. It finds comps, recs, releases and tracks alike, without being
+told which to look for, then turns them into a list of tracks.
+
+For this, the library is one graph. It isn't stored as one: the tables above
+already hold it.
+
+| | contains |
+|---|---|
+| **release** | recs |
+| **rec** | tracks |
+| **comp** | comps, and the tracks that play it |
+
+## Format
 
 ```ts
 type Query = {
   v: 1;
-  find: "TRACKS" | "RELEASES";
-  where: Expr;
+  where: Where;
   sort?: { attr: AttrId; desc?: boolean }[];  // omitted: use the default
 };
 
-type Expr =
-  | { _op: "AND"; terms: Expr[] }
-  | { _op: "OR"; terms: Expr[] }
-  | { _op: "NOT"; term: Expr }
+type Where =
+  | { _op: "AND"; terms: Where[] }
+  | { _op: "OR"; terms: Where[] }
+  | { _op: "NOT"; term: Where }
+  | { _op: "IN"; term: Test };                 // this node, or something that contains it, passes
+
+type Test =                                    // about one node, and only what is said of it directly
+  | { _op: "AND"; terms: Test[] }
+  | { _op: "OR"; terms: Test[] }
+  | { _op: "NOT"; term: Test }
   | { _op: "TAG"; tag: TagId; attr?: AttrId }  // this tag, or one that implies it; as this attr, or as any
   | { _op: "ATTR"; attr: AttrId; cmp: "=" | "<" | "<=" | ">" | ">="; value: string | number }
   | { _op: "HAS"; attr: AttrId }               // any value at all
-  | { _op: "NODE"; id: NodeId }                // this comp (or a part of it), rec, track or release
-  | { _op: "ON"; term: Expr };                 // is on a release for which term is true
+  | { _op: "NODE"; id: NodeId };               // this very node
 
 type TagId = `tag_${string}`;
 type AttrId = `atr_${string}`;
@@ -137,74 +153,78 @@ type NodeId = `${"cmp" | "rec" | "trk" | "rel"}_${string}`;
 ```
 
 Mahler, either in a minor key or a symphony, recorded after 1960, and not on any
-compilation:
+live album:
 
 ```ts
 const query: Query = {
   v: 1,
-  find: "TRACKS",
   where: { _op: "AND", terms: [
-    { _op: "TAG", attr: "atr_composer", tag: "tag_mahler" },
+    { _op: "IN", term: { _op: "TAG", attr: "atr_composer", tag: "tag_mahler" } },
     { _op: "OR", terms: [
-      { _op: "TAG", attr: "atr_key", tag: "tag_minor" },
-      { _op: "TAG", tag: "tag_symphony" },
+      { _op: "IN", term: { _op: "TAG", attr: "atr_key", tag: "tag_minor" } },
+      { _op: "IN", term: { _op: "TAG", tag: "tag_symphony" } },
     ] },
-    { _op: "ATTR", attr: "atr_recorded", cmp: ">", value: "1960" },
-    { _op: "NOT", term: { _op: "ON", term: { _op: "TAG", tag: "tag_compilation" } } },
+    { _op: "IN", term: { _op: "ATTR", attr: "atr_recorded", cmp: ">", value: "1960" } },
+    { _op: "NOT", term: { _op: "IN", term: { _op: "AND", terms: [
+      { _op: "TAG", tag: "tag_live" },
+      { _op: "TAG", tag: "tag_album" },
+    ] } } },
   ] },
 };
 ```
 
-## What it means
+**One `IN` is about one container.** Above, a single release has to be both *live* and
+an *album*. Two `IN`s can be satisfied by two: the work is by Mahler, and the
+movement is in a minor key.
 
-**TRACKS** tests `where` on one track and one comp heard on it at a time. The track
-is found if any of its comps passes. So "Mahler, in a minor key" has to be true of
-one piece. What counts as true of the pair:
-
-- the taggings of the comp, and of every comp above it;
-- the taggings of the track, and of its rec.
-
-A track is heard to play its comps and everything inside them. If it plays
-nothing, only its own taggings and its rec's count.
-
-**Releases are separate**, because a rec can be on several. Their taggings count only
-inside `ON`, where `term` has to be true of one release. A 1957 recording on a 2008
-compilation is still from 1957.
-
-**RELEASES** tests `where` on each release, as inside `ON`, and plays each one it
-finds in full. `ON` itself isn't allowed there.
+**Mind where `NOT` goes.** `IN(Swift) AND NOT IN(compilation)` drops every song that is
+also on a compilation, and leaves holes in *1989*. `IN(Swift AND NOT compilation)`
+finds the albums that aren't compilations, whole.
 
 **Dates** cover the whole period named. `= "1970"` includes March 1970, and
 `> "1960"` starts in 1961.
 
-**Missing ids are errors.** Ids survive a rename but not a delete. A query that
-names something deleted must not run: ignoring a lost `NOT live` would let
+**Two things are errors.** A query must say what to find, not only what to leave out.
+And it must not name something deleted: ignoring a lost `NOT live` would let
 everything live in.
 
-## Order
+## From query to playlist
 
-`sort` lists attributes, and things without a value go last.
+1. **Search** tests every node.
+2. **Trim** keeps the biggest nodes that match along with everything inside them. All of
+   Mahler gives his works. Without the live recordings, a work that has one gives way
+   to its other tracks.
+3. **Flatten** plays each release found, in its own order. Everything else found comes
+   down to tracks, grouped by rec, in the order below. A track is played twice only if
+   it is on two releases that were both found.
+
+`sort` lists attributes, and things without a value go last. Releases and recs are
+sorted together, in one list:
 
 | | default sort | then always |
 |---|---|---|
-| **TRACKS** | composer, composed | work, rec, position in the rec |
-| **RELEASES** | artist, released | release, position on it, position in the rec |
+| **a release** | artist, released | release, position on it, position in the rec |
+| **any other track** | composer, composed | work, rec, position in the rec |
 
 For a track, the value comes from the track, or else its rec, or else the work:
 the first one the rec plays. So a rec stays together and its movements in order,
-unless its tracks have values of their own. TRACKS never repeats a track. RELEASES
-does, if it is on two releases that are both found.
+unless its tracks have values of their own.
 
 **Handmade playlists** are a tag, or a number attribute that holds the order: give
-each thing its number under `road trip`, then find `HAS` *road trip* and sort by it.
+each thing its number under `road trip`, then find `IN` `HAS` *road trip* and sort by it.
 
 ## Running it
 
-The app keeps all tags in memory, and how often each is used. It turns a tag into
-the list of ids that imply it: *minor* becomes *C minor*, *C-sharp minor* and so on.
-Then it starts from the rarest condition, walks from there to comps, releases or
-tracks, and tests the rest only on those. The SQL uses `CROSS JOIN` and `+` to hold
-SQLite to that plan. Without them it can be hundreds of times slower.
+The app writes SQL for each query and keeps nothing in memory between them: the
+database is the only copy. The search
+
+1. turns each tag into the ids that imply it: *minor* becomes *C minor* and so on;
+2. starts from the condition with the fewest taggings, and walks down from there;
+3. walks up from those nodes, to see which other conditions hold around them.
+
+Each walk is one recursive query with a part for each table. Don't put the graph in
+a view: SQLite then copies every link in the library before each walk. The `CROSS
+JOIN`s and `+`s hold SQLite to the plan.
 
 ## Open questions
 
