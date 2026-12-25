@@ -21,9 +21,8 @@ const kinds = {
 };
 
 function Tags() {
-  const { name } = useLibrary();
   return (
-    <Page title="Tags" within={name}>
+    <Page title="Tags">
       <SearchBox label="Search tags" />
       {Object.entries(kinds).map(([kind, title]) => (
         <Kind key={kind} kind={kind} title={title} />

@@ -1,5 +1,12 @@
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   DotsNineIcon,
+  DotsThreeIcon,
   GearIcon,
   MusicNotesIcon,
   PenNibIcon,
@@ -11,9 +18,43 @@ import {
 } from "@phosphor-icons/react";
 import { linkOptions, Link, useParams, type LinkProps } from "@tanstack/react-router";
 
+type Place = { icon: Icon; label: string; link: LinkProps };
+
+const everywhere: Place[] = [
+  { icon: DotsNineIcon, label: "Libraries", link: linkOptions({ to: "/library" }) },
+  { icon: GearIcon, label: "Settings", link: linkOptions({ to: "/settings" }) },
+  { icon: UserCircleIcon, label: "Profile", link: linkOptions({ to: "/profile" }) },
+];
+
+const inLibrary = (library: string): Place[] => {
+  const params = { library };
+  return [
+    {
+      icon: MusicNotesIcon,
+      label: "Works",
+      link: linkOptions({ to: "/lib_{$library}/work", params }),
+    },
+    {
+      icon: PenNibIcon,
+      label: "Composers",
+      link: linkOptions({ to: "/lib_{$library}/composer", params }),
+    },
+    {
+      icon: VinylRecordIcon,
+      label: "Releases",
+      link: linkOptions({ to: "/lib_{$library}/release", params }),
+    },
+    { icon: TagIcon, label: "Tags", link: linkOptions({ to: "/lib_{$library}/tag", params }) },
+    {
+      icon: PlaylistIcon,
+      label: "Playlists",
+      link: linkOptions({ to: "/lib_{$library}/playlist", params }),
+    },
+  ];
+};
+
 /** Goes down the left of every page, or on a phone, along the bottom. Inside a library, it has the
- * library's pages too. A phone has no room then for the settings and profile, which are a tap away at
- * Libraries. */
+ * library's pages, and a phone has the others in a menu. */
 export function Sidebar() {
   const { library } = useParams({ strict: false });
   return (
@@ -22,61 +63,55 @@ export function Sidebar() {
         aria-label="Main"
         className="flex bg-sidebar text-sidebar-foreground max-md:px-1 max-md:pt-1 max-md:pb-[max(0.25rem,env(safe-area-inset-bottom))] md:h-full md:w-[calc(6rem+env(safe-area-inset-left))] md:flex-col md:gap-1 md:overflow-y-auto md:rounded-r-2xl md:py-3 md:pr-2 md:pl-[calc(0.5rem+env(safe-area-inset-left))]"
       >
-        <Item icon={DotsNineIcon} label="Libraries" link={linkOptions({ to: "/library" })} />
-        {library && (
-          <>
-            <hr className="mx-3 my-1 max-md:hidden" />
-            <Item
-              icon={MusicNotesIcon}
-              label="Works"
-              link={linkOptions({ to: "/lib_{$library}/work", params: { library } })}
-            />
-            <Item
-              icon={PenNibIcon}
-              label="Composers"
-              link={linkOptions({ to: "/lib_{$library}/composer", params: { library } })}
-            />
-            <Item
-              icon={VinylRecordIcon}
-              label="Releases"
-              link={linkOptions({ to: "/lib_{$library}/release", params: { library } })}
-            />
-            <Item
-              icon={TagIcon}
-              label="Tags"
-              link={linkOptions({ to: "/lib_{$library}/tag", params: { library } })}
-            />
-            <Item
-              icon={PlaylistIcon}
-              label="Playlists"
-              link={linkOptions({ to: "/lib_{$library}/playlist", params: { library } })}
-            />
-          </>
-        )}
+        {library && inLibrary(library).map((place) => <Item key={place.label} {...place} />)}
         <div className="grow max-md:hidden" />
         <div className={library ? "contents max-md:hidden" : "contents"}>
-          <Item icon={GearIcon} label="Settings" link={linkOptions({ to: "/settings" })} />
-          <Item icon={UserCircleIcon} label="Profile" link={linkOptions({ to: "/profile" })} />
+          {everywhere.map((place) => (
+            <Item key={place.label} {...place} />
+          ))}
         </div>
+        {library && <More />}
       </nav>
     </div>
   );
 }
 
-function Item({ icon: Icon, label, link }: { icon: Icon; label: string; link: LinkProps }) {
+const itemClass =
+  "group flex flex-col items-center gap-1 rounded-xl py-1.5 text-xs outline-none max-md:min-w-0 max-md:flex-1 max-md:gap-0 max-md:py-1 max-md:text-[0.6875rem] focus-visible:ring-3 focus-visible:ring-sidebar-ring/50";
+const iconClass =
+  "grid h-9 w-14 place-items-center rounded-full transition-colors group-hover:bg-sidebar-accent group-active:bg-sidebar-accent group-data-[status=active]:bg-sidebar-primary/15 group-data-[status=active]:text-primary";
+
+function Item({ icon: Icon, label, link }: Place) {
   return (
-    <Link
-      {...link}
-      className="group flex flex-col items-center gap-1 rounded-xl py-1.5 text-xs outline-none max-md:min-w-0 max-md:flex-1 max-md:gap-0 max-md:py-1 max-md:text-[0.6875rem] focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
-    >
+    <Link {...link} className={itemClass}>
       {({ isActive }) => (
         <>
-          <span className="grid h-9 w-14 place-items-center rounded-full transition-colors group-hover:bg-sidebar-accent group-active:bg-sidebar-accent group-data-[status=active]:bg-sidebar-primary/15 group-data-[status=active]:text-primary">
+          <span className={iconClass}>
             <Icon className="size-6" weight={isActive ? "fill" : "regular"} />
           </span>
           <span className="group-data-[status=active]:font-medium">{label}</span>
         </>
       )}
     </Link>
+  );
+}
+
+function More() {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className={`${itemClass} md:hidden`}>
+        <span className={iconClass}>
+          <DotsThreeIcon className="size-6" weight="bold" />
+        </span>
+        More
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="end" className="w-44">
+        {everywhere.map(({ icon: Icon, label, link }) => (
+          <DropdownMenuItem key={label} render={<Link {...link} />}>
+            <Icon /> {label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

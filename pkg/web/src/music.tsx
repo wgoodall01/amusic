@@ -1,5 +1,4 @@
 import type { CompInfo, CompRef, RecInfo, ReleaseInfo, Tag, Tagging } from "@/api_client";
-import { queryGetLibrary } from "@/api_client/@tanstack/react-query.gen";
 import { Badge } from "@/components/ui/badge";
 import {
   Breadcrumb,
@@ -8,16 +7,13 @@ import {
   BreadcrumbList,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import { useQuery } from "@tanstack/react-query";
 import { Link, linkOptions, useParams, type LinkProps } from "@tanstack/react-router";
 import { Fragment, type ReactNode } from "react";
 
 /** The library that we're in. */
 export function useLibrary() {
   const { library } = useParams({ from: "/_app/lib_{$library}" });
-  const library_id = `lib_${library}`;
-  const info = useQuery(queryGetLibrary({ path: { library_id } }));
-  return { library_id, name: info.data?.library?.name };
+  return { library_id: `lib_${library}` };
 }
 
 /** Links to the page of something in this library, by its id. Ids are never nested in an address. */

@@ -11,7 +11,7 @@ export const Route = createFileRoute("/_app/lib_{$library}/work")({
 
 function Works() {
   const { q } = Route.useSearch();
-  const { library_id, name } = useLibrary();
+  const { library_id } = useLibrary();
   const works = usePages(
     ["comps", library_id, q],
     (page, signal) =>
@@ -19,7 +19,7 @@ function Works() {
     { keepPrevious: true }
   );
   return (
-    <Page title="Works" within={name}>
+    <Page title="Works">
       <SearchBox label="Search works and their parts" />
       <Results list={works} onScroll>
         {(comps) => (

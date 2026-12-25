@@ -55,12 +55,12 @@ test("a library has pages of its own", async ({ page }) => {
   await page.getByRole("link", { name: "Jazz" }).click();
   await expect(page).toHaveURL(/\/lib_[0-9a-z]{26}\/work$/);
   await expect(nav.getByRole("link")).toHaveText([
-    "Libraries",
     "Works",
     "Composers",
     "Releases",
     "Tags",
     "Playlists",
+    "Libraries",
     "Settings",
     "Profile",
   ]);
@@ -68,7 +68,7 @@ test("a library has pages of its own", async ({ page }) => {
     await nav.getByRole("link", { name }).click();
     await expect(page.getByRole("heading", { name })).toBeVisible();
     await expect(nav.locator("[aria-current=page]")).toHaveText(name);
-    await expect(page.getByRole("main")).toContainText("Jazz");
+    await expect(page.locator("body")).not.toContainText("Jazz");
   }
 
   await page.goBack();

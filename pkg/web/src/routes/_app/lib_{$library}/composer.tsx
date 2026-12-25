@@ -11,7 +11,7 @@ export const Route = createFileRoute("/_app/lib_{$library}/composer")({
 
 function Composers() {
   const { q } = Route.useSearch();
-  const { library_id, name } = useLibrary();
+  const { library_id } = useLibrary();
   const query = { q, attr: "composer" };
   const composers = usePages(
     ["tags", library_id, query],
@@ -25,7 +25,7 @@ function Composers() {
     { keepPrevious: true }
   );
   return (
-    <Page title="Composers" within={name}>
+    <Page title="Composers">
       <SearchBox label="Search composers" />
       <Results list={composers} onScroll>
         {(tags) => (
