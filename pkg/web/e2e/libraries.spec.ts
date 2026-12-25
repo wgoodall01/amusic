@@ -53,10 +53,10 @@ test("a library has pages of its own", async ({ page }) => {
   await expect(nav.getByRole("link")).toHaveText(["Libraries", "Settings", "Profile"]);
 
   await page.getByRole("link", { name: "Jazz" }).click();
-  await expect(page).toHaveURL(/\/lib_[0-9a-z]{26}\/work$/);
+  await expect(page).toHaveURL(/\/lib_[0-9a-z]{26}\/composer$/);
   await expect(nav.getByRole("link")).toHaveText([
-    "Works",
     "Composers",
+    "Works",
     "Releases",
     "Tags",
     "Playlists",
@@ -120,7 +120,7 @@ test("the favorite library opens first", async ({ page }) => {
   await expect(items).toHaveText([/Jazz/, /Opera/]);
 
   await page.goto("/");
-  await expect(page).toHaveURL(`/${jazz.id}/work`);
+  await expect(page).toHaveURL(`/${jazz.id}/composer`);
   await page.getByRole("link", { name: "Libraries" }).click();
   await expect(page).toHaveURL("/library");
   await star.click();

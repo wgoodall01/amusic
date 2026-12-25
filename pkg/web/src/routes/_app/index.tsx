@@ -11,5 +11,5 @@ function Home() {
   const favorite = libraries.data?.records.find((info) => info.favorite && !info.problem);
   if (!favorite) return <Navigate to="/library" replace />;
   const library = favorite.id.replace(/^lib_/, "");
-  return <Navigate to="/lib_{$library}/work" params={{ library }} replace />;
+  return <Navigate to="/lib_{$library}/composer" params={{ library }} replace />;
 }

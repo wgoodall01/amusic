@@ -140,7 +140,7 @@ const links = (page: Page, list: string) =>
 
 test("works are listed and searched", async ({ page }) => {
   await withMusic(page);
-  await page.goto(L);
+  await page.goto(`${L}/work`);
   // The second page comes by itself
   await expect(links(page, "Works")).toHaveText([/Die Walküre/, /Parsifal/]);
 
@@ -255,8 +255,8 @@ test("a phone has a bar along the bottom", async ({ page }) => {
     expect(link.y + link.height).toBeLessThanOrEqual(667 - 34);
   }
   await expect(nav.getByRole("link")).toHaveText([
-    "Works",
     "Composers",
+    "Works",
     "Releases",
     "Tags",
     "Playlists",

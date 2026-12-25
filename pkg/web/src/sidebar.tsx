@@ -28,14 +28,14 @@ const inLibrary = (library: string): Place[] => {
   const params = { library };
   return [
     {
-      icon: kinds.work.icon,
-      label: "Works",
-      link: linkOptions({ to: "/lib_{$library}/work", params }),
-    },
-    {
       icon: PenNibIcon,
       label: "Composers",
       link: linkOptions({ to: "/lib_{$library}/composer", params }),
+    },
+    {
+      icon: kinds.work.icon,
+      label: "Works",
+      link: linkOptions({ to: "/lib_{$library}/work", params }),
     },
     {
       icon: kinds.release.icon,
