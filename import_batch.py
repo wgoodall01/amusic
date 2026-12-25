@@ -210,10 +210,16 @@ class Batch:
         self.count["taggings"] += len(said) + sum(map(len, attrs.values()))
         return set(said), attrs
 
-    def show(self, depth, name, tags=(), attrs=None):
+    def show(self, depth, name, tags=(), attrs=None, thing=None):
+        """Add a line to the preview, and under it the notes, which are where doubts are written down."""
         facts = [spell(t) for t in sorted(tags, key=spell)] + [
             f"{k}={spell(v) if isinstance(v, tuple) else v}" for k, vs in (attrs or {}).items() for v in vs]
         self.lines.append("  " * depth + name + (f"   [{', '.join(facts)}]" if facts else ""))
+        thing = thing or {}
+        notes = [("", thing.get("notes"))] + [(t["tag"], t["note"]) for t in thing.get("tags", []) if isinstance(t, dict)]
+        for attr, values in thing.get("attrs", {}).items():
+            notes += [(f"{attr}={v['value']}", v["note"]) for v in (values if isinstance(values, list) else [values]) if isinstance(v, dict)]
+        self.lines += ["  " * depth + "    note: " + (f"{about}: " if about else "") + note for about, note in notes if note]
 
     # Comps ------------------------------------------------------------
 
@@ -228,7 +234,7 @@ class Batch:
         if "composer" not in w.get("attrs", {}):
             self.warn(at, f"{work.name} has no composer")
         if not any(t[0] == "type" for t in work.tags):
-            self.warn(at, f"{work.name} has no type, such as type:symphony or type:song")
+            self.warn(at, f"{work.name} has no type, such as type:symphony or type:song. Leave it like that if none fits")
         if ("genre", "classical") in every and not any(t[0] == "period" for t in every):
             self.warn(at, f"{work.name} is classical, but has no period")
         if not work.attrs.get("composed"):
@@ -248,7 +254,7 @@ class Batch:
         for tag in comp.tags:
             if tag[0] in WHO:
                 self.warn(at, f"{spell(tag)} is on a comp with no attribute. Is it the composer, or does it belong on a rec?")
-        self.show(depth, f"{position}. {comp.name}" if parent else f"{c['ref']}: {comp.name}", comp.tags, comp.attrs)
+        self.show(depth, f"{position}. {comp.name}" if parent else f"{c['ref']}: {comp.name}", comp.tags, comp.attrs, c)
         for i, p in enumerate(c.get("parts", []), 1):
             comp.parts.append(self.add_comp(f"{at}.parts[{i - 1}]", p, comp.id, i, depth + 1))
         return comp
@@ -280,7 +286,7 @@ class Batch:
             if r["ref"] in self.recs:
                 self.error(at, f"the ref {r['ref']} is used twice")
             self.recs[r["ref"]] = id
-        self.show(0, f"rec {r['name']}", tags, attrs)
+        self.show(0, f"rec {r['name']}", tags, attrs, r)
         who = {t for t in tags if t[0] in WHO}.union(*(attrs.get(a, ()) for a in ("conductor", "soloist")))
         if not who:
             self.warn(at, f"{r['name']} has no performers")
@@ -348,7 +354,7 @@ class Batch:
         self.count["releases"] += 1
         self.insert(at, "release", id=id, name=r["name"], notes=r.get("notes"))
         tags, attrs = self.say(at, id, r)
-        self.show(0, f"release {r['name']} ({len(r['recs'])} recs)", tags, attrs)
+        self.show(0, f"release {r['name']} ({len(r['recs'])} recs)", tags, attrs, r)
         for i, ref in enumerate(r["recs"]):
             rec = ref if ref.startswith("rec_") else self.recs.get(ref)
             if not rec:

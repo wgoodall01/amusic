@@ -59,6 +59,7 @@ class Import(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT path, c.name FROM track t LEFT JOIN track_comp ON track_id = t.id LEFT JOIN comp c ON c.id = comp_id ORDER BY t.position").fetchall(),
                          [("1.m4a", "Trauermarsch"), ("2.m4a", "Sturm"), ("3.m4a", None)])
         self.assertEqual(self.db.execute("SELECT note FROM tagging WHERE note IS NOT NULL").fetchall(), [("a note",)])
+        self.assertIn("    note: group:Berlin Philharmonic: a note", batch.lines)
         self.assertEqual(self.db.execute("SELECT count(*) FROM release_rec").fetchone(), (1,))
 
     def test_errors(self):

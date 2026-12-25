@@ -36,10 +36,14 @@ TAGS = {
         "late romantic": [("period", "romantic")], "modern": (),
     },
     "type": {
-        **dict.fromkeys(("concerto", "song", "overture", "prelude", "suite", "rhapsody", "march", "variations"), ()),
+        **dict.fromkeys(("concerto", "song", "overture", "prelude", "suite", "rhapsody", "march", "variations",
+                         "cycle", "film score"), ()),
         **dict.fromkeys((
-            "symphony", "opera", "sonata", "string quartet", "trio sonata", "cantata", "oratorio", "mass", "motet",
-            "fugue", "toccata", "chorale", "scherzo", "nocturne", "étude", "symphonic poem"), [CLASSICAL]),
+            "symphony", "opera", "sonata", "quartet", "sextet", "trio sonata", "cantata", "oratorio", "mass", "motet",
+            "fugue", "toccata", "chorale", "scherzo", "nocturne", "étude", "symphonic poem", "ballet", "invention"), [CLASSICAL]),
+        "string quartet": [("type", "quartet")],
+        "string sextet": [("type", "sextet")],
+        "song cycle": [("type", "cycle")],
         "requiem": [("type", "mass")],
         "lied": [SONG, CLASSICAL],
     },

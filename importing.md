@@ -90,10 +90,14 @@ out of their files, and leave the scripts, the schema and the library alone.
   opus and catalog numbers, key, period, instruments, the names of its movements.
 - **About a performance**, say only what the library says. You may use what you know to make sense
   of it: which of the singers it names is the soprano, or that two spellings are one person.
-  Don't add performers or dates it doesn't mention.
+  Don't add performers or dates it doesn't mention. The one exception is correcting a wrong date, below.
 - **If you aren't sure**, leave it out. If it matters, tag the thing *needs review*, with a note
   that says what is in doubt.
-- **If the library is clearly wrong**, put what is right, and the library's version in a note.
+- **If a date in the library is clearly wrong**, of a work or of a performance, correct it only if the
+  right one is well documented, and say so in a note on the date itself, in these words:
+  `{"value": "1958", "note": "Originally 1965, corrected to 1958 on import"}`. If you know it is wrong
+  but not what is right, leave the date out.
+- **If something else is clearly wrong**, put what is right, and the library's version in a note.
   Fix spelling and accents without a word.
 - **Don't build anything around bad data.** One strange track is a note in `about`, not a new kind
   of tag.
@@ -110,6 +114,9 @@ out of their files, and leave the scripts, the schema and the library alone.
 - **An opera** goes down to scenes: `Die Walküre` › `Act I` › `Scene 3`. If it has no scenes, stop
   at acts. A track named after a line of text plays the scene the line is in, so many tracks can
   play one scene. The line isn't a comp.
+- **An opera's preludes** are parts of their own, before the scene they lead into: `Act I` › `Prelude`,
+  then `Scene 1`. List one wherever the score has one, even if no track is only the prelude. Use the
+  work's own word for it, such as `Vorspiel`. An overture comes before `Act I`, as a part of the opera.
 - **Tracks aren't always parts.** *Verklärte Nacht* is one movement that some discs cut in five.
   Those five tracks all play the work itself.
 - **An arrangement** is a work of its own, with an `arranger`, and named so you can tell: `L'Ascension
@@ -125,7 +132,12 @@ out of their files, and leave the scripts, the schema and the library alone.
   key and instruments if you know them.
 - A key goes on a part if parts differ.
 - `type:song` is for any popular or jazz tune, with words or without.
-- Say `genre:classical` only if the type doesn't imply it: a concerto or a suite.
+- If no type fits, leave it out. The dry run will warn you, and that is fine.
+- `type:cycle` is for pieces meant to be played together, like *Kreisleriana* or *Vingt Regards*. A
+  `type:suite` is a work called that, or a set of dances or of movements from something bigger.
+- An arrangement has the type of what it arranges. Its `arranger` already says that it is one.
+- Say `genre:classical` only if the type doesn't imply it, as with a concerto, a suite or a cycle, or
+  if there is no type.
 
 **Recs**
 - One performance of one work, on one occasion. The same people on another day are another rec.
