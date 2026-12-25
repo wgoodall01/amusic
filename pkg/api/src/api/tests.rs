@@ -1,11 +1,12 @@
+use crate::app::App;
 use crate::config::Config;
-use crate::http_server::{self, AppState};
+use crate::http_server;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
-use std::path::Path;
+use std::sync::Arc;
 use tower::ServiceExt;
 
 const PASSWORD: &str = "correct horse";
@@ -15,16 +16,8 @@ const ALL: [bool; 4] = [true; 4];
 
 struct Server {
     router: Router,
-    state: AppState,
+    app: Arc<App>,
     _dir: tempfile::TempDir,
-}
-
-fn config(app_dir: &Path, media_dir: &Path) -> Config {
-    Config {
-        listen: ([127, 0, 0, 1], 0).into(),
-        app_dir: app_dir.into(),
-        media_dir: media_dir.into(),
-    }
 }
 
 fn permission([admin, read, write, play]: [bool; 4]) -> Value {
@@ -38,11 +31,10 @@ fn url(path: &str) -> String {
 
 impl Server {
     async fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let state = AppState::new(config(dir.path(), dir.path())).await.unwrap();
+        let (app, dir) = App::test().await;
         Self {
-            router: http_server::build_server(state.clone()),
-            state,
+            router: http_server::build_server(app.clone()),
+            app,
             _dir: dir,
         }
     }
@@ -130,19 +122,15 @@ impl Server {
     }
 
     async fn sql(&self, sql: &'static str) -> i64 {
-        let count = self
-            .state
-            .db
-            .call(move |conn| conn.query_row(sql, [], |row| row.get(0)));
+        let txn = self.app.txn_app().await.unwrap();
+        let count = txn.call(move |conn| conn.query_row(sql, [], |row| row.get(0)));
         count.await.unwrap()
     }
 
     async fn run(&self, sql: &'static str) {
-        self.state
-            .db
-            .call(move |conn| conn.execute_batch(sql))
-            .await
-            .unwrap();
+        let txn = self.app.txn_app().await.unwrap();
+        txn.call(move |conn| conn.execute_batch(sql)).await.unwrap();
+        txn.commit().await.unwrap();
     }
 }
 
@@ -153,13 +141,16 @@ async fn health_checks_the_folders() {
     assert_eq!(health["status"], "healthy");
 
     let dir = tempfile::tempdir().unwrap();
-    let state = AppState::new(config(dir.path(), Path::new("/nowhere")))
-        .await
-        .unwrap();
-    let router = http_server::build_server(state.clone());
+    let config = Config {
+        listen: ([127, 0, 0, 1], 0).into(),
+        app_dir: dir.path().into(),
+        media_dir: "/nowhere".into(),
+    };
+    let app = App::new(config).await.unwrap();
+    let router = http_server::build_server(app.clone());
     let server = Server {
         router,
-        state,
+        app,
         _dir: dir,
     };
     let (status, body) = server.call("GET", "/health", "", Value::Null).await;
@@ -173,18 +164,18 @@ async fn health_checks_the_folders() {
 #[tokio::test]
 async fn the_database_opens_again_but_not_if_it_is_newer() {
     let (server, token) = Server::with_admin().await;
-    let config = server.state.config.clone();
-    let again = AppState::new(config.clone()).await.unwrap();
+    let config = server.app.config.clone();
+    let again = App::new(config.clone()).await.unwrap();
     let router = http_server::build_server(again.clone());
     let again = Server {
         router,
-        state: again,
+        app: again,
         _dir: tempfile::tempdir().unwrap(),
     };
     assert_eq!(again.allowed(&token).await, permission(ALL));
 
     server.run("PRAGMA user_version = 999").await;
-    let error = AppState::new(config).await.err().unwrap();
+    let error = App::new(config).await.err().unwrap();
     assert!(format!("{error:#}").contains("newer version"), "{error:#}");
 }
 
@@ -302,10 +293,8 @@ async fn a_session_expires_some_time_after_its_last_use() {
     const MINUTES_LEFT: &str =
         "SELECT round((julianday(expires_at) - julianday('now')) * 24 * 60) FROM session";
     let left = async || {
-        let left = server
-            .state
-            .db
-            .call(|conn| conn.query_row(MINUTES_LEFT, [], |row| row.get::<_, f64>(0)));
+        let txn = server.app.txn_app().await.unwrap();
+        let left = txn.call(|conn| conn.query_row(MINUTES_LEFT, [], |row| row.get::<_, f64>(0)));
         left.await.unwrap() as i64
     };
     assert_eq!(left().await, 24 * 60);

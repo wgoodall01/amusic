@@ -1,12 +1,11 @@
 use crate::api;
-use crate::config::Config;
-use crate::db;
-use crate::error::ApiError;
-use anyhow::Result;
+use crate::api::error::ApiError;
+use crate::app::App;
 use axum::Router;
-use axum::extract::{FromRef, MatchedPath, Request};
+use axum::extract::{MatchedPath, Request};
+use axum::http::StatusCode;
 use axum::response::Response;
-use derepo::sqlite::Connection;
+use std::sync::Arc;
 use std::time::Duration;
 use tower_http::trace::TraceLayer;
 use tracing::Span;
@@ -14,33 +13,6 @@ use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_swagger_ui::SwaggerUi;
-
-/// Shared by all handlers.
-#[derive(Clone)]
-pub struct AppState {
-    pub config: Config,
-    pub db: Connection,
-}
-
-impl AppState {
-    /// Opens the database, and creates it the first time.
-    pub async fn new(config: Config) -> Result<Self> {
-        let db = db::open(&config.app_dir).await?;
-        Ok(Self { config, db })
-    }
-}
-
-impl FromRef<AppState> for Connection {
-    fn from_ref(state: &AppState) -> Self {
-        state.db.clone()
-    }
-}
-
-impl FromRef<AppState> for Config {
-    fn from_ref(state: &AppState) -> Self {
-        state.config.clone()
-    }
-}
 
 #[derive(OpenApi)]
 #[openapi(
@@ -67,23 +39,23 @@ impl Modify for BearerAuth {
     }
 }
 
-fn routes(state: Option<&AppState>) -> (Router<AppState>, utoipa::openapi::OpenApi) {
+fn routes() -> (Router<Arc<App>>, utoipa::openapi::OpenApi) {
     let mut openapi = ApiDoc::openapi();
     openapi.info.license = None; // utoipa fills in an empty one
     OpenApiRouter::with_openapi(openapi)
-        .nest("/api", api::router(state))
+        .nest("/api", api::router())
         .split_for_parts()
 }
 
 pub fn openapi() -> utoipa::openapi::OpenApi {
-    routes(None).1
+    routes().1
 }
 
-pub fn build_server(state: AppState) -> Router {
-    let (router, openapi) = routes(Some(&state));
+pub fn build_server(app: Arc<App>) -> Router {
+    let (router, openapi) = routes();
     router
         .merge(SwaggerUi::new("/api/docs").url("/api/openapi.json", openapi))
-        .fallback(async || ApiError::not_found("No such endpoint"))
+        .fallback(async || ApiError::new(StatusCode::NOT_FOUND, "No such endpoint"))
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(|request: &Request| {
@@ -96,5 +68,5 @@ pub fn build_server(state: AppState) -> Router {
                     tracing::debug!(status_code, latency_ms = latency.as_millis(), "finished");
                 }),
         )
-        .with_state(state)
+        .with_state(app)
 }

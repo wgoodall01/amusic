@@ -1,0 +1,32 @@
+//! What the app does, with a module for each kind of thing. The rules are here: who may do what,
+//! and what has to stay true.
+//!
+//! - A public function does something whole, in a transaction of its own. Functions that are part
+//!   of something bigger take a transaction, and are only for other services.
+//! - The last argument is a `Ctx`. A function that takes an `App` instead is Weird: it runs before
+//!   anybody has logged in.
+//! - Only one service writes to a table: `session` to sessions, `api_key` to API keys, and `user`
+//!   to users and passwords. `user` and `api_key` each write the permissions of their own.
+
+pub mod api_key;
+pub mod session;
+#[cfg(test)]
+mod tests;
+pub mod user;
+
+use crate::error::{Error, Result};
+use rand::distr::{Alphanumeric, SampleString};
+
+/// A secret of 40 characters, prefix included.
+fn new_secret(prefix: &str) -> String {
+    let random = Alphanumeric.sample_string(&mut rand::rng(), 40 - prefix.len());
+    format!("{prefix}{random}")
+}
+
+fn valid_name(name: &str) -> Result<String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(Error::Invalid("The name can't be empty"));
+    }
+    Ok(name.to_string())
+}

@@ -109,9 +109,6 @@ export type NewSession = {
     token: string;
 };
 
-/**
- * `derepo::Page`, for the API.
- */
 export type PagedApiKeyInfo = {
     /**
      * Null on the last page.
@@ -132,9 +129,6 @@ export type PagedApiKeyInfo = {
     }>;
 };
 
-/**
- * `derepo::Page`, for the API.
- */
 export type PagedUserInfo = {
     /**
      * Null on the last page.

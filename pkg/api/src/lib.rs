@@ -1,7 +1,12 @@
 pub mod api;
-pub mod auth;
+pub mod app;
 pub mod config;
+pub mod context;
 pub mod db;
 pub mod error;
 pub mod http_server;
 pub mod model;
+pub mod page;
+pub mod password;
+pub mod repo;
+pub mod service;

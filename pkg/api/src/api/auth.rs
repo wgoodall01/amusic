@@ -1,21 +1,16 @@
-//! What the login page needs before anyone has logged in.
+//! Logging in and out. Most of these are for people who haven't logged in yet.
 
-use super::session::NewSession;
-use super::user::{valid_email, valid_name};
-use crate::auth;
-use crate::error::{ApiError, ApiResult, Body, ErrorResponse};
-use crate::model::{Permission, User, UserId};
+use super::error::{ApiResult, Body, ErrorResponse};
+use crate::app::App;
+use crate::context::Ctx;
+use crate::service::session::{self, CreateSession, NewSession};
+use crate::service::user::{self, FirstTimeSetup};
 use axum::Json;
 use axum::extract::State;
-use derepo::sqlite::Connection;
-use derepo::{Executor, Model, QueryError, save};
-use serde::{Deserialize, Serialize};
+use axum::http::StatusCode;
+use serde::Serialize;
+use std::sync::Arc;
 use utoipa::ToSchema;
-
-/// Without users, whoever comes first can create one.
-pub async fn needs_first_time_setup<'c>(db: impl Executor<'c>) -> Result<bool, QueryError> {
-    Ok(User::list().try_first(db).await?.is_none())
-}
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AuthMetadata {
@@ -32,19 +27,11 @@ pub struct AuthMetadata {
     security(()),
     responses((status = 200, body = AuthMetadata), (status = "default", body = ErrorResponse))
 )]
-pub async fn metadata(State(db): State<Connection>) -> ApiResult<Json<AuthMetadata>> {
-    let needs_first_time_setup = needs_first_time_setup(&db).await?;
+pub async fn metadata(State(app): State<Arc<App>>) -> ApiResult<Json<AuthMetadata>> {
+    let needs_first_time_setup = user::needs_first_time_setup(&app).await?;
     Ok(Json(AuthMetadata {
         needs_first_time_setup,
     }))
-}
-
-#[derive(Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct FirstTimeSetup {
-    pub name: String,
-    pub email: String,
-    pub password: String,
 }
 
 /// Creates the first user, an admin, and logs them in
@@ -60,30 +47,38 @@ pub struct FirstTimeSetup {
     responses((status = 200, body = NewSession), (status = "default", body = ErrorResponse))
 )]
 pub async fn first_time_setup(
-    State(db): State<Connection>,
+    State(app): State<Arc<App>>,
     Body(body): Body<FirstTimeSetup>,
 ) -> ApiResult<Json<NewSession>> {
-    let done = || ApiError::conflict("There's a user already. Log in instead");
-    // Before hashing, which is slow
-    if !needs_first_time_setup(&db).await? {
-        return Err(done());
-    }
-    let bcrypt_hash = auth::hash_password(body.password).await?;
+    Ok(Json(user::first_time_setup(body, &app).await?))
+}
 
-    let txn = db.begin().await?;
-    if !needs_first_time_setup(&txn).await? {
-        return Err(done());
-    }
-    let user = User {
-        id: UserId::new(),
-        name: valid_name(&body.name)?,
-        email: valid_email(&body.email)?,
-    };
-    save(&user, &txn).await?;
-    Permission::ADMIN.save(&txn, user.id).await?;
-    auth::save_password(&txn, user.id, bcrypt_hash).await?;
-    let token = auth::create_session(&txn, user.id).await?;
-    txn.commit().await?;
-    tracing::info!(id = %user.id, "created the first user");
-    Ok(Json(NewSession { token }))
+/// Logs in
+#[utoipa::path(
+    post,
+    path = "/session",
+    tag = "Login",
+    operation_id = "createSession",
+    security(()),
+    request_body = CreateSession,
+    responses((status = 200, body = NewSession), (status = "default", body = ErrorResponse))
+)]
+pub async fn log_in(
+    State(app): State<Arc<App>>,
+    Body(body): Body<CreateSession>,
+) -> ApiResult<Json<NewSession>> {
+    Ok(Json(session::log_in(body, &app).await?))
+}
+
+/// Logs out
+#[utoipa::path(
+    delete,
+    path = "/session",
+    tag = "Login",
+    operation_id = "deleteSession",
+    responses((status = 204), (status = "default", body = ErrorResponse))
+)]
+pub async fn log_out(ctx: Ctx) -> ApiResult<StatusCode> {
+    session::log_out(&ctx).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

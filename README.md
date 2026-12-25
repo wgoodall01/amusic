@@ -52,6 +52,21 @@ Inside, [Caddy](Caddyfile) serves the web app and passes `/api` to the API serve
 stops, the container does too, and `--restart` starts it again. The container is unhealthy if it can't
 use one of the folders.
 
+## How the server is put together
+
+| In `pkg/api/src` | |
+|---|---|
+| `api` | HTTP: a handler takes a request apart, calls one service, and puts together the response. |
+| `service` | What the app does: the rules, the permission checks and the transactions. |
+| `repo` | All the SQL, with a module for each table. |
+| `app.rs` | `App` lasts as long as the server: configuration, settings, and transactions with `txn_app()`. |
+| `context.rs` | `Ctx` lasts as long as a request: who is asking, and what they may do. |
+
+Each calls only the one below it. Every function in `service` and `repo` takes a `&Ctx` last, even if it
+doesn't use it, and the only way to get a `Ctx` is to authenticate. So one without a `Ctx` is Weird:
+anybody can get it to run, and it has to be written with care. Those are for logging in, the first-time
+setup, and authenticating itself.
+
 ## Data
 
 - `/data/app/amusic.db` holds users, API keys, permissions and settings. Its tables are in

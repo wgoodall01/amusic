@@ -1,5 +1,6 @@
 //! The tables of `amusic.db`. What they mean is in `migrations/`.
 
+use crate::context::Permission;
 use chrono::{DateTime, Utc};
 use derepo::{Columns, Id, Model};
 use serde::{Deserialize, Serialize};
@@ -73,7 +74,8 @@ pub struct ApiKey {
 
 /// What someone may do, in every library.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Columns, ToSchema)]
-pub struct Permission {
+#[schema(as = Permission)]
+pub struct PermissionSet {
     /// Manage users, API keys and settings. Implies all the others.
     pub admin: bool,
     /// See what's in a library.
@@ -84,6 +86,41 @@ pub struct Permission {
     pub play: bool,
 }
 
+impl PermissionSet {
+    pub const ADMIN: Self = Self {
+        admin: true,
+        read: true,
+        write: true,
+        play: true,
+    };
+
+    pub fn has(self, permission: Permission) -> bool {
+        self.admin
+            || match permission {
+                Permission::Admin => false,
+                Permission::Read => self.read,
+                Permission::Write => self.write,
+                Permission::Play => self.play,
+            }
+    }
+
+    /// With everything that admin implies.
+    pub fn implied(self) -> Self {
+        if self.admin { Self::ADMIN } else { self }
+    }
+
+    /// What both of them have.
+    pub fn and(self, other: Self) -> Self {
+        let (a, b) = (self.implied(), other.implied());
+        Self {
+            admin: a.admin && b.admin,
+            read: a.read && b.read,
+            write: a.write && b.write,
+            play: a.play && b.play,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Model)]
 #[derepo(table = "permission")]
 pub struct PrincipalPermission {
@@ -91,7 +128,7 @@ pub struct PrincipalPermission {
     #[derepo(pk)]
     pub principal: String,
     #[serde(flatten)]
-    pub permission: Permission,
+    pub permission: PermissionSet,
 }
 
 /// A row of the config table.

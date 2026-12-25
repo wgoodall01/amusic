@@ -1,9 +1,10 @@
-use crate::config::Config;
+use crate::app::App;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use serde::Serialize;
 use std::path::Path;
+use std::sync::Arc;
 use utoipa::ToSchema;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -35,7 +36,8 @@ pub struct Health {
         (status = 503, description = "Something is wrong", body = Health),
     )
 )]
-pub async fn health(State(config): State<Config>) -> (StatusCode, Json<Health>) {
+pub async fn health(State(app): State<Arc<App>>) -> (StatusCode, Json<Health>) {
+    let config = &app.config;
     let app_dir = check("app_dir", &config.app_dir, writable(&config.app_dir).await);
     let media_dir = check(
         "media_dir",
