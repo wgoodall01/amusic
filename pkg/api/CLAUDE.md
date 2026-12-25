@@ -1,0 +1,77 @@
+# pkg/api
+
+The API server: Rust, axum, and SQLite through [derepo](https://docs.rs/derepo). It serves everything
+under `/api`, and generates the OpenAPI spec that the web app's client is made from.
+
+## Layout
+
+| In `src` | |
+|---|---|
+| `api/` | HTTP handlers. Take the request apart, call one service, return the result. |
+| `service/` | What the app does: rules, permission checks and transactions, by kind of thing. |
+| `repo/` | All the SQL, by table. Reads and writes, without any rules. |
+| `app.rs` | `App`, which lasts as long as the server: configuration, settings and databases. |
+| `context.rs` | `Ctx`, which lasts as long as a request: who is asking, and what they may do. |
+| `model.rs` | A struct for each table, and the ids. |
+| `error.rs` | `Error`, which services and repos return. `api/error.rs` turns it into a status code. |
+| `db.rs`, `page.rs`, `password.rs`, ... | Plumbing. |
+| `bin/` | `server`, `gen_openapi_spec`, and `container_init`, which is PID 1 in the container. |
+
+`migrations/` has the schema of `amusic.db`.
+
+## Services and repos
+
+- Calls go one way: `api` → `service` → `repo`. Handlers never use a repo, only repos contain SQL, and
+  only `api` knows about HTTP. Services may call each other.
+- Each table has one service that writes to it. Other services go through that one.
+- A public service function is a whole operation: it checks permissions, begins its own transaction, and
+  commits with every invariant intact. One that is only a step of something bigger takes a `&AppTxn`,
+  and is `pub(super)`.
+- **`ctx: &Ctx` is the last argument of every service and repo function**, named `_ctx` if it's unused.
+  The only way to get a `Ctx` is to authenticate, so these can't be called without a login.
+- **A function without a `Ctx` is Weird:** it runs before anybody has logged in. Start its doc comment
+  with "Weird:" and why, keep it small, and assume that a stranger is calling it. Avoid adding more.
+- Check permissions with `ctx.require_permission(&[Permission::Write]).await?`. Use `has_permission` to
+  choose between two behaviors.
+
+## Transactions
+
+- `app.txn_app()` is the only way into `amusic.db`. Dropping the transaction undoes it: call `commit()`.
+- They take turns. Never begin one while holding another, which waits forever: pass the first along.
+- Don't do anything slow while holding one, such as hashing a password or reading a file.
+
+## Database
+
+- Table names are singular. Tables are `STRICT`, with constraints for whatever SQLite can check.
+- Ids are derepo's, with a tag for the kind of thing: `usr_...`, `api_...`.
+- Use derepo for simple reads and writes, and plain SQL through `txn.call` when a join is better.
+- To change the schema, add a file to `migrations/` and to the list in `db.rs`. Never edit one that has
+  been released.
+- Don't log or return a password, a session token or an API key. An API key is shown once, on creation.
+
+## Endpoints
+
+- Resources are plural and in kebab case: `GET /{resources}/search`, `POST /{resources}`, and `GET`,
+  `PATCH` and `DELETE /{resources}/{id}`. In a `PATCH`, what's absent stays the same.
+- Lists have pages with a cursor, never an offset, and are newest first. Use `PageRef` and `Paged`.
+- A field that says which variant something is, is called `kind`, not `type`.
+- Take `Ctx` as the first argument of a handler, so that a stranger learns nothing but "log in". A public
+  endpoint has no `Ctx` and says `security(())`. A test fails if the two don't agree.
+- Every operation has a unique `operation_id`, such as `searchUsers`, which names it in the web client.
+- Take arguments with `Body`, `Params` and `PathId`, not axum's own, so that all errors look the same.
+- List new handlers in `api::router`, and run `make gen`.
+
+## Build and test
+
+```sh
+make api           # build
+make dev-api       # run, on http://localhost:8000, with docs at /api/docs
+make test          # all tests, in about a second
+cargo test NAME    # some of them
+make check         # rustfmt and clippy, where a warning is an error
+```
+
+- `src/api/tests.rs` tests through HTTP. Use it for what a client can see.
+- `src/service/tests.rs` calls services. `App::test()` has a new database, `Ctx::test(&app)` is an admin,
+  and `Ctx::test_as` is anyone else.
+- Tests use a real SQLite file. Don't mock the database.
