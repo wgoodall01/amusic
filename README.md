@@ -16,7 +16,8 @@ It has two layers:
   list of tracks for a player. The opinions live here.
 
 There is no app yet. [`bench.py`](bench.py) runs queries on a fake library, and
-shows how to turn them into SQL. [`test.py`](test.py) tests that and the schema.
+shows how to turn them into SQL. [`vocabulary.py`](vocabulary.py) holds the tags and
+attributes a new library starts with. [`test.py`](test.py) tests them all.
 
 # Metadata
 
@@ -48,35 +49,74 @@ value. A node is a comp, rec, track, release or tag.
 | node | attribute | value |
 |---|---|---|
 | Symphony No. 5 | | *symphony* |
+| Symphony No. 5 | | *late romantic* |
 | Symphony No. 5 | composer | *Gustav Mahler* |
 | Symphony No. 5 | composed | 1902 |
-| Trauermarsch | key | *C-sharp minor* |
+| Trauermarsch | | *C-sharp minor* |
+| Solti / Chicago, 1970 | | *Chicago Symphony Orchestra* |
 | Solti / Chicago, 1970 | conductor | *Georg Solti* |
 | Solti / Chicago, 1970 | recorded | 1970-03 |
 | 1989 (Deluxe) | | *album* |
 | 1989 (Deluxe) | artist | *Taylor Swift* |
 | 1989 (Deluxe) | released | 2014-10-27 |
-| *symphony* | | *orchestral* |
-| *C-sharp minor* | | *minor* |
-| *Gustav Mahler* | | *person* |
 | *Gustav Mahler* | born | 1860-07-07 |
 
-A **tag** (in italics) is what is said; an **attribute** is in what capacity.
-Each attribute declares which kinds of node it applies to, whether its value is
-a tag, text, a number or a date, and whether a node can have more than one. It can also
-name a tag that every value must imply: `composer` takes only a *person*, so
-`composer` = *symphony* is refused. Use a tag for anything you might browse by,
-and text for one-offs like `BWV 988`. A date is `1970`, `1970-03` or `1970-03-26`:
-leave off what you don't know.
+### Tags
 
-**No attribute means "is a", and it chains.** A symphony is orchestral, so
-Symphony No. 5 is too. That is worked out when queried; only the most specific
-tag is stored. Tagging Symphony No. 5 *orchestral* as well is refused, and
-tagging something *symphony* replaces an *orchestral* already there.
+A **tag** (in italics) is what is said. Its **kind** says what the tag itself is:
 
-**With an attribute, it stops there.** Mahler was born in 1860; his symphony
-was not. So a remark about a tag itself always needs an attribute: tag
-*symphony* with a bare *needs review* and every symphony needs review.
+| kind | |
+|---|---|
+| person, group | *Georg Solti*, *Berlin Philharmonic* |
+| genre | *classical*, *jazz*, *pop*, *rock* |
+| type | *symphony*, *concerto*, *opera*, *song* |
+| period | *baroque*, *classical*, *late romantic* |
+| key | *C-sharp minor* |
+| instrument | *piano*, *orchestra* |
+| none | everything else: *live*, *alternate take*, *commentary*, *christmas*, *minor* |
+
+Names are unique within a kind, so *classical* can be both a genre and a period.
+
+**A tag can imply others**, in `tag_implies`, and that chains. *Symphony* implies the
+genre *classical*, *C-sharp minor* implies *minor*, and *late romantic* implies *romantic*.
+A search for *classical* finds every symphony. *Concerto* implies no genre: Stravinsky
+wrote one for a jazz band.
+
+This is worked out when queried; only the most specific tag is stored. Tagging a
+symphony *classical* as well is refused, and tagging something *symphony* replaces a
+*classical* already there, note and all.
+
+**A tag on a tag is only about that tag.** Tag *Gustav Mahler* as *austrian*, and his
+symphonies are not. Nothing but `tag_implies` carries over.
+
+### Attributes
+
+An **attribute** says in what capacity a tag is said, or what a value means. Use one only
+where it adds something: the same person can be a composer or a conductor, but *baroque*
+can only be a period, so it needs none. Performers who are neither conductor nor soloist
+go on the rec without one.
+
+| attribute | on | value |
+|---|---|---|
+| composer, arranger, lyricist | comp | person or group |
+| composed | comp | date |
+| nickname | comp | text: `Emperor Quartet` |
+| opus_no | comp | text: `73`, `76/3` |
+| catalog_no | comp | text: `RV 269`, `K. 387` |
+| conductor, soloist | rec | person or group |
+| recorded | rec | date |
+| artist | release | person or group |
+| released | release | date |
+| born | tag | date |
+
+Each declares which nodes it applies to, whether its value is a tag, text, a number or a
+date, which kinds of tag it takes, and whether a node can have more than one.
+
+**A date** is `1970`, `1970-03` or `1970-03-26`: leave off what you don't know. As text these
+sort in order, and a vaguer date comes before the days within it.
+
+**A tagging can have a `note`**, for people to read: that a soloist sang *Brünnhilde*, or why
+something needs review. Queries ignore it. Nearly all are empty.
 
 ## Ids
 
@@ -109,7 +149,8 @@ both as the same name. Users can't see this, so it is ours to handle. Open the s
 path first. If it isn't found (`ENOENT`), look for the other spellings, one folder or
 file name at a time, since a path on disk can mix them. Never rename the user's files.
 
-**Two hashes**, both BLAKE3, 32 bytes:
+**Two hashes**, both BLAKE3, 32 bytes. They need the whole file, so they can come later:
+`NULL` means not hashed yet.
 
 | | covers | changes when |
 |---|---|---|
@@ -124,23 +165,22 @@ holds two copies. Converting a file to another format changes both.
 **`mtime`** says which files to look at again. If it hasn't changed, assume the file hasn't.
 If it has, hash the file to find out what did.
 
-**`track_probe`** holds what the file says about itself, as JSONB:
-
-- `probe`: everything `ffprobe` reports. Codec, sample rate, length and so on, for playback.
-- `embedded`: every tag in the file, under the name the file uses. `ffprobe` leaves some
-  out. In an MP4 file these are the atoms in `moov.udta.meta.ilst`. Each name has a list
-  of values; binary ones are in base64, and artwork is left out except for its size.
-
-Both are kept whole, personal details and all, since a library is private to whoever owns
-the files.
+**`track_probe`** holds everything `ffprobe` reports, as JSONB: codec, sample rate, length and
+so on, for playback, and every tag in the file. Run it with `-export_all 1`, or it leaves out
+the MP4 tags it has no name for. It is kept whole, personal details and all, since a library
+is private to whoever owns the files.
 
 **`chromaprint`** is a fingerprint of how the first two minutes sound, to look up the
-recording in AcoustID. Unlike the hashes, it survives a change of format.
+recording in AcoustID. Unlike the hashes, it survives a change of format. It can come later
+too.
+
+[`inspect_media.py`](inspect_media.py) prints all of this for one file.
 
 **`cddb_id`, `itunes_store_id` and `isrc`** are copied from the file if it has them, to
-look things up with. Most files don't, so don't rely on them to tell files apart.
-`ffprobe` reports the CDDB id but not the other two: in an MP4 file they are the atoms `cnID`
-and `xid `, which reads `Universal:isrc:USMC14704375`.
+look things up with. Most files don't, so don't rely on them to tell files apart. In an MP4
+file, `ffprobe` calls the last two `cnID` and `xid `, which reads `Universal:isrc:USMC14704375`.
+
+Copy-protected files can be hashed and probed, but not fingerprinted or played.
 
 ## Conventions
 
@@ -150,14 +190,15 @@ and `xid `, which reads `Universal:isrc:USMC14704375`.
   grouping like *Beethoven, Symphonies*. Tie editions together with `edition of`.
 - A release lists whole recs. One movement on a highlights disc is its own rec,
   tagged *excerpt*.
-- A comp's `composer` and `composed` go on the work. If it took years, use the one
-  it was finished in.
-- Tag people only *person* or *group*. Tag Bernstein *composer*, and everything
-  he conducted matches it.
-- Tag names are unique: *John Williams (guitarist)*.
+- A comp's `composer`, `composed` and period go on the work. If it took years, use the
+  one it was finished in.
+- An arrangement is a comp of its own, with an `arranger`. The organ and orchestral
+  *L'Ascension* are two works.
+- The period is the comp's, not the composer's: a composer can outlive one.
+- Two people with one name need telling apart: *John Williams (guitarist)*.
 - Two copies of the same performance: import the better file, as one rec on both
   releases.
-- Anything guessed gets `status` = *needs review*, with the reason in `notes`.
+- Anything guessed gets tagged *needs review*, with the reason in the `note`.
 
 # Queries
 
@@ -212,7 +253,7 @@ const query: Query = {
   where: { _op: "AND", terms: [
     { _op: "IN", term: { _op: "TAG", attr: "atr_composer", tag: "tag_mahler" } },
     { _op: "OR", terms: [
-      { _op: "IN", term: { _op: "TAG", attr: "atr_key", tag: "tag_minor" } },
+      { _op: "IN", term: { _op: "TAG", tag: "tag_minor" } },
       { _op: "IN", term: { _op: "TAG", tag: "tag_symphony" } },
     ] },
     { _op: "IN", term: { _op: "ATTR", attr: "atr_recorded", cmp: ">", value: "1960" } },
@@ -285,3 +326,12 @@ JOIN`s and `+`s hold SQLite to the plan.
   default depend on what is found?
 - **Spelling.** `dvorak` doesn't find `Dvořák`. Fold accents in the app, or store
   aliases?
+- **What is said of a tag** can't be searched through: "Austrian composers", when
+  *austrian* is on *Gustav Mahler*. That needs a query within a query.
+- **Slugs.** Should each tag also have a unique name like `late_romantic`, for writing
+  queries by hand?
+- **Catalog numbers** are text, so `K. 9` sorts after `K. 387`. Do they need a type of
+  their own?
+- **Names by formula.** Should a comp's name be made from its metadata, to keep names
+  consistent?
+- **Arrangements** don't point to the original.

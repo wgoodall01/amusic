@@ -6,6 +6,7 @@ import random, sqlite3, unittest
 from pathlib import Path
 
 from bench import App, Check, build, new_id, random_query
+from vocabulary import load
 
 TABLES = {"cmp": "comp", "rec": "rec", "trk": "track", "rel": "release", "tag": "tag", "atr": "attr"}
 
@@ -19,20 +20,20 @@ class Library(unittest.TestCase):
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.executescript((Path(__file__).parent / "schema.sql").read_text())
         self.id = {}
-        for name, *implies in (
-            ["person"], ["orchestral"], ["symphony", "orchestral"], ["choral symphony", "symphony"], ["musical key"],
-            ["minor"], ["C# minor", "minor", "musical key"], ["live"], ["album"], ["compilation"],
-            ["Mahler", "person"], ["Swift", "person"], ["Solti", "person"]):
-            self.add("tag", name)
+        for kind, name, *implies in (
+            ["genre", "classical"], ["type", "symphony", "classical"], ["type", "choral symphony", "symphony"],
+            [None, "minor"], ["key", "C-sharp minor", "minor"], [None, "live"], [None, "album"], [None, "compilation"],
+            [None, "austrian"], ["person", "Mahler"], ["person", "Swift"], ["person", "Solti"], ["group", "Chicago"]):
+            self.add("tag", name, kind=kind)
             for tag in implies:
-                self.tag(name, None, tag)
-        for name, on, type, within, single in (
-            ("composer", "cmp", "tag", "person", 0), ("key", "cmp", "tag", "musical key", 1),
-            ("composed", "cmp", "date", None, 1), ("catalog", "cmp", "text", None, 0),
+                self.implies(name, tag)
+        for name, on, kind, tag_kinds, single in (
+            ("composer", "cmp", "tag", "person,group", 0), ("composed", "cmp", "date", None, 1),
+            ("catalog_no", "cmp", "text", None, 0), ("home key", "cmp", "tag", "key", 1),
             ("conductor", "rec", "tag", "person", 0), ("recorded", "rec", "date", None, 1),
-            ("artist", "rel", "tag", "person", 0), ("released", "rel", "date", None, 1),
+            ("artist", "rel", "tag", "person,group", 0), ("released", "rel", "date", None, 1),
             ("road trip", "rec,trk", "number", None, 1), ("born", "tag", "date", None, 1)):
-            self.add("atr", name, applies_to=on, type=type, within_tag=self.id.get(within), single=single)
+            self.add("atr", name, applies_to=on, kind=kind, tag_kinds=tag_kinds, single=single)
 
         # Mahler 5: a studio rec with applause at the end, and a live one.
         self.add("cmp", "M5")
@@ -41,7 +42,7 @@ class Library(unittest.TestCase):
         self.tag("M5", "composer", "Mahler")
         self.tag("M5", None, "symphony")
         self.tag("M5", "composed", value="1902")
-        self.tag("Trauermarsch", "key", "C# minor")
+        self.tag("Trauermarsch", None, "C-sharp minor")
         self.rec("Solti", "1970-03", ["Trauermarsch"], ["Sturm"], [], name="M5 Solti")
         self.tag("M5 Solti", "conductor", "Solti")
         self.rec("live", "1960-05", ["Trauermarsch", "Sturm"], name="M5 live")  # one file
@@ -59,10 +60,10 @@ class Library(unittest.TestCase):
             self.release(name, "album", date, *recs)
             self.tag(name, "artist", "Swift")
 
-    def add(self, kind, name, **columns):
-        columns = {"id": new_id(kind), "name": name} | columns
+    def add(self, node, name, **columns):
+        columns = {"id": new_id(node), "name": name} | columns
         self.id[name] = columns["id"]
-        self.db.execute(f"INSERT INTO {TABLES[kind]}({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})", [*columns.values()])
+        self.db.execute(f"INSERT INTO {TABLES[node]}({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})", [*columns.values()])
 
     def rec(self, who, date, *files, name):
         self.add("rec", name)
@@ -81,8 +82,11 @@ class Library(unittest.TestCase):
         for i, rec in enumerate(recs):
             self.db.execute("INSERT INTO release_rec VALUES (?, ?, ?)", (self.id[name], i, self.id[rec]))
 
+    def implies(self, tag, implied):
+        self.db.execute("INSERT INTO tag_implies VALUES (?, ?)", (self.id[tag], self.id[implied]))
+
     def tag(self, node, attr, tag=None, value=None):
-        self.db.execute("INSERT INTO tagging VALUES (?, ?, ?, ?)",
+        self.db.execute("INSERT INTO tagging(node_id, attr_id, tag_id, value) VALUES (?, ?, ?, ?)",
                         (self.id.get(node, node), attr and self.id[attr], tag and self.id[tag], value))
 
     def refused(self, why, *args, **kw):
@@ -98,10 +102,11 @@ class Schema(Library):
     def test_attr_rules(self):
         self.refused("does not apply", "M5 Solti", "composer", "Mahler")
         self.refused("does not accept", "Welcome", "composer", "symphony")
-        self.refused("does not accept", "Sturm", "key", "minor")
-        self.refused("wrong type", "Welcome", "composer", value="Mahler")
-        self.refused("wrong type", "M5 live", "road trip", value="1")
-        self.refused("wrong type", "M5", "catalog", value=5)
+        self.refused("does not accept", "Sturm", "home key", "minor")  # has no kind
+        self.refused("does not accept", "M5 Solti", "conductor", "Chicago")
+        self.refused("wrong kind", "Welcome", "composer", value="Mahler")
+        self.refused("wrong kind", "M5 live", "road trip", value="1")
+        self.refused("wrong kind", "M5", "catalog_no", value=5)
         self.refused("single value", "M5", "composed", value="1903")
         self.refused("no such node", "cmp_gone", None, "live")
         self.tag("M5", "composer", "Solti")  # not single
@@ -109,24 +114,51 @@ class Schema(Library):
 
     def test_dates(self):
         for bad in (1888, "88", "1970-3", "1970-13", "1970-02-30", "2023-02-29", "1970-03-", "abcd", "1970-03-26x"):
-            self.refused("wrong type", "Welcome", "composed", value=bad)
+            self.refused("wrong kind", "Welcome", "composed", value=bad)
         for good in ("1970", "1970-03", "1970-03-26", "2024-02-29"):
             self.tag("Welcome", "composed", value=good)
             self.db.execute("DELETE FROM tagging WHERE node_id = ? AND value = ?", (self.id["Welcome"], good))
 
     def test_only_the_most_specific_tag_is_kept(self):
         self.refused("already tagged", "M5", None, "symphony")
-        self.refused("already tagged", "M5", None, "orchestral")
+        self.refused("already tagged", "M5", None, "classical")
         self.tag("M5", None, "choral symphony")
         self.assertEqual(self.tags("M5"), {"choral symphony"})
 
     def test_tags_cannot_go_in_circles(self):
-        self.refused("imply itself", "symphony", None, "symphony")
-        self.refused("imply itself", "orchestral", None, "choral symphony")
+        for tag, implied in (("symphony", "symphony"), ("classical", "choral symphony")):
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "imply itself"):
+                self.implies(tag, implied)
+
+    def test_a_tag_on_a_tag_is_only_about_the_tag(self):
+        self.tag("Mahler", None, "austrian")
+        self.assertEqual(self.tags("Mahler"), {"austrian"})
+        self.assertEqual(App(self.db).search({"v": 1, "where": IN({"_op": "TAG", "tag": self.id["austrian"]})}), [])
+
+    def test_names_are_unique_within_a_kind(self):
+        self.add("tag", "classical", kind="period")
+        for kind, name in (("period", "classical"), (None, "live"), ("form", "sonata form")):
+            with self.subTest(name=name), self.assertRaises(sqlite3.IntegrityError):
+                self.add("tag", name, kind=kind)
+
+    def test_vocabulary(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("PRAGMA foreign_keys = ON")
+        db.executescript((Path(__file__).parent / "schema.sql").read_text())
+        load(db)
+        implied = lambda kind, name: {n for n, in db.execute("""WITH RECURSIVE up(id) AS (
+            SELECT id FROM tag WHERE kind IS ? AND name = ?
+            UNION SELECT i.implies_id FROM up JOIN tag_implies i ON i.tag_id = up.id) SELECT name FROM up JOIN tag USING (id)""", (kind, name))}
+        self.assertEqual(implied("type", "symphony"), {"symphony", "classical"})
+        self.assertEqual(implied("type", "concerto"), {"concerto"})
+        self.assertEqual(implied("key", "E-flat major"), {"E-flat major", "major"})
+        self.assertEqual(implied("period", "late romantic"), {"late romantic", "romantic"})
 
     def test_taggings_are_never_updated(self):
         with self.assertRaisesRegex(sqlite3.IntegrityError, "delete and insert"):
             self.db.execute("UPDATE tagging SET value = '1999' WHERE value = '1902'")
+        self.db.execute("UPDATE tagging SET note = 'finished in Maiernigg' WHERE value = '1902'")  # a note is not a fact
 
     def test_deletes(self):
         self.tag("M5 live/0", "road trip", value=1)
@@ -151,10 +183,11 @@ class Schema(Library):
         add = lambda path, blake3: self.db.execute(
             "INSERT INTO track(id, rec_id, position, path, mtime, blake3, title) VALUES (?, ?, 99, ?, 0, ?, '')",
             (new_id("trk"), self.id["M5 live"], path, blake3))
-        for path, blake3 in (("/a.m4a", bytes(32)), ("", bytes(32)), ("a.m4a", bytes(31)), ("a.m4a", None), ("M5 live/0", bytes(32))):
+        for path, blake3 in (("/a.m4a", bytes(32)), ("", bytes(32)), ("a.m4a", bytes(31)), ("M5 live/0", bytes(32))):
             with self.subTest(path=path, blake3=blake3), self.assertRaises(sqlite3.IntegrityError):
                 add(path, blake3)
         add("a.m4a", bytes(32))  # two copies of a file are fine
+        self.db.execute("UPDATE track SET blake3 = NULL")  # not hashed yet
         track = self.id["M5 live/0"]
         probe = lambda sql: self.db.execute(f"INSERT INTO track_probe(track_id, probe) VALUES (?, {sql})", (track,))
         for bad in ("'{}'", "x'00ff'", "NULL"):  # text isn't JSONB
@@ -204,7 +237,7 @@ class Queries(Library):
         self.finds(mahler, ["M5"], ["M5 Solti/0", "M5 Solti/1", "M5 live/0"])
         self.finds(AND(mahler, IN(self.TAG("minor"))), ["Trauermarsch"], ["M5 Solti/0", "M5 live/0"])
         self.finds(AND(mahler, NOT(IN(self.TAG("live")))), ["M5 Solti/0", "M5 Solti/1"])
-        self.finds(IN(self.TAG("orchestral")), ["M5"])  # implied by symphony
+        self.finds(IN(self.TAG("classical")), ["M5"])  # implied by symphony
         self.finds(IN(self.TAG("Solti")), ["M5 Solti"], ["M5 Solti/0", "M5 Solti/1", "M5 Solti/2"])
         self.finds(OR(), [], [])
 
@@ -259,7 +292,7 @@ class Queries(Library):
         attr = check.ids["road trip"]
         for t in check.track:
             if rnd.random() < 0.2 and not any(a == attr for a, _, _ in check.taggings.get(t, ())):
-                db.execute("INSERT INTO tagging VALUES (?, ?, NULL, ?)", (t, attr, rnd.randint(1, 50)))
+                db.execute("INSERT INTO tagging(node_id, attr_id, value) VALUES (?, ?, ?)", (t, attr, rnd.randint(1, 50)))
         check, tracks = Check(db), list(check.track)
         for _ in range(200):
             query = random_query(check, rnd, tracks)

@@ -48,8 +48,7 @@ class App:
     def expand(self, tag):
         """This tag and every tag that implies it."""
         return [r[0] for r in self.db.execute("""WITH RECURSIVE t(id) AS (SELECT ? UNION
-            SELECT g.node_id FROM t CROSS JOIN tagging g ON g.tag_id = t.id AND g.attr_id IS NULL
-            WHERE g.node_id GLOB 'tag_*') SELECT id FROM t""", (tag,))]
+            SELECT i.tag_id FROM t CROSS JOIN tag_implies i ON i.implies_id = t.id) SELECT id FROM t""", (tag,))]
 
     def search(self, query):
         """The biggest nodes that match, along with everything inside them."""
@@ -124,7 +123,7 @@ class Search:
         """A condition on tagging g. The + stops SQLite from starting at the tag."""
         op, attr = e["_op"], None
         if e.get("attr"):
-            type = self.exists("attr", e["attr"])[3]
+            kind = self.exists("attr", e["attr"])[3]
             attr = f"g.attr_id = {self.param(e['attr'])}"
         if op == "HAS":
             return attr
@@ -135,7 +134,7 @@ class Search:
             return f"{attr + ' AND ' if attr else ''}{plus}g.tag_id IN (SELECT value FROM json_each({self.param(self.tags[e['tag']])}))"
         cmp, value = e["cmp"], e["value"]
         assert op == "ATTR" and cmp in ("=", "<", "<=", ">", ">=")
-        if type != "date":
+        if kind != "date":
             return f"{attr} AND g.value {cmp} {self.param(value)}"
         # A date is a period: 1970 runs from 1970 to 1970~, and all of its days sort between.
         bounds = {"=": (">=", "", "<", "~"), "<": ("<", ""), "<=": ("<", "~"), ">": (">=", "~"), ">=": (">=", "")}[cmp]
@@ -258,10 +257,13 @@ class Check:
             self.members[x].append(r)
         self.tag = {id: sort or name for id, name, sort in q("SELECT id, name, sort_name FROM tag")}
         self.ids = dict(q("SELECT name, id FROM tag UNION ALL SELECT name, id FROM attr"))
-        self.dates = {id for id, in q("SELECT id FROM attr WHERE type = 'date'")}
+        self.dates = {id for id, in q("SELECT id FROM attr WHERE kind = 'date'")}
         self.taggings = defaultdict(list)
         for n, a, t, v in q("SELECT node_id, attr_id, tag_id, value FROM tagging"):
             self.taggings[n].append((a, t, v))
+        self.implications = defaultdict(list)
+        for t, x in q("SELECT tag_id, implies_id FROM tag_implies"):
+            self.implications[t].append(x)
         self.implied, self.facts_ = {}, {}
         self.nodes = [*self.comp, *self.track, *self.rec, *self.release]
         self.parents, self.contents = defaultdict(list), defaultdict(list)
@@ -276,7 +278,7 @@ class Check:
 
     def implies(self, t):
         if t not in self.implied:
-            self.implied[t] = {t}.union(*(self.implies(x) for a, x, _ in self.taggings[t] if a is None))
+            self.implied[t] = {t}.union(*map(self.implies, self.implications[t]))
         return self.implied[t]
 
     def facts(self, node):
@@ -366,35 +368,35 @@ def build(tracks=100_000, composers=500, artists=10_000):
     tags = {}
 
     def tagging(node, attr, tag=None, value=None):
-        db.execute("INSERT INTO tagging VALUES (?, ?, ?, ?)", (node, attrs[attr] if attr else None, tag, value))
+        db.execute("INSERT INTO tagging(node_id, attr_id, tag_id, value) VALUES (?, ?, ?, ?)", (node, attrs[attr] if attr else None, tag, value))
 
-    def tag(name, *implies, sort=None):
+    def tag(name, *implies, kind=None, sort=None):
         tags[name] = id = new_id("tag")
-        db.execute("INSERT INTO tag(id, name, sort_name) VALUES (?, ?, ?)", (id, name, sort))
+        db.execute("INSERT INTO tag(id, kind, name, sort_name) VALUES (?, ?, ?, ?)", (id, kind, name, sort))
         for t in implies:
-            tagging(id, None, tags[t])
+            db.execute("INSERT INTO tag_implies VALUES (?, ?)", (id, tags[t]))
         return id
 
-    for t in ("artist", "classical", "musical key", "minor", "major", "live", "studio", "mono", "popular", "album", "compilation", "christmas"):
+    for t in ("minor", "major", "live", "studio", "mono", "album", "compilation", "christmas"):
         tag(t)
+    for t in ("classical", "popular"):
+        tag(t, kind="genre")
     for t in ("orchestral", "chamber", "vocal"):
-        tag(t, "classical")
-    tag("person", "artist")
-    tag("group", "artist")
-    keys = [tag(f"{k} {m}", m, "musical key") for k in "C C# D Eb E F F# G Ab A Bb B".split() for m in ("minor", "major")]
-    forms = [tag(f"Form {i}", ("orchestral", "chamber", "vocal")[i % 3]) for i in range(60)]
-    who = [tag(f"Composer {i}", "person", sort=f"{i * 7919 % composers:03}") for i in range(composers)]
-    act = [tag(f"Artist {i}", "person" if i % 5 else "group") for i in range(artists)]
+        tag(t, "classical", kind="type")
+    keys = [tag(f"{k} {m}", m, kind="key") for k in "C C# D Eb E F F# G Ab A Bb B".split() for m in ("minor", "major")]
+    types = [tag(f"Type {i}", ("orchestral", "chamber", "vocal")[i % 3], kind="type") for i in range(60)]
+    who = [tag(f"Composer {i}", kind="person", sort=f"{i * 7919 % composers:03}") for i in range(composers)]
+    act = [tag(f"Artist {i}", kind="person" if i % 5 else "group") for i in range(artists)]
     attrs = {}
-    for name, on, type, within, single in (
-        ("composer", "cmp", "tag", "person", 0), ("key", "cmp", "tag", "musical key", 1),
-        ("catalog", "cmp", "text", None, 0), ("composed", "cmp", "date", None, 1),
+    for name, on, kind, tag_kinds, single in (
+        ("composer", "cmp", "tag", "person,group", 0),
+        ("opus_no", "cmp", "text", None, 0), ("composed", "cmp", "date", None, 1),
         ("recorded", "rec", "date", None, 1), ("released", "rel", "date", None, 1), ("road trip", "rec,trk", "number", None, 1),
-        ("conductor", "rec", "tag", "person", 0), ("performer", "rec", "tag", "artist", 0),
-        ("artist", "rel", "tag", "artist", 0)):
+        ("conductor", "rec", "tag", "person,group", 0), ("soloist", "rec", "tag", "person,group", 0),
+        ("artist", "rel", "tag", "person,group", 0)):
         attrs[name] = new_id("atr")
-        db.execute("INSERT INTO attr(id, name, applies_to, type, within_tag, single) VALUES (?, ?, ?, ?, ?, ?)",
-                   (attrs[name], name, on, type, tags.get(within), single))
+        db.execute("INSERT INTO attr(id, name, applies_to, kind, tag_kinds, single) VALUES (?, ?, ?, ?, ?, ?)",
+                   (attrs[name], name, on, kind, tag_kinds, single))
 
     def date(first, last):  # as much of it as is known
         return f"{rnd.randint(first, last)}-{rnd.randint(1, 12):02}-{rnd.randint(1, 28):02}"[:rnd.choice((4, 4, 7, 10))]
@@ -405,15 +407,15 @@ def build(tracks=100_000, composers=500, artists=10_000):
         work = new_id("cmp")
         db.execute("INSERT INTO comp(id, name) VALUES (?, ?)", (work, f"Work {w}"))
         tagging(work, "composer", often_first(who))
-        tagging(work, None, rnd.choice(forms))
-        tagging(work, "key", rnd.choice(keys))
+        tagging(work, None, rnd.choice(types))
+        tagging(work, None, rnd.choice(keys))
         tagging(work, "composed", value=date(1600, 1990))
-        tagging(work, "catalog", value=f"Op. {w}")
+        tagging(work, "opus_no", value=str(w))
         parts = []
         for i in range(rnd.randint(2, 7)):
             parts.append(new_id("cmp"))
             db.execute("INSERT INTO comp(id, parent_id, position, name) VALUES (?, ?, ?, ?)", (parts[-1], work, i, f"Movement {i}"))
-            tagging(parts[-1], "key", rnd.choice(keys))
+            tagging(parts[-1], None, rnd.choice(keys))
             if rnd.random() < 0.01:
                 tagging(parts[-1], None, tags["christmas"])
         works.append((work, parts))
@@ -423,8 +425,8 @@ def build(tracks=100_000, composers=500, artists=10_000):
         rec = new_id("rec")
         db.execute("INSERT INTO rec(id, name) VALUES (?, ?)", (rec, f"Recording {n}"))
         tagging(rec, "conductor", often_first(people))
-        for a in {often_first(act) for _ in range(3)}:
-            tagging(rec, "performer", a)
+        for i, a in enumerate({often_first(act) for _ in range(3)}):
+            tagging(rec, "soloist" if i == 0 else None, a)
         tagging(rec, None, tags[rnd.choice(("live", "studio", "studio"))])
         tagging(rec, "recorded", value=date(1930, 2020))
         work, parts = often_first(works)
@@ -463,7 +465,7 @@ def build(tracks=100_000, composers=500, artists=10_000):
         for song in rnd.sample(songs, 12):
             recs.append(new_id("rec"))
             db.execute("INSERT INTO rec(id, name) VALUES (?, ?)", (recs[-1], f"Recording {n}"))
-            tagging(recs[-1], "performer", artist)
+            tagging(recs[-1], None, artist)
             tagging(recs[-1], None, tags[rnd.choice(("live", "studio", "studio"))])
             tagging(recs[-1], "recorded", value=date(year, year))
             t = new_id("trk")
@@ -513,7 +515,7 @@ def random_query(check, rnd, tracks):
 
     query = {"v": 1, "where": {"_op": "AND", "terms": [{"_op": "IN", "term": cond(rnd.choice(around))}] + [expr(2, inside) for _ in range(rnd.randint(0, 4))]}}
     if rnd.random() < 0.4:
-        attrs = ("artist", "released", "performer", "recorded", "composed", "key", "road trip")
+        attrs = ("artist", "released", "soloist", "recorded", "composed", "opus_no", "road trip")
         query["sort"] = [{"attr": check.ids[a], "desc": rnd.random() < 0.5} for a in rnd.sample(attrs, rnd.randint(1, 2))]
     return query
 
@@ -531,16 +533,16 @@ def examples(id):
         "one composer": in_(tag("Composer 20", "composer")),
         "one artist's albums": in_(tag("Artist 3", "artist"), tag("album")),
         "composer, minor, recorded after 1960, not live": both(
-            in_(tag("Composer 5", "composer")), in_(tag("minor", "key")), in_(attr("recorded", ">", "1960")), no(in_(tag("live")))),
-        "artist, classical, studio": all_in(tag("Artist 40", "performer"), tag("classical"), tag("studio")),
+            in_(tag("Composer 5", "composer")), in_(tag("minor")), in_(attr("recorded", ">", "1960")), no(in_(tag("live")))),
+        "artist, classical, studio": all_in(tag("Artist 40"), tag("classical"), tag("studio")),
         "composer 5 or 6, or conducted by artist 41": either(
             in_(tag("Composer 5", "composer")), in_(tag("Composer 6", "composer")), in_(tag("Artist 41", "conductor"))),
         "live, on a compilation released after 1990": both(in_(tag("live")), in_(tag("compilation"), attr("released", ">", "1990"))),
         "popular, not on any release": both(in_(tag("popular")), no(in_(has("released")))),
         "christmas, on a comp or a rec": in_(tag("christmas")),
         "ten broad conditions": both(all_in(
-            tag("classical"), tag("orchestral"), tag("minor", "key"), tag("person", "composer"), attr("composed", ">", "1700"),
-            attr("composed", "<", "1950"), tag("person", "conductor"), tag("studio"), attr("recorded", ">", "1950")), no(in_(tag("mono")))),
+            tag("classical"), tag("orchestral"), tag("minor"), has("composer"), attr("composed", ">", "1700"),
+            attr("composed", "<", "1950"), has("conductor"), tag("studio"), attr("recorded", ">", "1950")), no(in_(tag("mono")))),
         "everything live": in_(tag("live")),
         "everything classical": in_(tag("classical")),
         "road trip, in its own order": in_(has("road trip")),
