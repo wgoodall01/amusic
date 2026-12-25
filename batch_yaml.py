@@ -115,11 +115,18 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
         for extra in set(thing) - allowed:
             bad(at, f"has no field {extra}. There are: {', '.join(sorted(allowed))}")
         notes = thing.get("notes") or {}
+        for about in set(notes) - allowed if isinstance(notes, dict) else ():
+            bad(at, f"has a note about {about}, which isn't a field. Quote a note that has a comma in it: {{recorded: \"Originally 1997, corrected to 1953 on import\"}}")
         return thing, notes if isinstance(notes, dict) else {"": notes}
 
     def common(at_, out, thing, notes, attrs, tags):
         for name in attrs:
             values = many(thing.get(name))
+            if name in ("composer", "lyricist") and "traditional" in values:
+                values = [v for v in values if v != "traditional"]
+                if name == "composer":
+                    tags = tags | {"traditional": None}
+                    thing = thing | {"traditional": "traditional"}
             if name in ("composer", "arranger", "lyricist", "conductor", "artist"):
                 for v in values if name != "artist" else ():
                     if re.search(r", (?!Jr|Sr)|&|;|/| and ", str(v)):
@@ -179,6 +186,8 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
             if not thing.get(field):
                 bad(id, f"{thing.get('name')} doesn't say {question}. Give `{field}`: an answer, `{UNKNOWN}`"
                         + (f", or `{NONE}` if it has no words" if field == "lyricist" else ""))
+        if musicbrainz and not thing.get("mb"):
+            bad(id, f"{thing.get('name')} doesn't say which MusicBrainz entry it is. Give `mb`: the number from a lookup, or `{NONE}` if there is no entry")
         parts = thing.get("parts") or {}
         if not isinstance(parts, dict):
             bad(id, f"parts are numbered: {id}.1, {id}.2, and {id}.1.1 for a part of {id}.1")
@@ -249,6 +258,8 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
         thing, notes = fields(id, thing, ALBUM)
         out = {"name": thing.get("name") or id}
         common(id, out, thing, notes, ("artist", "released"), {"tags": None})
+        if musicbrainz and not thing.get("mb"):
+            bad(id, f"{out['name']} doesn't say which MusicBrainz release it is. Give `mb`: the number from a lookup, or `{NONE}` if there is no entry")
         identify(id, out, thing, "release", None)
         listed = many(thing.get("recordings"))
         for r in listed:

@@ -28,7 +28,13 @@ WROTE = ("composer", "lyricist", "librettist", "writer", "arranger", "orchestrat
 
 class Lookup:
     def __init__(self, path=DB):
-        self.db = duckdb.connect(str(path), read_only=True)
+        self.db = duckdb.connect(str(path), read_only=True, config={"threads": 4})  # many agents ask at once
+
+    def sharing(self):
+        """Another one on the same database, for another thread."""
+        other = object.__new__(Lookup)
+        other.db = self.db.cursor()
+        return other
 
     def all(self, sql, *args):
         return self.db.execute(sql, args).fetchall()

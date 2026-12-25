@@ -130,15 +130,15 @@ d'arte* is in Act II, who sang which role, who wrote *How High the Moon* at all,
 | | |
 |---|---|
 | `name` | What would a listener call it? *Symphony No. 5*, *Die Walküre*. The composer, opus and key have fields of their own. |
-| `composer` | Who wrote the music? Full names. Everyone who is credited with it, as a list: a song published as by two partners has both, whichever of them had the idea. |
+| `composer` | Who wrote the music? Full names. Everyone who is credited with it, as a list: a song published as by two partners has both, whichever of them had the idea. `traditional` for a folk song or a spiritual that nobody is known to have written. |
 | `lyricist` | Who wrote the words, be it a lyric, a libretto or a poem? For a pop song by one person, that is the same person again. `none` for music without words. |
-| `composed` | In what year was it finished? This is often a year or more before it was first performed, staged or recorded. |
+| `composed` | In what year was it finished? This is often a year or more before it was first performed, staged or recorded. A piece that was revised later is still from the year of its first version: *Rhapsody in Blue* is from 1924, whichever orchestration is played. A revision can go under `notes`. |
 | `arranger` | Who arranged it, if this is an arrangement? An arrangement is a composition of its own, even by the same composer: *L'Ascension (organ)*. Its `composer` is still whoever wrote the music in the first place, and `composed` is when the arrangement was made. A jazz or pop performance of a song is not one. |
 | `type` | What sort of piece is it? One of the types below. |
 | `period` | For classical music: which period is this piece? |
 | `genre` | *classical*, for a classical piece whose type doesn't already say so, such as a concerto. |
 | `key`, `opus_no`, `catalog_no`, `nickname`, `instruments` | Whatever it has: `A minor`, `76/3`, `K. 387`, `Emperor`, `[violin, orchestra]`. |
-| `mb` | Which entry is it in MusicBrainz? The number after `mb` in a lookup: `mb: 12575323`. It is the entry for this very piece: the whole opera, and for an arrangement the arrangement's own. `none` if there isn't one. |
+| `mb` | Which entry is it in MusicBrainz? The number after `mb` in a lookup: `mb: 12575323`. It is the entry for this very piece: the whole opera, and for an arrangement the arrangement's own. `none` if there isn't one. The entry may be for a later version, with that version's year on it: `composed` is still about the first. |
 | `parts` | What is it divided into? See below. |
 
 **Of a recording**
@@ -154,13 +154,15 @@ d'arte* is in Act II, who sang which role, who wrote *How High the Moon* at all,
 | `genre` | *jazz*, *pop* or *rock*. |
 | `tracks` | Which part does each song play? A list, if it plays several. |
 
-`composer`, `lyricist` and `composed` are asked of every composition, `recorded` of every recording,
+`composer`, `lyricist`, `composed` and `mb` are asked of every composition, `recorded` of every recording,
 and the cast of every recording of an opera. You know a great deal of music, so most of these you can answer straight away. When you
 have thought about it, looked it up, and still can't tell, the answer is `unknown`.
 
 Anything can have a note, under `notes`, by the field it is about: `notes: {composed: Revised in 1919}`.
 If you give a date that contradicts the file, say so in these words: `Originally 1997, corrected
-to 1953 on import`.
+to 1953 on import`. Quote a note with a comma in it, or YAML takes it for two:
+`notes: {recorded: "Originally 1997, corrected to 1953 on import"}`. A note is read on its own, long after the batch is
+gone, so write *the second disc* and not *S16 to S26*.
 
 ## Saying something once
 

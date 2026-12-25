@@ -201,10 +201,18 @@ skipped: {S4: Silence.}
             ("1 songs are in no recording", "skipped: {S4: Silence.}", ""),
             ("is used 2 times", "S4: Silence.", "S3: Silence."),
             ("has no field artist", "    of: C1", "    of: C1\n    artist: x"),
+            ("Quote a note", "{composed: Revised until 1911}", "{composed: Revised, until 1911}"),
             ("not YAML", "about: A test.", "about: [A test."),
         ):
             with self.subTest(message):
                 self.assertTrue(any(s == "error" and re.search(message, m) for s, _, m in self.convert(swap)[1]), self.convert(swap)[1])
+
+    def test_traditional(self):
+        spec, problems, _ = self.convert(("composer: Gustav Mahler", "composer: traditional"), ("lyricist: none", "lyricist: traditional"))
+        self.assertEqual(problems, [])
+        self.assertIn("traditional", spec["comps"][0]["tags"])
+        self.assertNotIn("composer", spec["comps"][0]["attrs"])
+        self.assertNotIn("lyricist", spec["comps"][0]["attrs"])
 
     def test_partial(self):
         text = self.TEXT.replace("skipped: {S4: Silence.}", "")
@@ -231,10 +239,10 @@ skipped: {S4: Silence.}
                 return {7: ("gid-5", ["Symphonie Nr. 5", "Symphony no. 5 in C-sharp minor"], {"gustav mahler"}),
                         8: ("gid-x", ["Rusalka"], {"antonin dvorak"}), 9: ("gid-y", ["Symphony No. 5"], {"jean sibelius"})}.get(id)
         def convert(mb):
-            text = self.TEXT.replace("    composed: 1902\n", f"    composed: 1902\n    mb: {mb}\n")
+            text = self.TEXT.replace("    composed: 1902\n", f"    composed: 1902\n    mb: {mb}\n" if mb else "    composed: 1902\n")
             songs = [{**SONGS[0], "mb_recording": "gid-r"}, *SONGS[1:]]
             return batch_yaml.to_spec(text, songs, {(kind, name) for kind, name in self.db.execute("SELECT kind, name FROM tag")}, Fake())
-        for mb, severity, message in ((3, "error", "no work 3"), ("Mahler", "error", "is the number"), (8, "warning", "but mb 8 is Rusalka"), (9, "warning", "by someone else")):
+        for mb, severity, message in ((None, "error", "doesn't say which MusicBrainz entry"), (3, "error", "no work 3"), ("Mahler", "error", "is the number"), (8, "warning", "but mb 8 is Rusalka"), (9, "warning", "by someone else")):
             with self.subTest(message):
                 self.assertTrue(any(s == severity and message in m for s, _, m in convert(mb)[1]), convert(mb)[1])
         spec, problems, _ = convert(7)

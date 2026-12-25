@@ -29,7 +29,7 @@ ATTRS = (
 CLASSICAL, SONG = ("genre", "classical"), ("type", "song")
 TAGS = {
     None: dict.fromkeys((
-        "major", "minor", "live", "alternate take", "commentary", "excerpt", "christmas",
+        "major", "minor", "live", "alternate take", "commentary", "excerpt", "christmas", "traditional",
         "album", "single", "EP", "compilation", "needs review"), ()),
     "genre": dict.fromkeys(("classical", "jazz", "pop", "rock"), ()),
     "period": {
