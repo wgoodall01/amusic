@@ -26,7 +26,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { RadioGroup } from "@/components/ui/radio-group";
-import { CheckCard, CopyField, onSubmit, Problem, RadioCard, TextField } from "@/form";
+import { CheckField, CopyField, onSubmit, Problem, RadioCard, TextField } from "@/form";
 import { useDone } from "@/libraries";
 import { when } from "@/sessions";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -54,10 +54,10 @@ export function PermissionFields(props: {
 }) {
   const { value, onChange } = props;
   return (
-    <div role="group" aria-label="Permissions" className="space-y-2">
+    <div role="group" aria-label="Permissions" className="space-y-3">
       <p className="text-sm font-medium">Permissions</p>
       {permissions.map(([key, name, description]) => (
-        <CheckCard
+        <CheckField
           key={key}
           aria-label={name}
           checked={value[key] || value.admin}
@@ -73,7 +73,7 @@ export function PermissionFields(props: {
         >
           {name}
           <span className="block font-normal text-muted-foreground">{description}</span>
-        </CheckCard>
+        </CheckField>
       ))}
     </div>
   );
@@ -92,9 +92,9 @@ export function StateBadge({ state }: { state: UserState }) {
 /** A checkbox called `end_sessions`. */
 export function EndSessions({ children }: { children: string }) {
   return (
-    <CheckCard name="end_sessions" defaultChecked>
+    <CheckField name="end_sessions" defaultChecked>
       {children}
-    </CheckCard>
+    </CheckField>
   );
 }
 

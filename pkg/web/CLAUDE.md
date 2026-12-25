@@ -53,10 +53,10 @@ static files. There is no server rendering and no server code, so don't use TanS
 - Components are shadcn/ui on Base UI, from preset `b2N5XJhI7E`, with Phosphor icons. Look there before
   making your own, and add one with `bunx --bun shadcn@latest add NAME`, in this folder.
 - They're made for fingers, on a large iPad. We changed these in `src/components/ui`, so don't overwrite
-  them: buttons, inputs and menu items are a step taller than shadcn's, and checkboxes and radio dots
-  are as big as an `xs` button. A new component has to fit in.
+  them: buttons, inputs and menu items are a step taller than shadcn's. A new component has to fit in.
+  Checkboxes and radio dots are shadcn's own size.
 - To choose one of a few things, use `RadioCard` from `src/form.tsx`, never a bare radio button. All of
-  the card can be tapped. `CheckCard` is the same for a checkbox.
+  the card can be tapped. A checkbox has no card: use `CheckField`.
 - Divide a page with `Sections` and `Section` from `src/page.tsx`, not with cards.
 - Render what's in a dialog only while it's open: `{open && <InviteDialog />}`. Otherwise it's there from
   the start, runs its effects, and still has what was typed or shown last time.

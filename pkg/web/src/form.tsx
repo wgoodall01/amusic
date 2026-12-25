@@ -22,7 +22,7 @@ export function TextField({ label, ...input }: { label: string } & ComponentProp
 export function RadioCard({ value, children }: { value: string; children: React.ReactNode }) {
   return (
     <FieldLabel>
-      <Field orientation="horizontal" className="p-2">
+      <Field orientation="horizontal" className="p-3">
         <RadioGroupItem value={value} />
         <span>{children}</span>
       </Field>
@@ -30,18 +30,19 @@ export function RadioCard({ value, children }: { value: string; children: React.
   );
 }
 
-/** A checkbox where all of the card can be tapped. In a form, `field(name) === "on"` when it's checked. */
-export function CheckCard({
+/** A checkbox with its label. In a form, `field(name) === "on"` when it's checked. */
+export function CheckField({
   children,
   ...checkbox
 }: { children: React.ReactNode } & ComponentProps<typeof Checkbox>) {
+  const id = useId();
   return (
-    <FieldLabel>
-      <Field orientation="horizontal" className="p-2">
-        <Checkbox {...checkbox} />
-        <span>{children}</span>
-      </Field>
-    </FieldLabel>
+    <Field orientation="horizontal" className="items-start">
+      <Checkbox id={id} className="mt-0.5" {...checkbox} />
+      <FieldLabel htmlFor={id} className="block">
+        {children}
+      </FieldLabel>
+    </Field>
   );
 }
 
