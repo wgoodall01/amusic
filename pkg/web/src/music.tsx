@@ -168,12 +168,12 @@ export function Parts({ parts }: { parts: Part[] }) {
 function PartsBelow({ parts }: { parts: Part[] }) {
   if (parts.length === 0) return null;
   return (
-    <ul className="ml-2.5">
+    <ul className="ml-2.25">
       {parts.map((part) => (
         // A curve to the middle of its first line, and on down to the next part
         <li
           key={part.id}
-          className="relative pl-5.5 before:absolute before:top-0 before:left-0 before:h-5 before:w-4 before:rounded-bl-xl before:border-b before:border-l before:border-border not-last:after:absolute not-last:after:inset-y-0 not-last:after:left-0 not-last:after:border-l not-last:after:border-border"
+          className="relative pl-5.75 before:absolute before:top-0 before:left-0 before:h-5 before:w-4 before:rounded-bl-xl before:border-b before:border-l before:border-border not-last:after:absolute not-last:after:inset-y-0 not-last:after:left-0 not-last:after:border-l not-last:after:border-border"
         >
           <PartLine part={part} />
           <PartsBelow parts={part.parts} />
