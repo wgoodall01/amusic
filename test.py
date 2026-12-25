@@ -70,7 +70,7 @@ class Library(unittest.TestCase):
         for i, comps in enumerate(files):
             id = new_id("trk")
             self.id[f"{name}/{i}"] = id
-            self.db.execute("INSERT INTO track(id, rec_id, position, path, title) VALUES (?, ?, ?, ?, '')", (id, self.id[name], i, f"{name}/{i}"))
+            self.db.execute("INSERT INTO track(id, rec_id, position, path, blake3, title) VALUES (?, ?, ?, ?, ?, '')", (id, self.id[name], i, f"{name}/{i}", bytes(32)))
             for j, comp in enumerate(comps):
                 self.db.execute("INSERT INTO track_comp VALUES (?, ?, ?)", (id, j, self.id[comp]))
 
@@ -146,6 +146,15 @@ class Schema(Library):
             self.db.execute(f"DELETE FROM {table}")
         self.assertEqual(count("track"), 0)
         self.assertEqual(self.db.execute("SELECT count(*) FROM tagging WHERE node_id NOT GLOB 'tag_*'").fetchone()[0], 0)
+
+    def test_files(self):
+        add = lambda path, blake3: self.db.execute(
+            "INSERT INTO track(id, rec_id, position, path, blake3, title) VALUES (?, ?, 99, ?, ?, '')",
+            (new_id("trk"), self.id["M5 live"], path, blake3))
+        for path, blake3 in (("/a.m4a", bytes(32)), ("", bytes(32)), ("a.m4a", bytes(31)), ("a.m4a", None), ("M5 live/0", bytes(32))):
+            with self.subTest(path=path, blake3=blake3), self.assertRaises(sqlite3.IntegrityError):
+                add(path, blake3)
+        add("a.m4a", bytes(32))  # two copies of a file are fine
 
     def test_playlists_are_json(self):
         self.db.execute("INSERT INTO playlist VALUES ('ply_1', 'x', '{}')")

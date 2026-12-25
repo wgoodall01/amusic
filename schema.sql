@@ -27,11 +27,14 @@ CREATE TABLE track (
   id          TEXT PRIMARY KEY CHECK (id GLOB 'trk_*'),
   rec_id      TEXT NOT NULL REFERENCES rec(id) ON DELETE CASCADE,
   position    INTEGER NOT NULL,
-  path        TEXT NOT NULL UNIQUE,
+  path        TEXT NOT NULL UNIQUE      -- under the media root, in NFC: see README
+              CHECK (path <> '' AND path NOT GLOB '/*'),
+  blake3      BLOB NOT NULL CHECK (length(blake3) = 32),  -- of the whole file
   title       TEXT NOT NULL,            -- as imported; evidence, not truth
   duration_ms INTEGER,
   UNIQUE (rec_id, position)
 ) STRICT;
+CREATE INDEX track_blake3 ON track(blake3);  -- not unique: there may be two copies
 
 -- What a track plays. Usually one row; several if the file runs through several
 -- comps; none for applause. Start/end offsets would go here, if we ever want them.

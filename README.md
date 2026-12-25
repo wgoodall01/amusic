@@ -91,6 +91,30 @@ was not. So a remark about a tag itself always needs an attribute: tag
 The alphabet is `0-9A-Za-z`, in that order, so ids sort by creation time to the
 millisecond. They are case-sensitive: don't use them as file names on a Mac.
 
+## Files
+
+A track's `path` is relative to the **media root**, a folder set in the configuration.
+With a root of `/Volumes/Music/AJGiTunes/`, a path is `iTunes Music/Music/Solti/...`.
+Moving the library means changing the root, not the database.
+
+- The separator is `/`, and only `/`: the service only runs on Unix.
+- A path never starts with `/`.
+- A path is stored in Unicode **NFC**, whatever form the disk uses. Convert it on the
+  way in.
+
+**Finding a file.** `Dvořák` can be spelled with one character for `ř` (NFC), or with an
+`r` and a combining accent (NFD). They look the same but are different bytes, and storage
+does as it pleases with them: some keeps what it is given, some converts it, some treats
+both as the same name. Users can't see this, so it is ours to handle. Open the stored
+path first. If it isn't found (`ENOENT`), look for the other spellings, one folder or
+file name at a time, since a path on disk can mix them. Never rename the user's files.
+
+**`blake3`** is the BLAKE3 hash of the whole file, as 32 bytes. It shows whether a file is
+damaged. It also finds a file again if the paths stop making sense or the user
+rearranges things: hash what is there, and match. Two tracks can have the same hash, if
+the library holds two copies. Editing a file's embedded tags changes its hash, so a file
+that was both moved and edited can't be matched this way.
+
 ## Conventions
 
 - A disc with two symphonies is two recs. An album of twelve songs is twelve recs,
