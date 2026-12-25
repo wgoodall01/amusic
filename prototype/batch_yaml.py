@@ -10,11 +10,11 @@ import yaml
 
 from mbids import plain
 
-COMP = {"name", "composer", "arranger", "lyricist", "composed", "nickname", "opus_no", "catalog_no", "mb",
+COMP = {"name", "composer", "arranger", "librettist", "composed", "nickname", "opus_no", "catalog_no", "mb",
         "type", "genre", "period", "key", "instruments", "tags", "notes", "parts"}
 REC = {"of", "recorded", "conductor", "soloists", "groups", "artists", "genre", "tags", "notes", "tracks"}
 ALBUM = {"name", "mb", "artist", "released", "tags", "notes", "recordings"}
-ASKED = {"composer": "who wrote the music", "lyricist": "who wrote the words", "composed": "the year it was finished"}
+ASKED = {"composer": "who wrote the music", "librettist": "who wrote the words", "composed": "the year it was finished"}
 SAID = ("album", "artist", "album_artist", "composer", "year", "genre", "comments")
 UNKNOWN, NONE = "unknown", "none"
 TOP = {"about", "shared", "compositions", "recordings", "albums", "skipped"}
@@ -122,12 +122,12 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
     def common(at_, out, thing, notes, attrs, tags):
         for name in attrs:
             values = many(thing.get(name))
-            if name in ("composer", "lyricist") and "traditional" in values:
+            if name in ("composer", "librettist") and "traditional" in values:
                 values = [v for v in values if v != "traditional"]
                 if name == "composer":
                     tags = tags | {"traditional": None}
                     thing = thing | {"traditional": "traditional"}
-            if name in ("composer", "arranger", "lyricist", "conductor", "artist"):
+            if name in ("composer", "arranger", "librettist", "conductor", "artist"):
                 for v in values if name != "artist" else ():
                     if re.search(r", (?!Jr|Sr)|&|;|/| and ", str(v)):
                         bad(at_, f"{name}: \"{v}\" looks like several people. Write [One Person, Another Person]")
@@ -164,7 +164,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
     def comp(at, thing):
         thing, notes = fields(at, {"name": thing} if isinstance(thing, str) else thing, COMP)
         out = {"name": thing.get("name") or at}
-        common(at, out, thing, notes, ("composer", "arranger", "lyricist", "composed", "nickname", "opus_no", "catalog_no"),
+        common(at, out, thing, notes, ("composer", "arranger", "librettist", "composed", "nickname", "opus_no", "catalog_no"),
                {"type": "type", "genre": "genre", "period": "period", "key": "key", "instruments": "instrument", "tags": None})
         identify(at, out, thing, "work", thing.get("composer"))
         return out
@@ -185,7 +185,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
         for field, question in ASKED.items():
             if not thing.get(field):
                 bad(id, f"{thing.get('name')} doesn't say {question}. Give `{field}`: an answer, `{UNKNOWN}`"
-                        + (f", or `{NONE}` if it has no words" if field == "lyricist" else ""))
+                        + (f", or `{NONE}` if it has no words" if field == "librettist" else ""))
         if musicbrainz and not thing.get("mb"):
             bad(id, f"{thing.get('name')} doesn't say which MusicBrainz entry it is. Give `mb`: the number from a lookup, or `{NONE}` if there is no entry")
         parts = thing.get("parts") or {}

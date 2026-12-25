@@ -21,7 +21,7 @@ ROWS = {  # only the columns that matter; the rest are \N
                dict(id=3, name='Back\\\\slash "Quote"\\tTab')],
     "artist_credit": [dict(id=9, name="Verdi; Toscanini")],
     "artist_type": [dict(id=1, name="Person")],
-    "link_type": [dict(id=1, name="composer"), dict(id=2, name="librettist"), dict(id=3, name="parts"), dict(id=4, name="performance"), dict(id=5, name="vocal")],
+    "link_type": [dict(id=1, name="composer"), dict(id=2, gid="3e48faba-ec01-47fd-8e89-30e81161661c", name="words"), dict(id=3, name="parts"), dict(id=4, name="performance"), dict(id=5, name="vocal")],
     "link": [dict(id=1, link_type=1, begin_year=1893, end_year=1893), dict(id=2, link_type=2), dict(id=3, link_type=3), dict(id=4, link_type=4), dict(id=5, link_type=5)],
     "link_attribute": [dict(link=5, attribute_type=7)], "link_attribute_type": [dict(id=7, name="baritone vocals")],
     "l_artist_work": [dict(id=1, link=1, entity0=1, entity1=1), dict(id=2, link=2, entity0=2, entity1=1)],

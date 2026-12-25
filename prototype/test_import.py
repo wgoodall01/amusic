@@ -154,7 +154,7 @@ compositions:
   C1:
     name: Symphony No. 5
     composer: Gustav Mahler
-    lyricist: none
+    librettist: none
     composed: 1902
     type: symphony
     period: late romantic
@@ -192,7 +192,7 @@ skipped: {S4: Silence.}
 
     def test_errors(self):
         for message, *swap in (
-            ("doesn't say who wrote the words", "    lyricist: none\n", ""),
+            ("doesn't say who wrote the words", "    librettist: none\n", ""),
             ("doesn't say when it was recorded", "    recorded: 1973-02\n", ""),
             ("is there twice", "    composed: 1902\n", "    composed: 1902\n    composed: 1903\n"),
             ("is not a part of anything", "C1.1.2: {", "C1.2.2: {"),
@@ -213,11 +213,11 @@ skipped: {S4: Silence.}
         self.assertEqual(spec["recs"][0]["attrs"]["soloist"], ["person:Maria Callas", "person:Tito Gobbi"])
 
     def test_traditional(self):
-        spec, problems, _ = self.convert(("composer: Gustav Mahler", "composer: traditional"), ("lyricist: none", "lyricist: traditional"))
+        spec, problems, _ = self.convert(("composer: Gustav Mahler", "composer: traditional"), ("librettist: none", "librettist: traditional"))
         self.assertEqual(problems, [])
         self.assertIn("traditional", spec["comps"][0]["tags"])
         self.assertNotIn("composer", spec["comps"][0]["attrs"])
-        self.assertNotIn("lyricist", spec["comps"][0]["attrs"])
+        self.assertNotIn("librettist", spec["comps"][0]["attrs"])
 
     def test_partial(self):
         text = self.TEXT.replace("skipped: {S4: Silence.}", "")

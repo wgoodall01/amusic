@@ -140,7 +140,7 @@ go on the rec without one.
 
 | attribute | on | value |
 |---|---|---|
-| composer, arranger, lyricist | comp | person or group |
+| composer, arranger, librettist | comp | person or group |
 | composed | comp | date |
 | nickname | comp | text: `Emperor Quartet` |
 | opus_no | comp | text: `73`, `76/3` |

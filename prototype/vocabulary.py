@@ -11,7 +11,7 @@ ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 ATTRS = (
     ("composer", "cmp", "tag", "person,group", 0),
     ("arranger", "cmp", "tag", "person,group", 0),
-    ("lyricist", "cmp", "tag", "person,group", 0),   # librettists too
+    ("librettist", "cmp", "tag", "person,group", 0),   # whoever wrote the words
     ("composed", "cmp", "date", None, 1),
     ("nickname", "cmp", "text", None, 0),            # Emperor Quartet
     ("opus_no", "cmp", "text", None, 0),             # 73, 76/3

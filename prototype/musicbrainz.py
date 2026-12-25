@@ -70,9 +70,10 @@ FROM raw.work w LEFT JOIN raw.work_type t ON t.id = w.type;
 
 CREATE TABLE work_alias AS SELECT work AS work_id, name, plain(name) AS plain FROM raw.work_alias;
 
--- role: composer, lyricist, librettist, writer (music or words, not said which), arranger, orchestrator, ...
+-- role: composer, librettist, writer (music or words, not said which), arranger, orchestrator, ...
+-- MusicBrainz has a separate role, the one with this gid, for the words of a song. To us that is a librettist too.
 CREATE TABLE work_credit AS
-SELECT l.entity1 AS work_id, k.name AS role, l.entity0 AS artist_id, a.name AS artist, n.begin_year, n.end_year
+SELECT l.entity1 AS work_id, CASE WHEN k.gid = '3e48faba-ec01-47fd-8e89-30e81161661c' THEN 'librettist' ELSE k.name END AS role, l.entity0 AS artist_id, a.name AS artist, n.begin_year, n.end_year
 FROM raw.l_artist_work l JOIN raw.link n ON n.id = l.link JOIN raw.link_type k ON k.id = n.link_type JOIN raw.artist a ON a.id = l.entity0;
 
 CREATE TABLE link_words AS

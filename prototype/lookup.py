@@ -23,7 +23,7 @@ import duckdb
 DB = Path(os.environ.get("MUSICBRAINZ") or Path(__file__).parent.parent / "data/musicbrainz.duckdb")
 BEHIND = {"producer", "sound", "balance", "engineer", "mix", "mastering", "recording", "editor", "audio", "programming", "art direction", "photography",
           "design/illustration", "liner notes", "misc", "phonographic copyright", "copyright", "design", "graphic design", "booklet editor", "publishing"}
-WROTE = ("composer", "lyricist", "librettist", "writer", "arranger", "orchestrator", "translator", "revised by", "reconstructed by")
+WROTE = ("composer", "librettist", "writer", "arranger", "orchestrator", "translator", "revised by", "reconstructed by")
 
 
 class Lookup:

@@ -23,7 +23,7 @@ import batch_yaml
 from batch_yaml import NONE, UNKNOWN, many, order
 from mbids import DB, MusicBrainz, plain
 
-PEOPLE = {"compositions": ("composer", "arranger", "lyricist"), "recordings": ("conductor", "soloists", "groups", "artists"), "albums": ("artist",)}
+PEOPLE = {"compositions": ("composer", "arranger", "librettist"), "recordings": ("conductor", "soloists", "groups", "artists"), "albums": ("artist",)}
 number = lambda thing: str(thing["mb"]) if str(thing.get("mb") or "").isdigit() else None
 
 

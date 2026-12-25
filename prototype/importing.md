@@ -66,7 +66,7 @@ compositions:
   C1:
     name: Tosca
     composer: Giacomo Puccini
-    lyricist: [Luigi Illica, Giuseppe Giacosa]
+    librettist: [Luigi Illica, Giuseppe Giacosa]
     composed: 1899
     mb: 12575323
     type: opera
@@ -78,7 +78,7 @@ compositions:
   C2:
     name: How High the Moon
     composer: Morgan Lewis
-    lyricist: Nancy Hamilton
+    librettist: Nancy Hamilton
     composed: 1940
     mb: 7409205
     type: song
@@ -128,7 +128,7 @@ d'arte* is in Act II, who wrote *How High the Moon* at all, and that 1997 and
 |---|---|
 | `name` | What would a listener call it? *Symphony No. 5*, *Die Walküre*. The composer, opus and key have fields of their own. |
 | `composer` | Who wrote the music? Full names. Everyone who is credited with it, as a list: a song published as by two partners has both, whichever of them had the idea. `traditional` for a folk song or a spiritual that nobody is known to have written. |
-| `lyricist` | Who wrote the words, be it a lyric, a libretto or a poem? For a pop song by one person, that is the same person again. `none` for music without words. |
+| `librettist` | Who wrote the words, be it a lyric, a libretto or a poem? For a pop song by one person, that is the same person again. `none` for music without words. |
 | `composed` | In what year was it finished? This is often a year or more before it was first performed, staged or recorded. A piece that was revised later is still from the year of its first version: *Rhapsody in Blue* is from 1924, whichever orchestration is played. A revision can go under `notes`. |
 | `arranger` | Who arranged it, if this is an arrangement? An arrangement is a composition of its own, even by the same composer: *L'Ascension (organ)*. Its `composer` is still whoever wrote the music in the first place, and `composed` is when the arrangement was made. A jazz or pop performance of a song is not one. |
 | `type` | What sort of piece is it? One of the types below. |
@@ -151,7 +151,7 @@ d'arte* is in Act II, who wrote *How High the Moon* at all, and that 1997 and
 | `genre` | *jazz*, *pop* or *rock*. |
 | `tracks` | Which part does each song play? A list, if it plays several. |
 
-`composer`, `lyricist`, `composed` and `mb` are asked of every composition, `recorded` of every recording,
+`composer`, `librettist`, `composed` and `mb` are asked of every composition, `recorded` of every recording,
 and the cast of every recording of an opera. You know a great deal of music, so most of these you can answer straight away. When you
 have thought about it, looked it up, and still can't tell, the answer is `unknown`.
 
@@ -177,8 +177,8 @@ shared:
   ella: &ella {recorded: 1956, artists: Ella Fitzgerald, groups: Buddy Bregman Orchestra, genre: jazz}
 
 compositions:
-  C8: {name: Manhattan, composer: *rh, lyricist: Lorenz Hart, composed: 1925, type: song}
-  C9: {name: Blue Moon, composer: *rh, lyricist: Lorenz Hart, composed: 1934, type: song}
+  C8: {name: Manhattan, composer: *rh, librettist: Lorenz Hart, composed: 1925, type: song}
+  C9: {name: Blue Moon, composer: *rh, librettist: Lorenz Hart, composed: 1934, type: song}
 
 recordings:
   R9: {<<: *ella, of: C8, tracks: {S11: C8}}
