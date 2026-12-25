@@ -1,174 +1,229 @@
-# Tagging a batch of songs
+# Describing music for amusic
 
-You are given some songs from an iTunes library. Work out what they are, and describe them in
-one JSON file, a **batch**. A script checks it, a person reviews it, and then it is imported.
+amusic is a music library for people who care what they are listening to. An ordinary player has
+a list of files with an artist and a title. amusic knows the **music**: that a file is the third
+scene of an act of an opera, who wrote it, who wrote the words and when, and that another file,
+thirty years younger, is the same scene sung by other people. Its owner browses by composer, by
+work, by decade, and compares performances.
 
-Read the "Metadata" part of [`README.md`](README.md) first. It explains comps, recs, tracks,
-releases, tags and attributes, and this document doesn't repeat it. The tags and attributes
-that exist are in [`vocabulary.py`](vocabulary.py).
+You are given songs from somebody's old iTunes library. The labels on them are what a CD ripper or
+a hurried person typed: short, inconsistent, sometimes wrong, and silent about most of what matters.
+They are there to tell you **which music this is**. What you then write down is what is true of
+that music, as a well-read record collector would, from what you know and what you can look up.
 
-## Your files
+## How to work
+
+The songs are on pages, `songs/01.txt`, `songs/02.txt` and so on. Take one page at a time. For each
+piece on it, stop and think: what is this, who wrote it, who wrote its words, when? Then write the
+page's descriptions to `batch/01.yaml`, `batch/02.yaml` and so on. **Write
+every page by hand**, the way you would write liner notes. Don't generate it with a script, or
+translate the song list with patterns and lookup tables: each answer is a judgement about one piece
+of music, and a script can only repeat what the labels say. To save typing, use [anchors](#saying-something-once).
+
+Numbers go on from one page to the next. If page 2 has another recording of a composition from
+page 1, it is `of: C7` again, with no need to describe `C7` twice.
+
+`./check` reads all the pages so far. It lists **errors**, which are mistakes in the form;
+**warnings**, to look at; and what is still **open**, by name. `./check --show` prints each song
+next to what you say it plays. The work is good when a collector reading it would learn something
+true about every piece, and find nothing to correct.
+
+## The two things to describe
+
+**A composition** (`C1`, `C2`, ...) is what was written: *Tosca*, or *How High the Moon*. It exists
+if nobody ever plays it. It has a composer, a year, words by somebody. If it has acts, scenes or
+movements, they are its parts, numbered like a table of contents: `C1.2` is the second part of `C1`,
+and `C1.2.1` is the first part of that.
+
+**A recording** (`R1`, `R2`, ...) is one performance of one composition, by certain people at a
+certain time. It has tracks, and each track plays some part of the composition. Two performances of
+one composition are two recordings of it, and the composition is described once.
+
+## An example
+
+These songs:
+
+```
+ALBUM Tosca (Highlights)
+  album credit, artist: Callas, Di Stefano, Gobbi; De Sabata
+  album credit, composer: Puccini
+  file tag year: 1997
+  S1  Tosca - Mario! Mario! Mario!  (4:21)
+  S2  Tosca - Recondita armonia  (2:51)
+  S3  Tosca - Vissi d'arte  (3:14)
+
+ALBUM Jazz Favorites
+  S4  How High The Moon (Live)  (6:58)  [artist: Ella Fitzgerald; year: 1960]
+  S5  How High The Moon  (2:07)  [artist: Les Paul & Mary Ford; year: 2003]
+```
+
+are described like this:
+
+```yaml
+about: Tosca highlights with Callas, and two recordings of How High the Moon.
+
+compositions:
+  C1:
+    name: Tosca
+    composer: Giacomo Puccini
+    lyricist: [Luigi Illica, Giuseppe Giacosa]
+    composed: 1899
+    mb: 12575323
+    type: opera
+    period: late romantic
+    parts:
+      C1.1: Act I
+      C1.2: Act II
+      C1.3: Act III
+  C2:
+    name: How High the Moon
+    composer: Morgan Lewis
+    lyricist: Nancy Hamilton
+    composed: 1940
+    mb: 7409205
+    type: song
+
+recordings:
+  R1:
+    of: C1
+    recorded: 1953
+    conductor: Victor de Sabata
+    soloists:
+      Maria Callas: Tosca
+      Giuseppe Di Stefano: Cavaradossi
+      Tito Gobbi: Scarpia
+    groups: La Scala Orchestra
+    tags: excerpt
+    notes:
+      recorded: Originally 1997, corrected to 1953 on import
+    tracks:
+      S1: C1.1
+      S2: C1.1
+      S3: C1.2
+  R2:
+    of: C2
+    recorded: 1960
+    artists: Ella Fitzgerald
+    genre: jazz
+    tags: live
+    tracks:
+      S4: C2
+  R3:
+    of: C2
+    recorded: 1951
+    artists: [Les Paul, Mary Ford]
+    genre: pop
+    notes:
+      recorded: Originally 2003, corrected to 1951 on import
+    tracks:
+      S5: C2
+```
+
+Look at what the answer knows that the songs don't say: who wrote the words of *Tosca*, that *Vissi
+d'arte* is in Act II, who sang which role, who wrote *How High the Moon* at all, and that 1997 and
+2003 are when discs came out.
+
+## What each field asks
+
+**Of a composition**
 
 | | |
 |---|---|
-| `data/batches/NAME.songs.jsonl` | Your songs, one per line, by album and in album order. Don't change it. |
-| `data/batches/NAME.json` | The batch. You write this, and nothing else. |
+| `name` | What would a listener call it? *Symphony No. 5*, *Die Walküre*. The composer, opus and key have fields of their own. |
+| `composer` | Who wrote the music? Full names. Everyone who is credited with it, as a list: a song published as by two partners has both, whichever of them had the idea. |
+| `lyricist` | Who wrote the words, be it a lyric, a libretto or a poem? For a pop song by one person, that is the same person again. `none` for music without words. |
+| `composed` | In what year was it finished? This is often a year or more before it was first performed, staged or recorded. |
+| `arranger` | Who arranged it, if this is an arrangement? An arrangement is a composition of its own, even by the same composer: *L'Ascension (organ)*. Its `composer` is still whoever wrote the music in the first place, and `composed` is when the arrangement was made. A jazz or pop performance of a song is not one. |
+| `type` | What sort of piece is it? One of the types below. |
+| `period` | For classical music: which period is this piece? |
+| `genre` | *classical*, for a classical piece whose type doesn't already say so, such as a concerto. |
+| `key`, `opus_no`, `catalog_no`, `nickname`, `instruments` | Whatever it has: `A minor`, `76/3`, `K. 387`, `Emperor`, `[violin, orchestra]`. |
+| `mb` | Which entry is it in MusicBrainz? The number after `mb` in a lookup: `mb: 12575323`. It is the entry for this very piece: the whole opera, and for an arrangement the arrangement's own. `none` if there isn't one. |
+| `parts` | What is it divided into? See below. |
 
-Your instructions give you the NAME. Other agents may be working on other batches, so stay
-out of their files, and leave the scripts, the schema and the library alone.
+**Of a recording**
 
-## Steps
+| | |
+|---|---|
+| `of` | Which composition is it a performance of? |
+| `recorded` | When did these people play this? The file's year may be that, or when a disc came out, or even when the piece was composed. |
+| `conductor` | Who conducted? |
+| `soloists` | In classical music, who is out in front? The pianist, a concerto's violinist, the singers. In an opera, name the cast of this opera with their roles. The credit on a box set covers everything in the box, so not all of them need be in this one. |
+| `groups` | Which orchestra, choir, quartet or band? |
+| `artists` | In jazz and pop, who is it by, if a person? |
+| `genre` | *jazz*, *pop* or *rock*. |
+| `tracks` | Which part does each song play? A list, if it plays several. |
 
-1. Read every song. Sort out which works there are, then which performances of each.
-2. Write the batch. If there are many songs, start with a few works and check those.
-3. Dry run it, and fix what it finds:
+`composer`, `lyricist` and `composed` are asked of every composition, `recorded` of every recording,
+and the cast of every recording of an opera. You know a great deal of music, so most of these you can answer straight away. When you
+have thought about it, looked it up, and still can't tell, the answer is `unknown`.
 
-   ```sh
-   uv run import_batch.py data/batches/NAME.json
-   ```
+Anything can have a note, under `notes`, by the field it is about: `notes: {composed: Revised in 1919}`.
+If you give a date that contradicts the file, say so in these words: `Originally 1997, corrected
+to 1953 on import`.
 
-   An **error** must be fixed. While there is one, nothing can be imported. A **warning** is
-   something to look at: fix it if it is a mistake, and leave it if it is right as it is. Never
-   invent a fact to silence a warning.
-4. When there are no errors, run it with `--show`, and read all of it. It prints each song next
-   to what you say it plays. This is where a movement in the wrong place shows up.
-5. Stop there, and report. **Don't use `--yes`**, which imports the batch, unless your
-   instructions say so.
+## Saying something once
 
-## The batch
+What is the same in many places can be written once, under `shared`, and named with `&`. `*name` puts it
+in as a value, and `<<: *name` puts in all its fields. A field written out beside `<<` wins. A name works
+within its own page.
 
-[`batch.schema.json`](batch.schema.json) defines the format exactly. This is a small one:
+```yaml
+shared:
+  rh: &rh [Richard Rodgers]
+  ella: &ella {recorded: 1956, artists: Ella Fitzgerald, groups: Buddy Bregman Orchestra, genre: jazz}
 
-```json
-{
-  "v": 1,
-  "about": "Two movements of the organ version of L'Ascension.",
-  "tags": [
-    {"kind": "person", "name": "Olivier Messiaen", "sort_name": "Messiaen, Olivier"},
-    {"kind": "person", "name": "Olivier Latry", "sort_name": "Latry, Olivier"}
-  ],
-  "comps": [
-    {
-      "ref": "ascension-organ",
-      "name": "L'Ascension (organ)",
-      "tags": ["type:suite", "genre:classical", "period:modern", "instrument:organ"],
-      "attrs": {"composer": "person:Olivier Messiaen", "composed": "1934"},
-      "parts": [
-        {"name": "Majesté du Christ demandant sa gloire à son Père"},
-        {"name": "Alléluias sereins d'une âme qui désire le ciel"}
-      ]
-    }
-  ],
-  "recs": [
-    {
-      "name": "Latry, 2002",
-      "attrs": {"soloist": "person:Olivier Latry", "recorded": "2002"},
-      "tracks": [
-        {"song": "36DBE2CEAA7B1BD5", "plays": ["ascension-organ/1"]},
-        {"song": "5FB7EE434F123831", "plays": ["ascension-organ/2"]}
-      ]
-    }
-  ]
-}
+compositions:
+  C8: {name: Manhattan, composer: *rh, lyricist: Lorenz Hart, composed: 1925, type: song}
+  C9: {name: Blue Moon, composer: *rh, lyricist: Lorenz Hart, composed: 1934, type: song}
+
+recordings:
+  R9: {<<: *ella, of: C8, tracks: {S11: C8}}
+  R10: {<<: *ella, of: C9, tracks: {S12: C9}}
 ```
 
-- **A tag** is written `kind:name`, as in `person:Olivier Latry`. One with no kind is just its
-  name: `live`.
-- **`attrs`** has a value for each attribute, or a list of them.
-- **A note** goes on any tag or value, if there is something to add:
-  `{"tag": "needs review", "note": "..."}` in `tags`, `{"value": "person:Rita Streich", "note": "Zerbinetta"}`
-  in `attrs`.
-- **`plays`** lists comps: a work's `ref`, then the position of the part, counting from 1.
-  `walkuere/1/3` is the third scene of the first act.
-- **`releases`** lists real albums, and the `ref`s of their recs in order.
-- **`skip`** is for songs that shouldn't be imported, each with a reason. Every song must be on
-  exactly one track, or skipped.
+Put in it what is truly the same, such as who plays on an album. What differs from piece to piece,
+such as who wrote it and when, is a question to ask each time.
 
-## What you may say
+## Parts
 
-- **About a work**, add well-known facts even if the library doesn't have them: composer, date,
-  opus and catalog numbers, key, period, instruments, the names of its movements.
-- **About a performance**, say only what the library says. You may use what you know to make sense
-  of it: which of the singers it names is the soprano, or that two spellings are one person.
-  Don't add performers or dates it doesn't mention. The one exception is correcting a wrong date, below.
-- **If you aren't sure**, leave it out. If it matters, tag the thing *needs review*, with a note
-  that says what is in doubt.
-- **If a date in the library is clearly wrong**, of a work or of a performance, correct it only if the
-  right one is well documented, and say so in a note on the date itself, in these words:
-  `{"value": "1958", "note": "Originally 1965, corrected to 1958 on import"}`. If you know it is wrong
-  but not what is right, leave the date out.
-- **If something else is clearly wrong**, put what is right, and the library's version in a note.
-  Fix spelling and accents without a word.
-- **Don't build anything around bad data.** One strange track is a note in `about`, not a new kind
-  of tag.
+- Name a part as the score does, in the original language, without its number: `Trauermarsch`.
+  Give all the parts of a work, if you are sure of them, even if no song plays some.
+- **An opera** has acts, and an act has scenes. Many songs can play one scene: a song is often
+  named after the line that is sung first. A prelude or overture is a part of its own, before the
+  scene it leads into, called what the score calls it, such as `Vorspiel`. A sung prologue is like an act.
+- An opera without numbered scenes is divided where the setting changes, with a note that says so.
+- A movement that a disc cuts into several tracks is still one part, and they all play it.
+- A numbered set stays flat: *Catalogue d'oiseaux* is thirteen pieces, and not seven books of pieces.
 
-## How to say it
+## Albums
 
-**Works**
-- Name a work as a listener would: `Symphony No. 5`, `Kreisleriana`, `Die Walküre`. Leave out the
-  composer, opus and key: they have places of their own.
-- Name a part without its number, since it has a position: `Trauermarsch`, not `1. Trauermarsch`.
-  Use the original language, and one name for each part however the recordings spell it. If all it
-  has is a tempo, that is its name.
-- List all the parts of a work, even if some aren't played, if you are sure of them.
-- **An opera** goes down to scenes: `Die Walküre` › `Act I` › `Scene 3`. If it has no scenes, stop
-  at acts. A track named after a line of text plays the scene the line is in, so many tracks can
-  play one scene. The line isn't a comp.
-- **An opera's preludes** are parts of their own, before the scene they lead into: `Act I` › `Prelude`,
-  then `Scene 1`. List one wherever the score has one, even if no track is only the prelude. Use the
-  work's own word for it, such as `Vorspiel`. An overture comes before `Act I`, as a part of the opera.
-- **Tracks aren't always parts.** *Verklärte Nacht* is one movement that some discs cut in five.
-  Those five tracks all play the work itself.
-- **An arrangement** is a work of its own, with an `arranger`, and named so you can tell: `L'Ascension
-  (organ)`. That goes for the composer's own, too. A jazz or pop performance of a song is not an
-  arrangement, just a rec.
-- **A song** from a show that has had a life of its own, like *Summertime*, is a work, with the show in
-  its `notes`. An excerpt from an opera, sung as written, plays that scene of the opera, and its rec
-  is tagged `excerpt`.
-- **Talk about music** is a comp too, by whoever wrote it, tagged `commentary`.
+An album is a disc, set or record as it was sold. The songs' own album may be that, or a name somebody
+made up to file things under: *Messiaen, Organ works*. Which release did these recordings come out on?
+Its title, performers and tracks tell you. Describe it if we have most of it:
 
-**What goes on a work**
-- `composer`, `composed`, a type, and a period if it is classical. Add the opus, catalog number,
-  key and instruments if you know them.
-- A key goes on a part if parts differ.
-- `type:song` is for any popular or jazz tune, with words or without.
-- If no type fits, leave it out. The dry run will warn you, and that is fine.
-- `type:cycle` is for pieces meant to be played together, like *Kreisleriana* or *Vingt Regards*. A
-  `type:suite` is a work called that, or a set of dances or of movements from something bigger.
-- An arrangement has the type of what it arranges. Its `arranger` already says that it is one.
-- Say `genre:classical` only if the type doesn't imply it, as with a concerto, a suite or a cycle, or
-  if there is no type.
+```yaml
+albums:
+  A1: {name: Tosca, artist: [Maria Callas, Giuseppe Di Stefano, Tito Gobbi], released: 1953, mb: 269455, recordings: R1}
+```
 
-**Recs**
-- One performance of one work, on one occasion. The same people on another day are another rec.
-- Name it by who and when: `Solti / Chicago, 1970`, `Argerich, 1983`. The date is left off if unknown.
-- `conductor`, and `soloist` for whoever is out in front in classical music: a pianist on their own, a
-  concerto's violinist, the singers in an opera, each with their role as the note. Everyone else is a
-  tag with no attribute: orchestras, choirs, quartets, and all jazz and pop artists.
-- Genre goes on the rec for jazz, pop and rock.
-- `recorded` is a year in the title or comments, or else the song's `year`. But `year` is often when
-  a disc came out. If it plainly can't be right, such as 2011 for Louis Armstrong, leave it out.
-- Tag what sets it apart: `live`, `alternate take`, `excerpt`.
+`mb` is the release's number in a lookup. An album is often sold again and again: take the edition with
+the same tracks as ours, and the earliest of those if several do. An album that goes on over several pages is written once, on the last of them. Leave
+it out, and say so at the end, if these songs were never sold together.
 
-**Releases**
-- Only for something that was really sold as one, usually pop and jazz. *Revolver* is one. *Messiaen,
-  Orchestral Works* is a folder somebody made, and isn't.
+## The rest
 
-**New tags**
-- Look for an existing one first. The dry run warns about new tags that look like others.
-- People and groups: add whoever you need, by their usual full name in English, as in *Berlin
-  Philharmonic* and *Vienna Philharmonic*. Leave out titles like *Sir*. Give people a `sort_name`.
-- Anything else: add one only if you'd expect to browse by it, and several works could have it. Give
-  it `implies` if it always means something broader.
-- If another batch may need the same tag, add it anyway. The one that is imported second is told it
-  exists.
+- Discs of one set that have different years on them are still one recording.
+- `tags` say what sets something apart: *live*, *excerpt*, *alternate take*, *christmas*, *commentary*.
+  Add *needs review*, with a note under `notes`, if something important is in doubt.
+- Names of people and groups: the usual full name, in English for groups (*Berlin Philharmonic*),
+  spelled right however the file spells it.
+- `skipped` is for a song that isn't worth having, with the reason: `S9: Four seconds of silence.`
+- Quote a name with a colon, a comma or `#` in it: `C1.1: "Act I: Prelude"`.
 
-## Your report
+The types are: concerto, song, overture, prelude, suite, rhapsody, march, variations, cycle, film
+score, symphony, opera, sonata, quartet, sextet, trio sonata, cantata, oratorio, mass, motet,
+fugue, toccata, chorale, scherzo, nocturne, étude, symphonic poem, ballet, invention, string
+quartet, string sextet, song cycle, requiem, lied. Leave `type` out if none fits.
 
-Keep it short, since a person reads several:
-
-1. How many works, recs and tracks, and any songs you skipped.
-2. New tags that aren't people or groups, and why each is needed.
-3. What you are least sure of.
-4. Anything the format or these instructions couldn't express. We are still designing this, so say
-   where it didn't fit rather than working around it.
+The periods are: medieval, renaissance, baroque, classical, romantic, late romantic, modern.

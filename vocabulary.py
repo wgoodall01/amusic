@@ -21,6 +21,7 @@ ATTRS = (
     ("recorded", "rec", "date", None, 1),
     ("artist", "rel", "tag", "person,group", 0),     # whose album it is
     ("released", "rel", "date", None, 1),
+    ("mbid", "cmp,trk,rel,tag", "text", None, 1),    # what it is in MusicBrainz: a work, recording, release or artist
     ("born", "tag", "date", None, 1),
 )
 

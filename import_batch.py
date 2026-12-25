@@ -1,31 +1,29 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["jsonschema"]
+# dependencies = ["jsonschema", "pyyaml", "duckdb==1.5.2"]
 # ///
 """Check a batch of metadata, and import it if it has no errors. importing.md explains batches.
 
-    uv run import_batch.py [--show] [--yes] data/batches/NAME.json
+    uv run import_batch.py [--show] [--yes] data/batches/NAME
 
-This is a dry run, unless you say --yes. The songs come from NAME.songs.jsonl: see batch_songs.py.
+NAME is a folder of YAML files that make one batch, or one such file. This is a dry run, unless you
+say --yes. The songs come from NAME.songs.jsonl: see batch_songs.py. A batch can also be NAME.json,
+which is what the YAML is turned into: see batch_yaml.py.
 """
-import argparse, json, re, sqlite3, sys, unicodedata
+import argparse, json, re, sqlite3, sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
 import jsonschema
 
+import batch_yaml
+from mbids import DB as MUSICBRAINZ, MusicBrainz, plain
 from vocabulary import new_id
 
 HERE = Path(__file__).parent
 SCHEMA = json.loads((HERE / "batch.schema.json").read_text())
 KINDS = SCHEMA["$defs"]["newTag"]["properties"]["kind"]["enum"]
 WHO = ("person", "group")
-
-
-def plain(name):
-    """Without case, accents or punctuation."""
-    name = "".join(c for c in unicodedata.normalize("NFKD", name.casefold()) if not unicodedata.combining(c))
-    return " ".join(re.findall(r"\w+", name))
 
 
 def distance(a, b):
@@ -73,8 +71,8 @@ class Comp:
 class Batch:
     """Does the import on db, and leaves it to the caller to commit or not."""
 
-    def __init__(self, db, songs, media):
-        self.db, self.songs, self.media = db, songs, media
+    def __init__(self, db, songs, media, partial=False):
+        self.db, self.songs, self.media, self.partial = db, songs, media, partial
         self.found, self.lines = [], []     # diagnostics, and the preview
         self.tags = {(kind, name): id for id, kind, name in db.execute("SELECT id, kind, name FROM tag")}
         self.attrs = {name: (id, kind) for id, name, kind in db.execute("SELECT id, name, kind FROM attr")}
@@ -122,6 +120,20 @@ class Batch:
             silent = [c.name for c in work.all() if not c.parts and not c.played]
             if silent:
                 self.warn(at, f"no track plays {len(silent)} part{'s' * (len(silent) > 1)} of {work.name}: {', '.join(silent)}"[:300])
+
+    def name_people(self, credited):
+        """A person's MBID follows from the entries of what they made: whoever is credited there by this name."""
+        id, _ = self.attrs["mbid"]
+        for tag in sorted(t for t in self.used if t[0] in WHO):
+            gids, node = credited.get(plain(tag[1]), ()), self.tags[tag]
+            known = self.db.execute("SELECT value FROM tagging WHERE node_id = ? AND attr_id = ?", (node, id)).fetchone()
+            if len(gids) > 1:
+                self.warn(spell(tag), f"MusicBrainz has {len(gids)} people of this name on these works, so neither id is stored")
+            elif gids and known and known[0] not in gids:
+                self.warn(spell(tag), "is someone else in MusicBrainz than the one in the library. Are there two people of this name?")
+            elif gids and not known:
+                self.insert(spell(tag), "tagging", node_id=node, attr_id=id, value=next(iter(gids)))
+                self.count["people found in MusicBrainz"] += 1
 
     # Tags -------------------------------------------------------------
 
@@ -374,34 +386,49 @@ class Batch:
                 song["id"] = None
                 self.count["skipped"] += 1
         for song in self.songs.values():
-            if "id" not in song:
+            if "id" not in song and not self.partial:
                 self.error("the file", f"the song {song['song']} is missing: \"{song['name']}\", on {song.get('album')}")
 
 
 def main():
     parser = argparse.ArgumentParser(description="Check a batch of metadata, and import it if it has no errors.")
-    parser.add_argument("batch", type=Path, help="NAME.json. Its songs are in NAME.songs.jsonl")
+    parser.add_argument("batch", type=Path, help="a folder of YAML files, or a YAML or JSON file")
+    parser.add_argument("--songs", type=Path, help="its songs, if they aren't in NAME.songs.jsonl")
     parser.add_argument("-y", "--yes", action="store_true", help="import it, if there are no errors")
+    parser.add_argument("--partial", action="store_true", help="a dry run of one that isn't finished: don't mind the songs it leaves out")
     parser.add_argument("--show", action="store_true", help="print everything that would be imported")
     parser.add_argument("--library", type=Path, default=HERE / "data/library.db")
     parser.add_argument("--media", type=Path, default=Path("~/Desktop/amusic/AJGiTunes"), help="the media root")
+    parser.add_argument("--musicbrainz", type=Path, default=MUSICBRAINZ, help="made by musicbrainz.py, to find what mb means")
     args = parser.parse_args()
+    if args.partial and args.yes:
+        parser.error("finish it before importing it")
     if not args.library.exists():
         sys.exit(f"no library at {args.library}: make one with python3 vocabulary.py {args.library}")
-    lines = args.batch.with_suffix(".songs.jsonl").read_text().splitlines()
+    lines = (args.songs or args.batch.with_suffix(".songs.jsonl")).read_text().splitlines()
     songs = {song["song"]: song for song in map(json.loads, lines)}
-    try:
-        spec = json.loads(args.batch.read_text())
-    except json.JSONDecodeError as e:
-        sys.exit(f"error    {args.batch} is not JSON: {e}")
 
     db = sqlite3.connect(args.library if args.yes else ":memory:")
     if not args.yes:  # try it on a copy
         with sqlite3.connect(f"file:{args.library}?mode=ro", uri=True) as library:
             library.backup(db)
     db.execute("PRAGMA foreign_keys = ON")
-    batch = Batch(db, songs, args.media.expanduser())
-    batch.run(spec)
+    batch, places = Batch(db, songs, args.media.expanduser(), args.partial), {}
+    musicbrainz = MusicBrainz(args.musicbrainz) if args.musicbrainz.exists() else None
+    if args.batch.suffix != ".json":
+        files = sorted(args.batch.glob("*.yaml")) if args.batch.is_dir() else [args.batch]
+        spec, problems, places = batch_yaml.to_spec({f.name: f.read_text() for f in files}, list(songs.values()), set(batch.tags), musicbrainz, args.partial)
+        batch.found += problems
+    else:
+        try:
+            spec = json.loads(args.batch.read_text())
+        except json.JSONDecodeError as e:
+            sys.exit(f"error    {args.batch} is not JSON: {e}")
+    if not any(d[0] == "error" for d in batch.found):
+        batch.run(spec)
+        if musicbrainz:
+            batch.name_people(musicbrainz.people)
+    batch.found = batch_yaml.group(batch.found, places) if places else batch.found
     if args.show:
         print(*batch.lines, "", sep="\n")
     for severity, at, message in sorted(batch.found, key=lambda d: d[0]):

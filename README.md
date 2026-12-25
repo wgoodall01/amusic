@@ -26,12 +26,14 @@ Python:
 | [`itunes.py`](itunes.py) | Loads an `iTunes Library.xml` into DuckDB, with every field and playlist. |
 | [`subset.sql`](subset.sql) | Picks the 919 songs in it that we design the tags against. |
 | [`batch_songs.py`](batch_songs.py) | Writes down which of those songs a batch is about. |
-| [`import_batch.py`](import_batch.py) | Checks a batch of metadata, and imports it. |
+| [`import_batch.py`](import_batch.py), [`batch_yaml.py`](batch_yaml.py) | Checks a batch of metadata, and imports it. |
+| [`musicbrainz.py`](musicbrainz.py), [`lookup.py`](lookup.py) | Loads a MusicBrainz dump into DuckDB, and looks things up in it. |
+| [`mbids.py`](mbids.py) | Finds songs in MusicBrainz by the ids in their files. |
 | [`bench.py`](bench.py) | Times queries on a fake library of 100,000 tracks, and checks every result. |
-| [`test.py`](test.py), [`test_import.py`](test_import.py) | Test the schema, queries and vocabulary, and the import. |
+| [`test.py`](test.py), [`test_import.py`](test_import.py), [`test_musicbrainz.py`](test_musicbrainz.py) | Test the schema, queries and vocabulary, the import, and MusicBrainz. |
 
 ```sh
-python3 test.py && uv run test_import.py
+python3 test.py && uv run test_import.py && uv run test_musicbrainz.py
 python3 bench.py
 python3 vocabulary.py data/library.db
 python3 query.py data/library.db '{"v": 1, "where": ...}'
@@ -39,7 +41,10 @@ uv run inspect_media.py --hash --chromaprint song.m4a       # brew install ffmpe
 uv run itunes.py "data/iTunes Library.xml" data/itunes.duckdb
 duckdb data/itunes.duckdb < subset.sql
 uv run batch_songs.py messiaen "s.composer = 'Messiaen'"
-uv run import_batch.py data/batches/messiaen.json           # a dry run. --yes imports it
+uv run musicbrainz.py mbdump.tar.bz2 data/musicbrainz.duckdb # 7 GB from metabrainz.org, about 15 minutes
+uv run mbids.py data/batches/messiaen.songs.jsonl
+uv run lookup.py work "L'Ascension" Messiaen
+uv run import_batch.py data/batches/messiaen                # a dry run. --yes imports it
 ```
 
 `data/` is not in git: it holds somebody's library.
@@ -133,6 +138,7 @@ go on the rec without one.
 | artist | release | person or group |
 | released | release | date |
 | born | tag | date |
+| mbid | comp, track, release, tag | text: its id in [MusicBrainz](#musicbrainz) |
 
 Each declares which nodes it applies to, whether its value is a tag, text, a number or a
 date, which kinds of tag it takes, and whether a node can have more than one.
@@ -225,18 +231,52 @@ Copy-protected files can be hashed and probed, but not fingerprinted or played.
 
 # Importing
 
-An agent reads what a set of files say about themselves, and writes a **batch**: one JSON
-file with the works, recs, releases and new tags it found. A person reviews the whole batch
-before any of it goes into the library. [`importing.md`](importing.md) is what the agent is
-told, and [`batch.schema.json`](batch.schema.json) defines the format.
+An agent reads what a set of files say about themselves, and writes a **batch**: the works,
+recs, releases and new tags it found. A person reviews the whole batch before any of it goes
+into the library. [`importing.md`](importing.md) is all the agent is told.
+
+It writes YAML by hand, in the shape of the library: compositions `C1`, `C2` with their parts,
+and recordings `R1`, `R2` *of* them, whose tracks say which part each song plays. It gets the
+songs a page at a time. Every composition has to say who wrote the music and the words and when
+it was finished, where `unknown` is an answer and silence is not.
+[`batch_yaml.py`](batch_yaml.py) turns that into the JSON that [`batch.schema.json`](batch.schema.json)
+defines, and works out what follows from the rest, such as which tags are new.
 
 [`import_batch.py`](import_batch.py) checks a batch and lists what is wrong with it, as errors
-and warnings. It tries the whole import on a copy of the library, so the schema's own rules
+and warnings, and what is still `unknown`. It tries the whole import on a copy of the library, so the schema's own rules
 count too. A batch with an error can't be imported. Warnings are for judgement: a new tag spelled
 almost like another, a movement nothing plays, a recording made before the work was written. It
 is a dry run unless told otherwise.
 
 The app will work the same way, with batches kept in a staging area until they are approved.
+
+## MusicBrainz
+
+[MusicBrainz](https://musicbrainz.org) is an open encyclopedia of recorded music, and its core data
+is public domain (CC0). We use it in two ways, and copy none of it into the library:
+
+- **As a reference book.** The agent looks up who wrote a song or sang a role, and weighs that
+  against what it knows. What it writes down goes in our own attributes, and nothing else does.
+- **To say which thing we mean.** The `mbid` attribute holds MusicBrainz's permanent id. With
+  it, anything else they know can be fetched later, without guessing again.
+
+| ours | theirs |
+|---|---|
+| comp, or a part of one | work |
+| track | recording. Theirs is one track, so a **rec** of four movements has no id of its own |
+| release | release, which is one edition of an album |
+| person or group tag | artist |
+
+An id gets there in one of three ways:
+
+- **From the file**, if an id in it can only mean one thing: an ISRC, or the table of contents
+  of the CD it was ripped from. A script never goes by a name or a length.
+- **From the agent**, which gives the entry's number from a lookup as `mb`. The import turns it
+  into the permanent id, and warns if the entry has another name or another composer.
+- **From another id.** If a work has one, so do the people credited on it: ours of the same name.
+
+Two entries are sometimes merged. The old id still works on their site, and they publish a list
+of these, so ours can be brought up to date.
 
 # Queries
 

@@ -1,0 +1,87 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["duckdb==1.5.2"]
+# ///
+"""Tests for musicbrainz.py, on a dump of a few rows.
+
+    uv run test_musicbrainz.py
+"""
+import io, tarfile, tempfile, unittest
+from pathlib import Path
+
+import duckdb
+
+import musicbrainz
+from lookup import Lookup
+from mbids import MusicBrainz, match
+from musicbrainz import TABLES
+
+ROWS = {  # only the columns that matter; the rest are \N
+    "artist": [dict(id=1, gid="mbid-a1", name="Giuseppe Verdi", sort_name="Verdi, Giuseppe", type=1), dict(id=2, name="Arrigo Boito"),
+               dict(id=3, name='Back\\\\slash "Quote"\\tTab')],
+    "artist_credit": [dict(id=9, name="Verdi; Toscanini")],
+    "artist_type": [dict(id=1, name="Person")],
+    "link_type": [dict(id=1, name="composer"), dict(id=2, name="librettist"), dict(id=3, name="parts"), dict(id=4, name="performance"), dict(id=5, name="vocal")],
+    "link": [dict(id=1, link_type=1, begin_year=1893, end_year=1893), dict(id=2, link_type=2), dict(id=3, link_type=3), dict(id=4, link_type=4), dict(id=5, link_type=5)],
+    "link_attribute": [dict(link=5, attribute_type=7)], "link_attribute_type": [dict(id=7, name="baritone vocals")],
+    "l_artist_work": [dict(id=1, link=1, entity0=1, entity1=1), dict(id=2, link=2, entity0=2, entity1=1)],
+    "l_work_work": [dict(id=1, link=3, entity0=1, entity1=2, link_order=1)],
+    "l_recording_work": [dict(id=1, link=4, entity0=5, entity1=2)],
+    "l_artist_recording": [dict(id=1, link=5, entity0=3, entity1=5)],
+    "work": [dict(id=1, gid="mbid-w1", name="Falstaff", type=2), dict(id=2, name="Falstaff: Atto I")], "work_type": [dict(id=2, name="Opera")],
+    "work_attribute": [dict(id=1, work=2, work_attribute_type=1, work_attribute_type_allowed_value=3)],
+    "work_attribute_type": [dict(id=1, name="Key")], "work_attribute_type_allowed_value": [dict(id=3, value="C major")],
+    "recording": [dict(id=5, gid="mbid-r5", name="Falstáff: Act I", artist_credit=9, length=1000)],
+    "release": [dict(id=6, gid="mbid-l6", name="Falstaff", artist_credit=9)], "release_country": [dict(release=6, country=1, year=1950)],
+    "isrc": [dict(id=1, recording=5, isrc="USRC17607839")], "cdtoc": [dict(id=1, track_offset="{150,9000}", leadout_offset=20000)], "medium_cdtoc": [dict(id=1, medium=7, cdtoc=1)],
+    "medium": [dict(id=7, release=6, position=1)], "track": [dict(id=8, recording=5, medium=7, position=1, name="Act I", length=1000)],
+}
+
+
+class Load(unittest.TestCase):
+    def test_load(self):
+        with tempfile.TemporaryDirectory() as folder:
+            dump, out = Path(folder) / "mbdump.tar.bz2", Path(folder) / "mb.duckdb"
+            with tarfile.open(dump, "w:bz2") as tar:
+                for table, columns in {"other": "x", **TABLES}.items():
+                    text = "".join("\t".join(str(row.get(c, "\\N")) for c in columns.split()) + "\n" for row in ROWS.get(table, [])).encode()
+                    info = tarfile.TarInfo(f"mbdump/{table}")
+                    info.size = len(text)
+                    tar.addfile(info, io.BytesIO(text))
+            musicbrainz.main(dump, out)
+            self.assertEqual(sorted(p.name for p in Path(folder).iterdir()), ["mb.duckdb", "mbdump.tar.bz2"])
+            db = duckdb.connect(str(out), read_only=True)
+            rows = lambda sql: db.execute(sql).fetchall()
+            self.assertEqual(rows("SELECT role, artist, end_year FROM work_credit ORDER BY 1"), [("composer", "Giuseppe Verdi", 1893), ("librettist", "Arrigo Boito", None)])
+            self.assertEqual(rows("SELECT relation, other_id, position FROM work_link"), [("parts", 2, 1)])
+            self.assertEqual(rows("SELECT name, kind, key FROM work ORDER BY id"), [("Falstaff", "Opera", None), ("Falstaff: Atto I", None, "C major")])
+            self.assertEqual(rows("SELECT name, artist, first_released, plain FROM recording"), [("Falstáff: Act I", "Verdi; Toscanini", 1950, "falstaff act i")])
+            self.assertEqual(rows("SELECT role, detail, artist FROM recording_credit"), [("vocal", "baritone vocals", 'Back\\slash "Quote" Tab')])
+            self.assertEqual(rows("SELECT id FROM work WHERE plain = plain('FALSTAFF')"), [(1,)])
+            self.assertEqual(rows("SELECT * FROM isrc"), [("USRC17607839", 5)])
+            self.assertEqual(rows("SELECT * FROM disc"), [("{150,9000}", 20000, 6, 1)])
+            db.close()
+            look = Lookup(out)
+            self.assertEqual(look.ask("work", "falstaff", "Verdi"), [
+                "WORK Falstaff [Opera]  mb 1, recorded 0 times", "  composer: Giuseppe Verdi (1893)", "  librettist: Arrigo Boito",
+                "  parts:", "    Falstaff: Atto I [C major]"])
+            self.assertEqual(look.ask("work", "Falstaff", "Elgar")[-1], "  (nothing of that name by Elgar)")
+            self.assertEqual(look.ask("recording", "Falstaff act 1", "x"), ["  nothing of that name with x"])
+            self.assertEqual(look.ask("recording", "Falstaff: Act I", "Toscanini"), [
+                "RECORDING Falstáff: Act I - Verdi; Toscanini 0:01  first released 1950", '  vocal: Back\\slash "Quote" Tab [baritone vocals]', "  plays: Falstaff: Atto I", "  on the release: Falstaff (mb 6, 1950)"])
+            self.assertEqual(look.ask("release", "Falstaff")[0], "RELEASE Falstaff - Verdi; Toscanini  mb 6, released 1950, 1 tracks")
+            self.assertEqual(look.ask("tracks", "Falstaff")[-1], "    1.1 Act I")
+            self.assertEqual(look.ask("parts", "Falstaff"), ["PARTS of Falstaff", "    Falstaff: Atto I [C major]"])
+            look.db.close()
+            mb = MusicBrainz(out)
+            self.assertEqual(mb.entry("work", 1), ("mbid-w1", ["Falstaff"], {"giuseppe verdi", "arrigo boito"}))
+            self.assertEqual(mb.entry("work", 99), None)
+            self.assertEqual(mb.people["giuseppe verdi"], {"mbid-a1"})
+            self.assertEqual(match(mb, {"xid ": "Universal:isrc:USRC17607839"}), {"mb_recording": "mbid-r5"})
+            self.assertEqual(match(mb, {"iTunes_CDDB_1": "8010010B+20000+2+150+9000", "iTunes_CDDB_TrackNumber": "1/2"}), {"mb_recording": "mbid-r5", "mb_release": "mbid-l6"})
+            self.assertEqual(match(mb, {"iTunes_CDDB_1": "8010010B+20001+2+150+9000", "iTunes_CDDB_TrackNumber": "1"}), {})
+            mb.db.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

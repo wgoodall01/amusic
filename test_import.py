@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["jsonschema"]
+# dependencies = ["jsonschema", "pyyaml", "duckdb==1.5.2"]
 # ///
 """Tests for import_batch.py.
 
@@ -9,6 +9,7 @@
 import copy, json, re, sqlite3, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
+import batch_yaml
 from import_batch import HERE, Batch, alike
 from vocabulary import load
 
@@ -143,6 +144,113 @@ class Import(unittest.TestCase):
         self.assertEqual(run(GOOD), (0, 0))
         self.assertEqual(run(GOOD | {"skip": []}, "--yes"), (1, 0))
         self.assertEqual(run(GOOD, "--yes"), (0, 3))
+
+
+class Yaml(Import):
+    """The same, written as an agent writes it."""
+    TEXT = """
+about: A test.
+compositions:
+  C1:
+    name: Symphony No. 5
+    composer: Gustav Mahler
+    lyricist: none
+    composed: 1902
+    type: symphony
+    period: late romantic
+    notes: {composed: Revised until 1911}
+    parts:
+      C1.1: Part One
+      C1.1.1: Trauermarsch
+      C1.1.2: {name: Sturm, key: A minor}
+recordings:
+  R1:
+    of: C1
+    recorded: 1973-02
+    conductor: Herbert von Karajan
+    groups: Berlin Philharmonic
+    tracks: {S1: C1.1.1, S2: [C1.1.1, C1.1.2], S3: C1.1.2}
+skipped: {S4: Silence.}
+"""
+
+    def convert(self, *swaps):
+        text = self.TEXT
+        for a, b in swaps:
+            self.assertIn(a, text)
+            text = text.replace(a, b)
+        library = {(kind, name) for kind, name in self.db.execute("SELECT kind, name FROM tag")}
+        return batch_yaml.to_spec(text, SONGS, library)
+
+    def test_good(self):
+        spec, problems, _ = self.convert()
+        self.assertEqual(problems, [])
+        self.assertEqual(self.check(spec).found, [])
+        self.assertEqual(self.db.execute("SELECT name FROM rec").fetchall(), [("Herbert von Karajan, 1973-02",)])
+        self.assertEqual(self.db.execute("SELECT c.name FROM track_comp JOIN comp c ON c.id = comp_id JOIN track t ON t.id = track_id ORDER BY t.position, c.position").fetchall(),
+                         [("Trauermarsch",), ("Trauermarsch",), ("Sturm",), ("Sturm",)])
+        self.assertEqual(self.db.execute("SELECT value, note FROM tagging WHERE note IS NOT NULL").fetchall(), [("1902", "Revised until 1911")])
+
+    def test_errors(self):
+        for message, *swap in (
+            ("doesn't say who wrote the words", "    lyricist: none\n", ""),
+            ("doesn't say when it was recorded", "    recorded: 1973-02\n", ""),
+            ("is there twice", "    composed: 1902\n", "    composed: 1902\n    composed: 1903\n"),
+            ("is not a part of anything", "C1.1.2: {", "C1.2.2: {"),
+            ("should be C1.1.2", "C1.1.2: {", "C1.1.3: {"),
+            ("isn't in compositions", "S1: C1.1.1", "S1: C1.4"),
+            ("1 songs are in no recording", "skipped: {S4: Silence.}", ""),
+            ("is used 2 times", "S4: Silence.", "S3: Silence."),
+            ("has no field artist", "    of: C1", "    of: C1\n    artist: x"),
+            ("not YAML", "about: A test.", "about: [A test."),
+        ):
+            with self.subTest(message):
+                self.assertTrue(any(s == "error" and re.search(message, m) for s, _, m in self.convert(swap)[1]), self.convert(swap)[1])
+
+    def test_partial(self):
+        text = self.TEXT.replace("skipped: {S4: Silence.}", "")
+        spec, problems, _ = batch_yaml.to_spec(text, SONGS, {(kind, name) for kind, name in self.db.execute("SELECT kind, name FROM tag")}, partial=True)
+        self.assertEqual(problems, [])
+        batch = Batch(self.db, {s["song"]: dict(s) for s in SONGS}, self.dir, partial=True)
+        batch.run(spec)
+        self.assertEqual(batch.found, [])
+
+    def test_guide(self):
+        """The example in importing.md is right."""
+        pages = {f"{i}.yaml": part.split("```")[0] for i, part in enumerate((HERE / "importing.md").read_text().split("```yaml\n")[1:])}
+        self.assertEqual(len(pages), 3)
+        songs = [{**SONGS[0], "song": f"{n:016X}"} for n in range(1, 13)]
+        spec, problems, _ = batch_yaml.to_spec(pages, songs, {(kind, name) for kind, name in self.db.execute("SELECT kind, name FROM tag")})
+        self.assertEqual([m[:28] for _, _, m in problems], ["has an mb, but there is no M"] * 3 + ["5 songs are in no recording:"])
+        self.assertEqual([r["name"] for r in spec["recs"][-2:]], ["Ella Fitzgerald, 1956"] * 2)
+
+    def test_musicbrainz(self):
+        """mb becomes an MBID, on the work and on whoever is credited there under the same name."""
+        class Fake:
+            people = {"gustav mahler": {"gid-mahler"}, "herbert von karajan": {"gid-1", "gid-2"}}
+            def entry(self, kind, id):
+                return {7: ("gid-5", ["Symphonie Nr. 5", "Symphony no. 5 in C-sharp minor"], {"gustav mahler"}),
+                        8: ("gid-x", ["Rusalka"], {"antonin dvorak"}), 9: ("gid-y", ["Symphony No. 5"], {"jean sibelius"})}.get(id)
+        def convert(mb):
+            text = self.TEXT.replace("    composed: 1902\n", f"    composed: 1902\n    mb: {mb}\n")
+            songs = [{**SONGS[0], "mb_recording": "gid-r"}, *SONGS[1:]]
+            return batch_yaml.to_spec(text, songs, {(kind, name) for kind, name in self.db.execute("SELECT kind, name FROM tag")}, Fake())
+        for mb, severity, message in ((3, "error", "no work 3"), ("Mahler", "error", "is the number"), (8, "warning", "but mb 8 is Rusalka"), (9, "warning", "by someone else")):
+            with self.subTest(message):
+                self.assertTrue(any(s == severity and message in m for s, _, m in convert(mb)[1]), convert(mb)[1])
+        spec, problems, _ = convert(7)
+        self.assertEqual(problems, [])
+        self.assertEqual([p[:2] for p in convert("unknown")[1]], [("open", "mb")])
+        batch = self.check(spec)
+        batch.name_people(Fake.people)
+        self.assertEqual([m for _, _, m in batch.found], ["MusicBrainz has 2 people of this name on these works, so neither id is stored"])
+        self.assertEqual(self.db.execute("""SELECT substr(node_id, 1, 3), value FROM tagging JOIN attr a ON a.id = attr_id WHERE a.name = 'mbid' ORDER BY 1""").fetchall(),
+                         [("cmp", "gid-5"), ("tag", "gid-mahler"), ("trk", "gid-r")])
+
+    def test_anchors(self):
+        spec, problems, _ = self.convert(("compositions:", "shared:\n  p: &p {period: modern, type: symphony}\ncompositions:"),
+                                         ("    type: symphony\n    period: late romantic", "    <<: *p\n    period: romantic"))
+        self.assertEqual(problems, [])
+        self.assertEqual(spec["comps"][0]["tags"], ["type:symphony", "period:romantic"])
 
 
 if __name__ == "__main__":
