@@ -38,7 +38,7 @@ found these by title and name, so now and then one is a different piece with the
 ./lookup work "How High the Moon"              who wrote it, its main parts, its earliest recording
 ./lookup work Tosca Puccini                    the same, only by that person
 ./lookup recording "Vissi d'arte" Callas       who performed it and when
-./lookup release Tosca "de Sabata"             a whole album: its cast with roles, and when it was recorded
+./lookup release Tosca "de Sabata"             a whole album: its cast, and when it was recorded
 ./lookup parts Tosca Puccini                   every act, scene and aria
 ./lookup tracks Tosca "de Sabata"              the album's tracks
 ```

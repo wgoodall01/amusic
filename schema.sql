@@ -127,7 +127,7 @@ CREATE TABLE tagging (
   attr_id TEXT REFERENCES attr(id),
   tag_id  TEXT REFERENCES tag(id),
   value   ANY,                          -- text, number, or date: 1970, 1970-03, 1970-03-26
-  note    TEXT,                         -- for people to read: "as Brünnhilde". Almost always NULL
+  note    TEXT,                         -- for people to read: "piano". Almost always NULL
   CHECK ((tag_id IS NULL) <> (value IS NULL)),
   CHECK (attr_id IS NOT NULL OR tag_id IS NOT NULL),
   UNIQUE (node_id, attr_id, value)

@@ -88,10 +88,7 @@ recordings:
     of: C1
     recorded: 1953
     conductor: Victor de Sabata
-    soloists:
-      Maria Callas: Tosca
-      Giuseppe Di Stefano: Cavaradossi
-      Tito Gobbi: Scarpia
+    soloists: [Maria Callas, Giuseppe Di Stefano, Tito Gobbi]
     groups: La Scala Orchestra
     tags: excerpt
     notes:
@@ -120,7 +117,7 @@ recordings:
 ```
 
 Look at what the answer knows that the songs don't say: who wrote the words of *Tosca*, that *Vissi
-d'arte* is in Act II, who sang which role, who wrote *How High the Moon* at all, and that 1997 and
+d'arte* is in Act II, who wrote *How High the Moon* at all, and that 1997 and
 2003 are when discs came out.
 
 ## What each field asks
@@ -148,7 +145,7 @@ d'arte* is in Act II, who sang which role, who wrote *How High the Moon* at all,
 | `of` | Which composition is it a performance of? |
 | `recorded` | When did these people play this? The file's year may be that, or when a disc came out, or even when the piece was composed. |
 | `conductor` | Who conducted? |
-| `soloists` | In classical music, who is out in front? The pianist, a concerto's violinist, the singers. In an opera, name the cast of this opera with their roles. The credit on a box set covers everything in the box, so not all of them need be in this one. |
+| `soloists` | In classical music, who is out in front? The pianist, a concerto's violinist, the singers. In an opera, that is its cast: their names are enough. The credit on a box set covers everything in the box, so not all of them need be in this one. |
 | `groups` | Which orchestra, choir, quartet or band? |
 | `artists` | In jazz and pop, who is it by, if a person? |
 | `genre` | *jazz*, *pop* or *rock*. |
@@ -157,6 +154,10 @@ d'arte* is in Act II, who sang which role, who wrote *How High the Moon* at all,
 `composer`, `lyricist`, `composed` and `mb` are asked of every composition, `recorded` of every recording,
 and the cast of every recording of an opera. You know a great deal of music, so most of these you can answer straight away. When you
 have thought about it, looked it up, and still can't tell, the answer is `unknown`.
+
+**Never guess what goes in a note.** A note is the fine print: a singer's role, a soloist's instrument
+(`soloists: {Yo-Yo Ma: cello}`), why a date was changed. It is only for what the file or a lookup tells you in
+so many words. The name of the singer is worth having by itself, and most names have no note.
 
 Anything can have a note, under `notes`, by the field it is about: `notes: {composed: Revised in 1919}`.
 If you give a date that contradicts the file, say so in these words: `Originally 1997, corrected

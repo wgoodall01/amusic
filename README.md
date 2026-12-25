@@ -156,8 +156,8 @@ date, which kinds of tag it takes, and whether a node can have more than one.
 **A date** is `1970`, `1970-03` or `1970-03-26`: leave off what you don't know. As text these
 sort in order, and a vaguer date comes before the days within it.
 
-**A tagging can have a `note`**, for people to read: that a soloist sang *Brünnhilde*, or why
-something needs review. Queries ignore it. Nearly all are empty.
+**A tagging can have a `note`**, for people to read: why a date was changed, or why
+something needs review. It is too fine a thing to guess at: an agent writes one only from a source. Queries ignore it. Nearly all are empty.
 
 ## Ids
 

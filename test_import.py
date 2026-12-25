@@ -207,6 +207,11 @@ skipped: {S4: Silence.}
             with self.subTest(message):
                 self.assertTrue(any(s == "error" and re.search(message, m) for s, _, m in self.convert(swap)[1]), self.convert(swap)[1])
 
+    def test_a_cast_needs_no_roles(self):
+        spec, problems, _ = self.convert(("type: symphony", "type: opera"), ("    groups: Berlin", "    soloists: [Maria Callas, Tito Gobbi]\n    groups: Berlin"))
+        self.assertEqual(problems, [])
+        self.assertEqual(spec["recs"][0]["attrs"]["soloist"], ["person:Maria Callas", "person:Tito Gobbi"])
+
     def test_traditional(self):
         spec, problems, _ = self.convert(("composer: Gustav Mahler", "composer: traditional"), ("lyricist: none", "lyricist: traditional"))
         self.assertEqual(problems, [])

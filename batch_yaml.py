@@ -220,11 +220,6 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
         soloists = soloists if isinstance(soloists, dict) else {s: None for s in many(soloists)}
         if soloists:
             out.setdefault("attrs", {})["soloist"] = [tag("person", s, role or None, "value") for s, role in soloists.items()]
-        kind = (comps.get(of) or {}).get("type") if isinstance(comps.get(of), dict) else None
-        if kind == "opera":
-            for s, role in soloists.items():
-                if not role:
-                    bad(id, f"{s} is in the cast, but as whom? Write it as `{s}: role`")
         who = many(thing.get("conductor")) or list(soloists) or many(thing.get("artists")) or many(thing.get("groups"))
         when = many(thing.get("recorded"))
         out["name"] = ", ".join([" & ".join(map(str, who[:2])) or "Unknown"] + when[:1])
@@ -285,7 +280,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
     asked.append(("recorded", "when these people played it", [(i, (comps.get(r.get("of")) or {}).get("name") if isinstance(comps.get(r.get("of")), dict) else "", r.get("recorded")) for i, r in recs.items() if isinstance(r, dict)]))
     work = lambda r: comps.get(r.get("of")) if isinstance(comps.get(r.get("of")), dict) else {}
     operas = [(i, r) for i, r in recs.items() if isinstance(r, dict) and work(r).get("type") == "opera"]
-    asked.append(("soloists", "who sings which role", [(i, work(r).get("name"), r.get("soloists") or UNKNOWN) for i, r in operas]))
+    asked.append(("soloists", "who sings in it", [(i, work(r).get("name"), r.get("soloists") or UNKNOWN) for i, r in operas]))
     albums = {r: a for a, thing in (doc.get("albums") or {}).items() if isinstance(thing, dict) for r in many(thing.get("recordings"))}
     on = {}
     for i, r in recs.items():
