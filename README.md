@@ -31,13 +31,15 @@ committed. After changing an endpoint, run `make gen` and commit what changes. C
 One container has everything. It serves plain HTTP on port 8080, and has no logins yet.
 
 ```sh
-make docker
 docker run -d --name amusic --restart unless-stopped -p 127.0.0.1:8080:8080 \
     --user "$(id -u):$(id -g)" \
     -v /srv/amusic:/data/app \
     -v /srv/music:/data/media:ro \
-    amusic
+    ghcr.io/wgoodall01/amusic:latest
 ```
+
+CI publishes `latest` from every push to `main`, and a `v*` tag under its own name. They're for x86-64
+only; elsewhere, `make docker` builds one called `amusic`.
 
 - `/data/app` is where the library goes. `--user` has to be someone who can write to it.
 - `/data/media` holds the music, in any arrangement. It's only read.

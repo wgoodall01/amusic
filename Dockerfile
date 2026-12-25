@@ -25,6 +25,8 @@ FROM caddy:2.11.9-alpine AS caddy
 RUN cp /usr/bin/caddy /caddy
 
 FROM gcr.io/distroless/static-debian12:nonroot
+# Links the published image to this repo
+LABEL org.opencontainers.image.source=https://github.com/wgoodall01/amusic
 COPY --from=caddy /caddy /bin/caddy
 COPY --from=api /out/ /bin/
 COPY --from=web /src/pkg/web/dist/client /srv

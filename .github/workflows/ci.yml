@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -42,3 +43,28 @@ jobs:
           version: 2026.12.18
           install_args: bun
       - run: make e2e-docker
+      - if: github.event_name == 'push'
+        run: docker save amusic | gzip > image.tar.gz
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 1
+
+  # The image that was tested, as `latest` from main, or with the name of a v* tag
+  publish:
+    if: github.event_name == 'push'
+    needs: [check, container]
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}:${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: image
+      - run: docker load --input image.tar.gz
+      - run: echo "${{ github.token }}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+      - run: docker tag amusic "$IMAGE" && docker push "$IMAGE"
