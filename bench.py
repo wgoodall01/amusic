@@ -430,13 +430,13 @@ def build(tracks=100_000, composers=500, artists=10_000):
         work, parts = often_first(works)
         for i, comp in enumerate([work] if rnd.random() < 0.1 else parts):  # some are a single file
             t = new_id("trk")
-            db.execute("INSERT INTO track(id, rec_id, position, path, blake3, title) VALUES (?, ?, ?, ?, ?, ?)", (t, rec, i, f"{t}.m4a", secrets.token_bytes(32), f"File {i}"))
+            db.execute("INSERT INTO track(id, rec_id, position, path, mtime, blake3, title) VALUES (?, ?, ?, ?, ?, ?, ?)", (t, rec, i, f"{t}.m4a", 0, secrets.token_bytes(32), f"File {i}"))
             for at, c in enumerate(parts if comp == work else [comp]):
                 db.execute("INSERT INTO track_comp VALUES (?, ?, ?)", (t, at, c))
             n += 1
         if rnd.random() < 0.02:
             t = new_id("trk")  # applause: plays nothing
-            db.execute("INSERT INTO track(id, rec_id, position, path, blake3, title) VALUES (?, ?, 99, ?, ?, 'Applause')", (t, rec, f"{t}.m4a", secrets.token_bytes(32)))
+            db.execute("INSERT INTO track(id, rec_id, position, path, mtime, blake3, title) VALUES (?, ?, 99, ?, ?, ?, 'Applause')", (t, rec, f"{t}.m4a", 0, secrets.token_bytes(32)))
         if rnd.random() < 0.01:
             tagging(rec, None, tags["christmas"])
         if rnd.random() < 0.01:
@@ -467,7 +467,7 @@ def build(tracks=100_000, composers=500, artists=10_000):
             tagging(recs[-1], None, tags[rnd.choice(("live", "studio", "studio"))])
             tagging(recs[-1], "recorded", value=date(year, year))
             t = new_id("trk")
-            db.execute("INSERT INTO track(id, rec_id, position, path, blake3, title) VALUES (?, ?, 0, ?, ?, ?)", (t, recs[-1], f"{t}.m4a", secrets.token_bytes(32), f"File {n}"))
+            db.execute("INSERT INTO track(id, rec_id, position, path, mtime, blake3, title) VALUES (?, ?, 0, ?, ?, ?, ?)", (t, recs[-1], f"{t}.m4a", 0, secrets.token_bytes(32), f"File {n}"))
             db.execute("INSERT INTO track_comp VALUES (?, 1, ?)", (t, song))
             n += 1
         sung += recs

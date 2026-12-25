@@ -29,12 +29,27 @@ CREATE TABLE track (
   position    INTEGER NOT NULL,
   path        TEXT NOT NULL UNIQUE      -- under the media root, in NFC: see README
               CHECK (path <> '' AND path NOT GLOB '/*'),
+  mtime       INTEGER NOT NULL,         -- when the file last changed: Unix time in nanoseconds
   blake3      BLOB NOT NULL CHECK (length(blake3) = 32),  -- of the whole file
+  audio_blake3 BLOB CHECK (length(audio_blake3) = 32),    -- of the audio alone; NULL if we can't read it
+  chromaprint     TEXT,                 -- of the first two minutes, as AcoustID takes it
+  cddb_id         TEXT,                 -- ids found in the file. Most files have none
+  itunes_store_id INTEGER,
+  isrc            TEXT,                 -- names the recording, so two files can share it
   title       TEXT NOT NULL,            -- as imported; evidence, not truth
   duration_ms INTEGER,
   UNIQUE (rec_id, position)
 ) STRICT;
 CREATE INDEX track_blake3 ON track(blake3);  -- not unique: there may be two copies
+CREATE INDEX track_audio_blake3 ON track(audio_blake3);
+
+-- Everything the file says about itself. Can be made again from the file.
+-- A table of its own, to keep track small.
+CREATE TABLE track_probe (
+  track_id TEXT PRIMARY KEY REFERENCES track(id) ON DELETE CASCADE,
+  probe    BLOB NOT NULL CHECK (json_valid(probe, 8)),    -- from ffprobe. JSONB: insert with jsonb(?)
+  embedded BLOB CHECK (json_valid(embedded, 8))           -- every tag in the file, also JSONB
+) STRICT, WITHOUT ROWID;
 
 -- What a track plays. Usually one row; several if the file runs through several
 -- comps; none for applause. Start/end offsets would go here, if we ever want them.

@@ -109,11 +109,38 @@ both as the same name. Users can't see this, so it is ours to handle. Open the s
 path first. If it isn't found (`ENOENT`), look for the other spellings, one folder or
 file name at a time, since a path on disk can mix them. Never rename the user's files.
 
-**`blake3`** is the BLAKE3 hash of the whole file, as 32 bytes. It shows whether a file is
-damaged. It also finds a file again if the paths stop making sense or the user
-rearranges things: hash what is there, and match. Two tracks can have the same hash, if
-the library holds two copies. Editing a file's embedded tags changes its hash, so a file
-that was both moved and edited can't be matched this way.
+**Two hashes**, both BLAKE3, 32 bytes:
+
+| | covers | changes when |
+|---|---|---|
+| `blake3` | the whole file | anything does |
+| `audio_blake3` | the compressed audio, without tags or artwork | the audio does |
+
+If only `blake3` has changed, somebody edited the tags. If both have, the audio is
+damaged or replaced. If the paths stop making sense, or the user rearranges things, hash
+what is there and match on `audio_blake3`. Two tracks can share a hash, if the library
+holds two copies. Converting a file to another format changes both.
+
+**`mtime`** says which files to look at again. If it hasn't changed, assume the file hasn't.
+If it has, hash the file to find out what did.
+
+**`track_probe`** holds what the file says about itself, as JSONB:
+
+- `probe`: everything `ffprobe` reports. Codec, sample rate, length and so on, for playback.
+- `embedded`: every tag in the file, under the name the file uses. `ffprobe` leaves some
+  out. In an MP4 file these are the atoms in `moov.udta.meta.ilst`. Each name has a list
+  of values; binary ones are in base64, and artwork is left out except for its size.
+
+Both are kept whole, personal details and all, since a library is private to whoever owns
+the files.
+
+**`chromaprint`** is a fingerprint of how the first two minutes sound, to look up the
+recording in AcoustID. Unlike the hashes, it survives a change of format.
+
+**`cddb_id`, `itunes_store_id` and `isrc`** are copied from the file if it has them, to
+look things up with. Most files don't, so don't rely on them to tell files apart.
+`ffprobe` reports the CDDB id but not the other two: in an MP4 file they are the atoms `cnID`
+and `xid `, which reads `Universal:isrc:USMC14704375`.
 
 ## Conventions
 

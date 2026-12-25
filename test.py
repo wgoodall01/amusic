@@ -70,7 +70,7 @@ class Library(unittest.TestCase):
         for i, comps in enumerate(files):
             id = new_id("trk")
             self.id[f"{name}/{i}"] = id
-            self.db.execute("INSERT INTO track(id, rec_id, position, path, blake3, title) VALUES (?, ?, ?, ?, ?, '')", (id, self.id[name], i, f"{name}/{i}", bytes(32)))
+            self.db.execute("INSERT INTO track(id, rec_id, position, path, mtime, blake3, title) VALUES (?, ?, ?, ?, 0, ?, '')", (id, self.id[name], i, f"{name}/{i}", bytes(32)))
             for j, comp in enumerate(comps):
                 self.db.execute("INSERT INTO track_comp VALUES (?, ?, ?)", (id, j, self.id[comp]))
 
@@ -149,12 +149,21 @@ class Schema(Library):
 
     def test_files(self):
         add = lambda path, blake3: self.db.execute(
-            "INSERT INTO track(id, rec_id, position, path, blake3, title) VALUES (?, ?, 99, ?, ?, '')",
+            "INSERT INTO track(id, rec_id, position, path, mtime, blake3, title) VALUES (?, ?, 99, ?, 0, ?, '')",
             (new_id("trk"), self.id["M5 live"], path, blake3))
         for path, blake3 in (("/a.m4a", bytes(32)), ("", bytes(32)), ("a.m4a", bytes(31)), ("a.m4a", None), ("M5 live/0", bytes(32))):
             with self.subTest(path=path, blake3=blake3), self.assertRaises(sqlite3.IntegrityError):
                 add(path, blake3)
         add("a.m4a", bytes(32))  # two copies of a file are fine
+        track = self.id["M5 live/0"]
+        probe = lambda sql: self.db.execute(f"INSERT INTO track_probe(track_id, probe) VALUES (?, {sql})", (track,))
+        for bad in ("'{}'", "x'00ff'", "NULL"):  # text isn't JSONB
+            with self.subTest(probe=bad), self.assertRaises(sqlite3.IntegrityError):
+                probe(bad)
+        probe("""jsonb('{"streams": [{"codec_name": "alac"}]}')""")
+        self.assertEqual(self.db.execute("SELECT probe ->> '$.streams[0].codec_name' FROM track_probe").fetchall(), [("alac",)])
+        self.db.execute("DELETE FROM track WHERE id = ?", (track,))
+        self.assertFalse(self.db.execute("SELECT 1 FROM track_probe").fetchall())
 
     def test_playlists_are_json(self):
         self.db.execute("INSERT INTO playlist VALUES ('ply_1', 'x', '{}')")
