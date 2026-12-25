@@ -10,7 +10,6 @@ import {
   DotsThreeIcon,
   GearIcon,
   PenNibIcon,
-  PlaylistIcon,
   UserCircleIcon,
   type Icon,
 } from "@phosphor-icons/react";
@@ -46,11 +45,6 @@ const inLibrary = (library: string): Place[] => {
       icon: kinds.tag.icon,
       label: "Tags",
       link: linkOptions({ to: "/lib_{$library}/tag", params }),
-    },
-    {
-      icon: PlaylistIcon,
-      label: "Playlists",
-      link: linkOptions({ to: "/lib_{$library}/playlist", params }),
     },
   ];
 };

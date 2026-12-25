@@ -254,13 +254,7 @@ test("a phone has a bar along the bottom", async ({ page }) => {
     const link = (await nav.getByRole("link", { name: "Releases" }).boundingBox())!;
     expect(link.y + link.height).toBeLessThanOrEqual(667 - 34);
   }
-  await expect(nav.getByRole("link")).toHaveText([
-    "Composers",
-    "Works",
-    "Releases",
-    "Tags",
-    "Playlists",
-  ]);
+  await expect(nav.getByRole("link")).toHaveText(["Composers", "Works", "Releases", "Tags"]);
   await nav.getByRole("button", { name: "More" }).click();
   await expect(page.getByRole("menuitem")).toHaveText(["Libraries", "Settings", "Profile"]);
   await page.getByRole("menuitem", { name: "Settings" }).click();

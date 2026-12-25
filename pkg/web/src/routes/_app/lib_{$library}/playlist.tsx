@@ -1,7 +1,0 @@
-import { ComingSoon } from "@/coming_soon";
-import { PlaylistIcon } from "@phosphor-icons/react";
-import { createFileRoute } from "@tanstack/react-router";
-
-export const Route = createFileRoute("/_app/lib_{$library}/playlist")({
-  component: () => <ComingSoon title="Playlists" icon={PlaylistIcon} />,
-});
