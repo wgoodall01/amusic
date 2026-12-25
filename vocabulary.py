@@ -2,10 +2,10 @@
 
     python3 vocabulary.py FILE        make a new, empty library with them in it
 """
-import sqlite3, sys
+import secrets, sqlite3, sys, time
 from pathlib import Path
 
-from bench import new_id
+ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
 # name, applies to, kind, kinds of tag it takes, single
 ATTRS = (
@@ -50,6 +50,18 @@ TAGS = {
         "voice", "choir", "orchestra", "piano", "organ", "harpsichord", "violin", "viola", "cello", "double bass", "flute",
         "oboe", "clarinet", "bassoon", "horn", "trumpet", "trombone", "saxophone", "guitar", "harp", "drums"), ()),
 }
+
+
+def base62(n):
+    out = ""
+    for _ in range(8):
+        n, r = divmod(n, 62)
+        out = ALPHABET[r] + out
+    return out
+
+
+def new_id(kind):
+    return f"{kind}_{base62(time.time_ns() // 10**6)}{base62(secrets.randbelow(62**8))}"
 
 
 def load(db):

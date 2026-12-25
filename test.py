@@ -1,12 +1,13 @@
-"""Tests for schema.sql, and for the queries in bench.py.
+"""Tests for schema.sql, and for the queries in query.py.
 
     python3 test.py        needs only the standard library, takes a few seconds
 """
 import random, sqlite3, unittest
 from pathlib import Path
 
-from bench import App, Check, build, new_id, random_query
-from vocabulary import load
+from bench import Check, build, random_query
+from query import App
+from vocabulary import load, new_id
 
 TABLES = {"cmp": "comp", "rec": "rec", "trk": "track", "rel": "release", "tag": "tag", "atr": "attr"}
 

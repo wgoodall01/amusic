@@ -15,9 +15,30 @@ It has two layers:
 - **Queries**: finds music, puts it in a sensible order, and flattens it into a
   list of tracks for a player. The opinions live here.
 
-There is no app yet. [`bench.py`](bench.py) runs queries on a fake library, and
-shows how to turn them into SQL. [`vocabulary.py`](vocabulary.py) holds the tags and
-attributes a new library starts with. [`test.py`](test.py) tests them all.
+There is no app yet, and nothing imports real music into the schema. What exists is this
+document, the schema, and prototype scripts in Python:
+
+| | |
+|---|---|
+| [`vocabulary.py`](vocabulary.py) | The tags and attributes a new library starts with. Makes an empty library. |
+| [`query.py`](query.py) | Turns a query into SQL, and what it finds into a list of tracks. |
+| [`inspect_media.py`](inspect_media.py) | Prints what one media file says about itself, with its hashes and fingerprint. |
+| [`itunes.py`](itunes.py) | Loads an `iTunes Library.xml` into DuckDB, with every field and playlist. |
+| [`subset.sql`](subset.sql) | Picks the 919 songs in it that we design the tags against. |
+| [`bench.py`](bench.py) | Times queries on a fake library of 100,000 tracks, and checks every result. |
+| [`test.py`](test.py) | Tests the schema, the queries and the vocabulary. |
+
+```sh
+python3 test.py
+python3 bench.py
+python3 vocabulary.py library.db
+python3 query.py library.db '{"v": 1, "where": ...}'
+uv run inspect_media.py --hash --chromaprint song.m4a       # brew install ffmpeg chromaprint
+uv run itunes.py "data/iTunes Library.xml" data/itunes.duckdb
+duckdb data/itunes.duckdb < subset.sql
+```
+
+`data/` is not in git: it holds somebody's library.
 
 # Metadata
 
@@ -174,8 +195,6 @@ is private to whoever owns the files.
 recording in AcoustID. Unlike the hashes, it survives a change of format. It can come later
 too.
 
-[`inspect_media.py`](inspect_media.py) prints all of this for one file.
-
 **`cddb_id`, `itunes_store_id` and `isrc`** are copied from the file if it has them, to
 look things up with. Most files don't, so don't rely on them to tell files apart. In an MP4
 file, `ffprobe` calls the last two `cnID` and `xid `, which reads `Universal:isrc:USMC14704375`.
@@ -307,7 +326,7 @@ each thing its number under `road trip`, then find `IN` `HAS` *road trip* and so
 
 ## Running it
 
-The app writes SQL for each query and keeps nothing in memory between them: the
+[`query.py`](query.py) writes SQL for each query and keeps nothing in memory between them: the
 database is the only copy. The search
 
 1. turns each tag into the ids that imply it: *minor* becomes *C minor* and so on;
