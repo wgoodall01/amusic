@@ -61,7 +61,7 @@ pub async fn create(mut ctx: Ctx, Body(body): Body<CreateLibrary>) -> ApiResult<
     Ok(Json(library::create(body, &mut ctx).await?))
 }
 
-/// Changes a library's name. What's absent stays the same
+/// Changes a library's name, or whether it's the favorite. What's absent stays the same
 #[utoipa::path(
     patch,
     path = "/libraries/{library_id}",

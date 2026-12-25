@@ -392,7 +392,7 @@ export const queryGetLibrary = (options: Options<GetLibraryData>) => queryOption
 });
 
 /**
- * Changes a library's name. What's absent stays the same
+ * Changes a library's name, or whether it's the favorite. What's absent stays the same
  */
 export const mutationUpdateLibrary = (options?: Partial<Options<UpdateLibraryData>>): UseMutationOptions<UpdateLibraryResponse, UpdateLibraryError, Options<UpdateLibraryData>> => {
     const mutationOptions: UseMutationOptions<UpdateLibraryResponse, UpdateLibraryError, Options<UpdateLibraryData>> = {

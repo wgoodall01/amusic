@@ -10,7 +10,7 @@ test("pages need a login", async ({ page }) => {
   await expect(page).toHaveURL("/login");
 
   await logIn(page);
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/library");
   await page.goto("/profile");
   await expect(page.getByTestId("me")).toHaveText(ada.name);
 });
@@ -38,11 +38,11 @@ test("logging in never leads to another site", async ({ page, baseURL }) => {
   const origins = new Set<string>();
   page.on("request", (r) => r.isNavigationRequest() && origins.add(new URL(r.url()).origin));
   await logIn(page); // From here on, the login page only passes us on
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/library");
   for (const returnTo of elsewhere) {
     await page.goto(`/login?${new URLSearchParams({ returnTo })}`);
     await expect(page.getByRole("heading", { name: "Libraries" }), returnTo).toBeVisible();
-    await expect(page, returnTo).toHaveURL("/");
+    await expect(page, returnTo).toHaveURL("/library");
   }
   expect([...origins]).toEqual([new URL(baseURL!).origin]);
 });

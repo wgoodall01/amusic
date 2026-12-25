@@ -14,6 +14,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppLib_Char123libraryChar125RouteRouteImport } from './routes/_app/lib_{$library}/route'
+import { Route as AppLibraryRouteImport } from './routes/_app/library'
 import { Route as AppProfileRouteImport } from './routes/_app/profile'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppLib_Char123libraryChar125IndexRouteImport } from './routes/_app/lib_{$library}/index'
@@ -52,6 +53,11 @@ const AppLib_Char123libraryChar125RouteRoute =
     path: '/lib_{$library}',
     getParentRoute: () => AppRoute,
   } as any)
+const AppLibraryRoute = AppLibraryRouteImport.update({
+  id: '/library',
+  path: '/library',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProfileRoute = AppProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -128,6 +134,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/lib_{$library}': typeof AppLib_Char123libraryChar125RouteRouteWithChildren
+  '/library': typeof AppLibraryRoute
   '/profile': typeof AppProfileRoute
   '/settings': typeof AppSettingsRoute
   '/lib_{$library}/cmp_{$comp}': typeof AppLib_Char123libraryChar125Cmp_Char123compChar125Route
@@ -144,6 +151,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
+  '/library': typeof AppLibraryRoute
   '/profile': typeof AppProfileRoute
   '/settings': typeof AppSettingsRoute
   '/': typeof AppIndexRoute
@@ -164,6 +172,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/_app/lib_{$library}': typeof AppLib_Char123libraryChar125RouteRouteWithChildren
+  '/_app/library': typeof AppLibraryRoute
   '/_app/profile': typeof AppProfileRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/': typeof AppIndexRoute
@@ -185,6 +194,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/lib_{$library}'
+    | '/library'
     | '/profile'
     | '/settings'
     | '/lib_{$library}/cmp_{$comp}'
@@ -201,6 +211,7 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/setup'
+    | '/library'
     | '/profile'
     | '/settings'
     | '/'
@@ -220,6 +231,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/_app/lib_{$library}'
+    | '/_app/library'
     | '/_app/profile'
     | '/_app/settings'
     | '/_app/'
@@ -276,6 +288,13 @@ declare module '@tanstack/react-router' {
       path: '/lib_{$library}'
       fullPath: '/lib_{$library}'
       preLoaderRoute: typeof AppLib_Char123libraryChar125RouteRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/library': {
+      id: '/_app/library'
+      path: '/library'
+      fullPath: '/library'
+      preLoaderRoute: typeof AppLibraryRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/profile': {
@@ -408,6 +427,7 @@ const AppLib_Char123libraryChar125RouteRouteWithChildren =
 
 interface AppRouteChildren {
   AppLib_Char123libraryChar125RouteRoute: typeof AppLib_Char123libraryChar125RouteRouteWithChildren
+  AppLibraryRoute: typeof AppLibraryRoute
   AppProfileRoute: typeof AppProfileRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -416,6 +436,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppLib_Char123libraryChar125RouteRoute:
     AppLib_Char123libraryChar125RouteRouteWithChildren,
+  AppLibraryRoute: AppLibraryRoute,
   AppProfileRoute: AppProfileRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppIndexRoute: AppIndexRoute,

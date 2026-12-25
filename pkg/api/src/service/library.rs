@@ -6,12 +6,15 @@ use super::valid_name;
 use crate::context::{Ctx, Permission};
 use crate::error::{Error, Result};
 use crate::libraries::LibraryProblem;
-use crate::model::{Library, LibraryId};
+use crate::model::{Library, LibraryId, Setting};
 use crate::page::{PageRef, Paged};
 use crate::repo;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+
+/// The setting with the id of the favorite. That library may be gone.
+const FAVORITE: &str = "library.favorite";
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct LibraryInfo {
@@ -22,6 +25,8 @@ pub struct LibraryInfo {
     /// Why it can't be read, or null if it can.
     #[schema(required)]
     pub problem: Option<LibraryProblem>,
+    /// The one that the web app opens first, for everyone. There's one at most.
+    pub favorite: bool,
 }
 
 impl LibraryInfo {
@@ -116,6 +121,8 @@ pub async fn replace_with(
 #[serde(deny_unknown_fields)]
 pub struct UpdateLibrary {
     pub name: Option<String>,
+    /// True makes this the favorite, instead of any other.
+    pub favorite: Option<bool>,
 }
 
 pub async fn update(id: LibraryId, input: UpdateLibrary, ctx: &mut Ctx) -> Result<LibraryInfo> {
@@ -127,7 +134,24 @@ pub async fn update(id: LibraryId, input: UpdateLibrary, ctx: &mut Ctx) -> Resul
         repo::library::save(library, &txn, ctx).await?;
         txn.commit().await?;
     }
+    if let Some(favorite) = input.favorite {
+        set_favorite(id, favorite, ctx).await?;
+    }
     info(id, ctx).await
+}
+
+async fn set_favorite(id: LibraryId, favorite: bool, ctx: &mut Ctx) -> Result<()> {
+    let (txn, ctx) = ctx.write_app().await?;
+    if favorite {
+        let setting = Setting {
+            id: FAVORITE.into(),
+            value: id.to_string().into(),
+        };
+        repo::config::save(&setting, &txn, ctx).await?;
+    } else if ctx.app().setting(FAVORITE, &txn).await? == Some(id) {
+        repo::config::delete(FAVORITE, &txn, ctx).await?;
+    }
+    txn.commit().await
 }
 
 /// Moves a library's file to the trash, from where only someone with access to the server's files
@@ -174,8 +198,10 @@ async fn info(id: LibraryId, ctx: &Ctx) -> Result<LibraryInfo> {
         }
         Err(error) => return Err(error),
     };
+    let txn = ctx.read_app().await?;
     Ok(LibraryInfo {
         id,
+        favorite: ctx.app().setting(FAVORITE, &txn).await? == Some(id),
         library,
         problem,
     })

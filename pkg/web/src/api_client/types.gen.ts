@@ -145,6 +145,10 @@ export type Library = {
 export type LibraryId = string;
 
 export type LibraryInfo = {
+    /**
+     * The one that the web app opens first, for everyone. There's one at most.
+     */
+    favorite: boolean;
     id: LibraryId;
     library: null | Library;
     problem: null | LibraryProblem;
@@ -227,6 +231,10 @@ export type PagedLibraryInfo = {
      */
     next_cursor: string | null;
     records: Array<{
+        /**
+         * The one that the web app opens first, for everyone. There's one at most.
+         */
+        favorite: boolean;
         id: LibraryId;
         library: null | Library;
         problem: null | LibraryProblem;
@@ -490,6 +498,10 @@ export type UpdateApiKey = {
 };
 
 export type UpdateLibrary = {
+    /**
+     * True makes this the favorite, instead of any other.
+     */
+    favorite?: boolean | null;
     name?: string | null;
 };
 

@@ -22,7 +22,7 @@ export function Sidebar() {
         aria-label="Main"
         className="flex bg-sidebar text-sidebar-foreground max-md:px-1 max-md:pt-1 max-md:pb-[max(0.25rem,env(safe-area-inset-bottom))] md:h-full md:w-[calc(6rem+env(safe-area-inset-left))] md:flex-col md:gap-1 md:overflow-y-auto md:rounded-r-2xl md:py-3 md:pr-2 md:pl-[calc(0.5rem+env(safe-area-inset-left))]"
       >
-        <Item icon={DotsNineIcon} label="Libraries" link={linkOptions({ to: "/" })} />
+        <Item icon={DotsNineIcon} label="Libraries" link={linkOptions({ to: "/library" })} />
         {library && (
           <>
             <hr className="mx-3 my-1 max-md:hidden" />
@@ -67,7 +67,6 @@ function Item({ icon: Icon, label, link }: { icon: Icon; label: string; link: Li
   return (
     <Link
       {...link}
-      activeOptions={{ exact: link.to === "/" }}
       className="group flex flex-col items-center gap-1 rounded-xl py-1.5 text-xs outline-none max-md:min-w-0 max-md:flex-1 max-md:gap-0 max-md:py-1 max-md:text-[0.6875rem] focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
     >
       {({ isActive }) => (

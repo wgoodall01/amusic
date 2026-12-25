@@ -166,7 +166,7 @@ export const getLibrary = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
- * Changes a library's name. What's absent stays the same
+ * Changes a library's name, or whether it's the favorite. What's absent stays the same
  */
 export const updateLibrary = <ThrowOnError extends boolean = false>(options: Options<UpdateLibraryData, ThrowOnError>): RequestResult<UpdateLibraryResponses, UpdateLibraryErrors, ThrowOnError> => (options.client ?? client).patch<UpdateLibraryResponses, UpdateLibraryErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

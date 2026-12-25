@@ -22,7 +22,7 @@ function NotFound() {
     <main className="grid min-h-dvh place-items-center">
       <div className="space-y-4 text-center">
         <h1 className="text-3xl">There is no such page.</h1>
-        <Button variant="outline" nativeButton={false} render={<Link to="/" />}>
+        <Button variant="outline" nativeButton={false} render={<Link to="/library" />}>
           Go to your libraries
         </Button>
       </div>

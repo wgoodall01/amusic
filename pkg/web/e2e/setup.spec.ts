@@ -13,7 +13,7 @@ test("a new server asks for its first user", async ({ page }) => {
 
   await page.getByLabel("Password").fill(ada.password);
   await page.getByRole("button", { name: "Create user" }).click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/library");
   await page.getByRole("link", { name: "Profile" }).click();
   await expect(page.getByTestId("me")).toHaveText(ada.name);
 

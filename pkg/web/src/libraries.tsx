@@ -5,6 +5,7 @@ import {
   mutationForkLibrary,
   mutationReplaceLibrary,
   mutationUpdateLibrary,
+  querySearchLibraries,
 } from "@/api_client/@tanstack/react-query.gen";
 import {
   AlertDialogAction,
@@ -25,7 +26,8 @@ import {
 } from "@/components/ui/dialog";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { onSubmit, Problem, RadioCard, TextField } from "@/form";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { StarIcon } from "@phosphor-icons/react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 export const problems: Record<LibraryProblem, string> = {
@@ -36,6 +38,8 @@ export const problems: Record<LibraryProblem, string> = {
 
 export const nameOf = ({ id, library }: LibraryInfo) => library?.name ?? id;
 
+export const useLibraries = () => useQuery(querySearchLibraries({ query: { limit: 200 } }));
+
 /** What to do when a change is done: show it, and close the dialog. */
 function useDone(close: () => void) {
   const queryClient = useQueryClient();
@@ -43,6 +47,43 @@ function useDone(close: () => void) {
     await queryClient.invalidateQueries();
     close();
   };
+}
+
+/** The star of a library. For anyone but an admin, it only says which one is the favorite. */
+export function Favorite({ info, admin }: { info: LibraryInfo; admin: boolean }) {
+  const queryClient = useQueryClient();
+  const update = useMutation({
+    ...mutationUpdateLibrary(),
+    onSettled: () => queryClient.invalidateQueries(),
+  });
+  const star = (
+    <StarIcon
+      weight={info.favorite ? "fill" : "regular"}
+      className={info.favorite ? "size-6 text-primary" : "size-6 text-muted-foreground"}
+    />
+  );
+  if (!admin)
+    return (
+      info.favorite && (
+        <span role="img" aria-label="Favorite" className="grid size-10 place-items-center">
+          {star}
+        </span>
+      )
+    );
+  return (
+    <Button
+      variant="ghost"
+      size="icon-lg"
+      aria-label={`Favorite ${nameOf(info)}`}
+      aria-pressed={info.favorite}
+      disabled={update.isPending}
+      onClick={() =>
+        update.mutate({ path: { library_id: info.id }, body: { favorite: !info.favorite } })
+      }
+    >
+      {star}
+    </Button>
+  );
 }
 
 export function CreateDialog({ close }: { close: () => void }) {

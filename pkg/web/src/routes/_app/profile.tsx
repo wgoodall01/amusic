@@ -20,7 +20,7 @@ function Profile() {
   const logOut = useMutation({
     ...mutationDeleteSession(),
     onSettled: async () => {
-      await navigate({ to: "/" }); // The next login, maybe somebody else's, doesn't start here
+      await navigate({ to: "/library" }); // The next login, maybe somebody else's, doesn't start here
       setToken();
     },
   });

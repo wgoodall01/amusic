@@ -101,6 +101,9 @@ SQLite's `application_id` says that a file is ours: the letters `amu`, and then 
 the format, which is 1. A file that isn't ours, is damaged, or is from a newer amusic is listed with that
 problem, and the other libraries work as usual.
 
+One library can be the favorite, which the web app opens first, for everyone. Its id is the setting
+`library.favorite` in the `config` table of `amusic.db`.
+
 ## Logins
 
 Every request to the API needs `Authorization: Bearer TOKEN`, except the few that log in or ask how the

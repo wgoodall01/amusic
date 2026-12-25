@@ -1,6 +1,8 @@
 use super::api_key::{self, CreateApiKey};
 use super::comp::{self, CompFilter};
-use super::library::{self, CreateLibrary, ForkLibrary, LibraryInfo, ReplaceLibrary};
+use super::library::{
+    self, CreateLibrary, ForkLibrary, LibraryInfo, ReplaceLibrary, UpdateLibrary,
+};
 use super::rec::{self, RecFilter};
 use super::release::{self, ReleaseFilter};
 use super::tag::{self, TagFilter, TagUseOn};
@@ -421,6 +423,42 @@ async fn a_bad_library_doesnt_spoil_the_others() {
     assert_eq!(comps(ids[0], &ctx).await, "a");
     library::delete(ids[1], &mut ctx).await.unwrap();
     assert_eq!(all_libraries(&ctx).await.len(), 6);
+}
+
+#[tokio::test]
+async fn one_library_is_the_favorite() {
+    let (app, _dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let a = new_library("A", &mut ctx).await;
+    let b = new_library("B", &mut ctx).await;
+    let favorites = async |ctx: &Ctx| {
+        let all = all_libraries(ctx).await.into_iter();
+        all.filter(|l| l.favorite).map(|l| l.id).collect::<Vec<_>>()
+    };
+    let set = |favorite| UpdateLibrary {
+        favorite: Some(favorite),
+        ..Default::default()
+    };
+    assert_eq!(favorites(&ctx).await, []);
+    library::update(a, set(true), &mut ctx).await.unwrap();
+    assert_eq!(favorites(&ctx).await, [a]);
+    let info = library::update(b, set(true), &mut ctx).await.unwrap();
+    assert!(info.favorite);
+    assert_eq!(favorites(&ctx).await, [b]);
+
+    // Only the favorite can stop being it
+    library::update(a, set(false), &mut ctx).await.unwrap();
+    library::update(b, Default::default(), &mut ctx)
+        .await
+        .unwrap();
+    assert_eq!(favorites(&ctx).await, [b]);
+    library::update(b, set(false), &mut ctx).await.unwrap();
+    assert_eq!(favorites(&ctx).await, []);
+
+    library::update(b, set(true), &mut ctx).await.unwrap();
+    library::delete(b, &mut ctx).await.unwrap();
+    assert_eq!(favorites(&ctx).await, []);
+    fails!(Error::NotFound(_), library::update(b, set(true), &mut ctx));
 }
 
 #[tokio::test]

@@ -74,7 +74,7 @@ test("a library has pages of its own", async ({ page }) => {
   await page.goBack();
   await expect(page).toHaveURL(/\/playlist$/);
   await nav.getByRole("link", { name: "Libraries" }).click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/library");
   await expect(nav.getByRole("link")).toHaveCount(3);
 
   await page.goto("/lib_01j5kq8x4v3nz9c0h2m6p7r8s0");
@@ -94,4 +94,33 @@ test("a library with a problem doesn't hide the others", async ({ page }) => {
   await expect(item(page, "lib_x")).toContainText("newer version");
   await expect(page.getByRole("link", { name: "Fine" })).toBeVisible();
   await expect(page.getByRole("link", { name: "lib_x" })).toBeHidden();
+});
+
+test("the favorite library opens first", async ({ page }) => {
+  // Not a real one, because it would be the favorite in the other tests too
+  const library = { name: "Jazz", created_at: "2026-12-25T00:00:00Z", forked_from: null };
+  const jazz = { id: "lib_01j5kq8x4v3nz9c0h2m6p7r8s0", library, problem: null, favorite: false };
+  await page.route("**/api/v1/libraries/search?*", (route) =>
+    route.fulfill({ json: { records: [jazz], next_cursor: null } })
+  );
+  await page.route(`**/api/v1/libraries/${jazz.id}{,/**}`, (route) => {
+    if (route.request().method() === "PATCH") Object.assign(jazz, route.request().postDataJSON());
+    const list = route.request().url().includes("/search");
+    return route.fulfill({ json: list ? { records: [], next_cursor: null } : jazz });
+  });
+  await logIn(page);
+  await expect(page).toHaveURL("/library");
+  const star = page.getByRole("button", { name: "Favorite Jazz" });
+  await expect(star).toHaveAttribute("aria-pressed", "false");
+  await star.click();
+  await expect(star).toHaveAttribute("aria-pressed", "true");
+
+  await page.goto("/");
+  await expect(page).toHaveURL(`/${jazz.id}/work`);
+  await page.getByRole("link", { name: "Libraries" }).click();
+  await expect(page).toHaveURL("/library");
+  await star.click();
+  await expect(star).toHaveAttribute("aria-pressed", "false");
+  await page.goto("/");
+  await expect(page).toHaveURL("/library");
 });
