@@ -1,0 +1,436 @@
+# The design of amusic
+
+A music library built around **compositions and recordings**, not albums.
+
+Most music software treats the album as the unit and the track as the atom.
+Classical music has neither: a symphony has movements, an opera has acts and
+scenes, and the same work exists in many recordings, each worth having. This
+is a library that knows that. It is meant for up to about 100,000 tracks, 500
+composers and 10,000 artists.
+
+It has two layers:
+
+- **Metadata**: facts about the music, with little opinion. This is
+  [`schema.sql`](schema.sql).
+- **Queries**: finds music, puts it in a sensible order, and flattens it into a
+  list of tracks for a player. The opinions live here.
+
+The [app](../README.md) is just starting, and none of this is in it yet. What exists is this
+document, the schema, and prototype scripts in Python:
+
+| | |
+|---|---|
+| [`vocabulary.py`](vocabulary.py) | The tags and attributes a new library starts with. Makes an empty library. |
+| [`query.py`](query.py) | Turns a query into SQL, and what it finds into a list of tracks. |
+| [`inspect_media.py`](inspect_media.py) | Prints what one media file says about itself, with its hashes and fingerprint. |
+| [`itunes.py`](itunes.py) | Loads an `iTunes Library.xml` into DuckDB, with every field and playlist. |
+| [`subset.sql`](subset.sql) | Picks the 919 songs in it that we design the tags against. |
+| [`batch_songs.py`](batch_songs.py) | Writes down which of those songs a batch is about. |
+| [`describe.py`](describe.py) | Has 16 agents at a time write batches for all the songs you give it. |
+| [`merge_batches.py`](merge_batches.py) | Makes one batch of theirs, with everything in it once. |
+| [`import_batch.py`](import_batch.py), [`batch_yaml.py`](batch_yaml.py) | Checks a batch of metadata, and imports it. |
+| [`import_media.py`](import_media.py) | Fills in the hashes, fingerprint, ids and ffprobe report of every file in the library. |
+| [`musicbrainz.py`](musicbrainz.py), [`lookup.py`](lookup.py) | Loads a MusicBrainz dump into DuckDB, and looks things up in it. |
+| [`mbids.py`](mbids.py) | Finds songs in MusicBrainz by the ids in their files. |
+| [`bench.py`](bench.py) | Times queries on a fake library of 100,000 tracks, and checks every result. |
+| [`test.py`](test.py), [`test_import.py`](test_import.py), [`test_merge.py`](test_merge.py), [`test_musicbrainz.py`](test_musicbrainz.py) | Test the schema, queries and vocabulary, the import, merging and file data, and MusicBrainz. |
+
+```sh
+make test-prototype
+python3 prototype/bench.py
+python3 prototype/vocabulary.py data/library.db
+python3 prototype/query.py data/library.db '{"v": 1, "where": ...}'
+uv run prototype/inspect_media.py --hash --chromaprint song.m4a
+uv run prototype/itunes.py "data/iTunes Library.xml" data/itunes.duckdb
+duckdb data/itunes.duckdb < prototype/subset.sql
+uv run prototype/batch_songs.py messiaen "s.composer = 'Messiaen'"
+uv run prototype/musicbrainz.py mbdump.tar.bz2 data/musicbrainz.duckdb # 7 GB from metabrainz.org, about 15 minutes
+uv run prototype/mbids.py data/batches/messiaen.songs.jsonl
+uv run prototype/lookup.py work "L'Ascension" Messiaen
+uv run prototype/import_batch.py data/batches/messiaen                # a dry run. --yes imports it
+uv run prototype/import_media.py                                      # after an import: 919 files take 40 s
+
+# A whole library: describe, merge, import
+uv run prototype/describe.py split data/batches/all.songs.jsonl data/runs/all
+uv run prototype/describe.py run data/runs/all --workers 16            # needs the Codex CLI. Picks up where it stopped
+uv run prototype/merge_batches.py data/runs/all data/runs/all-merged   # settle what it asks in data/runs/all/same.yaml
+uv run prototype/import_batch.py data/runs/all-merged.yaml --songs data/runs/all-merged.songs.jsonl --yes
+```
+
+`data/` is not in git: it holds somebody's library.
+
+# Metadata
+
+## Music
+
+| | |
+|---|---|
+| **comp** | A piece of music, or a part of one. A tree: *Die Walküre* › Act I › Scene 3. A comp with no parent is a **work**. |
+| **rec** | One performance of a work or a song: these people, this occasion. |
+| **track** | One music file, at a position in a rec. |
+| **track_comp** | Which comps a track plays, in order. |
+| **release** | Optional. An album, single, EP or compilation: recs in order. |
+
+One file normally plays one comp. If it plays several, we record which and in
+what order, but not where each begins. If one comp runs over several files,
+those tracks all point to it. A whole symphony on one file points to each
+movement, so that a search for one finds it. Applause points to nothing.
+
+A rec can be on any number of releases. Fourteen editions of *1989* are fourteen
+releases that share most of their recs; the re-recorded *Taylor's Version* has
+new recs of the same comps. Many recs are on no release: we don't know where
+they came from, or don't care.
+
+## Tags and attributes
+
+Everything else we know is a **tagging**: a node, an optional attribute, and a
+value. A node is a comp, rec, track, release or tag.
+
+| node | attribute | value |
+|---|---|---|
+| Symphony No. 5 | | *symphony* |
+| Symphony No. 5 | | *late romantic* |
+| Symphony No. 5 | composer | *Gustav Mahler* |
+| Symphony No. 5 | composed | 1902 |
+| Trauermarsch | | *C-sharp minor* |
+| Solti / Chicago, 1970 | | *Chicago Symphony Orchestra* |
+| Solti / Chicago, 1970 | conductor | *Georg Solti* |
+| Solti / Chicago, 1970 | recorded | 1970-03 |
+| 1989 (Deluxe) | | *album* |
+| 1989 (Deluxe) | artist | *Taylor Swift* |
+| 1989 (Deluxe) | released | 2014-10-27 |
+| *Gustav Mahler* | born | 1860-07-07 |
+
+### Tags
+
+A **tag** (in italics) is what is said. Its **kind** says what the tag itself is:
+
+| kind | |
+|---|---|
+| person, group | *Georg Solti*, *Berlin Philharmonic* |
+| genre | *classical*, *jazz*, *pop*, *rock* |
+| type | *symphony*, *concerto*, *opera*, *song* |
+| period | *baroque*, *classical*, *late romantic* |
+| key | *C-sharp minor* |
+| instrument | *piano*, *orchestra* |
+| none | everything else: *live*, *alternate take*, *commentary*, *christmas*, *traditional*, *minor* |
+
+Names are unique within a kind, so *classical* can be both a genre and a period.
+
+**A tag can imply others**, in `tag_implies`, and that chains. *Symphony* implies the
+genre *classical*, *C-sharp minor* implies *minor*, and *late romantic* implies *romantic*.
+A search for *classical* finds every symphony. *Concerto* implies no genre: Stravinsky
+wrote one for a jazz band.
+
+This is worked out when queried; only the most specific tag is stored. Tagging a
+symphony *classical* as well is refused, and tagging something *symphony* replaces a
+*classical* already there, note and all.
+
+**A tag on a tag is only about that tag.** Tag *Gustav Mahler* as *austrian*, and his
+symphonies are not. Nothing but `tag_implies` carries over.
+
+### Attributes
+
+An **attribute** says in what capacity a tag is said, or what a value means. Use one only
+where it adds something: the same person can be a composer or a conductor, but *baroque*
+can only be a period, so it needs none. Performers who are neither conductor nor soloist
+go on the rec without one.
+
+| attribute | on | value |
+|---|---|---|
+| composer, arranger, lyricist | comp | person or group |
+| composed | comp | date |
+| nickname | comp | text: `Emperor Quartet` |
+| opus_no | comp | text: `73`, `76/3` |
+| catalog_no | comp | text: `RV 269`, `K. 387` |
+| conductor, soloist | rec | person or group |
+| recorded | rec | date |
+| artist | release | person or group |
+| released | release | date |
+| born | tag | date |
+| mbid | comp, track, release, tag | text: its id in [MusicBrainz](#musicbrainz) |
+
+Each declares which nodes it applies to, whether its value is a tag, text, a number or a
+date, which kinds of tag it takes, and whether a node can have more than one.
+
+**A date** is `1970`, `1970-03` or `1970-03-26`: leave off what you don't know. As text these
+sort in order, and a vaguer date comes before the days within it.
+
+**A tagging can have a `note`**, for people to read: why a date was changed, or why
+something needs review. It is too fine a thing to guess at: an agent writes one only from a source. Queries ignore it. Nearly all are empty.
+
+## Ids
+
+`cmp_0VefX9kArbg1hm1w`: 20 characters, a type and then base62.
+
+| part | size | |
+|---|---|---|
+| type | 3 letters and `_` | `cmp` `rec` `trk` `rel` `tag` `atr` `ply` |
+| time | 8 characters | Unix milliseconds, zero-padded. Lasts for 6,900 years. |
+| random | 8 characters | 47.6 bits, from a secure source |
+
+The alphabet is `0-9A-Za-z`, in that order, so ids sort by creation time to the
+millisecond. They are case-sensitive: don't use them as file names on a Mac.
+
+## Files
+
+A track's `path` is relative to the **media root**, a folder set in the configuration.
+With a root of `/Volumes/Music/AJGiTunes/`, a path is `iTunes Music/Music/Solti/...`.
+Moving the library means changing the root, not the database.
+
+- The separator is `/`, and only `/`: the service only runs on Unix.
+- A path never starts with `/`.
+- A path is stored in Unicode **NFC**, whatever form the disk uses. Convert it on the
+  way in.
+
+**Finding a file.** `Dvořák` can be spelled with one character for `ř` (NFC), or with an
+`r` and a combining accent (NFD). They look the same but are different bytes, and storage
+does as it pleases with them: some keeps what it is given, some converts it, some treats
+both as the same name. Users can't see this, so it is ours to handle. Open the stored
+path first. If it isn't found (`ENOENT`), look for the other spellings, one folder or
+file name at a time, since a path on disk can mix them. Never rename the user's files.
+
+**Two hashes**, both BLAKE3, 32 bytes. They need the whole file, so they can come later:
+`NULL` means not hashed yet.
+
+| | covers | changes when |
+|---|---|---|
+| `blake3` | the whole file | anything does |
+| `audio_blake3` | the compressed audio, without tags or artwork | the audio does |
+
+If only `blake3` has changed, somebody edited the tags. If both have, the audio is
+damaged or replaced. If the paths stop making sense, or the user rearranges things, hash
+what is there and match on `audio_blake3`. Two tracks can share a hash, if the library
+holds two copies. Converting a file to another format changes both.
+
+**`mtime`** says which files to look at again. If it hasn't changed, assume the file hasn't.
+If it has, hash the file to find out what did.
+
+**`track_probe`** holds everything `ffprobe` reports, as JSONB: codec, sample rate, length and
+so on, for playback, and every tag in the file. Run it with `-export_all 1`, or it leaves out
+the MP4 tags it has no name for. It is kept whole, personal details and all, since a library
+is private to whoever owns the files.
+
+**`chromaprint`** is a fingerprint of how the first two minutes sound, to look up the
+recording in AcoustID. Unlike the hashes, it survives a change of format. It can come later
+too.
+
+**`cddb_id`, `itunes_store_id` and `isrc`** are copied from the file if it has them, to
+look things up with. Most files don't, so don't rely on them to tell files apart. In an MP4
+file, `ffprobe` calls the last two `cnID` and `xid `, which reads `Universal:isrc:USMC14704375`.
+
+Copy-protected files can be hashed and probed, but not fingerprinted or played.
+
+## Conventions
+
+- A disc with two symphonies is two recs. An album of twelve songs is twelve recs,
+  and a release that puts them in order.
+- Make a release only for something that was really released, not for a home-made
+  grouping like *Beethoven, Symphonies*. Tie editions together with `edition of`.
+- A release lists whole recs. One movement on a highlights disc is its own rec,
+  tagged *excerpt*.
+- A comp's `composer`, `composed` and period go on the work. If it took years, use the
+  one it was finished in.
+- An arrangement is a comp of its own, with an `arranger`. The organ and orchestral
+  *L'Ascension* are two works.
+- The period is the comp's, not the composer's: a composer can outlive one.
+- Two people with one name need telling apart: *John Williams (guitarist)*.
+- Two copies of the same performance: import the better file, as one rec on both
+  releases.
+- Anything guessed gets tagged *needs review*, with the reason in the `note`.
+
+# Importing
+
+An agent reads what a set of files say about themselves, and writes a **batch**: the works,
+recs, releases and new tags it found. A person reviews the whole batch before any of it goes
+into the library. [`importing.md`](importing.md) is all the agent is told.
+
+It writes YAML by hand, in the shape of the library: compositions `C1`, `C2` with their parts,
+and recordings `R1`, `R2` *of* them, whose tracks say which part each song plays. It gets the
+songs a page at a time. Every composition has to say who wrote the music and the words and when
+it was finished, where `unknown` is an answer and silence is not.
+[`batch_yaml.py`](batch_yaml.py) turns that into the JSON that [`batch.schema.json`](batch.schema.json)
+defines, and works out what follows from the rest, such as which tags are new.
+
+[`import_batch.py`](import_batch.py) checks a batch and lists what is wrong with it, as errors
+and warnings, and what is still `unknown`. It tries the whole import on a copy of the library, so the schema's own rules
+count too. A batch with an error can't be imported. Warnings are for judgement: a new tag spelled
+almost like another, a movement nothing plays, a recording made before the work was written. It
+is a dry run unless told otherwise.
+
+A big library is cut into batches of up to 60 songs, never through an album, and
+[`describe.py`](describe.py) has many agents write them at once. They can't see each other's
+work, so [`merge_batches.py`](merge_batches.py) puts it together afterwards. Two compositions are one if
+they have the same MusicBrainz entry, or the same name, composer and arranger; two names are one person
+if MusicBrainz says so; a recording split over two pages is made whole. It joins only what is certain.
+What it can't tell, it prints, for a person or another agent to settle in `same.yaml`. The 919
+songs of the subset took 16 agents two minutes, and became 243 works and 278 recs.
+
+Facts about the files come from the files: [`import_media.py`](import_media.py) reads each one that is
+new or has changed.
+
+The app will work the same way, with batches kept in a staging area until they are approved.
+
+## MusicBrainz
+
+[MusicBrainz](https://musicbrainz.org) is an open encyclopedia of recorded music, and its core data
+is public domain (CC0). We use it in two ways, and copy none of it into the library:
+
+- **As a reference book.** The agent looks up who wrote a song or sang a role, and weighs that
+  against what it knows. What it writes down goes in our own attributes, and nothing else does.
+- **To say which thing we mean.** The `mbid` attribute holds MusicBrainz's permanent id. With
+  it, anything else they know can be fetched later, without guessing again.
+
+| ours | theirs |
+|---|---|
+| comp, or a part of one | work |
+| track | recording. Theirs is one track, so a **rec** of four movements has no id of its own |
+| release | release, which is one edition of an album |
+| person or group tag | artist |
+
+An id gets there in one of three ways:
+
+- **From the file**, if an id in it can only mean one thing: an ISRC, or the table of contents
+  of the CD it was ripped from. A script never goes by a name or a length.
+- **From the agent**, which gives the entry's number from a lookup as `mb`. The import turns it
+  into the permanent id, and warns if the entry has another name or another composer.
+- **From another id.** If a work has one, so do the people credited on it: ours of the same name.
+
+Two entries are sometimes merged. The old id still works on their site, and they publish a list
+of these, so ours can be brought up to date.
+
+# Queries
+
+A query is JSON, built by the UI. A playlist is a stored query, so it changes as
+the library does. It finds comps, recs, releases and tracks alike, without being
+told which to look for, then turns them into a list of tracks.
+
+For this, the library is one graph. It isn't stored as one: the tables above
+already hold it.
+
+| | contains |
+|---|---|
+| **release** | recs |
+| **rec** | tracks |
+| **comp** | comps, and the tracks that play it |
+
+## Format
+
+```ts
+type Query = {
+  v: 1;
+  where: Where;
+  sort?: { attr: AttrId; desc?: boolean }[];  // omitted: use the default
+};
+
+type Where =
+  | { _op: "AND"; terms: Where[] }
+  | { _op: "OR"; terms: Where[] }
+  | { _op: "NOT"; term: Where }
+  | { _op: "IN"; term: Test };                 // this node, or something that contains it, passes
+
+type Test =                                    // about one node, and only what is said of it directly
+  | { _op: "AND"; terms: Test[] }
+  | { _op: "OR"; terms: Test[] }
+  | { _op: "NOT"; term: Test }
+  | { _op: "TAG"; tag: TagId; attr?: AttrId }  // this tag, or one that implies it; as this attr, or as any
+  | { _op: "ATTR"; attr: AttrId; cmp: "=" | "<" | "<=" | ">" | ">="; value: string | number }
+  | { _op: "HAS"; attr: AttrId }               // any value at all
+  | { _op: "NODE"; id: NodeId };               // this very node
+
+type TagId = `tag_${string}`;
+type AttrId = `atr_${string}`;
+type NodeId = `${"cmp" | "rec" | "trk" | "rel"}_${string}`;
+```
+
+Mahler, either in a minor key or a symphony, recorded after 1960, and not on any
+live album:
+
+```ts
+const query: Query = {
+  v: 1,
+  where: { _op: "AND", terms: [
+    { _op: "IN", term: { _op: "TAG", attr: "atr_composer", tag: "tag_mahler" } },
+    { _op: "OR", terms: [
+      { _op: "IN", term: { _op: "TAG", tag: "tag_minor" } },
+      { _op: "IN", term: { _op: "TAG", tag: "tag_symphony" } },
+    ] },
+    { _op: "IN", term: { _op: "ATTR", attr: "atr_recorded", cmp: ">", value: "1960" } },
+    { _op: "NOT", term: { _op: "IN", term: { _op: "AND", terms: [
+      { _op: "TAG", tag: "tag_live" },
+      { _op: "TAG", tag: "tag_album" },
+    ] } } },
+  ] },
+};
+```
+
+**One `IN` is about one container.** Above, a single release has to be both *live* and
+an *album*. Two `IN`s can be satisfied by two: the work is by Mahler, and the
+movement is in a minor key.
+
+**Mind where `NOT` goes.** `IN(Swift) AND NOT IN(compilation)` drops every song that is
+also on a compilation, and leaves holes in *1989*. `IN(Swift AND NOT compilation)`
+finds the albums that aren't compilations, whole.
+
+**Dates** cover the whole period named. `= "1970"` includes March 1970, and
+`> "1960"` starts in 1961.
+
+**Two things are errors.** A query must say what to find, not only what to leave out.
+And it must not name something deleted: ignoring a lost `NOT live` would let
+everything live in.
+
+## From query to playlist
+
+1. **Search** tests every node.
+2. **Trim** keeps the biggest nodes that match along with everything inside them. All of
+   Mahler gives his works. Without the live recordings, a work that has one gives way
+   to its other tracks.
+3. **Flatten** plays each release found, in its own order. Everything else found comes
+   down to tracks, grouped by rec, in the order below. A track is played twice only if
+   it is on two releases that were both found.
+
+`sort` lists attributes, and things without a value go last. Releases and recs are
+sorted together, in one list:
+
+| | default sort | then always |
+|---|---|---|
+| **a release** | artist, released | release, position on it, position in the rec |
+| **any other track** | composer, composed | work, rec, position in the rec |
+
+For a track, the value comes from the track, or else its rec, or else the work:
+the first one the rec plays. So a rec stays together and its movements in order,
+unless its tracks have values of their own.
+
+**Handmade playlists** are a tag, or a number attribute that holds the order: give
+each thing its number under `road trip`, then find `IN` `HAS` *road trip* and sort by it.
+
+## Running it
+
+[`query.py`](query.py) writes SQL for each query and keeps nothing in memory between them: the
+database is the only copy. The search
+
+1. turns each tag into the ids that imply it: *minor* becomes *C minor* and so on;
+2. starts from the condition with the fewest taggings, and walks down from there;
+3. walks up from those nodes, to see which other conditions hold around them.
+
+Each walk is one recursive query with a part for each table. Don't put the graph in
+a view: SQLite then copies every link in the library before each walk. The `CROSS
+JOIN`s and `+`s hold SQLite to the plan.
+
+## Open questions
+
+- **Several recordings of one work.** A query for Kreisleriana plays all three, back
+  to back. Should it pick one?
+- **Songs** sort by songwriter by default, which scatters an artist's. Should the
+  default depend on what is found?
+- **Spelling.** `dvorak` doesn't find `Dvořák`. Fold accents in the app, or store
+  aliases?
+- **What is said of a tag** can't be searched through: "Austrian composers", when
+  *austrian* is on *Gustav Mahler*. That needs a query within a query.
+- **Slugs.** Should each tag also have a unique name like `late_romantic`, for writing
+  queries by hand?
+- **Catalog numbers** are text, so `K. 9` sorts after `K. 387`. Do they need a type of
+  their own?
+- **Names by formula.** Should a comp's name be made from its metadata, to keep names
+  consistent?
+- **Arrangements** don't point to the original.

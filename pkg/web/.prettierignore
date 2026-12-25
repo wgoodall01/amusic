@@ -1,0 +1,4 @@
+dist/
+test-results/
+src/api_client/
+src/routeTree.gen.ts

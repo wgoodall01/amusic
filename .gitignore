@@ -1,2 +1,10 @@
-data/
+/data/
+/target/
+node_modules/
+dist/
+.tanstack/
+test-results/
 __pycache__/
+.ruff_cache/
+.DS_Store
+.env

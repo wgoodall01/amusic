@@ -1,0 +1,83 @@
+.SUFFIXES: # No built-in rules
+
+# Where `make dev` finds things. For real music: make dev MEDIA_DIR=/Volumes/Music/AJGiTunes
+export APP_DIR ?= $(CURDIR)/data/app
+export MEDIA_DIR ?= $(CURDIR)/data/media
+
+.PHONY: all
+all: api web
+
+.PHONY: api
+api:
+	cargo build
+
+.PHONY: web
+web: node_modules
+	cd pkg/web && bun run build
+
+# The API client for the web app. It's committed, so only a change to the API needs this.
+.PHONY: gen
+gen: node_modules
+	mkdir -p target
+	cargo run --quiet --bin gen_openapi_spec > target/openapi.json
+	cd pkg/web && bun run gen
+
+# Both servers, with the web app on http://localhost:3000
+.PHONY: dev
+dev:
+	$(MAKE) -j2 dev-api dev-web
+
+.PHONY: dev-api
+dev-api:
+	mkdir -p data/app data/media
+	cargo run
+
+.PHONY: dev-web
+dev-web: node_modules
+	cd pkg/web && bun run dev
+
+.PHONY: fmt
+fmt: node_modules
+	cargo fmt
+	cd pkg/web && bun run fmt
+
+.PHONY: check
+check: node_modules
+	cargo fmt --check
+	cargo clippy --all-targets --locked -- -D warnings
+	cd pkg/web && bun run fmt:check && bun run typecheck
+	shellcheck scripts/*.sh
+
+.PHONY: test
+test:
+	cargo test --locked
+
+# In a headless browser, against the dev servers. Starts them if they aren't running.
+.PHONY: e2e
+e2e: browser
+	cd pkg/web && bun run e2e
+
+.PHONY: docker
+docker:
+	docker build -t amusic .
+
+# In a headless browser, against the container
+.PHONY: e2e-docker
+e2e-docker: docker browser
+	./scripts/test_container.sh amusic
+
+# The version of Chromium that goes with our version of Playwright
+.PHONY: browser
+browser: node_modules
+	cd pkg/web && bun run playwright install --only-shell chromium
+
+prototype_tests := $(wildcard prototype/test*.py)
+
+.PHONY: test-prototype $(prototype_tests)
+test-prototype: $(prototype_tests)
+$(prototype_tests):
+	uv run $@
+
+node_modules: package.json bun.lock pkg/web/package.json
+	bun install --frozen-lockfile
+	touch node_modules
