@@ -3,7 +3,7 @@
 use super::new_secret;
 use crate::app::App;
 use crate::context::{Caller, Ctx, Principal};
-use crate::db::AppTxn;
+use crate::db::{AppReadTxn, AppWriteTxn};
 use crate::error::{Error, Result};
 use crate::model::{Session, SessionId, UserId};
 use crate::{password, repo};
@@ -37,9 +37,9 @@ pub struct NewSession {
 }
 
 /// Ends the session that asks.
-pub async fn log_out(ctx: &Ctx) -> Result<()> {
+pub async fn log_out(ctx: &mut Ctx) -> Result<()> {
     let id = ctx.session_id().ok_or(Error::NotForApiKeys)?;
-    let txn = ctx.app().txn_app().await?;
+    let (txn, ctx) = ctx.write_app().await?;
     repo::session::delete(id, &txn, ctx).await?;
     txn.commit().await?;
     Ok(())
@@ -49,7 +49,7 @@ pub async fn log_out(ctx: &Ctx) -> Result<()> {
 pub(super) async fn end_all(
     user_id: UserId,
     keep_this: bool,
-    txn: &AppTxn,
+    txn: &AppWriteTxn<'_>,
     ctx: &Ctx,
 ) -> Result<()> {
     let keep = ctx.session_id().filter(|_| keep_this);
@@ -60,7 +60,7 @@ pub(super) async fn end_all(
 pub async fn log_in(input: CreateSession, app: &App) -> Result<NewSession> {
     let email = input.email.trim();
     let find = async || {
-        let txn = app.txn_app().await?;
+        let txn = app.weird_read_app().await?;
         repo::user_password::find_by_email(email, &txn).await
     };
     let known = find().await?;
@@ -68,7 +68,7 @@ pub async fn log_in(input: CreateSession, app: &App) -> Result<NewSession> {
     let ok = password::verify(input.password, hash).await?;
     let known = known.filter(|_| ok).ok_or(Error::WrongLogin)?;
 
-    let txn = app.txn_app().await?;
+    let txn = app.weird_write_app().await?;
     // Checking took a while: the password may have changed, or the user may be gone
     let now = repo::user_password::find_by_email(email, &txn).await?;
     now.filter(|now| now.user_id == known.user_id && now.bcrypt_hash == known.bcrypt_hash)
@@ -79,7 +79,7 @@ pub async fn log_in(input: CreateSession, app: &App) -> Result<NewSession> {
 }
 
 /// Weird: this logs in whomever it's told to. Check their password first.
-pub(super) async fn start(user_id: UserId, txn: &AppTxn, app: &App) -> Result<NewSession> {
+pub(super) async fn start(user_id: UserId, txn: &AppWriteTxn<'_>, app: &App) -> Result<NewSession> {
     let now = Utc::now();
     repo::session::delete_expired(now, txn).await?;
     let session = Session {
@@ -96,7 +96,7 @@ pub(super) async fn start(user_id: UserId, txn: &AppTxn, app: &App) -> Result<Ne
 
 /// Weird: `Ctx::from_request` calls this to find out who is asking. Puts off the session's expiry.
 pub async fn authenticate(token: &str, app: &App) -> Result<Caller> {
-    let txn = app.txn_app().await?;
+    let txn = app.weird_read_app().await?;
     let found = repo::session::find_by_token(token, &txn).await?;
     let now = Utc::now();
     let (session, permission) = found
@@ -104,8 +104,10 @@ pub async fn authenticate(token: &str, app: &App) -> Result<Caller> {
         .ok_or(Error::WrongToken)?;
 
     let expires_at = now + expiry(&txn, app).await?;
+    drop(txn);
     // Later, or if the setting has changed, sooner
     if (expires_at - session.expires_at).abs() >= EXPIRY_STEP {
+        let txn = app.weird_write_app().await?;
         repo::session::set_expiry(session.id, expires_at, &txn).await?;
         txn.commit().await?;
     }
@@ -116,7 +118,7 @@ pub async fn authenticate(token: &str, app: &App) -> Result<Caller> {
     })
 }
 
-async fn expiry(txn: &AppTxn, app: &App) -> Result<TimeDelta> {
+async fn expiry(txn: &AppReadTxn, app: &App) -> Result<TimeDelta> {
     match app.setting::<i64>(EXPIRY_SETTING, txn).await? {
         None => Ok(EXPIRY),
         Some(ms) if (1..=MAX_EXPIRY_MS).contains(&ms) => Ok(TimeDelta::milliseconds(ms)),

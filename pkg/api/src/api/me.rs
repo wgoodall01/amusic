@@ -25,7 +25,7 @@ pub async fn get(ctx: Ctx) -> ApiResult<Json<Me>> {
     request_body = SetMyPassword,
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]
-pub async fn set_password(ctx: Ctx, Body(body): Body<SetMyPassword>) -> ApiResult<StatusCode> {
-    user::set_my_password(body, &ctx).await?;
+pub async fn set_password(mut ctx: Ctx, Body(body): Body<SetMyPassword>) -> ApiResult<StatusCode> {
+    user::set_my_password(body, &mut ctx).await?;
     Ok(StatusCode::NO_CONTENT)
 }

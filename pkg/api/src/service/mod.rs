@@ -3,7 +3,7 @@
 //!
 //! - A public function does something whole, in a transaction of its own. Functions that are part
 //!   of something bigger take a transaction, and are only for other services.
-//! - The last argument is a `Ctx`. A function that takes an `App` instead is Weird: it runs before
+//! - The last argument is a `&Ctx`, or to write, a `&mut Ctx`. A function that takes an `App` instead is Weird: it runs before
 //!   anybody has logged in.
 //! - Only one service writes to a table: `session` to sessions, `api_key` to API keys, and `user`
 //!   to users and passwords. `user` and `api_key` each write the permissions of their own.

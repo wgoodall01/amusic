@@ -122,13 +122,13 @@ impl Server {
     }
 
     async fn sql(&self, sql: &'static str) -> i64 {
-        let txn = self.app.txn_app().await.unwrap();
+        let txn = self.app.weird_read_app().await.unwrap();
         let count = txn.call(move |conn| conn.query_row(sql, [], |row| row.get(0)));
         count.await.unwrap()
     }
 
     async fn run(&self, sql: &'static str) {
-        let txn = self.app.txn_app().await.unwrap();
+        let txn = self.app.weird_write_app().await.unwrap();
         txn.call(move |conn| conn.execute_batch(sql)).await.unwrap();
         txn.commit().await.unwrap();
     }
@@ -293,7 +293,7 @@ async fn a_session_expires_some_time_after_its_last_use() {
     const MINUTES_LEFT: &str =
         "SELECT round((julianday(expires_at) - julianday('now')) * 24 * 60) FROM session";
     let left = async || {
-        let txn = server.app.txn_app().await.unwrap();
+        let txn = server.app.weird_read_app().await.unwrap();
         let left = txn.call(|conn| conn.query_row(MINUTES_LEFT, [], |row| row.get::<_, f64>(0)));
         left.await.unwrap() as i64
     };

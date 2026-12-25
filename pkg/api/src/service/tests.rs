@@ -2,6 +2,7 @@ use super::api_key::{self, CreateApiKey};
 use super::user::{self, CreateUser, FirstTimeSetup, UpdateUser};
 use crate::app::App;
 use crate::context::{Ctx, Permission, Principal};
+use crate::db::AppReadTxn;
 use crate::error::Error;
 use crate::model::{ApiKeyId, PermissionSet, UserId};
 use crate::page::PageRef;
@@ -70,7 +71,7 @@ async fn permissions_are_checked() {
 #[tokio::test]
 async fn only_admins_manage_users() {
     let (app, _dir) = App::test().await;
-    let bob_id = user::create(bob(READ), &Ctx::test(&app))
+    let bob_id = user::create(bob(READ), &mut Ctx::test(&app))
         .await
         .unwrap()
         .user
@@ -80,7 +81,7 @@ async fn only_admins_manage_users() {
         ..PermissionSet::ADMIN
     };
     // Not even themselves
-    let ctx = Ctx::test_as(&app, Principal::User(bob_id), everything_else);
+    let mut ctx = Ctx::test_as(&app, Principal::User(bob_id), everything_else);
     fails!(
         Error::Forbidden(Permission::Admin),
         user::search("".into(), first_page(), &ctx)
@@ -88,23 +89,23 @@ async fn only_admins_manage_users() {
     fails!(Error::Forbidden(Permission::Admin), user::get(bob_id, &ctx));
     fails!(
         Error::Forbidden(Permission::Admin),
-        user::create(bob(READ), &ctx)
+        user::create(bob(READ), &mut ctx)
     );
     fails!(
         Error::Forbidden(Permission::Admin),
-        user::update(bob_id, UpdateUser::default(), &ctx)
+        user::update(bob_id, UpdateUser::default(), &mut ctx)
     );
     fails!(
         Error::Forbidden(Permission::Admin),
-        user::delete(bob_id, &ctx)
+        user::delete(bob_id, &mut ctx)
     );
 }
 
 #[tokio::test]
 async fn a_refused_change_leaves_nothing_behind() {
     let (app, _dir) = App::test().await;
-    let ctx = Ctx::test(&app);
-    let bob_id = user::create(bob(PermissionSet::ADMIN), &ctx)
+    let mut ctx = Ctx::test(&app);
+    let bob_id = user::create(bob(PermissionSet::ADMIN), &mut ctx)
         .await
         .unwrap()
         .user
@@ -116,10 +117,10 @@ async fn a_refused_change_leaves_nothing_behind() {
     };
     fails!(
         Error::LastAdmin,
-        user::update(bob_id, demote(), &ctx),
-        user::delete(bob_id, &ctx)
+        user::update(bob_id, demote(), &mut ctx),
+        user::delete(bob_id, &mut ctx)
     );
-    fails!(Error::EmailTaken, user::create(bob(NONE), &ctx));
+    fails!(Error::EmailTaken, user::create(bob(NONE), &mut ctx));
 
     let all = user::search("".into(), first_page(), &ctx)
         .await
@@ -130,23 +131,75 @@ async fn a_refused_change_leaves_nothing_behind() {
     assert_eq!(all[0].permission, PermissionSet::ADMIN);
 }
 
+async fn is_saved(id: ApiKeyId, txn: &AppReadTxn, ctx: &Ctx) -> bool {
+    let saved = repo::permission::get_many(vec![id.to_string()], txn, ctx).await;
+    !saved.unwrap().is_empty()
+}
+
 #[tokio::test]
 async fn a_transaction_without_a_commit_is_undone() {
     let (app, _dir) = App::test().await;
-    let ctx = Ctx::test(&app);
+    let mut ctx = Ctx::test(&app);
     let id = ApiKeyId::new();
     for commit in [false, true] {
-        let txn = app.txn_app().await.unwrap();
-        repo::permission::save(id, READ, &txn, &ctx).await.unwrap();
+        let (txn, inner) = ctx.write_app().await.unwrap();
+        repo::permission::save(id, READ, &txn, inner).await.unwrap();
+        // It can read what it wrote
+        assert!(is_saved(id, &txn, inner).await);
         if commit {
             txn.commit().await.unwrap();
         } else {
             drop(txn);
         }
-        let txn = app.txn_app().await.unwrap();
-        let saved = repo::permission::get_many(vec![id.to_string()], &txn, &ctx).await;
-        assert_eq!(saved.unwrap().len(), usize::from(commit));
+        let txn = ctx.read_app().await.unwrap();
+        assert_eq!(is_saved(id, &txn, &ctx).await, commit);
     }
+}
+
+#[tokio::test]
+async fn reads_dont_wait() {
+    let (app, _dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let id = ApiKeyId::new();
+    let (write, ctx) = ctx.write_app().await.unwrap();
+    repo::permission::save(id, READ, &write, ctx).await.unwrap();
+
+    // More than we keep connections for, inside a write, and each inside the others
+    let mut reads = Vec::new();
+    for _ in 0..10 {
+        let read = ctx.read_app().await.unwrap();
+        assert!(!is_saved(id, &read, ctx).await);
+        reads.push(read);
+    }
+    write.commit().await.unwrap();
+    // Those that have begun don't change
+    assert!(!is_saved(id, &reads[0], ctx).await);
+    drop(reads);
+    assert!(is_saved(id, &ctx.read_app().await.unwrap(), ctx).await);
+}
+
+#[tokio::test]
+async fn writes_take_turns() {
+    let (app, _dir) = App::test().await;
+    let (mut one, mut two) = (Ctx::test(&app), Ctx::test(&app));
+    let (txn, _) = one.write_app().await.unwrap();
+    // Not forever
+    let error = two.write_app().await.err().unwrap().to_string();
+    assert!(error.contains("Waited too long"), "{error}");
+
+    let (second, ()) = tokio::join!(two.write_app(), async { drop(txn) });
+    second.unwrap().0.commit().await.unwrap();
+    // The one that gave up isn't in the way
+    one.write_app().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_read_cant_write() {
+    let (app, _dir) = App::test().await;
+    let txn = Ctx::test(&app).read_app().await.unwrap();
+    // The types forbid it in a repo. This goes around them
+    let error = txn.call(|conn| conn.execute("DELETE FROM user", [])).await;
+    assert!(error.unwrap_err().to_string().contains("readonly"));
 }
 
 #[tokio::test]
@@ -160,16 +213,16 @@ async fn an_api_key_cant_make_another() {
     let principal = Principal::ApiKey(ApiKeyId::new());
     fails!(
         Error::NotForApiKeys,
-        api_key::create(key(), &Ctx::test_as(&app, principal, READ))
+        api_key::create(key(), &mut Ctx::test_as(&app, principal, READ))
     );
     // Unless it's an admin's
-    let admin = Ctx::test_as(&app, principal, PermissionSet::ADMIN);
-    assert!(api_key::create(key(), &admin).await.is_ok());
+    let mut admin = Ctx::test_as(&app, principal, PermissionSet::ADMIN);
+    assert!(api_key::create(key(), &mut admin).await.is_ok());
 
     let user = Principal::User(UserId::new());
     fails!(
         Error::NotYourApiKey,
-        api_key::create(key(), &Ctx::test_as(&app, user, READ))
+        api_key::create(key(), &mut Ctx::test_as(&app, user, READ))
     );
 }
 
@@ -182,7 +235,7 @@ async fn first_time_setup_is_only_the_first_time() {
         password: "correct horse".into(),
     };
     // Any user will do, not only an admin
-    user::create(bob(NONE), &Ctx::test(&app)).await.unwrap();
+    user::create(bob(NONE), &mut Ctx::test(&app)).await.unwrap();
     assert!(!user::needs_first_time_setup(&app).await.unwrap());
     fails!(Error::AlreadySetUp, user::first_time_setup(ada(), &app));
 }

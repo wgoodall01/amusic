@@ -25,8 +25,8 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   only `api` knows about HTTP. Services may call each other.
 - Each table has one service that writes to it. Other services go through that one.
 - A public service function is a whole operation: it checks permissions, begins its own transaction, and
-  commits with every invariant intact. One that is only a step of something bigger takes a `&AppTxn`,
-  and is `pub(super)`.
+  commits with every invariant intact. One that is only a step of something bigger takes a transaction
+  instead, and is `pub(super)`: `&AppReadTxn` if it only reads, otherwise `&AppWriteTxn<'_>`.
 - **`ctx: &Ctx` is the last argument of every service and repo function**, named `_ctx` if it's unused.
   The only way to get a `Ctx` is to authenticate, so these can't be called without a login.
 - **A function without a `Ctx` is Weird:** it runs before anybody has logged in. Start its doc comment
@@ -36,9 +36,21 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 
 ## Transactions
 
-- `app.txn_app()` is the only way into `amusic.db`. Dropping the transaction undoes it: call `commit()`.
-- They take turns. Never begin one while holding another, which waits forever: pass the first along.
-- Don't do anything slow while holding one, such as hashing a password or reading a file.
+- `let txn = ctx.read_app().await?` reads `amusic.db`. There can be any number at once, and they don't
+  wait for anyone.
+- `let (txn, ctx) = ctx.write_app().await?` writes to it, one at a time: the others wait. Dropping it
+  undoes it, so finish with `txn.commit().await?`. It works wherever a read transaction does.
+- Know which one you need at the start. SQLite can't reliably turn a read into a write: if anybody else
+  has written meanwhile, it fails.
+- **A service function that only reads takes `&Ctx`, and one that writes takes `&mut Ctx`.** A write holds
+  on to the `Ctx`, and gives you a `&Ctx` to use until it's done. So a write inside a write doesn't
+  compile, and neither does calling another service's public function that writes. Call its `pub(super)`
+  step, with your transaction.
+- A read inside a write works, but doesn't see what the write has changed. Read with the write's `txn`.
+- **Weird functions have no `Ctx`, so nothing stops them from nesting writes.** They use
+  `app.weird_read_app()` and `app.weird_write_app()`. Never begin a write there while holding another: it
+  waits five seconds, and fails. Never use these two where there's a `Ctx`.
+- Don't do anything slow in a write, such as hashing a password or reading a file.
 
 ## Database
 

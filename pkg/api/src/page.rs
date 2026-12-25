@@ -1,4 +1,4 @@
-use crate::db::AppTxn;
+use crate::db::AppReadTxn;
 use crate::error::{Error, Result};
 use derepo::{ListBuilder, Model, QueryError};
 use serde::{Deserialize, Serialize};
@@ -24,7 +24,7 @@ impl PageRef {
     pub async fn get<T: Model + Send + 'static>(
         self,
         mut list: ListBuilder<T>,
-        txn: &AppTxn,
+        txn: &AppReadTxn,
     ) -> Result<Paged<T>> {
         if !(1..=200).contains(&self.limit) {
             return Err(Error::Invalid("limit has to be from 1 to 200"));

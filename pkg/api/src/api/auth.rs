@@ -78,7 +78,7 @@ pub async fn log_in(
     operation_id = "deleteSession",
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]
-pub async fn log_out(ctx: Ctx) -> ApiResult<StatusCode> {
-    session::log_out(&ctx).await?;
+pub async fn log_out(mut ctx: Ctx) -> ApiResult<StatusCode> {
+    session::log_out(&mut ctx).await?;
     Ok(StatusCode::NO_CONTENT)
 }

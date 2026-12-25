@@ -55,8 +55,8 @@ pub async fn get(ctx: Ctx, PathId(id): PathId<UserId>) -> ApiResult<Json<UserInf
     request_body = CreateUser,
     responses((status = 200, body = UserInfo), (status = "default", body = ErrorResponse))
 )]
-pub async fn create(ctx: Ctx, Body(body): Body<CreateUser>) -> ApiResult<Json<UserInfo>> {
-    Ok(Json(user::create(body, &ctx).await?))
+pub async fn create(mut ctx: Ctx, Body(body): Body<CreateUser>) -> ApiResult<Json<UserInfo>> {
+    Ok(Json(user::create(body, &mut ctx).await?))
 }
 
 /// Changes a user. What's absent stays the same
@@ -70,11 +70,11 @@ pub async fn create(ctx: Ctx, Body(body): Body<CreateUser>) -> ApiResult<Json<Us
     responses((status = 200, body = UserInfo), (status = "default", body = ErrorResponse))
 )]
 pub async fn update(
-    ctx: Ctx,
+    mut ctx: Ctx,
     PathId(id): PathId<UserId>,
     Body(body): Body<UpdateUser>,
 ) -> ApiResult<Json<UserInfo>> {
-    Ok(Json(user::update(id, body, &ctx).await?))
+    Ok(Json(user::update(id, body, &mut ctx).await?))
 }
 
 /// Deletes a user, with their sessions and API keys
@@ -86,7 +86,7 @@ pub async fn update(
     params(("id" = UserId, Path)),
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]
-pub async fn delete(ctx: Ctx, PathId(id): PathId<UserId>) -> ApiResult<StatusCode> {
-    user::delete(id, &ctx).await?;
+pub async fn delete(mut ctx: Ctx, PathId(id): PathId<UserId>) -> ApiResult<StatusCode> {
+    user::delete(id, &mut ctx).await?;
     Ok(StatusCode::NO_CONTENT)
 }

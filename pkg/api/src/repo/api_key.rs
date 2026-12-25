@@ -1,6 +1,6 @@
 use super::{id, permission};
 use crate::context::Ctx;
-use crate::db::AppTxn;
+use crate::db::{AppReadTxn, AppWriteTxn};
 use crate::error::Result;
 use crate::model::{ApiKey, ApiKeyId, PermissionSet, UserId};
 use crate::page::{PageRef, Paged};
@@ -29,24 +29,24 @@ pub async fn search(
     owner: Option<UserId>,
     q: String,
     page: PageRef,
-    txn: &AppTxn,
+    txn: &AppReadTxn,
     _ctx: &Ctx,
 ) -> Result<Paged<ApiKey>> {
     let list = ApiKey::list().filter(OwnedBy { owner }).filter(Matches(q));
     page.get(list, txn).await
 }
 
-pub async fn get(id: ApiKeyId, txn: &AppTxn, _ctx: &Ctx) -> Result<Option<ApiKey>> {
+pub async fn get(id: ApiKeyId, txn: &AppReadTxn, _ctx: &Ctx) -> Result<Option<ApiKey>> {
     Ok(ApiKey::try_get(id, txn).await?)
 }
 
 /// Creates or changes one.
-pub async fn save(key: &ApiKey, txn: &AppTxn, _ctx: &Ctx) -> Result<()> {
+pub async fn save(key: &ApiKey, txn: &AppWriteTxn<'_>, _ctx: &Ctx) -> Result<()> {
     Ok(save_row(key, txn).await?)
 }
 
 /// Its permission goes too.
-pub async fn delete(key: &ApiKey, txn: &AppTxn, _ctx: &Ctx) -> Result<()> {
+pub async fn delete(key: &ApiKey, txn: &AppWriteTxn<'_>, _ctx: &Ctx) -> Result<()> {
     Ok(derepo::delete(key, txn).await?)
 }
 
@@ -58,7 +58,7 @@ pub struct KnownApiKey {
 }
 
 /// Weird: for authenticating.
-pub async fn find_by_secret(secret: &str, txn: &AppTxn) -> Result<Option<KnownApiKey>> {
+pub async fn find_by_secret(secret: &str, txn: &AppReadTxn) -> Result<Option<KnownApiKey>> {
     let secret = secret.to_string();
     let found = txn.call(move |conn| {
         let mut query = conn.prepare_cached(

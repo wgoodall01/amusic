@@ -59,8 +59,8 @@ use one of the folders.
 | `api` | HTTP: a handler takes a request apart, calls one service, and puts together the response. |
 | `service` | What the app does: the rules, the permission checks and the transactions. |
 | `repo` | All the SQL, with a module for each table. |
-| `app.rs` | `App` lasts as long as the server: configuration, settings, and transactions with `txn_app()`. |
-| `context.rs` | `Ctx` lasts as long as a request: who is asking, and what they may do. |
+| `app.rs` | `App` lasts as long as the server: configuration, settings and databases. |
+| `context.rs` | `Ctx` lasts as long as a request: who is asking, what they may do, and their transactions. |
 
 Each calls only the one below it. Every function in `service` and `repo` takes a `&Ctx` last, even if it
 doesn't use it, and the only way to get a `Ctx` is to authenticate. So one without a `Ctx` is Weird:

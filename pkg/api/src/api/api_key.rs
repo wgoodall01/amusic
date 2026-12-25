@@ -55,8 +55,11 @@ pub async fn get(ctx: Ctx, PathId(id): PathId<ApiKeyId>) -> ApiResult<Json<ApiKe
     request_body = CreateApiKey,
     responses((status = 200, body = CreatedApiKey), (status = "default", body = ErrorResponse))
 )]
-pub async fn create(ctx: Ctx, Body(body): Body<CreateApiKey>) -> ApiResult<Json<CreatedApiKey>> {
-    Ok(Json(api_key::create(body, &ctx).await?))
+pub async fn create(
+    mut ctx: Ctx,
+    Body(body): Body<CreateApiKey>,
+) -> ApiResult<Json<CreatedApiKey>> {
+    Ok(Json(api_key::create(body, &mut ctx).await?))
 }
 
 /// Changes an API key. What's absent stays the same
@@ -70,11 +73,11 @@ pub async fn create(ctx: Ctx, Body(body): Body<CreateApiKey>) -> ApiResult<Json<
     responses((status = 200, body = ApiKeyInfo), (status = "default", body = ErrorResponse))
 )]
 pub async fn update(
-    ctx: Ctx,
+    mut ctx: Ctx,
     PathId(id): PathId<ApiKeyId>,
     Body(body): Body<UpdateApiKey>,
 ) -> ApiResult<Json<ApiKeyInfo>> {
-    Ok(Json(api_key::update(id, body, &ctx).await?))
+    Ok(Json(api_key::update(id, body, &mut ctx).await?))
 }
 
 /// Deletes an API key, which stops working at once
@@ -86,7 +89,7 @@ pub async fn update(
     params(("id" = ApiKeyId, Path)),
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]
-pub async fn delete(ctx: Ctx, PathId(id): PathId<ApiKeyId>) -> ApiResult<StatusCode> {
-    api_key::delete(id, &ctx).await?;
+pub async fn delete(mut ctx: Ctx, PathId(id): PathId<ApiKeyId>) -> ApiResult<StatusCode> {
+    api_key::delete(id, &mut ctx).await?;
     Ok(StatusCode::NO_CONTENT)
 }

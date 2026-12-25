@@ -1,6 +1,7 @@
 //! Who is asking, for as long as one request.
 
 use crate::app::App;
+use crate::db::{AppReadTxn, AppWriteTxn};
 use crate::error::{Error, Result};
 use crate::model::{ApiKeyId, PermissionSet, SessionId, UserId};
 use crate::service;
@@ -72,6 +73,43 @@ impl Ctx {
 
     pub fn app(&self) -> &App {
         &self.app
+    }
+
+    /// Begins a transaction that reads `amusic.db`. There can be any number at once.
+    pub async fn read_app(&self) -> Result<AppReadTxn> {
+        self.app.weird_read_app().await
+    }
+
+    /// Begins a transaction that writes to `amusic.db`, once nobody else is. Dropping it undoes
+    /// everything, unless there was a `commit`. Everybody else waits to write meanwhile, so don't do
+    /// anything slow.
+    ///
+    /// It comes with a `Ctx` to use until then, which can't begin another:
+    ///
+    /// ```
+    /// # async fn example(ctx: &mut api::context::Ctx) -> api::error::Result<()> {
+    /// let (txn, ctx) = ctx.write_app().await?;
+    /// ctx.read_app().await?; // Fine, but it doesn't see what txn has written
+    /// txn.commit().await
+    /// # }
+    /// ```
+    /// ```compile_fail,E0596
+    /// # async fn example(ctx: &mut api::context::Ctx) -> api::error::Result<()> {
+    /// let (txn, ctx) = ctx.write_app().await?;
+    /// ctx.write_app().await?;
+    /// txn.commit().await
+    /// # }
+    /// ```
+    /// ```compile_fail,E0499
+    /// # async fn example(ctx: &mut api::context::Ctx) -> api::error::Result<()> {
+    /// let _txn = ctx.write_app().await?.0;
+    /// ctx.write_app().await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn write_app(&mut self) -> Result<(AppWriteTxn<'_>, &Ctx)> {
+        let this = &*self;
+        Ok((this.app.weird_write_app().await?, this))
     }
 
     pub fn principal(&self) -> Principal {

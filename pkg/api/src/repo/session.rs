@@ -1,11 +1,11 @@
 use crate::context::Ctx;
-use crate::db::AppTxn;
+use crate::db::{AppReadTxn, AppWriteTxn};
 use crate::error::Result;
 use crate::model::{PermissionSet, PrincipalPermission, Session, SessionId, UserId};
 use chrono::{DateTime, Utc};
 use derepo::{Filter, Model, SqlValue, save as save_row};
 
-pub async fn delete(id: SessionId, txn: &AppTxn, _ctx: &Ctx) -> Result<()> {
+pub async fn delete(id: SessionId, txn: &AppWriteTxn<'_>, _ctx: &Ctx) -> Result<()> {
     let sql = "DELETE FROM session WHERE id = ?";
     txn.call(move |conn| conn.execute(sql, [id.to_string()]))
         .await?;
@@ -16,7 +16,7 @@ pub async fn delete(id: SessionId, txn: &AppTxn, _ctx: &Ctx) -> Result<()> {
 pub async fn delete_for_user(
     user_id: UserId,
     keep: Option<SessionId>,
-    txn: &AppTxn,
+    txn: &AppWriteTxn<'_>,
     _ctx: &Ctx,
 ) -> Result<()> {
     let params = (user_id.to_string(), keep.map(|id| id.to_string()));
@@ -26,12 +26,12 @@ pub async fn delete_for_user(
 }
 
 /// Weird: for logging in.
-pub async fn create(session: &Session, txn: &AppTxn) -> Result<()> {
+pub async fn create(session: &Session, txn: &AppWriteTxn<'_>) -> Result<()> {
     Ok(save_row(session, txn).await?)
 }
 
 /// Weird: for logging in, which cleans up after others.
-pub async fn delete_expired(now: DateTime<Utc>, txn: &AppTxn) -> Result<()> {
+pub async fn delete_expired(now: DateTime<Utc>, txn: &AppWriteTxn<'_>) -> Result<()> {
     let sql = "DELETE FROM session WHERE expires_at <= ?";
     txn.call(move |conn| conn.execute(sql, [SqlValue::from(now)]))
         .await?;
@@ -39,7 +39,10 @@ pub async fn delete_expired(now: DateTime<Utc>, txn: &AppTxn) -> Result<()> {
 }
 
 /// Weird: for authenticating. It may have expired. The permission is its user's.
-pub async fn find_by_token(token: &str, txn: &AppTxn) -> Result<Option<(Session, PermissionSet)>> {
+pub async fn find_by_token(
+    token: &str,
+    txn: &AppReadTxn,
+) -> Result<Option<(Session, PermissionSet)>> {
     #[derive(Filter)]
     #[derepo(for = "Session")]
     struct ByToken {
@@ -58,7 +61,11 @@ pub async fn find_by_token(token: &str, txn: &AppTxn) -> Result<Option<(Session,
 }
 
 /// Weird: for authenticating.
-pub async fn set_expiry(id: SessionId, expires_at: DateTime<Utc>, txn: &AppTxn) -> Result<()> {
+pub async fn set_expiry(
+    id: SessionId,
+    expires_at: DateTime<Utc>,
+    txn: &AppWriteTxn<'_>,
+) -> Result<()> {
     let params = (SqlValue::from(expires_at), id.to_string());
     let sql = "UPDATE session SET expires_at = ? WHERE id = ?";
     txn.call(move |conn| conn.prepare_cached(sql)?.execute(params))

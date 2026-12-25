@@ -1,36 +1,41 @@
 use crate::config::Config;
-use crate::db::{self, AppTxn};
+use crate::db::{AppDb, AppReadTxn, AppWriteTxn};
 use crate::error::Result;
 use crate::repo;
 use anyhow::Context;
-use derepo::sqlite::Connection;
 use serde::de::DeserializeOwned;
 use std::sync::Arc;
 
 /// What lasts as long as the server does: its configuration and its databases.
 pub struct App {
     pub config: Config,
-    app_db: Connection,
+    app_db: AppDb,
 }
 
 impl App {
     /// Opens the database, and creates it the first time.
     pub async fn new(config: Config) -> anyhow::Result<Arc<Self>> {
-        let app_db = db::open(&config.app_dir).await?;
+        let app_db = AppDb::open(&config.app_dir).await?;
         Ok(Arc::new(Self { config, app_db }))
     }
 
-    /// Begins a transaction in `amusic.db`, which is the only way to use it. Dropping it undoes
-    /// everything, unless there was a `commit`.
-    ///
-    /// They take turns, so don't begin one while holding another, or while doing something slow:
-    /// the first would wait forever, and the second keeps everybody waiting.
-    pub async fn txn_app(&self) -> Result<AppTxn> {
-        Ok(AppTxn::new(self.app_db.begin().await?))
+    /// Weird: for before anybody has logged in. Otherwise use `Ctx::read_app`.
+    pub async fn weird_read_app(&self) -> Result<AppReadTxn> {
+        self.app_db.read().await
+    }
+
+    /// Weird: for before anybody has logged in. Otherwise use `Ctx::write_app`, which can't be
+    /// called while there's another. This can, and then it fails after a few seconds.
+    pub async fn weird_write_app(&self) -> Result<AppWriteTxn<'_>> {
+        self.app_db.write().await
     }
 
     /// A setting from the `config` table, such as `session.expiry_ms`. None if it isn't set.
-    pub async fn setting<T: DeserializeOwned>(&self, id: &str, txn: &AppTxn) -> Result<Option<T>> {
+    pub async fn setting<T: DeserializeOwned>(
+        &self,
+        id: &str,
+        txn: &AppReadTxn,
+    ) -> Result<Option<T>> {
         let Some(setting) = repo::config::get(id, txn).await? else {
             return Ok(None);
         };

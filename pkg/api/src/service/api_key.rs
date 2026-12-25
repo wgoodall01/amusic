@@ -3,7 +3,7 @@
 use super::{new_secret, valid_name};
 use crate::app::App;
 use crate::context::{Caller, Ctx, Permission, Principal};
-use crate::db::AppTxn;
+use crate::db::AppReadTxn;
 use crate::error::{Error, Result};
 use crate::model::{ApiKey, ApiKeyId, PermissionSet, UserId};
 use crate::page::{PageRef, Paged};
@@ -43,7 +43,7 @@ impl ApiKeyInfo {
 /// API keys with this in their name: everyone's for an admin, otherwise the caller's own.
 pub async fn search(q: String, page: PageRef, ctx: &Ctx) -> Result<Paged<ApiKeyInfo>> {
     let owner = manages(ctx).await?;
-    let txn = ctx.app().txn_app().await?;
+    let txn = ctx.read_app().await?;
     let keys = repo::api_key::search(owner, q, page, &txn, ctx).await?;
     let ids = keys.records.iter().map(|key| key.id.to_string());
     let permissions = repo::permission::get_many(ids.collect(), &txn, ctx).await?;
@@ -58,7 +58,7 @@ pub async fn search(q: String, page: PageRef, ctx: &Ctx) -> Result<Paged<ApiKeyI
 }
 
 pub async fn get(id: ApiKeyId, ctx: &Ctx) -> Result<ApiKeyInfo> {
-    let txn = ctx.app().txn_app().await?;
+    let txn = ctx.read_app().await?;
     let key = find(id, &txn, ctx).await?;
     let permission = repo::permission::get(id, &txn, ctx).await?;
     Ok(ApiKeyInfo::new(key, permission))
@@ -80,7 +80,7 @@ pub struct CreatedApiKey {
     pub api_key: ApiKeyInfo,
 }
 
-pub async fn create(input: CreateApiKey, ctx: &Ctx) -> Result<CreatedApiKey> {
+pub async fn create(input: CreateApiKey, ctx: &mut Ctx) -> Result<CreatedApiKey> {
     let manages = manages(ctx).await?;
     if manages.is_some() && manages != input.owner {
         return Err(Error::NotYourApiKey);
@@ -92,7 +92,7 @@ pub async fn create(input: CreateApiKey, ctx: &Ctx) -> Result<CreatedApiKey> {
         owner: input.owner,
     };
 
-    let txn = ctx.app().txn_app().await?;
+    let (txn, ctx) = ctx.write_app().await?;
     if let Some(owner) = key.owner
         && repo::user::get(owner, &txn, ctx).await?.is_none()
     {
@@ -114,8 +114,8 @@ pub struct UpdateApiKey {
     pub permission: Option<PermissionSet>,
 }
 
-pub async fn update(id: ApiKeyId, input: UpdateApiKey, ctx: &Ctx) -> Result<ApiKeyInfo> {
-    let txn = ctx.app().txn_app().await?;
+pub async fn update(id: ApiKeyId, input: UpdateApiKey, ctx: &mut Ctx) -> Result<ApiKeyInfo> {
+    let (txn, ctx) = ctx.write_app().await?;
     let mut key = find(id, &txn, ctx).await?;
     if let Some(name) = &input.name {
         key.name = valid_name(name)?;
@@ -130,8 +130,8 @@ pub async fn update(id: ApiKeyId, input: UpdateApiKey, ctx: &Ctx) -> Result<ApiK
 }
 
 /// Deletes an API key, which stops working at once.
-pub async fn delete(id: ApiKeyId, ctx: &Ctx) -> Result<()> {
-    let txn = ctx.app().txn_app().await?;
+pub async fn delete(id: ApiKeyId, ctx: &mut Ctx) -> Result<()> {
+    let (txn, ctx) = ctx.write_app().await?;
     let key = find(id, &txn, ctx).await?;
     repo::api_key::delete(&key, &txn, ctx).await?;
     txn.commit().await?;
@@ -140,7 +140,7 @@ pub async fn delete(id: ApiKeyId, ctx: &Ctx) -> Result<()> {
 
 /// Weird: `Ctx::from_request` calls this to find out who is asking.
 pub async fn authenticate(secret: &str, app: &App) -> Result<Caller> {
-    let txn = app.txn_app().await?;
+    let txn = app.weird_read_app().await?;
     let known = repo::api_key::find_by_secret(secret, &txn).await?;
     let key = known.ok_or(Error::WrongToken)?;
     let owner = key.owner_permission.unwrap_or(PermissionSet::ADMIN);
@@ -162,7 +162,7 @@ async fn manages(ctx: &Ctx) -> Result<Option<UserId>> {
 }
 
 /// Someone else's key is not found, the same as one that doesn't exist.
-async fn find(id: ApiKeyId, txn: &AppTxn, ctx: &Ctx) -> Result<ApiKey> {
+async fn find(id: ApiKeyId, txn: &AppReadTxn, ctx: &Ctx) -> Result<ApiKey> {
     let manages = manages(ctx).await?;
     let key = repo::api_key::get(id, txn, ctx).await?;
     key.filter(|key| manages.is_none() || manages == key.owner)

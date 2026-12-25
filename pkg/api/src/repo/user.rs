@@ -1,5 +1,5 @@
 use crate::context::Ctx;
-use crate::db::AppTxn;
+use crate::db::{AppReadTxn, AppWriteTxn};
 use crate::error::{Error, Result};
 use crate::model::{PermissionSet, PrincipalPermission, User, UserId, UserPassword};
 use crate::page::{PageRef, Paged};
@@ -18,16 +18,16 @@ impl Filter for Matches {
     }
 }
 
-pub async fn search(q: String, page: PageRef, txn: &AppTxn, _ctx: &Ctx) -> Result<Paged<User>> {
+pub async fn search(q: String, page: PageRef, txn: &AppReadTxn, _ctx: &Ctx) -> Result<Paged<User>> {
     page.get(User::list().filter(Matches(q)), txn).await
 }
 
-pub async fn get(id: UserId, txn: &AppTxn, _ctx: &Ctx) -> Result<Option<User>> {
+pub async fn get(id: UserId, txn: &AppReadTxn, _ctx: &Ctx) -> Result<Option<User>> {
     Ok(User::try_get(id, txn).await?)
 }
 
 /// Creates or changes one.
-pub async fn save(user: &User, txn: &AppTxn, _ctx: &Ctx) -> Result<()> {
+pub async fn save(user: &User, txn: &AppWriteTxn<'_>, _ctx: &Ctx) -> Result<()> {
     save_row(user, txn).await.map_err(|error| match &error {
         SaveError::Database(DatabaseError::Sqlite(sqlite::Error::Sqlite(
             rusqlite::Error::SqliteFailure(e, _),
@@ -37,18 +37,22 @@ pub async fn save(user: &User, txn: &AppTxn, _ctx: &Ctx) -> Result<()> {
 }
 
 /// Their password, sessions, API keys and permission go too.
-pub async fn delete(user: &User, txn: &AppTxn, _ctx: &Ctx) -> Result<()> {
+pub async fn delete(user: &User, txn: &AppWriteTxn<'_>, _ctx: &Ctx) -> Result<()> {
     Ok(derepo::delete(user, txn).await?)
 }
 
 /// Weird: the login page asks this.
-pub async fn any_exist(txn: &AppTxn) -> Result<bool> {
+pub async fn any_exist(txn: &AppReadTxn) -> Result<bool> {
     Ok(User::list().try_first(txn).await?.is_some())
 }
 
 /// Weird: this makes an admin for whoever asks. Only when `any_exist` says no, in the same
 /// transaction.
-pub async fn create_first_admin(user: &User, password: &UserPassword, txn: &AppTxn) -> Result<()> {
+pub async fn create_first_admin(
+    user: &User,
+    password: &UserPassword,
+    txn: &AppWriteTxn<'_>,
+) -> Result<()> {
     let permission = PrincipalPermission {
         principal: user.id.to_string(),
         permission: PermissionSet::ADMIN,

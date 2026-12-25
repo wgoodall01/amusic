@@ -2,21 +2,21 @@
 //! deletes this, with a trigger.
 
 use crate::context::Ctx;
-use crate::db::AppTxn;
+use crate::db::{AppReadTxn, AppWriteTxn};
 use crate::error::Result;
 use crate::model::{PermissionSet, PrincipalPermission};
 use derepo::sqlite::rusqlite::{self, Row};
 use derepo::{Filter, Model, save as save_row};
 use std::collections::HashMap;
 
-pub async fn get(principal: impl ToString, txn: &AppTxn, _ctx: &Ctx) -> Result<PermissionSet> {
+pub async fn get(principal: impl ToString, txn: &AppReadTxn, _ctx: &Ctx) -> Result<PermissionSet> {
     let row = PrincipalPermission::get(principal.to_string(), txn).await?;
     Ok(row.permission)
 }
 
 pub async fn get_many(
     principal: Vec<String>,
-    txn: &AppTxn,
+    txn: &AppReadTxn,
     _ctx: &Ctx,
 ) -> Result<HashMap<String, PermissionSet>> {
     #[derive(Filter)]
@@ -37,7 +37,7 @@ pub async fn get_many(
 pub async fn save(
     principal: impl ToString,
     permission: PermissionSet,
-    txn: &AppTxn,
+    txn: &AppWriteTxn<'_>,
     _ctx: &Ctx,
 ) -> Result<()> {
     let principal = principal.to_string();
@@ -49,7 +49,7 @@ pub async fn save(
 }
 
 /// API keys don't count.
-pub async fn any_admin_user(txn: &AppTxn, _ctx: &Ctx) -> Result<bool> {
+pub async fn any_admin_user(txn: &AppReadTxn, _ctx: &Ctx) -> Result<bool> {
     let any = txn.call(|conn| {
         let sql = "SELECT EXISTS (SELECT 1 FROM permission WHERE admin AND principal GLOB 'usr_*')";
         conn.query_row(sql, [], |row| row.get(0))

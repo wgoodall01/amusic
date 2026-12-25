@@ -6,7 +6,7 @@ use super::session::{self, NewSession};
 use super::valid_name;
 use crate::app::App;
 use crate::context::{Ctx, Permission, Principal};
-use crate::db::AppTxn;
+use crate::db::AppReadTxn;
 use crate::error::{Error, Result};
 use crate::model::{PermissionSet, User, UserId, UserPassword};
 use crate::page::{PageRef, Paged};
@@ -26,7 +26,7 @@ pub struct UserInfo {
 /// Users with this in their name or email.
 pub async fn search(q: String, page: PageRef, ctx: &Ctx) -> Result<Paged<UserInfo>> {
     ctx.require_permission(&[Permission::Admin]).await?;
-    let txn = ctx.app().txn_app().await?;
+    let txn = ctx.read_app().await?;
     let users = repo::user::search(q, page, &txn, ctx).await?;
     let ids = users.records.iter().map(|user| user.id.to_string());
     let permissions = repo::permission::get_many(ids.collect(), &txn, ctx).await?;
@@ -42,7 +42,7 @@ pub async fn search(q: String, page: PageRef, ctx: &Ctx) -> Result<Paged<UserInf
 
 pub async fn get(id: UserId, ctx: &Ctx) -> Result<UserInfo> {
     ctx.require_permission(&[Permission::Admin]).await?;
-    let txn = ctx.app().txn_app().await?;
+    let txn = ctx.read_app().await?;
     let user = find(id, &txn, ctx).await?;
     let permission = repo::permission::get(id, &txn, ctx).await?;
     Ok(UserInfo { user, permission })
@@ -57,13 +57,13 @@ pub struct CreateUser {
     pub permission: PermissionSet,
 }
 
-pub async fn create(input: CreateUser, ctx: &Ctx) -> Result<UserInfo> {
+pub async fn create(input: CreateUser, ctx: &mut Ctx) -> Result<UserInfo> {
     ctx.require_permission(&[Permission::Admin]).await?;
     let user = new_user(&input.name, &input.email)?;
     let password = new_password(user.id, input.password).await?;
     let permission = input.permission;
 
-    let txn = ctx.app().txn_app().await?;
+    let (txn, ctx) = ctx.write_app().await?;
     repo::user::save(&user, &txn, ctx).await?;
     repo::permission::save(user.id, permission, &txn, ctx).await?;
     repo::user_password::save(&password, &txn, ctx).await?;
@@ -81,14 +81,14 @@ pub struct UpdateUser {
     pub permission: Option<PermissionSet>,
 }
 
-pub async fn update(id: UserId, input: UpdateUser, ctx: &Ctx) -> Result<UserInfo> {
+pub async fn update(id: UserId, input: UpdateUser, ctx: &mut Ctx) -> Result<UserInfo> {
     ctx.require_permission(&[Permission::Admin]).await?;
     let password = match input.password {
         Some(password) => Some(new_password(id, password).await?),
         None => None,
     };
 
-    let txn = ctx.app().txn_app().await?;
+    let (txn, ctx) = ctx.write_app().await?;
     let mut user = find(id, &txn, ctx).await?;
     if let Some(name) = &input.name {
         user.name = valid_name(name)?;
@@ -111,9 +111,9 @@ pub async fn update(id: UserId, input: UpdateUser, ctx: &Ctx) -> Result<UserInfo
 }
 
 /// Deletes a user, with their sessions and API keys.
-pub async fn delete(id: UserId, ctx: &Ctx) -> Result<()> {
+pub async fn delete(id: UserId, ctx: &mut Ctx) -> Result<()> {
     ctx.require_permission(&[Permission::Admin]).await?;
-    let txn = ctx.app().txn_app().await?;
+    let (txn, ctx) = ctx.write_app().await?;
     let user = find(id, &txn, ctx).await?;
     repo::user::delete(&user, &txn, ctx).await?;
     require_an_admin(&txn, ctx).await?;
@@ -139,7 +139,7 @@ pub enum PrincipalKind {
 }
 
 pub async fn me(ctx: &Ctx) -> Result<Me> {
-    let txn = ctx.app().txn_app().await?;
+    let txn = ctx.read_app().await?;
     let (kind, id, name) = match ctx.principal() {
         Principal::User(id) => {
             let user = repo::user::get(id, &txn, ctx).await?;
@@ -167,10 +167,10 @@ pub struct SetMyPassword {
 }
 
 /// Changes the caller's password, and logs them out everywhere else.
-pub async fn set_my_password(input: SetMyPassword, ctx: &Ctx) -> Result<()> {
+pub async fn set_my_password(input: SetMyPassword, ctx: &mut Ctx) -> Result<()> {
     let id = ctx.require_user()?;
     let current = {
-        let txn = ctx.app().txn_app().await?;
+        let txn = ctx.read_app().await?;
         repo::user_password::get(id, &txn, ctx).await?
     };
     let hash = current.map(|p| p.bcrypt_hash);
@@ -179,7 +179,7 @@ pub async fn set_my_password(input: SetMyPassword, ctx: &Ctx) -> Result<()> {
     }
     let password = new_password(id, input.new_password).await?;
 
-    let txn = ctx.app().txn_app().await?;
+    let (txn, ctx) = ctx.write_app().await?;
     repo::user_password::save(&password, &txn, ctx).await?;
     session::end_all(id, true, &txn, ctx).await?;
     txn.commit().await?;
@@ -204,7 +204,7 @@ pub async fn first_time_setup(input: FirstTimeSetup, app: &App) -> Result<NewSes
     let user = new_user(&input.name, &input.email)?;
     let password = new_password(user.id, input.password).await?;
 
-    let txn = app.txn_app().await?;
+    let txn = app.weird_write_app().await?;
     // Again, because somebody else may have been first
     if repo::user::any_exist(&txn).await? {
         return Err(Error::AlreadySetUp);
@@ -218,17 +218,17 @@ pub async fn first_time_setup(input: FirstTimeSetup, app: &App) -> Result<NewSes
 
 /// Weird: the login page asks this.
 pub async fn needs_first_time_setup(app: &App) -> Result<bool> {
-    let txn = app.txn_app().await?;
+    let txn = app.weird_read_app().await?;
     Ok(!repo::user::any_exist(&txn).await?)
 }
 
-async fn find(id: UserId, txn: &AppTxn, ctx: &Ctx) -> Result<User> {
+async fn find(id: UserId, txn: &AppReadTxn, ctx: &Ctx) -> Result<User> {
     let user = repo::user::get(id, txn, ctx).await?;
     user.ok_or(Error::NotFound("user"))
 }
 
 /// Call after any change that could take away the last admin, before committing it.
-async fn require_an_admin(txn: &AppTxn, ctx: &Ctx) -> Result<()> {
+async fn require_an_admin(txn: &AppReadTxn, ctx: &Ctx) -> Result<()> {
     if repo::permission::any_admin_user(txn, ctx).await? {
         Ok(())
     } else {
