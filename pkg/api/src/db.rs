@@ -1,4 +1,5 @@
-//! `amusic.db`, which holds users, API keys, permissions and settings.
+//! SQLite databases: `amusic.db`, which holds users, API keys, permissions and settings, and the
+//! libraries, which `libraries.rs` manages.
 //!
 //! SQLite lets any number of transactions read at once, even while one writes. Only one can write at
 //! a time. Each needs a connection of its own, so there's one to write with, and a few to read with.
@@ -10,12 +11,42 @@ use derepo::sqlite::{self, Connection, Transaction};
 use derepo::{ColumnDef, ColumnMap, DatabaseError, Dialect, Executor, Sql};
 use std::marker::PhantomData;
 use std::ops::Deref;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// In order. A database's `user_version` says how many of them it has had, so only add to the end.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_iam.sql")];
+/// What's in a database. Transactions have it in their type, so that one in `amusic.db` can't be
+/// mixed up with one in a library.
+pub trait Schema: 'static {
+    /// For messages.
+    const NAME: &'static str;
+    /// In order. A database's `user_version` says how many of them it has had, so only add to the
+    /// end.
+    const MIGRATIONS: &'static [&'static str];
+}
+
+pub enum AppSchema {}
+
+impl Schema for AppSchema {
+    const NAME: &'static str = "amusic.db";
+    const MIGRATIONS: &'static [&'static str] = &[include_str!("../migrations/app/0001_iam.sql")];
+}
+
+pub enum LibSchema {}
+
+impl Schema for LibSchema {
+    const NAME: &'static str = "the library";
+    const MIGRATIONS: &'static [&'static str] =
+        &[include_str!("../migrations/library/0001_library.sql")];
+}
+
+pub type AppDb = Db<AppSchema>;
+pub type AppReadTxn = ReadTxn<AppSchema>;
+pub type AppWriteTxn<'a> = WriteTxn<'a, AppSchema>;
+
+pub type LibDb = Db<LibSchema>;
+pub type LibReadTxn = ReadTxn<LibSchema>;
+pub type LibWriteTxn<'a> = WriteTxn<'a, LibSchema>;
 
 /// How long to wait for a turn to write.
 const WRITE_TIMEOUT: Duration = Duration::from_millis(if cfg!(test) { 500 } else { 5000 });
@@ -24,31 +55,32 @@ const WRITE_TIMEOUT: Duration = Duration::from_millis(if cfg!(test) { 500 } else
 /// never waits for another.
 const SPARE_READERS: usize = 4;
 
-pub struct AppDb {
+pub struct Db<S> {
     path: PathBuf,
     writer: Connection,
     readers: Arc<Mutex<Vec<Connection>>>,
+    schema: PhantomData<fn() -> S>,
 }
 
-impl AppDb {
-    /// Opens the database in a folder, which has to exist. Creates and upgrades the file as needed.
-    pub async fn open(app_dir: &Path) -> anyhow::Result<Self> {
-        let path = app_dir.join("amusic.db");
+impl<S: Schema> Db<S> {
+    /// Opens a database, in a folder that has to exist. Creates and upgrades the file as needed.
+    pub async fn open(path: PathBuf) -> anyhow::Result<Self> {
         let writer = Connection::open(&path)
             .await
             .with_context(|| format!("Failed to open {}", path.display()))?;
         writer
-            .call(migrate)
+            .call(|conn| migrate(conn, S::MIGRATIONS))
             .await
             .with_context(|| format!("Failed to upgrade {}", path.display()))?;
         Ok(Self {
             path,
             writer,
             readers: Arc::default(),
+            schema: PhantomData,
         })
     }
 
-    pub async fn read(&self) -> Result<AppReadTxn> {
+    pub async fn read(&self) -> Result<ReadTxn<S>> {
         let spare = self.readers.lock().unwrap().pop();
         let conn = match spare {
             Some(conn) => conn,
@@ -60,21 +92,43 @@ impl AppDb {
             conn: Some(conn),
             readers: self.readers.clone(),
         };
-        Ok(AppReadTxn {
+        Ok(ReadTxn {
             txn,
             _reader: Some(reader),
+            schema: PhantomData,
         })
     }
 
-    pub async fn write<'a>(&self) -> Result<AppWriteTxn<'a>> {
+    pub async fn write<'a>(&self) -> Result<WriteTxn<'a, S>> {
         let txn = tokio::time::timeout(WRITE_TIMEOUT, self.writer.begin()).await;
         let txn = txn.map_err(|_| {
-            anyhow!("Waited too long to write to amusic.db. Is one write inside another?")
+            anyhow!(
+                "Waited too long to write to {}. Is one write inside another?",
+                S::NAME
+            )
         })??;
-        Ok(AppWriteTxn {
-            txn: AppReadTxn { txn, _reader: None },
+        Ok(WriteTxn {
+            txn: ReadTxn {
+                txn,
+                _reader: None,
+                schema: PhantomData,
+            },
             _held: Held(PhantomData),
         })
+    }
+
+    /// Puts what it can in the file itself, instead of the `-wal` file beside it. It waits for a
+    /// write, but not for reads, which can keep some of it from moving.
+    pub async fn checkpoint(&self) -> Result<()> {
+        let sql = "PRAGMA wal_checkpoint(PASSIVE)";
+        let done = self.writer.call(|conn| conn.query_row(sql, [], |_| Ok(())));
+        Ok(done.await?)
+    }
+
+    /// Without this, it closes some time after it's dropped. The last connection to close leaves
+    /// everything in the file itself.
+    pub async fn close(self) -> Result<()> {
+        Ok(self.writer.close().await?)
     }
 }
 
@@ -88,20 +142,20 @@ async fn open_reader(path: PathBuf) -> Result<Connection, sqlite::Error> {
     .await
 }
 
-fn migrate(conn: &mut rusqlite::Connection) -> anyhow::Result<()> {
+fn migrate(conn: &mut rusqlite::Connection, migrations: &[&str]) -> anyhow::Result<()> {
     // The container has no folder for temporary files
     conn.execute_batch("PRAGMA temp_store = MEMORY")?;
     let txn = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let done: u32 = txn.pragma_query_value(None, "user_version", |row| row.get(0))?;
     let done = done as usize;
     ensure!(
-        done <= MIGRATIONS.len(),
+        done <= migrations.len(),
         "It was made by a newer version of amusic"
     );
-    for migration in &MIGRATIONS[done..] {
+    for migration in &migrations[done..] {
         txn.execute_batch(migration)?;
     }
-    txn.pragma_update(None, "user_version", MIGRATIONS.len() as u32)?;
+    txn.pragma_update(None, "user_version", migrations.len() as u32)?;
     txn.commit()?;
     Ok(())
 }
@@ -121,20 +175,19 @@ impl Drop for Reader {
     }
 }
 
-/// A transaction in `amusic.db` that only reads. It sees the database as it was at its first read.
-///
-/// It's a type of its own so that it can't be mixed up with one in a library.
-pub struct AppReadTxn {
+/// A transaction that only reads. It sees the database as it was at its first read.
+pub struct ReadTxn<S> {
     txn: Transaction,
     _reader: Option<Reader>, // After txn, so that it's over when the connection goes back
+    schema: PhantomData<fn() -> S>,
 }
 
-/// A transaction in `amusic.db` that can also write. Dropping it undoes everything, unless there was
-/// a `commit`. It works wherever an `AppReadTxn` does.
+/// A transaction that can also write. Dropping it undoes everything, unless there was a `commit`.
+/// It works wherever a `ReadTxn` does.
 ///
 /// It borrows what it came from until it's dropped, so that there can't be another meanwhile.
-pub struct AppWriteTxn<'a> {
-    txn: AppReadTxn,
+pub struct WriteTxn<'a, S> {
+    txn: ReadTxn<S>,
     _held: Held<'a>,
 }
 
@@ -145,14 +198,14 @@ impl Drop for Held<'_> {
     fn drop(&mut self) {}
 }
 
-impl AppWriteTxn<'_> {
+impl<S> WriteTxn<'_, S> {
     pub async fn commit(self) -> Result<()> {
         Ok(self.txn.txn.commit().await?)
     }
 }
 
 /// For `call`, which runs plain SQL.
-impl Deref for AppReadTxn {
+impl<S> Deref for ReadTxn<S> {
     type Target = Transaction;
 
     fn deref(&self) -> &Transaction {
@@ -160,10 +213,10 @@ impl Deref for AppReadTxn {
     }
 }
 
-impl Deref for AppWriteTxn<'_> {
-    type Target = AppReadTxn;
+impl<S> Deref for WriteTxn<'_, S> {
+    type Target = ReadTxn<S>;
 
-    fn deref(&self) -> &AppReadTxn {
+    fn deref(&self) -> &ReadTxn<S> {
         &self.txn
     }
 }
@@ -171,7 +224,7 @@ impl Deref for AppWriteTxn<'_> {
 /// For derepo's functions.
 macro_rules! executor {
     ($txn:ty) => {
-        impl<'c> Executor<'c> for &'c $txn {
+        impl<'c, S: 'static> Executor<'c> for &'c $txn {
             const DIALECT: Dialect = <&Transaction as Executor>::DIALECT;
 
             fn fetch_all(
@@ -194,5 +247,5 @@ macro_rules! executor {
     };
 }
 
-executor!(AppReadTxn);
-executor!(AppWriteTxn<'_>);
+executor!(ReadTxn<S>);
+executor!(WriteTxn<'_, S>);

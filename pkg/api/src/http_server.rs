@@ -22,6 +22,7 @@ use utoipa_swagger_ui::SwaggerUi;
         (name = "Login", description = "Logging in, and who you are"),
         (name = "User", description = "People who can log in"),
         (name = "API key", description = "Keys for programs"),
+        (name = "Library", description = "Collections of music, each in a file of its own"),
     ),
     modifiers(&BearerAuth),
     security(("bearer" = [])),

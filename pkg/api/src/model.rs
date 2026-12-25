@@ -1,4 +1,4 @@
-//! The tables of `amusic.db`. What they mean is in `migrations/`.
+//! The tables of `amusic.db` and of a library. What they mean is in `migrations/`.
 
 use crate::context::Permission;
 use chrono::{DateTime, Utc};
@@ -31,6 +31,7 @@ ids! {
     UserId, "User", "usr";
     SessionId, "Session", "ses";
     ApiKeyId, "ApiKey", "api";
+    LibraryId, "Library", "lib";
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Model, ToSchema)]
@@ -139,4 +140,14 @@ pub struct Setting {
     pub id: String,
     #[derepo(is = "jsonb")]
     pub value: serde_json::Value,
+}
+
+/// What a library says about itself. Its id is the name of its file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Columns, ToSchema)]
+pub struct Library {
+    pub name: String,
+    pub created_at: DateTime<Utc>,
+    /// The library that this began as a copy of. It may be gone.
+    #[schema(required)]
+    pub forked_from: Option<LibraryId>,
 }

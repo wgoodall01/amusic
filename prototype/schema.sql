@@ -1,4 +1,5 @@
 -- amusic: compositions, recordings, releases, tags. SQLite.
+-- The app has its own copy, in pkg/api/migrations/library. This one is only for the prototype.
 -- Everything up to "Playlists" is metadata: facts about the music, not opinions on
 -- how to play it.
 -- Each connection must also run: PRAGMA foreign_keys = ON;

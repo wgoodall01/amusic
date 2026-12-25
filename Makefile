@@ -1,8 +1,11 @@
 .SUFFIXES: # No built-in rules
 
 # Where `make dev` finds things. For real music: make dev MEDIA_DIR=/Volumes/Music/AJGiTunes
-export APP_DIR ?= $(CURDIR)/data/app
-export MEDIA_DIR ?= $(CURDIR)/data/media
+export APP_DIR ?= $(CURDIR)/_data/app
+export MEDIA_DIR ?= $(CURDIR)/_data/media
+
+# Who can open the web app. For other devices on the network too: make dev HOST=::
+HOST ?= localhost
 
 .PHONY: build
 build: build-api build-web
@@ -29,12 +32,12 @@ dev:
 
 .PHONY: dev-api
 dev-api:
-	mkdir -p data/app data/media
+	mkdir -p _data/app _data/media
 	cargo run
 
 .PHONY: dev-web
 dev-web: node_modules
-	cd pkg/web && bun run dev
+	cd pkg/web && bun run dev --host $(HOST)
 
 .PHONY: fmt
 fmt: node_modules

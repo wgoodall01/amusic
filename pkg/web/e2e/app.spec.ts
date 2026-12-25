@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { logIn } from "./user";
+import { ada, logIn } from "./user";
 
 test("the web app shows what the API says", async ({ page, baseURL }) => {
   const origins = new Set<string>();
@@ -19,6 +19,26 @@ test("the web app shows what the API says", async ({ page, baseURL }) => {
 
   expect([...origins]).toEqual([new URL(baseURL!).origin]);
   expect(problems).toEqual([]);
+});
+
+test("the web app lists libraries, even one with a problem", async ({ page, request }) => {
+  const session = await request.post("/api/auth/session", {
+    data: { email: ada.email, password: ada.password },
+  });
+  const headers = { Authorization: `Bearer ${(await session.json()).token}` };
+  const data = { name: "Opera & Lieder" };
+  const created = await request.post("/api/v1/libraries", { headers, data });
+  expect(created.status()).toBe(200);
+  await logIn(page);
+  await expect(page.getByTestId("libraries")).toContainText("Opera & Lieder");
+
+  await page.route("**/api/v1/libraries/search?*", (route) =>
+    route.fulfill({
+      json: { records: [{ id: "lib_x", library: null, problem: "newer" }], next_cursor: null },
+    })
+  );
+  await page.reload();
+  await expect(page.getByTestId("libraries")).toHaveText(/lib_x.*newer version/);
 });
 
 test("the web app says which folder is unhealthy", async ({ page }) => {

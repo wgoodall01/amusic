@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { createApiKey, createSession, createUser, deleteApiKey, deleteSession, deleteUser, firstTimeSetup, getApiKey, getAuthMetadata, getHealth, getMe, getUser, getVersion, type Options, searchApiKeys, searchUsers, setMyPassword, updateApiKey, updateUser } from '../sdk.gen';
-import type { CreateApiKeyData, CreateApiKeyError, CreateApiKeyResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, CreateUserData, CreateUserError, CreateUserResponse, DeleteApiKeyData, DeleteApiKeyError, DeleteApiKeyResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteUserData, DeleteUserError, DeleteUserResponse, FirstTimeSetupData, FirstTimeSetupError, FirstTimeSetupResponse, GetApiKeyData, GetApiKeyError, GetApiKeyResponse, GetAuthMetadataData, GetAuthMetadataError, GetAuthMetadataResponse, GetHealthData, GetHealthError, GetHealthResponse, GetMeData, GetMeError, GetMeResponse, GetUserData, GetUserError, GetUserResponse, GetVersionData, GetVersionResponse, SearchApiKeysData, SearchApiKeysError, SearchApiKeysResponse, SearchUsersData, SearchUsersError, SearchUsersResponse, SetMyPasswordData, SetMyPasswordError, SetMyPasswordResponse, UpdateApiKeyData, UpdateApiKeyError, UpdateApiKeyResponse, UpdateUserData, UpdateUserError, UpdateUserResponse } from '../types.gen';
+import { createApiKey, createLibrary, createSession, createUser, deleteApiKey, deleteLibrary, deleteSession, deleteUser, firstTimeSetup, forkLibrary, getApiKey, getAuthMetadata, getHealth, getLibrary, getMe, getUser, getVersion, type Options, refreshLibraries, replaceLibrary, searchApiKeys, searchLibraries, searchUsers, setMyPassword, updateApiKey, updateLibrary, updateUser } from '../sdk.gen';
+import type { CreateApiKeyData, CreateApiKeyError, CreateApiKeyResponse, CreateLibraryData, CreateLibraryError, CreateLibraryResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, CreateUserData, CreateUserError, CreateUserResponse, DeleteApiKeyData, DeleteApiKeyError, DeleteApiKeyResponse, DeleteLibraryData, DeleteLibraryError, DeleteLibraryResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteUserData, DeleteUserError, DeleteUserResponse, FirstTimeSetupData, FirstTimeSetupError, FirstTimeSetupResponse, ForkLibraryData, ForkLibraryError, ForkLibraryResponse, GetApiKeyData, GetApiKeyError, GetApiKeyResponse, GetAuthMetadataData, GetAuthMetadataError, GetAuthMetadataResponse, GetHealthData, GetHealthError, GetHealthResponse, GetLibraryData, GetLibraryError, GetLibraryResponse, GetMeData, GetMeError, GetMeResponse, GetUserData, GetUserError, GetUserResponse, GetVersionData, GetVersionResponse, RefreshLibrariesData, RefreshLibrariesError, RefreshLibrariesResponse, ReplaceLibraryData, ReplaceLibraryError, ReplaceLibraryResponse, SearchApiKeysData, SearchApiKeysError, SearchApiKeysResponse, SearchLibrariesData, SearchLibrariesError, SearchLibrariesResponse, SearchUsersData, SearchUsersError, SearchUsersResponse, SetMyPasswordData, SetMyPasswordError, SetMyPasswordResponse, UpdateApiKeyData, UpdateApiKeyError, UpdateApiKeyResponse, UpdateLibraryData, UpdateLibraryError, UpdateLibraryResponse, UpdateUserData, UpdateUserError, UpdateUserResponse } from '../types.gen';
 
 /**
  * Creates the first user, an admin, and logs them in
@@ -273,6 +273,176 @@ export const queryGetHealth = (options?: Options<GetHealthData>) => queryOptions
     },
     queryKey: getHealthQueryKey(options)
 });
+
+/**
+ * Creates an empty library
+ */
+export const mutationCreateLibrary = (options?: Partial<Options<CreateLibraryData>>): UseMutationOptions<CreateLibraryResponse, CreateLibraryError, Options<CreateLibraryData>> => {
+    const mutationOptions: UseMutationOptions<CreateLibraryResponse, CreateLibraryError, Options<CreateLibraryData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createLibrary({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Looks at the library files again, after changing them by hand
+ */
+export const mutationRefreshLibraries = (options?: Partial<Options<RefreshLibrariesData>>): UseMutationOptions<RefreshLibrariesResponse, RefreshLibrariesError, Options<RefreshLibrariesData>> => {
+    const mutationOptions: UseMutationOptions<RefreshLibrariesResponse, RefreshLibrariesError, Options<RefreshLibrariesData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await refreshLibraries({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const searchLibrariesQueryKey = (options?: Options<SearchLibrariesData>) => createQueryKey('searchLibraries', options);
+
+/**
+ * Finds libraries
+ */
+export const querySearchLibraries = (options?: Options<SearchLibrariesData>) => queryOptions<SearchLibrariesResponse, SearchLibrariesError, SearchLibrariesResponse, ReturnType<typeof searchLibrariesQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await searchLibraries({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: searchLibrariesQueryKey(options)
+});
+
+export const searchLibrariesInfiniteQueryKey = (options?: Options<SearchLibrariesData>): QueryKey<Options<SearchLibrariesData>> => createQueryKey('searchLibraries', options, true);
+
+/**
+ * Finds libraries
+ */
+export const searchLibrariesInfiniteOptions = (options?: Options<SearchLibrariesData>) => {
+    const opts = infiniteQueryOptions<SearchLibrariesResponse, SearchLibrariesError, InfiniteData<SearchLibrariesResponse>, QueryKey<Options<SearchLibrariesData>>, string | Pick<QueryKey<Options<SearchLibrariesData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<SearchLibrariesData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    cursor: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await searchLibraries({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: searchLibrariesInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+/**
+ * Deletes a library. Its file moves to `library/.trash` on the server
+ */
+export const mutationDeleteLibrary = (options?: Partial<Options<DeleteLibraryData>>): UseMutationOptions<DeleteLibraryResponse, DeleteLibraryError, Options<DeleteLibraryData>> => {
+    const mutationOptions: UseMutationOptions<DeleteLibraryResponse, DeleteLibraryError, Options<DeleteLibraryData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteLibrary({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getLibraryQueryKey = (options: Options<GetLibraryData>) => createQueryKey('getLibrary', options);
+
+/**
+ * Gets a library
+ */
+export const queryGetLibrary = (options: Options<GetLibraryData>) => queryOptions<GetLibraryResponse, GetLibraryError, GetLibraryResponse, ReturnType<typeof getLibraryQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getLibrary({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getLibraryQueryKey(options)
+});
+
+/**
+ * Changes a library's name. What's absent stays the same
+ */
+export const mutationUpdateLibrary = (options?: Partial<Options<UpdateLibraryData>>): UseMutationOptions<UpdateLibraryResponse, UpdateLibraryError, Options<UpdateLibraryData>> => {
+    const mutationOptions: UseMutationOptions<UpdateLibraryResponse, UpdateLibraryError, Options<UpdateLibraryData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateLibrary({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Creates a library that starts as a copy of this one
+ */
+export const mutationForkLibrary = (options?: Partial<Options<ForkLibraryData>>): UseMutationOptions<ForkLibraryResponse, ForkLibraryError, Options<ForkLibraryData>> => {
+    const mutationOptions: UseMutationOptions<ForkLibraryResponse, ForkLibraryError, Options<ForkLibraryData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await forkLibrary({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Replaces everything in this library with a copy of what's in another
+ *
+ * It keeps its id and its name. What it was moves to `library/.trash` on the server.
+ */
+export const mutationReplaceLibrary = (options?: Partial<Options<ReplaceLibraryData>>): UseMutationOptions<ReplaceLibraryResponse, ReplaceLibraryError, Options<ReplaceLibraryData>> => {
+    const mutationOptions: UseMutationOptions<ReplaceLibraryResponse, ReplaceLibraryError, Options<ReplaceLibraryData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await replaceLibrary({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 export const getMeQueryKey = (options?: Options<GetMeData>) => createQueryKey('getMe', options);
 

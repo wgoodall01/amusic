@@ -1,4 +1,5 @@
 use crate::context::Permission;
+use crate::libraries::LibraryProblem;
 
 /// Why something couldn't be done. It knows nothing of HTTP: `api::error` picks the status codes.
 #[derive(Debug, thiserror::Error)]
@@ -24,6 +25,9 @@ pub enum Error {
 
     #[error("No such {0}")]
     NotFound(&'static str),
+
+    #[error(transparent)]
+    BadLibrary(LibraryProblem),
 
     #[error("Someone has that email already")]
     EmailTaken,
@@ -53,5 +57,6 @@ internal!(
     derepo::QueryError,
     derepo::SaveError,
     derepo::sqlite::Error,
-    derepo::sqlite::rusqlite::Error
+    derepo::sqlite::rusqlite::Error,
+    std::io::Error
 );

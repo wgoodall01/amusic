@@ -12,12 +12,13 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 | `repo/` | All the SQL, by table. Reads and writes, without any rules. |
 | `app.rs` | `App`, which lasts as long as the server: configuration, settings and databases. |
 | `context.rs` | `Ctx`, which lasts as long as a request: who is asking, and what they may do. |
+| `libraries.rs` | `Libraries`: the library files. The only code that adds, moves or removes one. |
 | `model.rs` | A struct for each table, and the ids. |
 | `error.rs` | `Error`, which services and repos return. `api/error.rs` turns it into a status code. |
 | `db.rs`, `page.rs`, `password.rs`, ... | Plumbing. |
 | `bin/` | `server`, `gen_openapi_spec`, and `container_init`, which is PID 1 in the container. |
 
-`migrations/` has the schema of `amusic.db`.
+`migrations/app` has the schema of `amusic.db`, and `migrations/library` that of a library.
 
 ## Services and repos
 
@@ -40,6 +41,9 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   wait for anyone.
 - `let (txn, ctx) = ctx.write_app().await?` writes to it, one at a time: the others wait. Dropping it
   undoes it, so finish with `txn.commit().await?`. It works wherever a read transaction does.
+- `ctx.read_library(id)` and `ctx.write_library(id)` do the same in a library, and give a `LibReadTxn` or
+  a `LibWriteTxn`. The types keep the two databases apart. There's no writing to both at once, so nothing
+  in `amusic.db` may depend on what's in a library.
 - Know which one you need at the start. SQLite can't reliably turn a read into a write: if anybody else
   has written meanwhile, it fails.
 - **A service function that only reads takes `&Ctx`, and one that writes takes `&mut Ctx`.** A write holds
@@ -57,14 +61,18 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - Table names are singular. Tables are `STRICT`, with constraints for whatever SQLite can check.
 - Ids are derepo's, with a tag for the kind of thing: `usr_...`, `api_...`.
 - Use derepo for simple reads and writes, and plain SQL through `txn.call` when a join is better.
-- To change the schema, add a file to `migrations/` and to the list in `db.rs`. Never edit one that has
+- To change a schema, add a file to its folder in `migrations/` and to the list in `db.rs`. Never edit one that has
   been released.
+- The files in `library/` are the list of libraries, and `amusic.db` has no record of them. If it refers
+  to one, by id, that library may be gone.
+- An id in a library is only unique there: a fork has the same ones. Always pair it with the library's.
 - Don't log or return a password, a session token or an API key. An API key is shown once, on creation.
 
 ## Endpoints
 
 - Resources are plural and in kebab case: `GET /{resources}/search`, `POST /{resources}`, and `GET`,
   `PATCH` and `DELETE /{resources}/{id}`. In a `PATCH`, what's absent stays the same.
+- What's in a library is under `/libraries/{library_id}/`.
 - Lists have pages with a cursor, never an offset, and are newest first. Use `PageRef` and `Paged`.
 - A field that says which variant something is, is called `kind`, not `type`.
 - Take `Ctx` as the first argument of a handler, so that a stranger learns nothing but "log in". A public

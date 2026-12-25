@@ -2,6 +2,8 @@ use crate::db::AppReadTxn;
 use crate::error::{Error, Result};
 use derepo::{ListBuilder, Model, QueryError};
 use serde::{Deserialize, Serialize};
+use std::fmt::Display;
+use std::str::FromStr;
 use utoipa::{IntoParams, ToSchema};
 
 /// Which page of a list to get. Lists are newest first.
@@ -16,34 +18,59 @@ pub struct PageRef {
     pub cursor: Option<String>,
 }
 
+const BAD_CURSOR: Error = Error::Invalid("cursor has to be the next_cursor of a page");
+
 fn default_limit() -> usize {
     50
 }
 
 impl PageRef {
+    /// A page of a list that isn't in a database. It has to be in order already, newest first.
+    pub fn of<T, I: Ord + FromStr + Display>(
+        self,
+        mut all: Vec<T>,
+        id: impl Fn(&T) -> I,
+    ) -> Result<Paged<T>> {
+        self.check()?;
+        if let Some(cursor) = self.cursor {
+            let cursor: I = cursor.parse().map_err(|_| BAD_CURSOR)?;
+            all.retain(|record| id(record) < cursor);
+        }
+        let more = all.len() > self.limit;
+        all.truncate(self.limit);
+        Ok(Paged {
+            next_cursor: all.last().filter(|_| more).map(|last| id(last).to_string()),
+            records: all,
+        })
+    }
+
     pub async fn get<T: Model + Send + 'static>(
         self,
         mut list: ListBuilder<T>,
         txn: &AppReadTxn,
     ) -> Result<Paged<T>> {
-        if !(1..=200).contains(&self.limit) {
-            return Err(Error::Invalid("limit has to be from 1 to 200"));
-        }
+        self.check()?;
         if let Some(cursor) = self.cursor {
             list = list.after(cursor);
         }
         let page = list.page_size(self.limit).execute(txn).await;
         let page = page.map_err(|error| match error {
             // derepo has no error of its own for this
-            QueryError::Deserialize(e) if e.starts_with("invalid cursor") => {
-                Error::Invalid("cursor has to be the next_cursor of a page")
-            }
+            QueryError::Deserialize(e) if e.starts_with("invalid cursor") => BAD_CURSOR,
             error => error.into(),
         })?;
         Ok(Paged {
             records: page.records,
             next_cursor: page.next_cursor,
         })
+    }
+
+    fn check(&self) -> Result<()> {
+        if (1..=200).contains(&self.limit) {
+            Ok(())
+        } else {
+            Err(Error::Invalid("limit has to be from 1 to 200"))
+        }
     }
 }
 

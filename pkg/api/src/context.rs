@@ -1,9 +1,9 @@
 //! Who is asking, for as long as one request.
 
 use crate::app::App;
-use crate::db::{AppReadTxn, AppWriteTxn};
+use crate::db::{AppReadTxn, AppWriteTxn, LibReadTxn, LibWriteTxn};
 use crate::error::{Error, Result};
-use crate::model::{ApiKeyId, PermissionSet, SessionId, UserId};
+use crate::model::{ApiKeyId, LibraryId, PermissionSet, SessionId, UserId};
 use crate::service;
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
@@ -110,6 +110,18 @@ impl Ctx {
     pub async fn write_app(&mut self) -> Result<(AppWriteTxn<'_>, &Ctx)> {
         let this = &*self;
         Ok((this.app.weird_write_app().await?, this))
+    }
+
+    /// Begins a transaction that reads a library, like `read_app`.
+    pub async fn read_library(&self, id: LibraryId) -> Result<LibReadTxn> {
+        self.app.libraries.get(id)?.read().await
+    }
+
+    /// Begins a transaction that writes to a library, like `write_app`. There can't be another
+    /// meanwhile, not even in `amusic.db`: two files can't be changed as one.
+    pub async fn write_library(&mut self, id: LibraryId) -> Result<(LibWriteTxn<'_>, &Ctx)> {
+        let this = &*self;
+        Ok((this.app.libraries.get(id)?.write().await?, this))
     }
 
     pub fn principal(&self) -> Principal {

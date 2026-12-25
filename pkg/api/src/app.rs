@@ -1,6 +1,7 @@
 use crate::config::Config;
 use crate::db::{AppDb, AppReadTxn, AppWriteTxn};
 use crate::error::Result;
+use crate::libraries::Libraries;
 use crate::repo;
 use anyhow::Context;
 use serde::de::DeserializeOwned;
@@ -9,14 +10,20 @@ use std::sync::Arc;
 /// What lasts as long as the server does: its configuration and its databases.
 pub struct App {
     pub config: Config,
+    pub libraries: Arc<Libraries>,
     app_db: AppDb,
 }
 
 impl App {
-    /// Opens the database, and creates it the first time.
+    /// Opens the databases, and creates `amusic.db` the first time.
     pub async fn new(config: Config) -> anyhow::Result<Arc<Self>> {
-        let app_db = AppDb::open(&config.app_dir).await?;
-        Ok(Arc::new(Self { config, app_db }))
+        let app_db = AppDb::open(config.app_dir.join("amusic.db")).await?;
+        let libraries = Libraries::open(config.app_dir.join("library")).await?;
+        Ok(Arc::new(Self {
+            config,
+            libraries,
+            app_db,
+        }))
     }
 
     /// Weird: for before anybody has logged in. Otherwise use `Ctx::read_app`.

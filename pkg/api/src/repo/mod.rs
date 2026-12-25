@@ -6,6 +6,7 @@
 
 pub mod api_key;
 pub mod config;
+pub mod library;
 pub mod permission;
 pub mod session;
 pub mod user;

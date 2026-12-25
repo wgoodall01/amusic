@@ -1,10 +1,12 @@
 use super::api_key::{self, CreateApiKey};
+use super::library::{self, CreateLibrary, ForkLibrary, LibraryInfo, ReplaceLibrary};
 use super::user::{self, CreateUser, FirstTimeSetup, UpdateUser};
 use crate::app::App;
 use crate::context::{Ctx, Permission, Principal};
-use crate::db::AppReadTxn;
+use crate::db::{AppReadTxn, LibReadTxn};
 use crate::error::Error;
-use crate::model::{ApiKeyId, PermissionSet, UserId};
+use crate::libraries::LibraryProblem;
+use crate::model::{ApiKeyId, LibraryId, PermissionSet, UserId};
 use crate::page::PageRef;
 use crate::repo;
 
@@ -238,4 +240,238 @@ async fn first_time_setup_is_only_the_first_time() {
     user::create(bob(NONE), &mut Ctx::test(&app)).await.unwrap();
     assert!(!user::needs_first_time_setup(&app).await.unwrap());
     fails!(Error::AlreadySetUp, user::first_time_setup(ada(), &app));
+}
+
+async fn new_library(name: &str, ctx: &mut Ctx) -> LibraryId {
+    let input = CreateLibrary { name: name.into() };
+    library::create(input, ctx).await.unwrap().id
+}
+
+async fn fork(id: LibraryId, ctx: &mut Ctx) -> LibraryId {
+    let input = ForkLibrary {
+        name: "Fork".into(),
+    };
+    library::fork(id, input, ctx).await.unwrap().id
+}
+
+async fn all_libraries(ctx: &Ctx) -> Vec<LibraryInfo> {
+    let found = library::search("".into(), first_page(), ctx).await;
+    found.unwrap().records
+}
+
+/// Adds a composition, without anything that would come with it.
+async fn add_comp(library: LibraryId, name: &str, ctx: &mut Ctx) {
+    let (txn, _) = ctx.write_library(library).await.unwrap();
+    let sql = "INSERT INTO comp(id, name) VALUES ('cmp_' || ?1, ?1)";
+    let name = name.to_string();
+    txn.call(move |conn| conn.execute(sql, [name]))
+        .await
+        .unwrap();
+    txn.commit().await.unwrap();
+}
+
+async fn comps_in(txn: &LibReadTxn) -> String {
+    let sql = "SELECT coalesce(group_concat(name, ' ' ORDER BY name), '') FROM comp";
+    let names = txn.call(move |conn| conn.query_row(sql, [], |row| row.get(0)));
+    names.await.unwrap()
+}
+
+async fn comps(library: LibraryId, ctx: &Ctx) -> String {
+    comps_in(&ctx.read_library(library).await.unwrap()).await
+}
+
+#[tokio::test]
+async fn a_fork_is_independent() {
+    let (app, dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let main = new_library(" Main ", &mut ctx).await;
+    add_comp(main, "a", &mut ctx).await; // Still in the -wal file
+    let copy = fork(main, &mut ctx).await;
+    add_comp(main, "b", &mut ctx).await;
+    add_comp(copy, "c", &mut ctx).await;
+    assert_eq!(comps(main, &ctx).await, "a b");
+    assert_eq!(comps(copy, &ctx).await, "a c");
+
+    let all = all_libraries(&ctx).await;
+    assert_eq!([all[0].id, all[1].id], [copy, main]);
+    let (copy, main_info) = (all[0].library.as_ref(), all[1].library.as_ref());
+    assert_eq!(copy.unwrap().forked_from, Some(main));
+    assert_eq!(main_info.unwrap().name, "Main");
+    assert_eq!(main_info.unwrap().forked_from, None);
+
+    // No drafts are left, and it's all there after a restart
+    let files = std::fs::read_dir(dir.path().join("library")).unwrap();
+    let mut files = files.map(|file| file.unwrap().file_name().into_string().unwrap());
+    assert!(files.all(|name| name.starts_with("lib_")));
+    let app = App::new(app.config.clone()).await.unwrap();
+    assert_eq!(comps(main, &Ctx::test(&app)).await, "a b");
+}
+
+#[tokio::test]
+async fn replacing_keeps_the_id_and_the_name() {
+    let (app, dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let main = new_library("Main", &mut ctx).await;
+    add_comp(main, "a", &mut ctx).await;
+    let copy = fork(main, &mut ctx).await;
+    add_comp(main, "old", &mut ctx).await;
+    add_comp(copy, "new", &mut ctx).await;
+
+    let with = |source| ReplaceLibrary { source };
+    let nowhere = LibraryId::new();
+    fails!(
+        Error::Invalid(_),
+        library::replace_with(main, with(main), &mut ctx)
+    );
+    fails!(
+        Error::NotFound(_),
+        library::replace_with(main, with(nowhere), &mut ctx),
+        library::replace_with(nowhere, with(main), &mut ctx)
+    );
+    assert_eq!(comps(main, &ctx).await, "a old");
+
+    let before = library::get(main, &ctx).await.unwrap().library;
+    let reading = ctx.read_library(main).await.unwrap();
+    assert_eq!(comps_in(&reading).await, "a old");
+    let after = library::replace_with(main, with(copy), &mut ctx).await;
+    assert_eq!(after.unwrap().library, before);
+    assert_eq!(comps(main, &ctx).await, "a new");
+    // One that had begun carries on
+    assert_eq!(comps_in(&reading).await, "a old");
+    drop(reading);
+    // They're separate
+    add_comp(main, "z", &mut ctx).await;
+    assert_eq!(comps(copy, &ctx).await, "a new");
+
+    // Moving the old one back from the trash undoes it
+    let file = format!("{main}.db");
+    let folder = dir.path().join("library");
+    let trash = std::fs::read_dir(folder.join(".trash")).unwrap();
+    let trash: Vec<_> = trash.map(|dir| dir.unwrap().path()).collect();
+    library::delete(main, &mut ctx).await.unwrap();
+    fails!(Error::NotFound(_), library::get(main, &ctx));
+    for name in [file.clone(), format!("{file}-wal")] {
+        let _ = std::fs::rename(trash[0].join(&name), folder.join(&name));
+    }
+    library::refresh(&mut ctx).await.unwrap();
+    assert_eq!(comps(main, &ctx).await, "a old");
+}
+
+#[tokio::test]
+async fn a_bad_library_doesnt_spoil_the_others() {
+    use LibraryProblem::*;
+    let (app, dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let folder = dir.path().join("library");
+    let good = new_library("Good", &mut ctx).await;
+    add_comp(good, "a", &mut ctx).await;
+
+    let ids: Vec<_> = (0..6).map(|_| LibraryId::new()).collect();
+    let file = |i: usize| folder.join(format!("{}.db", ids[i]));
+    let make = |i: usize, sql: &str| {
+        let conn = derepo::sqlite::rusqlite::Connection::open(file(i)).unwrap();
+        conn.execute_batch(sql).unwrap();
+    };
+    std::fs::write(file(0), "not a database at all, whatever its name says").unwrap();
+    std::fs::write(file(1), "").unwrap();
+    make(2, "CREATE TABLE cat (name TEXT)");
+    make(3, "PRAGMA application_id = 0x616D7502");
+    make(
+        4,
+        "PRAGMA application_id = 0x616D7501; PRAGMA user_version = 99",
+    );
+    // Says that it's ready, but has nothing in it
+    make(
+        5,
+        "PRAGMA application_id = 0x616D7501; PRAGMA user_version = 1",
+    );
+    // These aren't named after a library
+    std::fs::write(folder.join("notes.txt"), "").unwrap();
+    let shouting = LibraryId::new().to_string().to_uppercase();
+    std::fs::write(folder.join(format!("{shouting}.db")), "").unwrap();
+    library::refresh(&mut ctx).await.unwrap();
+
+    let all = all_libraries(&ctx).await;
+    assert_eq!(all.len(), 7);
+    let expected = [Damaged, NotALibrary, NotALibrary, Newer, Newer, Damaged];
+    for (id, problem) in ids.iter().zip(expected) {
+        let info = all.iter().find(|info| info.id == *id).unwrap();
+        assert_eq!(info.problem, Some(problem));
+        assert!(info.library.is_none());
+    }
+    // It isn't ours, so it's untouched
+    let cats = std::fs::read(file(2)).unwrap();
+    assert!(!cats.windows(4).any(|bytes| bytes == b"amu\x01"));
+
+    assert_eq!(comps(good, &ctx).await, "a");
+    fails!(
+        Error::BadLibrary(Damaged),
+        ctx.read_library(ids[0]),
+        library::fork(ids[0], ForkLibrary { name: "x".into() }, &mut ctx)
+    );
+
+    // Two ways to be rid of it
+    let source = ReplaceLibrary { source: good };
+    let repaired = library::replace_with(ids[0], source, &mut ctx).await;
+    assert_eq!(repaired.unwrap().library.unwrap().name, "Good");
+    assert_eq!(comps(ids[0], &ctx).await, "a");
+    library::delete(ids[1], &mut ctx).await.unwrap();
+    assert_eq!(all_libraries(&ctx).await.len(), 6);
+}
+
+#[tokio::test]
+async fn only_admins_manage_libraries() {
+    let (app, _dir) = App::test().await;
+    let id = new_library("Main", &mut Ctx::test(&app)).await;
+    let user = Principal::User(UserId::new());
+    let name = || "x".to_string();
+
+    let everything_else = PermissionSet {
+        admin: false,
+        ..PermissionSet::ADMIN
+    };
+    let mut ctx = Ctx::test_as(&app, user, everything_else);
+    assert_eq!(all_libraries(&ctx).await.len(), 1);
+    fails!(
+        Error::Forbidden(Permission::Admin),
+        library::create(CreateLibrary { name: name() }, &mut ctx),
+        library::fork(id, ForkLibrary { name: name() }, &mut ctx),
+        library::replace_with(id, ReplaceLibrary { source: id }, &mut ctx),
+        library::update(id, Default::default(), &mut ctx)
+    );
+    fails!(
+        Error::Forbidden(Permission::Admin),
+        library::delete(id, &mut ctx),
+        library::refresh(&mut ctx)
+    );
+
+    let ctx = Ctx::test_as(&app, user, NONE);
+    fails!(Error::Forbidden(Permission::Read), library::get(id, &ctx));
+    fails!(
+        Error::Forbidden(Permission::Read),
+        library::search("".into(), first_page(), &ctx)
+    );
+}
+
+/// The schema has triggers that the version of SQLite we build with has to accept.
+#[tokio::test]
+async fn a_library_can_be_tagged() {
+    let (app, _dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let id = new_library("Main", &mut ctx).await;
+    add_comp(id, "a", &mut ctx).await;
+    let (txn, _) = ctx.write_library(id).await.unwrap();
+    let sql = "INSERT INTO tag(id, kind, name) VALUES
+           ('tag_symphony', 'type', 'symphony'), ('tag_classical', 'genre', 'classical');
+         INSERT INTO tag_implies VALUES ('tag_symphony', 'tag_classical');
+         INSERT INTO tagging(node_id, tag_id) VALUES ('cmp_a', 'tag_classical');
+         INSERT INTO tagging(node_id, tag_id) VALUES ('cmp_a', 'tag_symphony');";
+    txn.call(move |conn| conn.execute_batch(sql)).await.unwrap();
+    // The narrower one replaces the broader, and rules it out
+    let count = "SELECT count(*) FROM tagging";
+    let count = txn.call(move |conn| conn.query_row(count, [], |row| row.get::<_, i64>(0)));
+    assert_eq!(count.await.unwrap(), 1);
+    let sql = "INSERT INTO tagging(node_id, tag_id) VALUES ('cmp_a', 'tag_classical')";
+    let error = txn.call(move |conn| conn.execute(sql, [])).await;
+    assert!(error.unwrap_err().to_string().contains("already tagged"));
 }

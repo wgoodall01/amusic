@@ -10,6 +10,7 @@ just starting: so far, it has users and logins, but no music.
 | [`pkg/web`](pkg/web) | The web app: TanStack Start, built to static files. |
 | [`prototype`](prototype/README.md) | The design, the schema, and the scripts that made the first library. |
 | `data` | Scratch data. Not in git: it holds somebody's library. |
+| `_data` | What `make dev` uses: `_data/app` and `_data/media`, like `/data` in the container. Not in git either. |
 
 ## Development
 
@@ -19,6 +20,7 @@ Install [mise](https://mise.jdx.dev), which gets every other tool at the right v
 mise install
 make dev                                     # http://localhost:3000, and the API's docs at /api/docs
 make dev MEDIA_DIR=/Volumes/Music/AJGiTunes  # with real music
+make dev HOST=::                             # for other devices on the network too
 make lint test e2e                           # e2e is in a headless browser
 make e2e-docker                              # builds the container, and tests that
 ```
@@ -70,12 +72,34 @@ setup, and authenticating itself.
 ## Data
 
 - `/data/app/amusic.db` holds users, API keys, permissions and settings. Its tables are in
-  [`pkg/api/migrations`](pkg/api/migrations), and the server upgrades it when it starts.
-- `/data/app/library/SLUG.db` will hold each library, whose slug is its name in URLs. The files in the
-  folder are the list of libraries. Nothing makes them yet.
+  [`pkg/api/migrations/app`](pkg/api/migrations/app), and the server upgrades it when it starts.
+- `/data/app/library/lib_ID.db` is a library, with everything in it. Its tables are in
+  [`pkg/api/migrations/library`](pkg/api/migrations/library).
 
 The database code uses [derepo](https://crates.io/crates/derepo), with plain SQL where a join is
 better. Ids are derepo's, such as `usr_` and 26 characters, and sort by when they were made.
+
+### Libraries
+
+The files in `library/` are the list of libraries, and there's no other. The name of the file is the
+library's id, and what people call it is inside. So a library can be backed up, moved to another server
+or removed as a file, with the server stopped. If the server is running, an admin has to tell it to look
+again, with `POST /api/v1/libraries/refresh`. To copy one while the server is running, fork it: some of
+its latest changes may still be in the `-wal` file beside it.
+
+- **Fork** makes a new library that starts as a copy of another.
+- **Replace with** puts a copy of another library in place of this one, which keeps its id and name. So
+  you can try something in a fork, and then replace the original with it.
+- **Delete** moves the file to `library/.trash/`, in a folder with the time. Replacing does the same with
+  what was there before. To undo it, move what's in that folder back and refresh. Nothing empties the
+  trash.
+
+A fork keeps the ids of its compositions, recordings and so on, so an id means something only together
+with its library's. In the API, everything in a library is under `/api/v1/libraries/{library_id}/`.
+
+SQLite's `application_id` says that a file is ours: the letters `amu`, and then a byte for the version of
+the format, which is 1. A file that isn't ours, is damaged, or is from a newer amusic is listed with that
+problem, and the other libraries work as usual.
 
 ## Logins
 

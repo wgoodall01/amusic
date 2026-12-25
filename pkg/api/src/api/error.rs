@@ -42,7 +42,9 @@ impl From<Error> for ApiError {
             | Error::NotYourApiKey
             | Error::WrongPassword => StatusCode::FORBIDDEN,
             Error::NotFound(_) => StatusCode::NOT_FOUND,
-            Error::EmailTaken | Error::LastAdmin | Error::AlreadySetUp => StatusCode::CONFLICT,
+            Error::BadLibrary(_) | Error::EmailTaken | Error::LastAdmin | Error::AlreadySetUp => {
+                StatusCode::CONFLICT
+            }
             Error::Internal(error) => {
                 tracing::error!(error = format!("{error:#}"), "request failed");
                 return Self::new(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error");

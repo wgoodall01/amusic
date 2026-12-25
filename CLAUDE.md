@@ -10,8 +10,8 @@ home server. [README.md](README.md) says how to run it, and how logins and data 
 - [`prototype`](prototype/README.md): the design of the metadata and the queries, with the Python scripts
   that proved it. Read this before working on compositions, recordings, tags or queries.
 
-`data` is scratch space, and holds somebody's real library. It's not in git: never commit anything from
-it, and ask before deleting any of it.
+`data` is scratch space, and `_data` is what `make dev` uses. Both hold somebody's real library. They're
+not in git: never commit anything from them, and ask before deleting any of it.
 
 ## Code style
 
@@ -37,7 +37,7 @@ Everything runs from the root, with `make`:
 | | |
 |---|---|
 | `make build` | Builds the API and the web app. One of them: `build-api`, `build-web` |
-| `make dev` | Runs both, on http://localhost:3000, and reloads the web app as it changes |
+| `make dev` | Runs both, on http://localhost:3000, and reloads the web app as it changes. `HOST=::` lets other devices in |
 | `make lint` | Everything below, changing nothing. One of them: `lint-api`, `lint-web`, `lint-scripts` |
 | | Rust: `rustfmt`, and `clippy` with warnings as errors |
 | | TypeScript: `oxfmt`, `oxlint` and `tsc` |

@@ -30,6 +30,7 @@ document, the schema, and prototype scripts in Python:
 | [`merge_batches.py`](merge_batches.py) | Makes one batch of theirs, with everything in it once. |
 | [`import_batch.py`](import_batch.py), [`batch_yaml.py`](batch_yaml.py) | Checks a batch of metadata, and imports it. |
 | [`import_media.py`](import_media.py) | Fills in the hashes, fingerprint, ids and ffprobe report of every file in the library. |
+| [`to_library.py`](to_library.py) | Turns `library.db` into a library for the app, with the app's kind of ids. |
 | [`musicbrainz.py`](musicbrainz.py), [`lookup.py`](lookup.py) | Loads a MusicBrainz dump into DuckDB, and looks things up in it. |
 | [`mbids.py`](mbids.py) | Finds songs in MusicBrainz by the ids in their files. |
 | [`bench.py`](bench.py) | Times queries on a fake library of 100,000 tracks, and checks every result. |
@@ -49,6 +50,7 @@ uv run prototype/mbids.py data/batches/messiaen.songs.jsonl
 uv run prototype/lookup.py work "L'Ascension" Messiaen
 uv run prototype/import_batch.py data/batches/messiaen                # a dry run. --yes imports it
 uv run prototype/import_media.py                                      # after an import: 919 files take 40 s
+uv run prototype/to_library.py data/library.db _data/app/library "My music"
 
 # A whole library: describe, merge, import
 uv run prototype/describe.py split data/batches/all.songs.jsonl data/runs/all

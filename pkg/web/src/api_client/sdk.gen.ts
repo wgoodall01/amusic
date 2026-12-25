@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateSessionData, CreateSessionErrors, CreateSessionResponses, CreateUserData, CreateUserErrors, CreateUserResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, FirstTimeSetupData, FirstTimeSetupErrors, FirstTimeSetupResponses, GetApiKeyData, GetApiKeyErrors, GetApiKeyResponses, GetAuthMetadataData, GetAuthMetadataErrors, GetAuthMetadataResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetMeData, GetMeErrors, GetMeResponses, GetUserData, GetUserErrors, GetUserResponses, GetVersionData, GetVersionResponses, SearchApiKeysData, SearchApiKeysErrors, SearchApiKeysResponses, SearchUsersData, SearchUsersErrors, SearchUsersResponses, SetMyPasswordData, SetMyPasswordErrors, SetMyPasswordResponses, UpdateApiKeyData, UpdateApiKeyErrors, UpdateApiKeyResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses } from './types.gen';
+import type { CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateLibraryData, CreateLibraryErrors, CreateLibraryResponses, CreateSessionData, CreateSessionErrors, CreateSessionResponses, CreateUserData, CreateUserErrors, CreateUserResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteLibraryData, DeleteLibraryErrors, DeleteLibraryResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, FirstTimeSetupData, FirstTimeSetupErrors, FirstTimeSetupResponses, ForkLibraryData, ForkLibraryErrors, ForkLibraryResponses, GetApiKeyData, GetApiKeyErrors, GetApiKeyResponses, GetAuthMetadataData, GetAuthMetadataErrors, GetAuthMetadataResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetLibraryData, GetLibraryErrors, GetLibraryResponses, GetMeData, GetMeErrors, GetMeResponses, GetUserData, GetUserErrors, GetUserResponses, GetVersionData, GetVersionResponses, RefreshLibrariesData, RefreshLibrariesErrors, RefreshLibrariesResponses, ReplaceLibraryData, ReplaceLibraryErrors, ReplaceLibraryResponses, SearchApiKeysData, SearchApiKeysErrors, SearchApiKeysResponses, SearchLibrariesData, SearchLibrariesErrors, SearchLibrariesResponses, SearchUsersData, SearchUsersErrors, SearchUsersResponses, SetMyPasswordData, SetMyPasswordErrors, SetMyPasswordResponses, UpdateApiKeyData, UpdateApiKeyErrors, UpdateApiKeyResponses, UpdateLibraryData, UpdateLibraryErrors, UpdateLibraryResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -115,6 +115,96 @@ export const updateApiKey = <ThrowOnError extends boolean = false>(options: Opti
  * Whether the server has what it needs to work
  */
 export const getHealth = <ThrowOnError extends boolean = false>(options?: Options<GetHealthData, ThrowOnError>): RequestResult<GetHealthResponses, GetHealthErrors, ThrowOnError> => (options?.client ?? client).get<GetHealthResponses, GetHealthErrors, ThrowOnError>({ url: '/api/v1/health', ...options });
+
+/**
+ * Creates an empty library
+ */
+export const createLibrary = <ThrowOnError extends boolean = false>(options: Options<CreateLibraryData, ThrowOnError>): RequestResult<CreateLibraryResponses, CreateLibraryErrors, ThrowOnError> => (options.client ?? client).post<CreateLibraryResponses, CreateLibraryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/libraries',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Looks at the library files again, after changing them by hand
+ */
+export const refreshLibraries = <ThrowOnError extends boolean = false>(options?: Options<RefreshLibrariesData, ThrowOnError>): RequestResult<RefreshLibrariesResponses, RefreshLibrariesErrors, ThrowOnError> => (options?.client ?? client).post<RefreshLibrariesResponses, RefreshLibrariesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/libraries/refresh',
+    ...options
+});
+
+/**
+ * Finds libraries
+ */
+export const searchLibraries = <ThrowOnError extends boolean = false>(options?: Options<SearchLibrariesData, ThrowOnError>): RequestResult<SearchLibrariesResponses, SearchLibrariesErrors, ThrowOnError> => (options?.client ?? client).get<SearchLibrariesResponses, SearchLibrariesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/libraries/search',
+    ...options
+});
+
+/**
+ * Deletes a library. Its file moves to `library/.trash` on the server
+ */
+export const deleteLibrary = <ThrowOnError extends boolean = false>(options: Options<DeleteLibraryData, ThrowOnError>): RequestResult<DeleteLibraryResponses, DeleteLibraryErrors, ThrowOnError> => (options.client ?? client).delete<DeleteLibraryResponses, DeleteLibraryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/libraries/{library_id}',
+    ...options
+});
+
+/**
+ * Gets a library
+ */
+export const getLibrary = <ThrowOnError extends boolean = false>(options: Options<GetLibraryData, ThrowOnError>): RequestResult<GetLibraryResponses, GetLibraryErrors, ThrowOnError> => (options.client ?? client).get<GetLibraryResponses, GetLibraryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/libraries/{library_id}',
+    ...options
+});
+
+/**
+ * Changes a library's name. What's absent stays the same
+ */
+export const updateLibrary = <ThrowOnError extends boolean = false>(options: Options<UpdateLibraryData, ThrowOnError>): RequestResult<UpdateLibraryResponses, UpdateLibraryErrors, ThrowOnError> => (options.client ?? client).patch<UpdateLibraryResponses, UpdateLibraryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/libraries/{library_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Creates a library that starts as a copy of this one
+ */
+export const forkLibrary = <ThrowOnError extends boolean = false>(options: Options<ForkLibraryData, ThrowOnError>): RequestResult<ForkLibraryResponses, ForkLibraryErrors, ThrowOnError> => (options.client ?? client).post<ForkLibraryResponses, ForkLibraryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/libraries/{library_id}/fork',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Replaces everything in this library with a copy of what's in another
+ *
+ * It keeps its id and its name. What it was moves to `library/.trash` on the server.
+ */
+export const replaceLibrary = <ThrowOnError extends boolean = false>(options: Options<ReplaceLibraryData, ThrowOnError>): RequestResult<ReplaceLibraryResponses, ReplaceLibraryErrors, ThrowOnError> => (options.client ?? client).post<ReplaceLibraryResponses, ReplaceLibraryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/libraries/{library_id}/replace-with',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Who you are, and what you may do

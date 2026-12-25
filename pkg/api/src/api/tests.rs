@@ -562,3 +562,50 @@ async fn lists_have_pages() {
         server.fails(400, "GET", &path, &admin, Value::Null).await;
     }
 }
+
+#[tokio::test]
+async fn admins_manage_libraries() {
+    let (server, admin) = Server::with_admin().await;
+    let ok = async |method, path: &str, body| server.ok(method, path, &admin, body).await;
+    let mut ids = Vec::new();
+    for name in ["One", "Two", "Three"] {
+        let library = ok("POST", "/libraries", json!({"name": name})).await;
+        assert_eq!(library["library"]["name"], name);
+        assert_eq!(library["problem"], Value::Null);
+        ids.push(library["id"].as_str().unwrap().to_string());
+    }
+    let one = format!("/libraries/{}", ids[0]);
+    let renamed = ok("PATCH", &one, json!({"name": "First"})).await;
+    assert_eq!(renamed["library"]["name"], "First");
+    assert_eq!(ok("GET", &one, Value::Null).await, renamed);
+
+    let first = ok("GET", "/libraries/search?limit=2", Value::Null).await;
+    assert_eq!(first["records"][0]["id"], ids[2]);
+    assert_eq!(first["records"].as_array().unwrap().len(), 2);
+    let next = first["next_cursor"].as_str().unwrap();
+    let next = format!("/libraries/search?limit=2&cursor={next}");
+    let last = ok("GET", &next, Value::Null).await;
+    assert_eq!(last["records"], json!([renamed]));
+    assert_eq!(last["next_cursor"], Value::Null);
+    let found = ok("GET", "/libraries/search?q=THR", Value::Null).await;
+    assert_eq!(found["records"][0]["id"], ids[2]);
+    assert_eq!(found["records"].as_array().unwrap().len(), 1);
+
+    let fork = ok("POST", &format!("{one}/fork"), json!({"name": "Fork"})).await;
+    assert_eq!(fork["library"]["forked_from"], ids[0]);
+    let source = json!({"source": fork["id"]});
+    let replaced = ok("POST", &format!("{one}/replace-with"), source).await;
+    assert_eq!(replaced, renamed);
+    ok("POST", "/libraries/refresh", Value::Null).await;
+    ok("DELETE", &one, Value::Null).await;
+
+    let fails = async |code, method, path: &str, body| {
+        server.fails(code, method, path, &admin, body).await;
+    };
+    fails(404, "GET", &one, Value::Null).await;
+    fails(404, "DELETE", &one, Value::Null).await;
+    fails(404, "GET", "/libraries/..%2Famusic", Value::Null).await;
+    fails(400, "POST", "/libraries", json!({"name": " "})).await;
+    fails(400, "GET", "/libraries/search?cursor=x", Value::Null).await;
+    fails(400, "GET", "/libraries/search?limit=0", Value::Null).await;
+}

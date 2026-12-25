@@ -36,6 +36,10 @@ export type CreateApiKey = {
     permission: Permission;
 };
 
+export type CreateLibrary = {
+    name: string;
+};
+
 export type CreateSession = {
     email: string;
     password: string;
@@ -69,6 +73,13 @@ export type FirstTimeSetup = {
     password: string;
 };
 
+export type ForkLibrary = {
+    /**
+     * The name of the new library.
+     */
+    name: string;
+};
+
 export type Health = {
     /**
      * Whether the folder for the library can be written to.
@@ -85,6 +96,28 @@ export type Health = {
 };
 
 export type HealthStatus = 'healthy' | 'unhealthy';
+
+/**
+ * What a library says about itself. Its id is the name of its file.
+ */
+export type Library = {
+    created_at: string;
+    forked_from: null | LibraryId;
+    name: string;
+};
+
+export type LibraryId = string;
+
+export type LibraryInfo = {
+    id: LibraryId;
+    library: null | Library;
+    problem: null | LibraryProblem;
+};
+
+/**
+ * Why a library can't be used.
+ */
+export type LibraryProblem = 'not_a_library' | 'newer' | 'damaged';
 
 /**
  * Who is asking.
@@ -129,6 +162,18 @@ export type PagedApiKeyInfo = {
     }>;
 };
 
+export type PagedLibraryInfo = {
+    /**
+     * Null on the last page.
+     */
+    next_cursor: string | null;
+    records: Array<{
+        id: LibraryId;
+        library: null | Library;
+        problem: null | LibraryProblem;
+    }>;
+};
+
 export type PagedUserInfo = {
     /**
      * Null on the last page.
@@ -166,6 +211,13 @@ export type Permission = {
 
 export type PrincipalKind = 'user' | 'api_key';
 
+export type ReplaceLibrary = {
+    /**
+     * The library to copy, which stays as it is.
+     */
+    source: LibraryId;
+};
+
 export type SetMyPassword = {
     current_password: string;
     new_password: string;
@@ -174,6 +226,10 @@ export type SetMyPassword = {
 export type UpdateApiKey = {
     name?: string | null;
     permission?: null | Permission;
+};
+
+export type UpdateLibrary = {
+    name?: string | null;
 };
 
 export type UpdateUser = {
@@ -419,6 +475,181 @@ export type GetHealthResponses = {
 };
 
 export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
+
+export type CreateLibraryData = {
+    body: CreateLibrary;
+    path?: never;
+    query?: never;
+    url: '/api/v1/libraries';
+};
+
+export type CreateLibraryErrors = {
+    default: ErrorResponse;
+};
+
+export type CreateLibraryError = CreateLibraryErrors[keyof CreateLibraryErrors];
+
+export type CreateLibraryResponses = {
+    200: LibraryInfo;
+};
+
+export type CreateLibraryResponse = CreateLibraryResponses[keyof CreateLibraryResponses];
+
+export type RefreshLibrariesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/libraries/refresh';
+};
+
+export type RefreshLibrariesErrors = {
+    default: ErrorResponse;
+};
+
+export type RefreshLibrariesError = RefreshLibrariesErrors[keyof RefreshLibrariesErrors];
+
+export type RefreshLibrariesResponses = {
+    204: void;
+};
+
+export type RefreshLibrariesResponse = RefreshLibrariesResponses[keyof RefreshLibrariesResponses];
+
+export type SearchLibrariesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Part of a name. Without it, every library, including those that can't be read.
+         */
+        q?: string;
+        /**
+         * How many records to get, at most.
+         */
+        limit?: number;
+        /**
+         * The `next_cursor` of the page before. Without it, this is the first page.
+         */
+        cursor?: string;
+    };
+    url: '/api/v1/libraries/search';
+};
+
+export type SearchLibrariesErrors = {
+    default: ErrorResponse;
+};
+
+export type SearchLibrariesError = SearchLibrariesErrors[keyof SearchLibrariesErrors];
+
+export type SearchLibrariesResponses = {
+    200: PagedLibraryInfo;
+};
+
+export type SearchLibrariesResponse = SearchLibrariesResponses[keyof SearchLibrariesResponses];
+
+export type DeleteLibraryData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+    };
+    query?: never;
+    url: '/api/v1/libraries/{library_id}';
+};
+
+export type DeleteLibraryErrors = {
+    default: ErrorResponse;
+};
+
+export type DeleteLibraryError = DeleteLibraryErrors[keyof DeleteLibraryErrors];
+
+export type DeleteLibraryResponses = {
+    204: void;
+};
+
+export type DeleteLibraryResponse = DeleteLibraryResponses[keyof DeleteLibraryResponses];
+
+export type GetLibraryData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+    };
+    query?: never;
+    url: '/api/v1/libraries/{library_id}';
+};
+
+export type GetLibraryErrors = {
+    default: ErrorResponse;
+};
+
+export type GetLibraryError = GetLibraryErrors[keyof GetLibraryErrors];
+
+export type GetLibraryResponses = {
+    200: LibraryInfo;
+};
+
+export type GetLibraryResponse = GetLibraryResponses[keyof GetLibraryResponses];
+
+export type UpdateLibraryData = {
+    body: UpdateLibrary;
+    path: {
+        library_id: LibraryId;
+    };
+    query?: never;
+    url: '/api/v1/libraries/{library_id}';
+};
+
+export type UpdateLibraryErrors = {
+    default: ErrorResponse;
+};
+
+export type UpdateLibraryError = UpdateLibraryErrors[keyof UpdateLibraryErrors];
+
+export type UpdateLibraryResponses = {
+    200: LibraryInfo;
+};
+
+export type UpdateLibraryResponse = UpdateLibraryResponses[keyof UpdateLibraryResponses];
+
+export type ForkLibraryData = {
+    body: ForkLibrary;
+    path: {
+        library_id: LibraryId;
+    };
+    query?: never;
+    url: '/api/v1/libraries/{library_id}/fork';
+};
+
+export type ForkLibraryErrors = {
+    default: ErrorResponse;
+};
+
+export type ForkLibraryError = ForkLibraryErrors[keyof ForkLibraryErrors];
+
+export type ForkLibraryResponses = {
+    200: LibraryInfo;
+};
+
+export type ForkLibraryResponse = ForkLibraryResponses[keyof ForkLibraryResponses];
+
+export type ReplaceLibraryData = {
+    body: ReplaceLibrary;
+    path: {
+        library_id: LibraryId;
+    };
+    query?: never;
+    url: '/api/v1/libraries/{library_id}/replace-with';
+};
+
+export type ReplaceLibraryErrors = {
+    default: ErrorResponse;
+};
+
+export type ReplaceLibraryError = ReplaceLibraryErrors[keyof ReplaceLibraryErrors];
+
+export type ReplaceLibraryResponses = {
+    200: LibraryInfo;
+};
+
+export type ReplaceLibraryResponse = ReplaceLibraryResponses[keyof ReplaceLibraryResponses];
 
 export type GetMeData = {
     body?: never;

@@ -1,4 +1,5 @@
 /data/
+/_data/
 /target/
 node_modules/
 dist/
