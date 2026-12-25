@@ -669,6 +669,53 @@ async fn a_part_says_what_it_is_part_of() {
 }
 
 #[tokio::test]
+async fn a_work_has_all_its_parts_and_how_they_differ() {
+    let (app, _dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let library = with_music(&mut ctx).await;
+    let (txn, _) = ctx.write_library(library).await.unwrap();
+    // The Largo repeats the work's composer and type. Its first part has another composer, and the
+    // part of that has the work's composer again.
+    let sql = "
+        INSERT INTO comp VALUES ('cmp_#6', 'cmp_#2', 1, 'b', NULL), ('cmp_#7', 'cmp_#2', 0, 'a', NULL),
+          ('cmp_#8', 'cmp_#7', 0, 'aa', NULL);
+        INSERT INTO tagging VALUES ('cmp_#2', 'atr_#1', 'tag_#1', NULL, NULL),
+          ('cmp_#2', NULL, 'tag_#2', NULL, NULL), ('cmp_#2', 'atr_#2', NULL, 'Going Home', NULL),
+          ('cmp_#7', 'atr_#1', 'tag_#4', NULL, NULL), ('cmp_#7', NULL, 'tag_#5', NULL, NULL),
+          ('cmp_#8', 'atr_#1', 'tag_#1', NULL, NULL), ('cmp_#8', NULL, 'tag_#5', NULL, NULL),
+          ('cmp_#6', 'atr_#1', 'tag_#1', NULL, NULL), ('cmp_#6', 'atr_#1', 'tag_#4', NULL, NULL);";
+    let sql = sql.replace('#', ZEROS);
+    txn.call(move |conn| conn.execute_batch(&sql))
+        .await
+        .unwrap();
+    txn.commit().await.unwrap();
+
+    fn show(parts: &[comp::Part]) -> String {
+        let parts = parts.iter().map(|part| {
+            let said = part.taggings.iter().map(|t| match (&t.tag, &t.value) {
+                (Some(tag), _) => tag.name.clone(),
+                (_, value) => value.clone().unwrap(),
+            });
+            let mut said: Vec<_> = said.collect();
+            said.sort();
+            format!("{}[{}]({})", part.name, said.join(", "), show(&part.parts))
+        });
+        parts.collect::<Vec<_>>().join(" ")
+    }
+    let work = comp::get(library, nth("cmp", 1), &ctx).await.unwrap();
+    assert_eq!(
+        show(&work.parts),
+        "Adagio[]() Largo[Going Home](a[Bernard Zed, live](aa[Antonín Dvořák]()) \
+         b[Antonín Dvořák, Bernard Zed]())"
+    );
+    // It's the same from further down
+    let part = comp::get(library, nth("cmp", 7), &ctx).await.unwrap();
+    assert_eq!(show(&part.parts), "aa[Antonín Dvořák]()");
+    let last = comp::get(library, nth("cmp", 8), &ctx).await.unwrap();
+    assert!(last.parts.is_empty());
+}
+
+#[tokio::test]
 async fn recs_say_what_they_play() {
     let (app, _dir) = App::test().await;
     let mut ctx = Ctx::test(&app);

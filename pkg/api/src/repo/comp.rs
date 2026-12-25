@@ -30,11 +30,14 @@ pub async fn with_ancestors(ids: &[CompId], txn: &LibReadTxn, _ctx: &Ctx) -> Res
     Ok(found.await?)
 }
 
-/// Its parts, in order, without their own parts.
-pub async fn parts(id: CompId, txn: &LibReadTxn, _ctx: &Ctx) -> Result<Vec<CompId>> {
+/// This one and all its parts, at any depth. In no order.
+pub async fn with_parts(id: CompId, txn: &LibReadTxn, _ctx: &Ctx) -> Result<Vec<CompId>> {
     let found = txn.call(move |conn| {
-        let mut query =
-            conn.prepare_cached("SELECT id FROM comp WHERE parent_id = ? ORDER BY position")?;
+        let mut query = conn.prepare_cached(
+            "WITH RECURSIVE down(id) AS (
+               SELECT ? UNION SELECT c.id FROM down JOIN comp c ON c.parent_id = down.id)
+             SELECT id FROM down",
+        )?;
         query
             .query_and_then([id.to_string()], |row| super::id(row, "id"))?
             .collect()

@@ -1,4 +1,4 @@
-import type { CompInfo, CompRef, RecInfo, ReleaseInfo, Tag, Tagging } from "@/api_client";
+import type { CompInfo, CompRef, Part, RecInfo, ReleaseInfo, Tag, Tagging } from "@/api_client";
 import { Badge } from "@/components/ui/badge";
 import {
   Breadcrumb,
@@ -7,6 +7,14 @@ import {
   BreadcrumbList,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ArrowSquareOutIcon, DotsThreeIcon } from "@phosphor-icons/react";
 import { Link, linkOptions, useParams, type LinkProps } from "@tanstack/react-router";
 import { Fragment, type ReactNode } from "react";
 
@@ -140,6 +148,71 @@ export function TagBadge({ tag, children }: { tag: Tag; children?: ReactNode }) 
       {tag.name}
       {children}
     </Badge>
+  );
+}
+
+/** All the parts of a work, as a tree. A line leads from each part to its own parts. */
+export function Parts({ parts }: { parts: Part[] }) {
+  return (
+    <ul aria-label="Parts" className="divide-y rounded-2xl border">
+      {parts.map((part, n) => (
+        <li key={part.id} className="py-1 pr-1 pl-4">
+          <PartLine part={part} before={n + 1} />
+          <PartsBelow parts={part.parts} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PartsBelow({ parts }: { parts: Part[] }) {
+  if (parts.length === 0) return null;
+  return (
+    <ul className="ml-2.5">
+      {parts.map((part) => (
+        // A curve to the middle of its first line, and on down to the next part
+        <li
+          key={part.id}
+          className="relative pl-6 before:absolute before:top-0 before:left-0 before:h-5 before:w-4 before:rounded-bl-xl before:border-b before:border-l before:border-border not-last:after:absolute not-last:after:inset-y-0 not-last:after:left-0 not-last:after:border-l not-last:after:border-border"
+        >
+          <PartLine part={part} />
+          <PartsBelow parts={part.parts} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PartLine({ part, before }: { part: Part; before?: number }) {
+  const linkTo = useLinkTo();
+  const differs = part.taggings.filter(({ attr }) => attr !== "mbid");
+  return (
+    <div className="flex items-start gap-3">
+      {before !== undefined && (
+        <span className="min-w-5 py-2 text-right text-muted-foreground tabular-nums">{before}</span>
+      )}
+      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
+        <span className={before === undefined ? undefined : "font-medium"}>{part.name}</span>
+        {differs.map(({ attr, tag, value }, n) => (
+          <span key={n} className="flex items-baseline gap-1.5 text-sm text-muted-foreground">
+            {attr && attrLabel(attr)}
+            {tag ? <TagBadge tag={tag} /> : <span className="text-foreground">{value}</span>}
+          </span>
+        ))}
+      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<Button variant="ghost" size="icon-lg" aria-label={`More about ${part.name}`} />}
+        >
+          <DotsThreeIcon weight="bold" className="size-6" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem render={<Link {...linkTo(part.id)} />}>
+            <ArrowSquareOutIcon /> Open
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }
 

@@ -39,8 +39,19 @@ pub struct CompDetail {
     pub notes: Option<String>,
     /// What's said about it. What's said about the work it's part of isn't repeated here.
     pub taggings: Vec<Tagging>,
-    /// Its parts, in order, without their own parts.
-    pub parts: Vec<CompInfo>,
+    /// Its parts, in order.
+    pub parts: Vec<Part>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Part {
+    pub id: CompId,
+    pub name: String,
+    /// What's said about it that isn't also true of what it's part of.
+    pub taggings: Vec<Tagging>,
+    /// Its own parts, in order.
+    #[schema(no_recursion)]
+    pub parts: Vec<Part>,
 }
 
 /// What to look for.
@@ -89,14 +100,13 @@ pub async fn search(
 pub async fn get(library: LibraryId, id: CompId, ctx: &Ctx) -> Result<CompDetail> {
     ctx.require_permission(&[Permission::Read]).await?;
     let txn = ctx.read_library(library).await?;
-    let parts = repo::comp::parts(id, &txn, ctx).await?;
-    let needed: Vec<_> = parts.iter().copied().chain([id]).collect();
+    let needed = repo::comp::with_parts(id, &txn, ctx).await?;
     let mut comps = Comps::some(&needed, &txn, ctx).await?;
     let comp = comps.by_id.get(&id).ok_or(Error::NotFound("composition"))?;
     Ok(CompDetail {
         info: comps.info(id),
         notes: comp.notes.clone(),
-        parts: parts.iter().map(|part| comps.info(*part)).collect(),
+        parts: comps.parts(id),
         taggings: comps.taggings.remove(&id).unwrap_or_default(),
     })
 }
@@ -178,6 +188,56 @@ impl Comps {
             composers: composers.iter().filter_map(|t| t.tag.clone()).collect(),
             composed: composed.first().and_then(|t| t.value.clone()),
         }
+    }
+
+    /// The parts of this one, and theirs, as far as they're here.
+    fn parts(&self, id: CompId) -> Vec<Part> {
+        let mut by_parent: HashMap<CompId, Vec<&Comp>> = HashMap::new();
+        for comp in self.by_id.values() {
+            if let Some(parent) = comp.parent_id {
+                by_parent.entry(parent).or_default().push(comp);
+            }
+        }
+        for parts in by_parent.values_mut() {
+            parts.sort_by_key(|comp| comp.position);
+        }
+        self.parts_from(id, &by_parent)
+    }
+
+    fn parts_from(&self, id: CompId, by_parent: &HashMap<CompId, Vec<&Comp>>) -> Vec<Part> {
+        let parts = by_parent.get(&id).into_iter().flatten();
+        let part = |comp: &&Comp| Part {
+            id: comp.id,
+            name: comp.name.clone(),
+            taggings: self.not_inherited(comp.id),
+            parts: self.parts_from(comp.id, by_parent),
+        };
+        parts.map(part).collect()
+    }
+
+    /// Its taggings, without those that say the same as what it's part of. An attr is compared as a
+    /// whole: if one of two composers is gone, that's a difference.
+    fn not_inherited(&self, id: CompId) -> Vec<Tagging> {
+        let mut above = self.path(id);
+        above.pop();
+        let said = |t: &Tagging| (t.tag.as_ref().map(|tag| tag.id), t.value.clone());
+        let own: Vec<_> = self.taggings.get(&id).into_iter().flatten().collect();
+        let differs = |tagging: &&&Tagging| match tagging.attr.as_deref() {
+            Some(attr) => {
+                let mine = own.iter().filter(|t| t.attr.as_deref() == Some(attr));
+                let mine: HashSet<_> = mine.map(|t| said(t)).collect();
+                let theirs = self.closest(&above, attr);
+                mine != theirs.into_iter().map(said).collect()
+            }
+            None => {
+                let mut theirs = above
+                    .iter()
+                    .filter_map(|comp| self.taggings.get(&comp.id))
+                    .flatten();
+                !theirs.any(|t| t.attr.is_none() && said(t) == said(tagging))
+            }
+        };
+        own.iter().filter(differs).map(|t| (*t).clone()).collect()
     }
 
     fn closest(&self, path: &[&Comp], attr: &str) -> Vec<&Tagging> {

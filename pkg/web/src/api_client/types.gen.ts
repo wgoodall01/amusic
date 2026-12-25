@@ -38,9 +38,9 @@ export type AuthMetadata = {
 export type CompDetail = CompInfo & {
     notes: string | null;
     /**
-     * Its parts, in order, without their own parts.
+     * Its parts, in order.
      */
-    parts: Array<CompInfo>;
+    parts: Array<Part>;
     /**
      * What's said about it. What's said about the work it's part of isn't repeated here.
      */
@@ -371,6 +371,19 @@ export type PagedUserInfo = {
         has_password: boolean;
         permission: Permission;
     }>;
+};
+
+export type Part = {
+    id: CompId;
+    name: string;
+    /**
+     * Its own parts, in order.
+     */
+    parts: Array<Part>;
+    /**
+     * What's said about it that isn't also true of what it's part of.
+     */
+    taggings: Array<Tagging>;
 };
 
 /**

@@ -76,7 +76,18 @@ async function withMusic(page: Page) {
           said("catalog_no", null, "WWV 86B"),
           said(null, opera),
         ],
-        parts: [act],
+        parts: [
+          {
+            id: act.id,
+            name: act.name,
+            taggings: [said("nickname", null, "Sturm")],
+            parts: [
+              { id: scene.id, name: scene.name, taggings: [said(null, opera)], parts: [] },
+              { id: "cmp_two", name: "Szene 2", taggings: [], parts: [] },
+            ],
+          },
+          { id: "cmp_act2", name: "Akt II", taggings: [], parts: [] },
+        ],
       }),
       "/comps/cmp_scene": () => ({ ...scene, notes: null, taggings: [], parts: [] }),
       "/recs/search": () => list([rec]),
@@ -165,7 +176,18 @@ test("a work leads to its parts and recordings", async ({ page }) => {
   const asked = await withMusic(page);
   await page.goto(`${L}/cmp_work`);
   await expect(page.getByRole("main")).toContainText("WWV 86B");
-  await expect(links(page, "Parts")).toHaveText([/Akt I/]);
+  // Every part at once, with what isn't true of the whole work
+  const parts = page.getByRole("list", { name: "Parts" });
+  await expect(parts.getByRole("listitem")).toHaveText([
+    "1Akt INicknameSturmSzene 1operaSzene 2",
+    "Szene 1opera",
+    "Szene 2",
+    "2Akt II",
+  ]);
+  await parts.getByRole("button", { name: "More about Szene 1" }).click();
+  await page.getByRole("menuitem", { name: "Open" }).click();
+  await expect(page).toHaveURL(`${L}/cmp_scene`);
+  await page.goBack();
 
   await links(page, "Recordings").click();
   await expect(page).toHaveURL(`${L}/rec_solti`);

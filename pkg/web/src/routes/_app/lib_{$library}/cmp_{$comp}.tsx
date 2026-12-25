@@ -2,7 +2,7 @@ import { searchRecs } from "@/api_client";
 import { queryGetComp } from "@/api_client/@tanstack/react-query.gen";
 import { Problem } from "@/form";
 import { kinds } from "@/kind";
-import { Fact, Facts, Path, RecRow, Row, Rows, Section, TagBadge, useLibrary } from "@/music";
+import { Fact, Facts, Parts, Path, RecRow, Rows, Section, TagBadge, useLibrary } from "@/music";
 import { Page } from "@/page";
 import { Results, usePages } from "@/search";
 import { useQuery } from "@tanstack/react-query";
@@ -43,11 +43,7 @@ function CompPage() {
       </Facts>
       {comp.parts.length > 0 && (
         <Section title="Parts">
-          <Rows label="Parts">
-            {comp.parts.map((part, n) => (
-              <Row key={part.id} to={part.id} before={n + 1} title={part.name} />
-            ))}
-          </Rows>
+          <Parts parts={comp.parts} />
         </Section>
       )}
       <Section title="Recordings">
