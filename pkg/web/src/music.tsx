@@ -173,7 +173,7 @@ function PartsBelow({ parts }: { parts: Part[] }) {
         // A curve to the middle of its first line, and on down to the next part
         <li
           key={part.id}
-          className="relative pl-6 before:absolute before:top-0 before:left-0 before:h-5 before:w-4 before:rounded-bl-xl before:border-b before:border-l before:border-border not-last:after:absolute not-last:after:inset-y-0 not-last:after:left-0 not-last:after:border-l not-last:after:border-border"
+          className="relative pl-5.5 before:absolute before:top-0 before:left-0 before:h-5 before:w-4 before:rounded-bl-xl before:border-b before:border-l before:border-border not-last:after:absolute not-last:after:inset-y-0 not-last:after:left-0 not-last:after:border-l not-last:after:border-border"
         >
           <PartLine part={part} />
           <PartsBelow parts={part.parts} />
@@ -189,7 +189,9 @@ function PartLine({ part, before }: { part: Part; before?: number }) {
   return (
     <div className="flex items-start gap-3">
       {before !== undefined && (
-        <span className="min-w-5 py-2 text-right text-muted-foreground tabular-nums">{before}</span>
+        <span className="min-w-5 py-2 text-center text-muted-foreground tabular-nums">
+          {before}
+        </span>
       )}
       <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
         <span className={before === undefined ? undefined : "font-medium"}>{part.name}</span>
