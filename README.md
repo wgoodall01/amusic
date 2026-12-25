@@ -15,8 +15,8 @@ It has two layers:
 - **Queries**: finds music, puts it in a sensible order, and flattens it into a
   list of tracks for a player. The opinions live here.
 
-There is no app yet, and nothing imports real music into the schema. What exists is this
-document, the schema, and prototype scripts in Python:
+There is no app yet. What exists is this document, the schema, and prototype scripts in
+Python:
 
 | | |
 |---|---|
@@ -25,17 +25,21 @@ document, the schema, and prototype scripts in Python:
 | [`inspect_media.py`](inspect_media.py) | Prints what one media file says about itself, with its hashes and fingerprint. |
 | [`itunes.py`](itunes.py) | Loads an `iTunes Library.xml` into DuckDB, with every field and playlist. |
 | [`subset.sql`](subset.sql) | Picks the 919 songs in it that we design the tags against. |
+| [`batch_songs.py`](batch_songs.py) | Writes down which of those songs a batch is about. |
+| [`import_batch.py`](import_batch.py) | Checks a batch of metadata, and imports it. |
 | [`bench.py`](bench.py) | Times queries on a fake library of 100,000 tracks, and checks every result. |
-| [`test.py`](test.py) | Tests the schema, the queries and the vocabulary. |
+| [`test.py`](test.py), [`test_import.py`](test_import.py) | Test the schema, queries and vocabulary, and the import. |
 
 ```sh
-python3 test.py
+python3 test.py && uv run test_import.py
 python3 bench.py
-python3 vocabulary.py library.db
-python3 query.py library.db '{"v": 1, "where": ...}'
+python3 vocabulary.py data/library.db
+python3 query.py data/library.db '{"v": 1, "where": ...}'
 uv run inspect_media.py --hash --chromaprint song.m4a       # brew install ffmpeg chromaprint
 uv run itunes.py "data/iTunes Library.xml" data/itunes.duckdb
 duckdb data/itunes.duckdb < subset.sql
+uv run batch_songs.py messiaen "s.composer = 'Messiaen'"
+uv run import_batch.py data/batches/messiaen.json           # a dry run. --yes imports it
 ```
 
 `data/` is not in git: it holds somebody's library.
@@ -218,6 +222,21 @@ Copy-protected files can be hashed and probed, but not fingerprinted or played.
 - Two copies of the same performance: import the better file, as one rec on both
   releases.
 - Anything guessed gets tagged *needs review*, with the reason in the `note`.
+
+# Importing
+
+An agent reads what a set of files say about themselves, and writes a **batch**: one JSON
+file with the works, recs, releases and new tags it found. A person reviews the whole batch
+before any of it goes into the library. [`importing.md`](importing.md) is what the agent is
+told, and [`batch.schema.json`](batch.schema.json) defines the format.
+
+[`import_batch.py`](import_batch.py) checks a batch and lists what is wrong with it, as errors
+and warnings. It tries the whole import on a copy of the library, so the schema's own rules
+count too. A batch with an error can't be imported. Warnings are for judgement: a new tag spelled
+almost like another, a movement nothing plays, a recording made before the work was written. It
+is a dry run unless told otherwise.
+
+The app will work the same way, with batches kept in a staging area until they are approved.
 
 # Queries
 
