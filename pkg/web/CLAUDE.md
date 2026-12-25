@@ -39,11 +39,15 @@ static files. There is no server rendering and no server code, so don't use TanS
 - Components are shadcn/ui on Base UI, from preset `b2N5XJhI7E`, with Phosphor icons. Look there before
   making your own, and add one with `bunx --bun shadcn@latest add NAME`, in this folder.
 - They're made for fingers, on a large iPad. We changed these in `src/components/ui`, so don't overwrite
-  them: buttons, inputs and menu items are a step taller than shadcn's, and checkboxes and radio buttons
-  are as big as a button. A new component has to fit in.
+  them: buttons, inputs and menu items are a step taller than shadcn's, and checkboxes and radio dots
+  are as big as an `xs` button. A new component has to fit in.
+- To choose one of a few things, use `RadioCard` from `src/form.tsx`, never a bare radio button. All of
+  the card can be tapped.
 - Don't depend on hovering.
-- `font-heading` is Ysabeau, which only has the weight 400. Everything else is IBM Plex Sans. Both are
-  bundled, so the app works without the internet.
+- `font-heading` is Ysabeau, which only has the weight 400. Everything else is IBM Plex Sans. Both come
+  from npm.
+- The app has to work without the internet. Fonts, icons, scripts and the rest are installed from npm and
+  built in, never loaded from a CDN or another site. A browser test checks this.
 - Use the theme's colors, such as `text-muted-foreground`, and no others.
 
 ## Build and test

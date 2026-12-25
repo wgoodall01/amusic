@@ -23,9 +23,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { onSubmit, Problem, TextField } from "@/form";
+import { RadioGroup } from "@/components/ui/radio-group";
+import { onSubmit, Problem, RadioCard, TextField } from "@/form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -132,12 +131,9 @@ export function ReplaceDialog(props: {
       </DialogHeader>
       <RadioGroup value={source ?? null} onValueChange={(id) => setSource(String(id))}>
         {others.map((other) => (
-          <FieldLabel key={other.id}>
-            <Field orientation="horizontal" className="p-2">
-              <RadioGroupItem value={other.id} />
-              <span>{nameOf(other)}</span>
-            </Field>
-          </FieldLabel>
+          <RadioCard key={other.id} value={other.id}>
+            {nameOf(other)}
+          </RadioCard>
         ))}
       </RadioGroup>
       <Problem error={replace.error} />

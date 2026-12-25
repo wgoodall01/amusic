@@ -5,7 +5,10 @@ test("the web app shows what the API says", async ({ page, baseURL }) => {
   const origins = new Set<string>();
   const problems: string[] = [];
   page.on("request", (r) => origins.add(new URL(r.url()).origin));
-  page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
+  page.on(
+    "console",
+    (m) => m.type() === "error" && problems.push(`${m.text()} ${m.location().url}`)
+  );
   page.on("pageerror", (e) => problems.push(e.message));
 
   await logIn(page);
@@ -48,7 +51,10 @@ test("an unknown API address is a JSON 404, not the web app", async ({ request }
   }
 });
 
-test("the API documents itself", async ({ page }) => {
+test("the API documents itself, without other sites", async ({ page, baseURL }) => {
+  const origins = new Set<string>();
+  page.on("request", (r) => r.url().startsWith("http") && origins.add(new URL(r.url()).origin));
   await page.goto("/api/docs/");
   await expect(page.getByText("/api/v1/version")).toBeVisible();
+  expect([...origins]).toEqual([new URL(baseURL!).origin]);
 });

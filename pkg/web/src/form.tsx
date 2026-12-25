@@ -2,6 +2,7 @@ import type { ErrorResponse } from "@/api_client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { RadioGroupItem } from "@/components/ui/radio-group";
 import { WarningIcon } from "@phosphor-icons/react";
 import { useId, type ComponentProps } from "react";
 
@@ -12,6 +13,18 @@ export function TextField({ label, ...input }: { label: string } & ComponentProp
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Input id={id} required {...input} />
     </Field>
+  );
+}
+
+/** One choice in a `RadioGroup`. All of the card can be tapped, not only its dot. */
+export function RadioCard({ value, children }: { value: string; children: React.ReactNode }) {
+  return (
+    <FieldLabel>
+      <Field orientation="horizontal" className="p-2">
+        <RadioGroupItem value={value} />
+        <span>{children}</span>
+      </Field>
+    </FieldLabel>
   );
 }
 
