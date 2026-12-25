@@ -16,7 +16,7 @@ pub struct SearchApiKeys {
     pub q: String,
 }
 
-/// Finds API keys: everyone's for an admin, otherwise your own
+/// Finds API keys
 #[utoipa::path(
     get,
     path = "/api-keys/search",

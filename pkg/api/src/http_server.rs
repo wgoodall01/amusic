@@ -4,6 +4,7 @@ use crate::app::App;
 use axum::Router;
 use axum::extract::{MatchedPath, Request};
 use axum::http::StatusCode;
+use axum::middleware::from_fn_with_state;
 use axum::response::Response;
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,9 +20,11 @@ use utoipa_swagger_ui::SwaggerUi;
     info(title = "amusic", description = "A music library built around compositions and recordings."),
     tags(
         (name = "System", description = "The server itself"),
-        (name = "Login", description = "Logging in, and who you are"),
+        (name = "Login", description = "Logging in and out"),
+        (name = "Me", description = "Your own account"),
         (name = "User", description = "People who can log in"),
         (name = "API key", description = "Keys for programs"),
+        (name = "Setting", description = "How the server behaves"),
         (name = "Library", description = "Collections of music, each in a file of its own"),
     ),
     modifiers(&BearerAuth),
@@ -57,6 +60,7 @@ pub fn build_server(app: Arc<App>) -> Router {
     router
         .merge(SwaggerUi::new("/api/docs").url("/api/openapi.json", openapi))
         .fallback(async || ApiError::new(StatusCode::NOT_FOUND, "No such endpoint"))
+        .layer(from_fn_with_state(app.clone(), api::guard_admin))
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(|request: &Request| {

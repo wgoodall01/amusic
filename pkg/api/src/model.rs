@@ -46,6 +46,18 @@ pub struct User {
     pub id: UserId,
     pub name: String,
     pub email: String,
+    #[derepo(is = "text")]
+    pub state: UserState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum UserState {
+    /// They have yet to choose a password.
+    Invited,
+    Active,
+    /// They can't do anything, and neither can their API keys.
+    Disabled,
 }
 
 #[derive(Serialize, Deserialize, Model)]
@@ -57,6 +69,27 @@ pub struct UserPassword {
     pub set_at: DateTime<Utc>,
 }
 
+/// A link for choosing a password without knowing the old one. A user has one at most.
+#[derive(Serialize, Deserialize, Model)]
+#[derepo(table = "password_reset")]
+pub struct PasswordReset {
+    #[derepo(pk)]
+    pub user_id: UserId,
+    #[derepo(is = "text")]
+    pub kind: ResetKind,
+    pub token: String,
+    pub created_at: DateTime<Utc>,
+    pub expires_at: DateTime<Utc>,
+}
+
+/// It only changes how the link's page looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ResetKind {
+    Invite,
+    Reset,
+}
+
 #[derive(Serialize, Deserialize, Model)]
 #[derepo(table = "session")]
 pub struct Session {
@@ -65,7 +98,12 @@ pub struct Session {
     pub token: String,
     pub user_id: UserId,
     pub created_at: DateTime<Utc>,
+    /// To the minute.
+    pub last_used_at: DateTime<Utc>,
     pub expires_at: DateTime<Utc>,
+    /// Where it was last used from.
+    pub ip: Option<String>,
+    pub user_agent: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Model)]
@@ -82,7 +120,7 @@ pub struct ApiKey {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Columns, ToSchema)]
 #[schema(as = Permission)]
 pub struct PermissionSet {
-    /// Manage users, API keys and settings. Implies all the others.
+    /// Manage users, API keys, libraries and settings. Implies all the others.
     pub admin: bool,
     /// See what's in a library.
     pub read: bool,
@@ -137,10 +175,10 @@ pub struct PrincipalPermission {
     pub permission: PermissionSet,
 }
 
-/// A row of the config table.
+/// A row of the config table. `config.rs` knows what the values mean.
 #[derive(Serialize, Deserialize, Model)]
 #[derepo(table = "config")]
-pub struct Setting {
+pub struct ConfigRow {
     #[derepo(pk)]
     pub id: String,
     #[derepo(is = "jsonb")]

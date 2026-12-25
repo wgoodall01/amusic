@@ -84,7 +84,7 @@ better. Ids are derepo's, such as `usr_` and 26 characters, and sort by when the
 The files in `library/` are the list of libraries, and there's no other. The name of the file is the
 library's id, and what people call it is inside. So a library can be backed up, moved to another server
 or removed as a file, with the server stopped. If the server is running, an admin has to tell it to look
-again, with `POST /api/v1/libraries/refresh`. To copy one while the server is running, fork it: some of
+again, with `POST /api/v1/admin/libraries/refresh`. To copy one while the server is running, fork it: some of
 its latest changes may still be in the `-wal` file beside it.
 
 - **Fork** makes a new library that starts as a copy of another.
@@ -111,11 +111,21 @@ server is. The token is one of these:
 
 - **A session**, `am_ss_...`, from logging in. It ends 24 hours after its last use. The setting
   `session.expiry_ms` in the `config` table changes that.
-- **An API key**, `am_sk_...`, for programs. It never does more than its owner may. A key without an
-  owner belongs to no one, and only admins can make those.
+- **An API key**, `am_sk_...`, for programs. Only admins can issue or revoke one. It never does more than
+  its owner may, and stops working while they're disabled. A key without an owner is a service account.
 
 Users and keys each have four permissions, for every library: `read`, `write`, `play`, and `admin`,
-which includes the others and manages users. There's always at least one admin. Changing a password
-ends that user's other sessions.
+which includes the others and manages users, libraries, keys and settings.
+
+A user is `invited` until they have a password, then `active`. A `disabled` user can't do anything, and
+disabling one ends their sessions. There's always at least one active admin with a password: the server
+refuses any change that would leave none.
+
+An admin invites someone, or resets their password, by choosing a password or by making a link to
+`/reset?code=...`. The server sends no email, so the admin passes the link on. It works once, for 48 hours
+(`password_reset.expiry_ms`), and making another one cancels it.
+
+The settings are in the `config` table, and under Settings → ... → Advanced Configuration. If a value in
+the table is invalid, the server logs an error and uses the default.
 
 API keys and session tokens are in `amusic.db` as they are, not hashed, so keep that file private.

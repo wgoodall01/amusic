@@ -1,9 +1,10 @@
 use anyhow::{Context, Result};
 use api::app::App;
-use api::config::Config;
+use api::env::Env;
 use api::http_server;
 use api::service::user::needs_first_time_setup;
 use std::io::IsTerminal;
+use std::net::SocketAddr;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tracing_subscriber::EnvFilter;
@@ -16,25 +17,28 @@ async fn main() -> Result<()> {
         .with_ansi(std::io::stdout().is_terminal())
         .init();
 
-    let config = Config::try_from_env()?;
+    let env = Env::try_from_env()?;
     let mut terminate = signal(SignalKind::terminate())?;
-    let app = App::new(config.clone()).await?;
+    let app = App::new(env.clone()).await?;
     if needs_first_time_setup(&app).await? {
         tracing::warn!("There are no users yet. The first person to open the app creates one");
     }
-    let listener = TcpListener::bind(config.listen)
+    let listener = TcpListener::bind(env.listen)
         .await
-        .with_context(|| format!("Failed to listen on {}", config.listen))?;
+        .with_context(|| format!("Failed to listen on {}", env.listen))?;
     tracing::info!("listening on http://{}", listener.local_addr()?);
 
-    axum::serve(listener, http_server::build_server(app))
-        .with_graceful_shutdown(async move {
-            tokio::select! {
-                _ = terminate.recv() => {}
-                _ = tokio::signal::ctrl_c() => {}
-            }
-            tracing::info!("shutting down");
-        })
-        .await?;
+    axum::serve(
+        listener,
+        http_server::build_server(app).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(async move {
+        tokio::select! {
+            _ = terminate.recv() => {}
+            _ = tokio::signal::ctrl_c() => {}
+        }
+        tracing::info!("shutting down");
+    })
+    .await?;
     Ok(())
 }

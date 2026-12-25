@@ -10,6 +10,10 @@ static files. There is no server rendering and no server code, so don't use TanS
 | `src/routes/`                     | The pages. The file name is the address.                             |
 | `src/routes/_app/`                | Pages that need a login. `_app.tsx` sends everyone else to `/login`. |
 | `src/routes/_app/lib_{$library}/` | Pages in a library, whose id is `lib_` and the param.                |
+| `src/routes/_app/settings/`       | The tabs in Settings. `settings_/` has pages without the tabs.       |
+| `src/routes/reset.tsx`            | Where an invitation or a password reset link leads.                  |
+| `src/users.tsx`                   | The dialogs for managing users.                                      |
+| `src/sessions.tsx`                | The list of someone's sessions, for admins and for Profile.          |
 | `src/auth.ts`                     | The session token: `useToken`, `setToken`, and logging out on a 401. |
 | `src/sidebar.tsx`, `src/page.tsx` | What every page has around it.                                       |
 | `src/music.tsx`                   | Rows, badges, facts and links for what's in a library.               |
@@ -52,7 +56,11 @@ static files. There is no server rendering and no server code, so don't use TanS
   them: buttons, inputs and menu items are a step taller than shadcn's, and checkboxes and radio dots
   are as big as an `xs` button. A new component has to fit in.
 - To choose one of a few things, use `RadioCard` from `src/form.tsx`, never a bare radio button. All of
-  the card can be tapped.
+  the card can be tapped. `CheckCard` is the same for a checkbox.
+- Divide a page with `Sections` and `Section` from `src/page.tsx`, not with cards.
+- Render what's in a dialog only while it's open: `{open && <InviteDialog />}`. Otherwise it's there from
+  the start, runs its effects, and still has what was typed or shown last time.
+- For something to copy, use `CopyField`. Browsers have no `navigator.clipboard` over plain HTTP.
 - On a phone (narrower than `md`), the sidebar is a bar along the bottom. Anything at the edge of the screen has
   to leave room for `env(safe-area-inset-*)`.
 - A page about one thing says what it is under its name: give `Page` a `kind`. A kind always has the same

@@ -1,29 +1,30 @@
-use crate::config::Config;
+use crate::config::{Setting, SettingInfo};
 use crate::db::{AppDb, AppReadTxn, AppWriteTxn};
+use crate::env::Env;
 use crate::error::Result;
 use crate::libraries::Libraries;
 use crate::repo;
-use anyhow::Context;
-use serde::de::DeserializeOwned;
 use std::sync::Arc;
 
-/// What lasts as long as the server does: its configuration and its databases.
+/// What lasts as long as the server does: its environment and its databases.
 pub struct App {
-    pub config: Config,
+    pub env: Env,
     pub libraries: Arc<Libraries>,
     app_db: AppDb,
 }
 
 impl App {
     /// Opens the databases, and creates `amusic.db` the first time.
-    pub async fn new(config: Config) -> anyhow::Result<Arc<Self>> {
-        let app_db = AppDb::open(config.app_dir.join("amusic.db")).await?;
-        let libraries = Libraries::open(config.app_dir.join("library")).await?;
-        Ok(Arc::new(Self {
-            config,
+    pub async fn new(env: Env) -> anyhow::Result<Arc<Self>> {
+        let app_db = AppDb::open(env.app_dir.join("amusic.db")).await?;
+        let libraries = Libraries::open(env.app_dir.join("library")).await?;
+        let app = Self {
+            env,
             libraries,
             app_db,
-        }))
+        };
+        app.log_bad_settings().await?;
+        Ok(Arc::new(app))
     }
 
     /// Weird: for before anybody has logged in. Otherwise use `Ctx::read_app`.
@@ -37,28 +38,39 @@ impl App {
         self.app_db.write().await
     }
 
-    /// A setting from the `config` table, such as `session.expiry_ms`. None if it isn't set.
-    pub async fn setting<T: DeserializeOwned>(
-        &self,
-        id: &str,
-        txn: &AppReadTxn,
-    ) -> Result<Option<T>> {
-        let Some(setting) = repo::config::get(id, txn).await? else {
-            return Ok(None);
-        };
-        let value = serde_json::from_value(setting.value);
-        Ok(value.with_context(|| format!("The setting {id} is invalid"))?)
+    /// A setting, such as `config::SessionExpiry`. It's the default if there's a value that isn't
+    /// valid: saving one is impossible, but it may be from an older version, or changed by hand.
+    pub async fn setting<T: Setting>(&self, txn: &AppReadTxn) -> Result<T> {
+        let row = repo::config::get(T::ID, txn).await?;
+        let value = row.and_then(|row| serde_json::from_value(row.value).ok());
+        Ok(value.unwrap_or_default())
+    }
+
+    /// Only once, as the server starts, and not on every request that reads one.
+    async fn log_bad_settings(&self) -> Result<()> {
+        let txn = self.weird_read_app().await?;
+        for row in repo::config::all(&txn).await? {
+            let id = &row.id;
+            match SettingInfo::find(id).map(|known| (known.check)(&row.value)) {
+                Some(Ok(())) => {}
+                Some(Err(error)) => {
+                    tracing::error!("The setting {id} is invalid, so it has its default: {error}");
+                }
+                None => tracing::warn!("There's no setting called {id}"),
+            }
+        }
+        Ok(())
     }
 
     /// With no data. The folder goes away with the second value.
     #[cfg(test)]
     pub async fn test() -> (Arc<Self>, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
-        let config = Config {
+        let env = Env {
             listen: ([127, 0, 0, 1], 0).into(),
             app_dir: dir.path().into(),
             media_dir: dir.path().into(),
         };
-        (Self::new(config).await.unwrap(), dir)
+        (Self::new(env).await.unwrap(), dir)
     }
 }

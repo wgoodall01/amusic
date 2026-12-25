@@ -13,6 +13,7 @@ test("the web app shows what the API says", async ({ page, baseURL }) => {
 
   await logIn(page);
   await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("link", { name: "Server" }).click();
   await expect(page.getByTestId("version")).toHaveText(/^\d+\.\d+\.\d+$/);
   await expect(page.getByTestId("app-dir")).toHaveText("healthy");
   await expect(page.getByTestId("media-dir")).toHaveText("healthy");
@@ -34,6 +35,7 @@ test("the web app says which folder is unhealthy", async ({ page }) => {
   );
   await logIn(page);
   await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("link", { name: "Server" }).click();
   await expect(page.getByTestId("app-dir")).toHaveText("healthy");
   await expect(page.getByTestId("media-dir")).toHaveText("unhealthy");
 });

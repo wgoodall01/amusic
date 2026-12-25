@@ -2,6 +2,11 @@
 //! response.
 
 use crate::app::App;
+use crate::context::{Ctx, Permission};
+use axum::extract::{MatchedPath, Request, State};
+use axum::middleware::Next;
+use axum::response::Response;
+use error::ApiResult;
 use std::sync::Arc;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -9,6 +14,7 @@ use utoipa_axum::routes;
 pub mod api_key;
 pub mod auth;
 pub mod comp;
+pub mod config;
 pub mod error;
 pub mod library;
 pub mod me;
@@ -27,24 +33,38 @@ pub fn router() -> OpenApiRouter<Arc<App>> {
     let auth = OpenApiRouter::new()
         .routes(routes!(auth::metadata))
         .routes(routes!(auth::first_time_setup))
+        .routes(routes!(
+            auth::get_password_reset,
+            auth::complete_password_reset
+        ))
         .routes(routes!(auth::log_in, auth::log_out));
-    let v1 = OpenApiRouter::new()
-        .routes(routes!(system::health))
-        .routes(routes!(system::version))
-        .routes(routes!(me::get))
-        .routes(routes!(me::set_password))
+    let admin = OpenApiRouter::new()
         .routes(routes!(user::search))
         .routes(routes!(user::create))
         .routes(routes!(user::get, user::update, user::delete))
+        .routes(routes!(user::set_password, user::remove_password))
+        .routes(routes!(user::create_password_reset))
+        .routes(routes!(user::sessions, user::end_sessions))
+        .routes(routes!(user::end_session))
         .routes(routes!(api_key::search))
         .routes(routes!(api_key::create))
         .routes(routes!(api_key::get, api_key::update, api_key::delete))
-        .routes(routes!(library::search))
+        .routes(routes!(config::list))
+        .routes(routes!(config::set, config::reset))
         .routes(routes!(library::create))
         .routes(routes!(library::refresh))
-        .routes(routes!(library::get, library::update, library::delete))
+        .routes(routes!(library::update, library::delete))
         .routes(routes!(library::fork))
-        .routes(routes!(library::replace_with))
+        .routes(routes!(library::replace_with));
+    let v1 = OpenApiRouter::new()
+        .routes(routes!(system::health))
+        .routes(routes!(system::version))
+        .routes(routes!(me::get, me::update))
+        .routes(routes!(me::set_password))
+        .routes(routes!(me::sessions, me::end_sessions))
+        .routes(routes!(me::end_session))
+        .routes(routes!(library::search))
+        .routes(routes!(library::get))
         .routes(routes!(comp::search))
         .routes(routes!(comp::get))
         .routes(routes!(rec::search))
@@ -52,6 +72,23 @@ pub fn router() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(release::search))
         .routes(routes!(release::get))
         .routes(routes!(tag::search))
-        .routes(routes!(tag::get));
+        .routes(routes!(tag::get))
+        .nest("/admin", admin);
     OpenApiRouter::new().nest("/auth", auth).nest("/v1", v1)
+}
+
+/// Only lets admins into /api/v1/admin, whatever a handler in there does. The services check too.
+pub async fn guard_admin(
+    State(app): State<Arc<App>>,
+    request: Request,
+    next: Next,
+) -> ApiResult<Response> {
+    let route = request.extensions().get::<MatchedPath>();
+    if !route.is_some_and(|route| route.as_str().starts_with("/api/v1/admin/")) {
+        return Ok(next.run(request).await);
+    }
+    let (parts, body) = request.into_parts();
+    let ctx = Ctx::from_request(app, &parts).await?;
+    ctx.require_permission(&[Permission::Admin]).await?;
+    Ok(next.run(Request::from_parts(parts, body)).await)
 }

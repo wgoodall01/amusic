@@ -1,27 +1,38 @@
-use crate::context::Ctx;
+use crate::context::{Client, Ctx};
 use crate::db::{AppReadTxn, AppWriteTxn};
 use crate::error::Result;
-use crate::model::{PermissionSet, PrincipalPermission, Session, SessionId, UserId};
+use crate::model::{PermissionSet, PrincipalPermission, Session, SessionId, User, UserId};
 use chrono::{DateTime, Utc};
 use derepo::{Filter, Model, SqlValue, save as save_row};
 
-pub async fn delete(id: SessionId, txn: &AppWriteTxn<'_>, _ctx: &Ctx) -> Result<()> {
-    let sql = "DELETE FROM session WHERE id = ?";
-    txn.call(move |conn| conn.execute(sql, [id.to_string()]))
-        .await?;
-    Ok(())
+/// All of a user's. Some may have expired.
+pub async fn for_user(user_id: UserId, txn: &AppReadTxn, _ctx: &Ctx) -> Result<Vec<Session>> {
+    #[derive(Filter)]
+    #[derepo(for = "Session")]
+    struct Of {
+        user_id: UserId,
+    }
+    let list = Session::list().filter(Of { user_id }).page_size(1000);
+    Ok(list.execute(txn).await?.records)
 }
 
-/// All of a user's, except one if there's one to keep.
-pub async fn delete_for_user(
+/// Returns whether the user had it.
+pub async fn delete(
     user_id: UserId,
-    keep: Option<SessionId>,
+    id: SessionId,
     txn: &AppWriteTxn<'_>,
     _ctx: &Ctx,
-) -> Result<()> {
-    let params = (user_id.to_string(), keep.map(|id| id.to_string()));
-    let sql = "DELETE FROM session WHERE user_id = ? AND id IS NOT ?";
-    txn.call(move |conn| conn.execute(sql, params)).await?;
+) -> Result<bool> {
+    let params = (user_id.to_string(), id.to_string());
+    let sql = "DELETE FROM session WHERE user_id = ? AND id = ?";
+    let deleted = txn.call(move |conn| conn.execute(sql, params)).await?;
+    Ok(deleted > 0)
+}
+
+pub async fn delete_for_user(user_id: UserId, txn: &AppWriteTxn<'_>, _ctx: &Ctx) -> Result<()> {
+    let sql = "DELETE FROM session WHERE user_id = ?";
+    txn.call(move |conn| conn.execute(sql, [user_id.to_string()]))
+        .await?;
     Ok(())
 }
 
@@ -38,11 +49,12 @@ pub async fn delete_expired(now: DateTime<Utc>, txn: &AppWriteTxn<'_>) -> Result
     Ok(())
 }
 
-/// Weird: for authenticating. It may have expired. The permission is its user's.
+/// Weird: for authenticating. It may have expired, and its user may be disabled. The permission is
+/// the user's.
 pub async fn find_by_token(
     token: &str,
     txn: &AppReadTxn,
-) -> Result<Option<(Session, PermissionSet)>> {
+) -> Result<Option<(Session, User, PermissionSet)>> {
     #[derive(Filter)]
     #[derepo(for = "Session")]
     struct ByToken {
@@ -56,18 +68,28 @@ pub async fn find_by_token(
     let Some(session) = session else {
         return Ok(None);
     };
-    let user = PrincipalPermission::get(session.user_id.to_string(), txn).await?;
-    Ok(Some((session, user.permission)))
+    let user = User::get(session.user_id, txn).await?;
+    let principal = PrincipalPermission::get(session.user_id.to_string(), txn).await?;
+    Ok(Some((session, user, principal.permission)))
 }
 
 /// Weird: for authenticating.
-pub async fn set_expiry(
+pub async fn set_last_use(
     id: SessionId,
+    last_used_at: DateTime<Utc>,
     expires_at: DateTime<Utc>,
+    client: Client,
     txn: &AppWriteTxn<'_>,
 ) -> Result<()> {
-    let params = (SqlValue::from(expires_at), id.to_string());
-    let sql = "UPDATE session SET expires_at = ? WHERE id = ?";
+    let params = (
+        SqlValue::from(last_used_at),
+        SqlValue::from(expires_at),
+        client.ip,
+        client.user_agent,
+        id.to_string(),
+    );
+    let sql = "UPDATE session SET last_used_at = ?, expires_at = ?, ip = ?, user_agent = ?
+               WHERE id = ?";
     txn.call(move |conn| conn.prepare_cached(sql)?.execute(params))
         .await?;
     Ok(())

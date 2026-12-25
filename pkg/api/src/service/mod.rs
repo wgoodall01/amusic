@@ -5,12 +5,15 @@
 //!   of something bigger take a transaction, and are only for other services.
 //! - The last argument is a `&Ctx`, or to write, a `&mut Ctx`. A function that takes an `App` instead
 //!   is Weird: it runs before anybody has logged in.
-//! - Only one service writes to a table: `session` to sessions, `api_key` to API keys, and `user`
-//!   to users and passwords. `user` and `api_key` each write the permissions of their own.
+//! - Only one service writes to a table: `session` to sessions, `api_key` to API keys, `config` to
+//!   settings, and `user` to users and passwords. `user` and `api_key` each write the permissions of
+//!   their own. The exception is `password_reset`, whose links change a user before anybody logs in.
 
 pub mod api_key;
 pub mod comp;
+pub mod config;
 pub mod library;
+pub mod password_reset;
 pub mod rec;
 pub mod release;
 pub mod session;

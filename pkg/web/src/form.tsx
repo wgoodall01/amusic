@@ -1,10 +1,12 @@
 import type { ErrorResponse } from "@/api_client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { RadioGroupItem } from "@/components/ui/radio-group";
-import { WarningIcon } from "@phosphor-icons/react";
-import { useId, type ComponentProps } from "react";
+import { CheckIcon, CopyIcon, WarningIcon } from "@phosphor-icons/react";
+import { useId, useRef, useState, type ComponentProps } from "react";
 
 export function TextField({ label, ...input }: { label: string } & ComponentProps<typeof Input>) {
   const id = useId();
@@ -25,6 +27,49 @@ export function RadioCard({ value, children }: { value: string; children: React.
         <span>{children}</span>
       </Field>
     </FieldLabel>
+  );
+}
+
+/** A checkbox where all of the card can be tapped. In a form, `field(name) === "on"` when it's checked. */
+export function CheckCard({
+  children,
+  ...checkbox
+}: { children: React.ReactNode } & ComponentProps<typeof Checkbox>) {
+  return (
+    <FieldLabel>
+      <Field orientation="horizontal" className="p-2">
+        <Checkbox {...checkbox} />
+        <span>{children}</span>
+      </Field>
+    </FieldLabel>
+  );
+}
+
+/** Something to copy and take elsewhere. */
+export function CopyField({ label, value }: { label: string; value: string }) {
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    input.current?.select();
+    // Browsers only have a clipboard over HTTPS, and a server at home may not
+    if (window.isSecureContext) await navigator.clipboard.writeText(value);
+    else document.execCommand("copy");
+    setCopied(true);
+  }
+
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <div className="flex gap-2">
+        <Input id={id} ref={input} readOnly value={value} onFocus={(e) => e.target.select()} />
+        <Button type="button" onClick={copy}>
+          {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
+          {copied ? "Copied" : "Copy"}
+        </Button>
+      </div>
+    </Field>
   );
 }
 

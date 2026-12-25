@@ -5,9 +5,11 @@ use crate::db::{AppReadTxn, AppWriteTxn, LibReadTxn, LibWriteTxn};
 use crate::error::{Error, Result};
 use crate::model::{ApiKeyId, LibraryId, PermissionSet, SessionId, UserId};
 use crate::service;
-use axum::http::header::AUTHORIZATION;
+use axum::extract::ConnectInfo;
+use axum::http::header::{AUTHORIZATION, HeaderName, USER_AGENT};
 use axum::http::request::Parts;
 use std::fmt;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 /// A request from someone we know.
@@ -42,6 +44,28 @@ pub enum Permission {
     Play,
 }
 
+/// Where a request comes from, as far as we can tell. It's only to show to people: it's easy to fake.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Client {
+    pub ip: Option<String>,
+    pub user_agent: Option<String>,
+}
+
+impl Client {
+    pub fn from_request(request: &Parts) -> Self {
+        let header = |name| Some(request.headers.get(name)?.to_str().ok()?.trim());
+        // The proxy in front of us adds itself to the end, or replaces what was there
+        let forwarded = header(HeaderName::from_static("x-forwarded-for"))
+            .and_then(|ips| ips.rsplit(',').next()?.trim().parse::<IpAddr>().ok());
+        let peer = request.extensions.get::<ConnectInfo<SocketAddr>>();
+        let ip = forwarded.or_else(|| Some(peer?.0.ip()));
+        Self {
+            ip: ip.map(|ip| ip.to_canonical().to_string()),
+            user_agent: header(USER_AGENT).map(|agent| agent.chars().take(500).collect()),
+        }
+    }
+}
+
 impl fmt::Display for Permission {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(match self {
@@ -66,7 +90,7 @@ impl Ctx {
         let caller = if token.starts_with(service::api_key::PREFIX) {
             service::api_key::authenticate(token, &app).await?
         } else {
-            service::session::authenticate(token, &app).await?
+            service::session::authenticate(token, Client::from_request(request), &app).await?
         };
         Ok(Self { app, caller })
     }

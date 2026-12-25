@@ -29,7 +29,10 @@ pub enum AppSchema {}
 
 impl Schema for AppSchema {
     const NAME: &'static str = "amusic.db";
-    const MIGRATIONS: &'static [&'static str] = &[include_str!("../migrations/app/0001_iam.sql")];
+    const MIGRATIONS: &'static [&'static str] = &[
+        include_str!("../migrations/app/0001_iam.sql"),
+        include_str!("../migrations/app/0002_invites.sql"),
+    ];
 }
 
 pub enum LibSchema {}

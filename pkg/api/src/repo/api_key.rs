@@ -2,15 +2,9 @@ use super::{id, permission};
 use crate::context::Ctx;
 use crate::db::{AppReadTxn, AppWriteTxn};
 use crate::error::Result;
-use crate::model::{ApiKey, ApiKeyId, PermissionSet, UserId};
+use crate::model::{ApiKey, ApiKeyId, PermissionSet};
 use crate::page::{PageRef, Paged};
 use derepo::{Filter, Model, Sql, save as save_row, sql};
-
-#[derive(Filter)]
-#[derepo(for = "ApiKey")]
-struct OwnedBy {
-    owner: Option<UserId>,
-}
 
 /// Part of a name.
 struct Matches(String);
@@ -24,16 +18,13 @@ impl Filter for Matches {
     }
 }
 
-/// Without an owner, everyone's.
 pub async fn search(
-    owner: Option<UserId>,
     q: String,
     page: PageRef,
     txn: &AppReadTxn,
     _ctx: &Ctx,
 ) -> Result<Paged<ApiKey>> {
-    let list = ApiKey::list().filter(OwnedBy { owner }).filter(Matches(q));
-    page.get(list, txn).await
+    page.get(ApiKey::list().filter(Matches(q)), txn).await
 }
 
 pub async fn get(id: ApiKeyId, txn: &AppReadTxn, _ctx: &Ctx) -> Result<Option<ApiKey>> {
@@ -57,7 +48,7 @@ pub struct KnownApiKey {
     pub owner_permission: Option<PermissionSet>,
 }
 
-/// Weird: for authenticating.
+/// Weird: for authenticating. Not if its owner is disabled.
 pub async fn find_by_secret(secret: &str, txn: &AppReadTxn) -> Result<Option<KnownApiKey>> {
     let secret = secret.to_string();
     let found = txn.call(move |conn| {
@@ -68,7 +59,8 @@ pub async fn find_by_secret(secret: &str, txn: &AppReadTxn) -> Result<Option<Kno
              FROM api_key k
              JOIN permission p ON p.principal = k.id
              LEFT JOIN permission o ON o.principal = k.owner
-             WHERE k.api_key = ?",
+             LEFT JOIN user u ON u.id = k.owner
+             WHERE k.api_key = ? AND u.state IS NOT 'disabled'",
         )?;
         let mut rows = query.query([secret])?;
         let Some(row) = rows.next()? else {

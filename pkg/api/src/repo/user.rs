@@ -26,6 +26,19 @@ pub async fn get(id: UserId, txn: &AppReadTxn, _ctx: &Ctx) -> Result<Option<User
     Ok(User::try_get(id, txn).await?)
 }
 
+/// Those of these that exist.
+pub async fn get_many(id: Vec<UserId>, txn: &AppReadTxn, _ctx: &Ctx) -> Result<Vec<User>> {
+    #[derive(Filter)]
+    #[derepo(for = "User")]
+    struct In {
+        #[derepo(op = "in")]
+        id: Vec<UserId>,
+    }
+    let count = id.len().max(1);
+    let list = User::list().filter(In { id });
+    Ok(list.page_size(count).execute(txn).await?.records)
+}
+
 /// Creates or changes one.
 pub async fn save(user: &User, txn: &AppWriteTxn<'_>, _ctx: &Ctx) -> Result<()> {
     save_row(user, txn).await.map_err(|error| match &error {
@@ -36,7 +49,7 @@ pub async fn save(user: &User, txn: &AppWriteTxn<'_>, _ctx: &Ctx) -> Result<()> 
     })
 }
 
-/// Their password, sessions, API keys and permission go too.
+/// Their password, reset link, sessions, API keys and permission go too.
 pub async fn delete(user: &User, txn: &AppWriteTxn<'_>, _ctx: &Ctx) -> Result<()> {
     Ok(derepo::delete(user, txn).await?)
 }

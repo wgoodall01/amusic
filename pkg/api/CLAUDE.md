@@ -10,6 +10,8 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 | `api/` | HTTP handlers. Take the request apart, call one service, return the result. |
 | `service/` | What the app does: rules, permission checks and transactions, by kind of thing. |
 | `repo/` | All the SQL, by table. Reads and writes, without any rules. |
+| `env.rs` | `Env`: the environment variables that the server starts with. |
+| `config.rs` | Every setting in the `config` table: its id, name, type and default. |
 | `app.rs` | `App`, which lasts as long as the server: configuration, settings and databases. |
 | `context.rs` | `Ctx`, which lasts as long as a request: who is asking, and what they may do. |
 | `libraries.rs` | `Libraries`: the library files. The only code that adds, moves or removes one. |
@@ -67,6 +69,11 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - The files in `library/` are the list of libraries, and `amusic.db` has no record of them. If it refers
   to one, by id, that library may be gone.
 - An id in a library is only unique there: a fork has the same ones. Always pair it with the library's.
+- Read a setting with `app.setting::<SessionExpiry>(&txn)`. An invalid value in the table counts as absent, so
+  it gives the default. To add a setting, implement `Setting` in `config.rs` and list it in `SETTINGS`.
+- `admin` implies the other permissions, and a constraint makes sure. So only check for `admin`.
+- After a change that could take away the last admin who can log in, check
+  `permission::any_admin_can_log_in` before you commit.
 - Don't log or return a password, a session token or an API key. An API key is shown once, on creation.
 
 ## Endpoints
@@ -74,6 +81,10 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - Resources are plural and in kebab case: `GET /{resources}/search`, `POST /{resources}`, and `GET`,
   `PATCH` and `DELETE /{resources}/{id}`. In a `PATCH`, what's absent stays the same.
 - What's in a library is under `/libraries/{library_id}/`.
+- **What only admins may do is under `/admin/`**, where `guard_admin` turns everyone else away. The service
+  checks the permission too.
+- **What people do to their own account is under `/me`, and never takes a user's id.** It's for whoever the
+  `Ctx` says. Don't make one endpoint do both: add one to each, on top of the same `pub(super)` step.
 - Lists have pages with a cursor, never an offset. Use `PageRef` and `Paged`. They're newest first, but
   what's in a library is in alphabetical order, through `PageRef::sorted` and `text::sort_key`.
 - What refers to a composition has its whole `path`, so that nobody has to ask for its parents.

@@ -41,7 +41,7 @@ export const nameOf = ({ id, library }: LibraryInfo) => library?.name ?? id;
 export const useLibraries = () => useQuery(querySearchLibraries({ query: { limit: 200 } }));
 
 /** What to do when a change is done: show it, and close the dialog. */
-function useDone(close: () => void) {
+export function useDone(close: () => void) {
   const queryClient = useQueryClient();
   return async () => {
     await queryClient.invalidateQueries();

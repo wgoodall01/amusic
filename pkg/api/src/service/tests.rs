@@ -1,18 +1,21 @@
 use super::api_key::{self, CreateApiKey};
 use super::comp::{self, CompFilter};
+use super::config::{self, SetConfig};
 use super::library::{
     self, CreateLibrary, ForkLibrary, LibraryInfo, ReplaceLibrary, UpdateLibrary,
 };
+use super::password_reset;
 use super::rec::{self, RecFilter};
 use super::release::{self, ReleaseFilter};
+use super::session;
 use super::tag::{self, TagFilter, TagUseOn};
-use super::user::{self, CreateUser, FirstTimeSetup, UpdateUser};
+use super::user::{self, CreateUser, FirstTimeSetup, SetPassword, UpdateUser};
 use crate::app::App;
-use crate::context::{Ctx, Permission, Principal};
+use crate::context::{Client, Ctx, Permission, Principal};
 use crate::db::{AppReadTxn, LibReadTxn};
 use crate::error::Error;
 use crate::libraries::LibraryProblem;
-use crate::model::{ApiKeyId, LibraryId, PermissionSet, UserId};
+use crate::model::{ApiKeyId, LibraryId, PermissionSet, SessionId, UserId};
 use crate::page::PageRef;
 use crate::repo;
 
@@ -28,7 +31,7 @@ fn bob(permission: PermissionSet) -> CreateUser {
     CreateUser {
         name: "Bob".into(),
         email: "bob@example.com".into(),
-        password: "correct horse".into(),
+        password: Some("correct horse".into()),
         permission,
     }
 }
@@ -211,27 +214,44 @@ async fn a_read_cant_write() {
 }
 
 #[tokio::test]
-async fn an_api_key_cant_make_another() {
+async fn only_admins_manage_everything_else() {
     let (app, _dir) = App::test().await;
-    let key = || CreateApiKey {
+    let everything_else = PermissionSet {
+        admin: false,
+        ..PermissionSet::ADMIN
+    };
+    let id = UserId::new();
+    let mut ctx = Ctx::test_as(&app, Principal::User(id), everything_else);
+    let key = CreateApiKey {
         name: "key".into(),
-        owner: None,
+        owner: Some(id),
         permission: READ,
     };
-    let principal = Principal::ApiKey(ApiKeyId::new());
+    let password = SetPassword {
+        password: "correct horse".into(),
+        end_sessions: true,
+    };
+    let value = SetConfig { value: 1.into() };
+    // Not even their own, except through what's for that
     fails!(
-        Error::NotForApiKeys,
-        api_key::create(key(), &mut Ctx::test_as(&app, principal, READ))
+        Error::Forbidden(Permission::Admin),
+        api_key::create(key, &mut ctx),
+        user::set_password(id, password, &mut ctx),
+        user::remove_password(id, true, &mut ctx),
+        password_reset::create(id, &mut ctx),
+        session::end(id, SessionId::new(), &mut ctx),
+        session::end_all(id, &mut ctx),
+        config::set("session.expiry_ms".into(), value, &mut ctx),
+        config::reset("session.expiry_ms".into(), &mut ctx)
     );
-    // Unless it's an admin's
-    let mut admin = Ctx::test_as(&app, principal, PermissionSet::ADMIN);
-    assert!(api_key::create(key(), &mut admin).await.is_ok());
-
-    let user = Principal::User(UserId::new());
     fails!(
-        Error::NotYourApiKey,
-        api_key::create(key(), &mut Ctx::test_as(&app, user, READ))
+        Error::Forbidden(Permission::Admin),
+        api_key::search("".into(), first_page(), &ctx),
+        api_key::get(ApiKeyId::new(), &ctx)
     );
+    fails!(Error::Forbidden(Permission::Admin), session::list(id, &ctx));
+    fails!(Error::Forbidden(Permission::Admin), config::list(&ctx));
+    assert!(session::list_mine(&ctx).await.unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -245,7 +265,10 @@ async fn first_time_setup_is_only_the_first_time() {
     // Any user will do, not only an admin
     user::create(bob(NONE), &mut Ctx::test(&app)).await.unwrap();
     assert!(!user::needs_first_time_setup(&app).await.unwrap());
-    fails!(Error::AlreadySetUp, user::first_time_setup(ada(), &app));
+    fails!(
+        Error::AlreadySetUp,
+        user::first_time_setup(ada(), Client::default(), &app)
+    );
 }
 
 async fn new_library(name: &str, ctx: &mut Ctx) -> LibraryId {
@@ -309,7 +332,7 @@ async fn a_fork_is_independent() {
     let files = std::fs::read_dir(dir.path().join("library")).unwrap();
     let mut files = files.map(|file| file.unwrap().file_name().into_string().unwrap());
     assert!(files.all(|name| name.starts_with("lib_")));
-    let app = App::new(app.config.clone()).await.unwrap();
+    let app = App::new(app.env.clone()).await.unwrap();
     assert_eq!(comps(main, &Ctx::test(&app)).await, "a b");
 }
 

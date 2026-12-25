@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { createApiKey, createLibrary, createSession, createUser, deleteApiKey, deleteLibrary, deleteSession, deleteUser, firstTimeSetup, forkLibrary, getApiKey, getAuthMetadata, getComp, getHealth, getLibrary, getMe, getRec, getRelease, getTag, getUser, getVersion, type Options, refreshLibraries, replaceLibrary, searchApiKeys, searchComps, searchLibraries, searchRecs, searchReleases, searchTags, searchUsers, setMyPassword, updateApiKey, updateLibrary, updateUser } from '../sdk.gen';
-import type { CreateApiKeyData, CreateApiKeyError, CreateApiKeyResponse, CreateLibraryData, CreateLibraryError, CreateLibraryResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, CreateUserData, CreateUserError, CreateUserResponse, DeleteApiKeyData, DeleteApiKeyError, DeleteApiKeyResponse, DeleteLibraryData, DeleteLibraryError, DeleteLibraryResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteUserData, DeleteUserError, DeleteUserResponse, FirstTimeSetupData, FirstTimeSetupError, FirstTimeSetupResponse, ForkLibraryData, ForkLibraryError, ForkLibraryResponse, GetApiKeyData, GetApiKeyError, GetApiKeyResponse, GetAuthMetadataData, GetAuthMetadataError, GetAuthMetadataResponse, GetCompData, GetCompError, GetCompResponse, GetHealthData, GetHealthError, GetHealthResponse, GetLibraryData, GetLibraryError, GetLibraryResponse, GetMeData, GetMeError, GetMeResponse, GetRecData, GetRecError, GetRecResponse, GetReleaseData, GetReleaseError, GetReleaseResponse, GetTagData, GetTagError, GetTagResponse, GetUserData, GetUserError, GetUserResponse, GetVersionData, GetVersionResponse, RefreshLibrariesData, RefreshLibrariesError, RefreshLibrariesResponse, ReplaceLibraryData, ReplaceLibraryError, ReplaceLibraryResponse, SearchApiKeysData, SearchApiKeysError, SearchApiKeysResponse, SearchCompsData, SearchCompsError, SearchCompsResponse, SearchLibrariesData, SearchLibrariesError, SearchLibrariesResponse, SearchRecsData, SearchRecsError, SearchRecsResponse, SearchReleasesData, SearchReleasesError, SearchReleasesResponse, SearchTagsData, SearchTagsError, SearchTagsResponse, SearchUsersData, SearchUsersError, SearchUsersResponse, SetMyPasswordData, SetMyPasswordError, SetMyPasswordResponse, UpdateApiKeyData, UpdateApiKeyError, UpdateApiKeyResponse, UpdateLibraryData, UpdateLibraryError, UpdateLibraryResponse, UpdateUserData, UpdateUserError, UpdateUserResponse } from '../types.gen';
+import { completePasswordReset, createApiKey, createLibrary, createPasswordReset, createSession, createUser, deleteApiKey, deleteLibrary, deleteSession, deleteUser, endMySession, endMySessions, endUserSession, endUserSessions, firstTimeSetup, forkLibrary, getApiKey, getAuthMetadata, getComp, getHealth, getLibrary, getMe, getPasswordReset, getRec, getRelease, getTag, getUser, getVersion, listConfig, listMySessions, listUserSessions, type Options, refreshLibraries, removeUserPassword, replaceLibrary, resetConfig, searchApiKeys, searchComps, searchLibraries, searchRecs, searchReleases, searchTags, searchUsers, setConfig, setMyPassword, setUserPassword, updateApiKey, updateLibrary, updateMe, updateUser } from '../sdk.gen';
+import type { CompletePasswordResetData, CompletePasswordResetError, CompletePasswordResetResponse, CreateApiKeyData, CreateApiKeyError, CreateApiKeyResponse, CreateLibraryData, CreateLibraryError, CreateLibraryResponse, CreatePasswordResetData, CreatePasswordResetError, CreatePasswordResetResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, CreateUserData, CreateUserError, CreateUserResponse, DeleteApiKeyData, DeleteApiKeyError, DeleteApiKeyResponse, DeleteLibraryData, DeleteLibraryError, DeleteLibraryResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteUserData, DeleteUserError, DeleteUserResponse, EndMySessionData, EndMySessionError, EndMySessionResponse, EndMySessionsData, EndMySessionsError, EndMySessionsResponse, EndUserSessionData, EndUserSessionError, EndUserSessionResponse, EndUserSessionsData, EndUserSessionsError, EndUserSessionsResponse, FirstTimeSetupData, FirstTimeSetupError, FirstTimeSetupResponse, ForkLibraryData, ForkLibraryError, ForkLibraryResponse, GetApiKeyData, GetApiKeyError, GetApiKeyResponse, GetAuthMetadataData, GetAuthMetadataError, GetAuthMetadataResponse, GetCompData, GetCompError, GetCompResponse, GetHealthData, GetHealthError, GetHealthResponse, GetLibraryData, GetLibraryError, GetLibraryResponse, GetMeData, GetMeError, GetMeResponse, GetPasswordResetData, GetPasswordResetError, GetPasswordResetResponse, GetRecData, GetRecError, GetRecResponse, GetReleaseData, GetReleaseError, GetReleaseResponse, GetTagData, GetTagError, GetTagResponse, GetUserData, GetUserError, GetUserResponse, GetVersionData, GetVersionResponse, ListConfigData, ListConfigError, ListConfigResponse, ListMySessionsData, ListMySessionsError, ListMySessionsResponse, ListUserSessionsData, ListUserSessionsError, ListUserSessionsResponse, RefreshLibrariesData, RefreshLibrariesError, RefreshLibrariesResponse, RemoveUserPasswordData, RemoveUserPasswordError, RemoveUserPasswordResponse, ReplaceLibraryData, ReplaceLibraryError, ReplaceLibraryResponse, ResetConfigData, ResetConfigError, ResetConfigResponse, SearchApiKeysData, SearchApiKeysError, SearchApiKeysResponse, SearchCompsData, SearchCompsError, SearchCompsResponse, SearchLibrariesData, SearchLibrariesError, SearchLibrariesResponse, SearchRecsData, SearchRecsError, SearchRecsResponse, SearchReleasesData, SearchReleasesError, SearchReleasesResponse, SearchTagsData, SearchTagsError, SearchTagsResponse, SearchUsersData, SearchUsersError, SearchUsersResponse, SetConfigData, SetConfigError, SetConfigResponse, SetMyPasswordData, SetMyPasswordError, SetMyPasswordResponse, SetUserPasswordData, SetUserPasswordError, SetUserPasswordResponse, UpdateApiKeyData, UpdateApiKeyError, UpdateApiKeyResponse, UpdateLibraryData, UpdateLibraryError, UpdateLibraryResponse, UpdateMeData, UpdateMeError, UpdateMeResponse, UpdateUserData, UpdateUserError, UpdateUserResponse } from '../types.gen';
 
 /**
  * Creates the first user, an admin, and logs them in
@@ -76,6 +76,43 @@ export const queryGetAuthMetadata = (options?: Options<GetAuthMetadataData>) => 
     queryKey: getAuthMetadataQueryKey(options)
 });
 
+export const getPasswordResetQueryKey = (options: Options<GetPasswordResetData>) => createQueryKey('getPasswordReset', options);
+
+/**
+ * Whom a link to choose a password is for
+ */
+export const queryGetPasswordReset = (options: Options<GetPasswordResetData>) => queryOptions<GetPasswordResetResponse, GetPasswordResetError, GetPasswordResetResponse, ReturnType<typeof getPasswordResetQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getPasswordReset({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getPasswordResetQueryKey(options)
+});
+
+/**
+ * Chooses a password, with a link
+ *
+ * Works once. Log in with it afterwards.
+ */
+export const mutationCompletePasswordReset = (options?: Partial<Options<CompletePasswordResetData>>): UseMutationOptions<CompletePasswordResetResponse, CompletePasswordResetError, Options<CompletePasswordResetData>> => {
+    const mutationOptions: UseMutationOptions<CompletePasswordResetResponse, CompletePasswordResetError, Options<CompletePasswordResetData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await completePasswordReset({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
 /**
  * Logs out
  */
@@ -130,7 +167,7 @@ export const mutationCreateApiKey = (options?: Partial<Options<CreateApiKeyData>
 export const searchApiKeysQueryKey = (options?: Options<SearchApiKeysData>) => createQueryKey('searchApiKeys', options);
 
 /**
- * Finds API keys: everyone's for an admin, otherwise your own
+ * Finds API keys
  */
 export const querySearchApiKeys = (options?: Options<SearchApiKeysData>) => queryOptions<SearchApiKeysResponse, SearchApiKeysError, SearchApiKeysResponse, ReturnType<typeof searchApiKeysQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -177,7 +214,7 @@ const createInfiniteParams = <K extends Pick<QueryKey<Options>[0], 'body' | 'hea
 export const searchApiKeysInfiniteQueryKey = (options?: Options<SearchApiKeysData>): QueryKey<Options<SearchApiKeysData>> => createQueryKey('searchApiKeys', options, true);
 
 /**
- * Finds API keys: everyone's for an admin, otherwise your own
+ * Finds API keys
  */
 export const searchApiKeysInfiniteOptions = (options?: Options<SearchApiKeysData>) => {
     const opts = infiniteQueryOptions<SearchApiKeysResponse, SearchApiKeysError, InfiniteData<SearchApiKeysResponse>, QueryKey<Options<SearchApiKeysData>>, string | Pick<QueryKey<Options<SearchApiKeysData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
@@ -256,14 +293,14 @@ export const mutationUpdateApiKey = (options?: Partial<Options<UpdateApiKeyData>
     return mutationOptions;
 };
 
-export const getHealthQueryKey = (options?: Options<GetHealthData>) => createQueryKey('getHealth', options);
+export const listConfigQueryKey = (options?: Options<ListConfigData>) => createQueryKey('listConfig', options);
 
 /**
- * Whether the server has what it needs to work
+ * Lists every setting
  */
-export const queryGetHealth = (options?: Options<GetHealthData>) => queryOptions<GetHealthResponse, GetHealthError, GetHealthResponse, ReturnType<typeof getHealthQueryKey>>({
+export const queryListConfig = (options?: Options<ListConfigData>) => queryOptions<ListConfigResponse, ListConfigError, ListConfigResponse, ReturnType<typeof listConfigQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getHealth({
+        const { data } = await listConfig({
             ...options,
             ...queryKey[0],
             signal,
@@ -271,8 +308,42 @@ export const queryGetHealth = (options?: Options<GetHealthData>) => queryOptions
         });
         return data;
     },
-    queryKey: getHealthQueryKey(options)
+    queryKey: listConfigQueryKey(options)
 });
+
+/**
+ * Puts a setting back to its default
+ */
+export const mutationResetConfig = (options?: Partial<Options<ResetConfigData>>): UseMutationOptions<ResetConfigResponse, ResetConfigError, Options<ResetConfigData>> => {
+    const mutationOptions: UseMutationOptions<ResetConfigResponse, ResetConfigError, Options<ResetConfigData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await resetConfig({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Changes a setting
+ */
+export const mutationSetConfig = (options?: Partial<Options<SetConfigData>>): UseMutationOptions<SetConfigResponse, SetConfigError, Options<SetConfigData>> => {
+    const mutationOptions: UseMutationOptions<SetConfigResponse, SetConfigError, Options<SetConfigData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setConfig({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 /**
  * Creates an empty library
@@ -307,6 +378,316 @@ export const mutationRefreshLibraries = (options?: Partial<Options<RefreshLibrar
     };
     return mutationOptions;
 };
+
+/**
+ * Deletes a library. Its file moves to `library/.trash` on the server
+ */
+export const mutationDeleteLibrary = (options?: Partial<Options<DeleteLibraryData>>): UseMutationOptions<DeleteLibraryResponse, DeleteLibraryError, Options<DeleteLibraryData>> => {
+    const mutationOptions: UseMutationOptions<DeleteLibraryResponse, DeleteLibraryError, Options<DeleteLibraryData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteLibrary({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Changes a library's name, or whether it's the favorite. What's absent stays the same
+ */
+export const mutationUpdateLibrary = (options?: Partial<Options<UpdateLibraryData>>): UseMutationOptions<UpdateLibraryResponse, UpdateLibraryError, Options<UpdateLibraryData>> => {
+    const mutationOptions: UseMutationOptions<UpdateLibraryResponse, UpdateLibraryError, Options<UpdateLibraryData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateLibrary({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Creates a library that starts as a copy of this one
+ */
+export const mutationForkLibrary = (options?: Partial<Options<ForkLibraryData>>): UseMutationOptions<ForkLibraryResponse, ForkLibraryError, Options<ForkLibraryData>> => {
+    const mutationOptions: UseMutationOptions<ForkLibraryResponse, ForkLibraryError, Options<ForkLibraryData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await forkLibrary({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Replaces everything in this library with a copy of what's in another
+ *
+ * It keeps its id and its name. What it was moves to `library/.trash` on the server.
+ */
+export const mutationReplaceLibrary = (options?: Partial<Options<ReplaceLibraryData>>): UseMutationOptions<ReplaceLibraryResponse, ReplaceLibraryError, Options<ReplaceLibraryData>> => {
+    const mutationOptions: UseMutationOptions<ReplaceLibraryResponse, ReplaceLibraryError, Options<ReplaceLibraryData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await replaceLibrary({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Adds a user, or invites one
+ */
+export const mutationCreateUser = (options?: Partial<Options<CreateUserData>>): UseMutationOptions<CreateUserResponse, CreateUserError, Options<CreateUserData>> => {
+    const mutationOptions: UseMutationOptions<CreateUserResponse, CreateUserError, Options<CreateUserData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createUser({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const searchUsersQueryKey = (options?: Options<SearchUsersData>) => createQueryKey('searchUsers', options);
+
+/**
+ * Finds users
+ */
+export const querySearchUsers = (options?: Options<SearchUsersData>) => queryOptions<SearchUsersResponse, SearchUsersError, SearchUsersResponse, ReturnType<typeof searchUsersQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await searchUsers({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: searchUsersQueryKey(options)
+});
+
+export const searchUsersInfiniteQueryKey = (options?: Options<SearchUsersData>): QueryKey<Options<SearchUsersData>> => createQueryKey('searchUsers', options, true);
+
+/**
+ * Finds users
+ */
+export const searchUsersInfiniteOptions = (options?: Options<SearchUsersData>) => {
+    const opts = infiniteQueryOptions<SearchUsersResponse, SearchUsersError, InfiniteData<SearchUsersResponse>, QueryKey<Options<SearchUsersData>>, string | Pick<QueryKey<Options<SearchUsersData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<SearchUsersData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    cursor: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await searchUsers({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: searchUsersInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+/**
+ * Deletes a user, with their sessions and API keys
+ */
+export const mutationDeleteUser = (options?: Partial<Options<DeleteUserData>>): UseMutationOptions<DeleteUserResponse, DeleteUserError, Options<DeleteUserData>> => {
+    const mutationOptions: UseMutationOptions<DeleteUserResponse, DeleteUserError, Options<DeleteUserData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteUser({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getUserQueryKey = (options: Options<GetUserData>) => createQueryKey('getUser', options);
+
+/**
+ * Gets a user
+ */
+export const queryGetUser = (options: Options<GetUserData>) => queryOptions<GetUserResponse, GetUserError, GetUserResponse, ReturnType<typeof getUserQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getUser({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getUserQueryKey(options)
+});
+
+/**
+ * Changes a user. What's absent stays the same
+ */
+export const mutationUpdateUser = (options?: Partial<Options<UpdateUserData>>): UseMutationOptions<UpdateUserResponse, UpdateUserError, Options<UpdateUserData>> => {
+    const mutationOptions: UseMutationOptions<UpdateUserResponse, UpdateUserError, Options<UpdateUserData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateUser({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Removes a user's password, so that they can't log in with one
+ */
+export const mutationRemoveUserPassword = (options?: Partial<Options<RemoveUserPasswordData>>): UseMutationOptions<RemoveUserPasswordResponse, RemoveUserPasswordError, Options<RemoveUserPasswordData>> => {
+    const mutationOptions: UseMutationOptions<RemoveUserPasswordResponse, RemoveUserPasswordError, Options<RemoveUserPasswordData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await removeUserPassword({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Sets a user's password
+ */
+export const mutationSetUserPassword = (options?: Partial<Options<SetUserPasswordData>>): UseMutationOptions<SetUserPasswordResponse, SetUserPasswordError, Options<SetUserPasswordData>> => {
+    const mutationOptions: UseMutationOptions<SetUserPasswordResponse, SetUserPasswordError, Options<SetUserPasswordData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setUserPassword({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Makes a link for a user to choose a password with
+ *
+ * It works once. Any link they had before stops working.
+ */
+export const mutationCreatePasswordReset = (options?: Partial<Options<CreatePasswordResetData>>): UseMutationOptions<CreatePasswordResetResponse, CreatePasswordResetError, Options<CreatePasswordResetData>> => {
+    const mutationOptions: UseMutationOptions<CreatePasswordResetResponse, CreatePasswordResetError, Options<CreatePasswordResetData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createPasswordReset({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Logs a user out everywhere
+ */
+export const mutationEndUserSessions = (options?: Partial<Options<EndUserSessionsData>>): UseMutationOptions<EndUserSessionsResponse, EndUserSessionsError, Options<EndUserSessionsData>> => {
+    const mutationOptions: UseMutationOptions<EndUserSessionsResponse, EndUserSessionsError, Options<EndUserSessionsData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await endUserSessions({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const listUserSessionsQueryKey = (options: Options<ListUserSessionsData>) => createQueryKey('listUserSessions', options);
+
+/**
+ * Lists where a user is logged in, last used first
+ */
+export const queryListUserSessions = (options: Options<ListUserSessionsData>) => queryOptions<ListUserSessionsResponse, ListUserSessionsError, ListUserSessionsResponse, ReturnType<typeof listUserSessionsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listUserSessions({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listUserSessionsQueryKey(options)
+});
+
+/**
+ * Ends one of a user's sessions
+ */
+export const mutationEndUserSession = (options?: Partial<Options<EndUserSessionData>>): UseMutationOptions<EndUserSessionResponse, EndUserSessionError, Options<EndUserSessionData>> => {
+    const mutationOptions: UseMutationOptions<EndUserSessionResponse, EndUserSessionError, Options<EndUserSessionData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await endUserSession({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getHealthQueryKey = (options?: Options<GetHealthData>) => createQueryKey('getHealth', options);
+
+/**
+ * Whether the server has what it needs to work
+ */
+export const queryGetHealth = (options?: Options<GetHealthData>) => queryOptions<GetHealthResponse, GetHealthError, GetHealthResponse, ReturnType<typeof getHealthQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getHealth({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getHealthQueryKey(options)
+});
 
 export const searchLibrariesQueryKey = (options?: Options<SearchLibrariesData>) => createQueryKey('searchLibraries', options);
 
@@ -356,23 +737,6 @@ export const searchLibrariesInfiniteOptions = (options?: Options<SearchLibraries
     return opts as Omit<typeof opts, 'initialData'>;
 };
 
-/**
- * Deletes a library. Its file moves to `library/.trash` on the server
- */
-export const mutationDeleteLibrary = (options?: Partial<Options<DeleteLibraryData>>): UseMutationOptions<DeleteLibraryResponse, DeleteLibraryError, Options<DeleteLibraryData>> => {
-    const mutationOptions: UseMutationOptions<DeleteLibraryResponse, DeleteLibraryError, Options<DeleteLibraryData>> = {
-        mutationFn: async (fnOptions) => {
-            const { data } = await deleteLibrary({
-                ...options,
-                ...fnOptions,
-                throwOnError: true
-            });
-            return data;
-        }
-    };
-    return mutationOptions;
-};
-
 export const getLibraryQueryKey = (options: Options<GetLibraryData>) => createQueryKey('getLibrary', options);
 
 /**
@@ -390,23 +754,6 @@ export const queryGetLibrary = (options: Options<GetLibraryData>) => queryOption
     },
     queryKey: getLibraryQueryKey(options)
 });
-
-/**
- * Changes a library's name, or whether it's the favorite. What's absent stays the same
- */
-export const mutationUpdateLibrary = (options?: Partial<Options<UpdateLibraryData>>): UseMutationOptions<UpdateLibraryResponse, UpdateLibraryError, Options<UpdateLibraryData>> => {
-    const mutationOptions: UseMutationOptions<UpdateLibraryResponse, UpdateLibraryError, Options<UpdateLibraryData>> = {
-        mutationFn: async (fnOptions) => {
-            const { data } = await updateLibrary({
-                ...options,
-                ...fnOptions,
-                throwOnError: true
-            });
-            return data;
-        }
-    };
-    return mutationOptions;
-};
 
 export const searchCompsQueryKey = (options: Options<SearchCompsData>) => createQueryKey('searchComps', options);
 
@@ -473,23 +820,6 @@ export const queryGetComp = (options: Options<GetCompData>) => queryOptions<GetC
     },
     queryKey: getCompQueryKey(options)
 });
-
-/**
- * Creates a library that starts as a copy of this one
- */
-export const mutationForkLibrary = (options?: Partial<Options<ForkLibraryData>>): UseMutationOptions<ForkLibraryResponse, ForkLibraryError, Options<ForkLibraryData>> => {
-    const mutationOptions: UseMutationOptions<ForkLibraryResponse, ForkLibraryError, Options<ForkLibraryData>> = {
-        mutationFn: async (fnOptions) => {
-            const { data } = await forkLibrary({
-                ...options,
-                ...fnOptions,
-                throwOnError: true
-            });
-            return data;
-        }
-    };
-    return mutationOptions;
-};
 
 export const searchRecsQueryKey = (options: Options<SearchRecsData>) => createQueryKey('searchRecs', options);
 
@@ -623,25 +953,6 @@ export const queryGetRelease = (options: Options<GetReleaseData>) => queryOption
     queryKey: getReleaseQueryKey(options)
 });
 
-/**
- * Replaces everything in this library with a copy of what's in another
- *
- * It keeps its id and its name. What it was moves to `library/.trash` on the server.
- */
-export const mutationReplaceLibrary = (options?: Partial<Options<ReplaceLibraryData>>): UseMutationOptions<ReplaceLibraryResponse, ReplaceLibraryError, Options<ReplaceLibraryData>> => {
-    const mutationOptions: UseMutationOptions<ReplaceLibraryResponse, ReplaceLibraryError, Options<ReplaceLibraryData>> = {
-        mutationFn: async (fnOptions) => {
-            const { data } = await replaceLibrary({
-                ...options,
-                ...fnOptions,
-                throwOnError: true
-            });
-            return data;
-        }
-    };
-    return mutationOptions;
-};
-
 export const searchTagsQueryKey = (options: Options<SearchTagsData>) => createQueryKey('searchTags', options);
 
 /**
@@ -727,7 +1038,24 @@ export const queryGetMe = (options?: Options<GetMeData>) => queryOptions<GetMeRe
 });
 
 /**
- * Changes your password, and logs you out everywhere else
+ * Changes your name or email. What's absent stays the same
+ */
+export const mutationUpdateMe = (options?: Partial<Options<UpdateMeData>>): UseMutationOptions<UpdateMeResponse, UpdateMeError, Options<UpdateMeData>> => {
+    const mutationOptions: UseMutationOptions<UpdateMeResponse, UpdateMeError, Options<UpdateMeData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateMe({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Changes your password
  */
 export const mutationSetMyPassword = (options?: Partial<Options<SetMyPasswordData>>): UseMutationOptions<SetMyPasswordResponse, SetMyPasswordError, Options<SetMyPasswordData>> => {
     const mutationOptions: UseMutationOptions<SetMyPasswordResponse, SetMyPasswordError, Options<SetMyPasswordData>> = {
@@ -744,12 +1072,12 @@ export const mutationSetMyPassword = (options?: Partial<Options<SetMyPasswordDat
 };
 
 /**
- * Adds a user
+ * Logs you out everywhere, here too
  */
-export const mutationCreateUser = (options?: Partial<Options<CreateUserData>>): UseMutationOptions<CreateUserResponse, CreateUserError, Options<CreateUserData>> => {
-    const mutationOptions: UseMutationOptions<CreateUserResponse, CreateUserError, Options<CreateUserData>> = {
+export const mutationEndMySessions = (options?: Partial<Options<EndMySessionsData>>): UseMutationOptions<EndMySessionsResponse, EndMySessionsError, Options<EndMySessionsData>> => {
+    const mutationOptions: UseMutationOptions<EndMySessionsResponse, EndMySessionsError, Options<EndMySessionsData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await createUser({
+            const { data } = await endMySessions({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -760,14 +1088,14 @@ export const mutationCreateUser = (options?: Partial<Options<CreateUserData>>): 
     return mutationOptions;
 };
 
-export const searchUsersQueryKey = (options?: Options<SearchUsersData>) => createQueryKey('searchUsers', options);
+export const listMySessionsQueryKey = (options?: Options<ListMySessionsData>) => createQueryKey('listMySessions', options);
 
 /**
- * Finds users
+ * Lists where you're logged in, last used first
  */
-export const querySearchUsers = (options?: Options<SearchUsersData>) => queryOptions<SearchUsersResponse, SearchUsersError, SearchUsersResponse, ReturnType<typeof searchUsersQueryKey>>({
+export const queryListMySessions = (options?: Options<ListMySessionsData>) => queryOptions<ListMySessionsResponse, ListMySessionsError, ListMySessionsResponse, ReturnType<typeof listMySessionsQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await searchUsers({
+        const { data } = await listMySessions({
             ...options,
             ...queryKey[0],
             signal,
@@ -775,81 +1103,16 @@ export const querySearchUsers = (options?: Options<SearchUsersData>) => queryOpt
         });
         return data;
     },
-    queryKey: searchUsersQueryKey(options)
-});
-
-export const searchUsersInfiniteQueryKey = (options?: Options<SearchUsersData>): QueryKey<Options<SearchUsersData>> => createQueryKey('searchUsers', options, true);
-
-/**
- * Finds users
- */
-export const searchUsersInfiniteOptions = (options?: Options<SearchUsersData>) => {
-    const opts = infiniteQueryOptions<SearchUsersResponse, SearchUsersError, InfiniteData<SearchUsersResponse>, QueryKey<Options<SearchUsersData>>, string | Pick<QueryKey<Options<SearchUsersData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
-    // @ts-ignore
-    {
-        queryFn: async ({ pageParam, queryKey, signal }) => {
-            // @ts-ignore
-            const page: Pick<QueryKey<Options<SearchUsersData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
-                query: {
-                    cursor: pageParam
-                }
-            };
-            const params = createInfiniteParams(queryKey, page);
-            const { data } = await searchUsers({
-                ...options,
-                ...params,
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: searchUsersInfiniteQueryKey(options)
-    });
-    return opts as Omit<typeof opts, 'initialData'>;
-};
-
-/**
- * Deletes a user, with their sessions and API keys
- */
-export const mutationDeleteUser = (options?: Partial<Options<DeleteUserData>>): UseMutationOptions<DeleteUserResponse, DeleteUserError, Options<DeleteUserData>> => {
-    const mutationOptions: UseMutationOptions<DeleteUserResponse, DeleteUserError, Options<DeleteUserData>> = {
-        mutationFn: async (fnOptions) => {
-            const { data } = await deleteUser({
-                ...options,
-                ...fnOptions,
-                throwOnError: true
-            });
-            return data;
-        }
-    };
-    return mutationOptions;
-};
-
-export const getUserQueryKey = (options: Options<GetUserData>) => createQueryKey('getUser', options);
-
-/**
- * Gets a user
- */
-export const queryGetUser = (options: Options<GetUserData>) => queryOptions<GetUserResponse, GetUserError, GetUserResponse, ReturnType<typeof getUserQueryKey>>({
-    queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getUser({
-            ...options,
-            ...queryKey[0],
-            signal,
-            throwOnError: true
-        });
-        return data;
-    },
-    queryKey: getUserQueryKey(options)
+    queryKey: listMySessionsQueryKey(options)
 });
 
 /**
- * Changes a user. What's absent stays the same
+ * Ends one of your sessions
  */
-export const mutationUpdateUser = (options?: Partial<Options<UpdateUserData>>): UseMutationOptions<UpdateUserResponse, UpdateUserError, Options<UpdateUserData>> => {
-    const mutationOptions: UseMutationOptions<UpdateUserResponse, UpdateUserError, Options<UpdateUserData>> = {
+export const mutationEndMySession = (options?: Partial<Options<EndMySessionData>>): UseMutationOptions<EndMySessionResponse, EndMySessionError, Options<EndMySessionData>> => {
+    const mutationOptions: UseMutationOptions<EndMySessionResponse, EndMySessionError, Options<EndMySessionData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await updateUser({
+            const { data } = await endMySession({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

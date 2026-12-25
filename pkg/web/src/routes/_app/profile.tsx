@@ -1,14 +1,20 @@
+import type { Me } from "@/api_client";
 import {
   mutationDeleteSession,
+  mutationEndMySession,
+  mutationEndMySessions,
   mutationSetMyPassword,
+  mutationUpdateMe,
   queryGetMe,
+  queryListMySessions,
 } from "@/api_client/@tanstack/react-query.gen";
 import { setToken } from "@/auth";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { onSubmit, Problem, TextField } from "@/form";
-import { Page } from "@/page";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { Page, Section, Sections } from "@/page";
+import { Sessions } from "@/sessions";
+import { EndSessions, permissionNames } from "@/users";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -24,7 +30,6 @@ function Profile() {
       setToken();
     },
   });
-  const allowed = Object.entries(me.data?.permission ?? {}).filter(([, has]) => has);
 
   return (
     <Page
@@ -36,61 +41,145 @@ function Profile() {
       }
     >
       <Problem error={me.error} />
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2 data-testid="me">{me.data?.name ?? "…"}</h2>
-          </CardTitle>
-          <CardDescription>
-            {me.data?.permission.admin
-              ? "Admin"
-              : `Can ${allowed.map(([name]) => name).join(", ") || "do nothing yet"}`}
-          </CardDescription>
-        </CardHeader>
-      </Card>
-      <ChangePassword />
+      {me.data && (
+        <Sections>
+          <Account me={me.data} />
+          <ChangePassword />
+          <MySessions />
+        </Sections>
+      )}
     </Page>
+  );
+}
+
+function Account({ me }: { me: Me }) {
+  const [email, setEmail] = useState(me.email ?? "");
+  const queryClient = useQueryClient();
+  const update = useMutation({
+    ...mutationUpdateMe(),
+    onSuccess: () => queryClient.invalidateQueries(),
+  });
+  const newEmail = email.trim() !== me.email;
+  return (
+    <Section title="Account">
+      <form
+        className="max-w-md space-y-4"
+        onSubmit={onSubmit((field) =>
+          update.mutate({
+            body: {
+              name: field("name"),
+              email,
+              current_password: newEmail ? field("current") : null,
+            },
+          })
+        )}
+      >
+        <TextField label="Name" name="name" defaultValue={me.name} autoComplete="name" />
+        <TextField
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="username"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+        {newEmail && (
+          <TextField
+            label="Current password, to change your email"
+            name="current"
+            type="password"
+            autoComplete="current-password"
+          />
+        )}
+        <p>
+          <span className="text-muted-foreground">Permissions: </span>
+          {permissionNames(me.permission)}
+        </p>
+        <Problem error={update.error} />
+        <div className="flex items-center gap-4">
+          <Button type="submit" disabled={update.isPending}>
+            Save
+          </Button>
+          {update.isSuccess && <p role="status">Saved.</p>}
+        </div>
+      </form>
+    </Section>
   );
 }
 
 function ChangePassword() {
   const [changes, setChanges] = useState(0);
+  const [mismatch, setMismatch] = useState(false);
   const change = useMutation({
     ...mutationSetMyPassword(),
-    onSuccess: () => setChanges((n) => n + 1),
+    onSuccess: (_, { body }) => {
+      if (body.end_sessions) setToken(); // This one ended too
+      else setChanges((n) => n + 1);
+    },
   });
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>Password</h2>
-        </CardTitle>
-        <CardDescription>Changing it logs you out everywhere else.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form
-          key={changes} // Empty again after a change
-          className="max-w-sm space-y-4"
-          onSubmit={onSubmit((field) =>
+    <Section title="Password">
+      <form
+        key={changes} // Empty again after a change
+        className="max-w-md space-y-4"
+        onSubmit={onSubmit((field) => {
+          const same = field("new") === field("confirm");
+          setMismatch(!same);
+          if (same)
             change.mutate({
-              body: { current_password: field("current"), new_password: field("new") },
-            })
-          )}
-        >
-          <TextField
-            label="Current password"
-            name="current"
-            type="password"
-            autoComplete="current-password"
-          />
-          <TextField label="New password" name="new" type="password" autoComplete="new-password" />
-          <Problem error={change.error} />
-          {change.isSuccess && <p role="status">Your password has changed.</p>}
+              body: {
+                current_password: field("current"),
+                new_password: field("new"),
+                end_sessions: field("end_sessions") === "on",
+              },
+            });
+        })}
+      >
+        <TextField
+          label="Current password"
+          name="current"
+          type="password"
+          autoComplete="current-password"
+        />
+        <TextField label="New password" name="new" type="password" autoComplete="new-password" />
+        <TextField
+          label="Confirm new password"
+          name="confirm"
+          type="password"
+          autoComplete="new-password"
+        />
+        <EndSessions>Log me out everywhere, here too</EndSessions>
+        <Problem
+          error={mismatch ? { error: "The new passwords aren’t the same." } : change.error}
+        />
+        <div className="flex items-center gap-4">
           <Button type="submit" disabled={change.isPending}>
             Change password
           </Button>
-        </form>
-      </CardContent>
-    </Card>
+          {change.isSuccess && <p role="status">Your password has changed.</p>}
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+function MySessions() {
+  const queryClient = useQueryClient();
+  // If this one ended, asking again finds out, and that logs us out
+  const onSuccess = () => queryClient.invalidateQueries();
+  const end = useMutation({ ...mutationEndMySession(), onSuccess });
+  const endAll = useMutation({ ...mutationEndMySessions(), onSuccess });
+  return (
+    <Section title="Sessions">
+      <Sessions
+        sessions={useQuery(queryListMySessions())}
+        end={(id) => end.mutate({ path: { id } })}
+        endAll={() => endAll.mutate({})}
+        ending={{
+          isPending: end.isPending || endAll.isPending,
+          error: end.error ?? endAll.error,
+        }}
+      />
+    </Section>
   );
 }

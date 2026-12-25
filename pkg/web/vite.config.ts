@@ -20,6 +20,7 @@ export default defineConfig({
     port: 3000,
     strictPort: true,
     // The API has the same origin as the web app, as it does in the container.
-    proxy: { "/api": process.env.API_URL ?? "http://localhost:8000" },
+    // With xfwd, it says who is asking, as Caddy does.
+    proxy: { "/api": { target: process.env.API_URL ?? "http://localhost:8000", xfwd: true } },
   },
 });

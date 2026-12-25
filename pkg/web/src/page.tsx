@@ -42,6 +42,32 @@ export function Page({
   );
 }
 
+/** One of several parts of a page about the app, with a line between them. */
+export function Section({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-4 not-first:border-t not-first:pt-6">
+      <div className="space-y-1">
+        <h2 className="font-sans text-lg font-medium">{title}</h2>
+        {description && <p className="max-w-prose text-sm text-muted-foreground">{description}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** What `Section`s go in. */
+export function Sections({ children }: { children: ReactNode }) {
+  return <div className="space-y-6">{children}</div>;
+}
+
 /** A page without the sidebar, for before there's a login. */
 export function Welcome({ children }: { children: ReactNode }) {
   return (

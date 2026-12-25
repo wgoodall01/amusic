@@ -2,19 +2,17 @@
 //!
 //! A library is a file, which `Libraries` looks after. Everything about it is inside, except its id.
 
-use super::valid_name;
+use super::{config, valid_name};
+use crate::config::FavoriteLibrary;
 use crate::context::{Ctx, Permission};
 use crate::error::{Error, Result};
 use crate::libraries::LibraryProblem;
-use crate::model::{Library, LibraryId, Setting};
+use crate::model::{Library, LibraryId};
 use crate::page::{PageRef, Paged};
 use crate::repo;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
-
-/// The setting with the id of the favorite. That library may be gone.
-const FAVORITE: &str = "library.favorite";
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct LibraryInfo {
@@ -143,13 +141,9 @@ pub async fn update(id: LibraryId, input: UpdateLibrary, ctx: &mut Ctx) -> Resul
 async fn set_favorite(id: LibraryId, favorite: bool, ctx: &mut Ctx) -> Result<()> {
     let (txn, ctx) = ctx.write_app().await?;
     if favorite {
-        let setting = Setting {
-            id: FAVORITE.into(),
-            value: id.to_string().into(),
-        };
-        repo::config::save(&setting, &txn, ctx).await?;
-    } else if ctx.app().setting(FAVORITE, &txn).await? == Some(id) {
-        repo::config::delete(FAVORITE, &txn, ctx).await?;
+        config::save(&FavoriteLibrary(Some(id)), &txn, ctx).await?;
+    } else if ctx.app().setting::<FavoriteLibrary>(&txn).await?.0 == Some(id) {
+        config::clear::<FavoriteLibrary>(&txn, ctx).await?;
     }
     txn.commit().await
 }
@@ -201,7 +195,7 @@ async fn info(id: LibraryId, ctx: &Ctx) -> Result<LibraryInfo> {
     let txn = ctx.read_app().await?;
     Ok(LibraryInfo {
         id,
-        favorite: ctx.app().setting(FAVORITE, &txn).await? == Some(id),
+        favorite: ctx.app().setting::<FavoriteLibrary>(&txn).await?.0 == Some(id),
         library,
         problem,
     })

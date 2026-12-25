@@ -6,6 +6,8 @@ use crate::libraries::LibraryProblem;
 pub enum Error {
     #[error("{0}")]
     Invalid(&'static str),
+    #[error("That isn't a valid value: {0}")]
+    BadSetting(String),
 
     #[error("Log in first")]
     NotLoggedIn,
@@ -18,20 +20,22 @@ pub enum Error {
     Forbidden(Permission),
     #[error("An API key can't do this")]
     NotForApiKeys,
-    #[error("Only an admin can create an API key that isn't their own")]
-    NotYourApiKey,
     #[error("The current password is wrong")]
     WrongPassword,
 
     #[error("No such {0}")]
     NotFound(&'static str),
+    #[error("This link has expired, or has already been used")]
+    WrongResetCode,
 
     #[error(transparent)]
     BadLibrary(LibraryProblem),
 
     #[error("Someone has that email already")]
     EmailTaken,
-    #[error("There has to be at least one admin")]
+    #[error("The user is disabled. Enable them first")]
+    UserDisabled,
+    #[error("There has to be at least one admin who can log in with a password")]
     LastAdmin,
     #[error("There's a user already. Log in instead")]
     AlreadySetUp,

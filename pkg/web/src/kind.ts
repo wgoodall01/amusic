@@ -3,6 +3,7 @@ import {
   MusicNoteIcon,
   MusicNotesIcon,
   TagIcon,
+  UserIcon,
   VinylRecordIcon,
   type Icon,
 } from "@phosphor-icons/react";
@@ -10,7 +11,7 @@ import {
 /** What a page is about. */
 export type Kind = { icon: Icon; label: string };
 
-/** Each kind of thing in a library has an icon, the same wherever it's shown. A part has one note of
+/** Each kind of thing has an icon, the same wherever it's shown. A part has one note of
  * the work's several. */
 export const kinds = {
   work: { icon: MusicNotesIcon, label: "Work" },
@@ -18,6 +19,7 @@ export const kinds = {
   rec: { icon: MicrophoneIcon, label: "Recording" },
   release: { icon: VinylRecordIcon, label: "Release" },
   tag: { icon: TagIcon, label: "Tag" },
+  user: { icon: UserIcon, label: "User" },
 } satisfies Record<string, Kind>;
 
 /** A tag says what kind it is. The icon says that it's a tag. */

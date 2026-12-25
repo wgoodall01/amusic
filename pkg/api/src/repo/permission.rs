@@ -48,10 +48,14 @@ pub async fn save(
     Ok(save_row(&row, txn).await?)
 }
 
-/// API keys don't count.
-pub async fn any_admin_user(txn: &AppReadTxn, _ctx: &Ctx) -> Result<bool> {
+/// Whether there's an admin who can log in. API keys don't count.
+pub async fn any_admin_can_log_in(txn: &AppReadTxn, _ctx: &Ctx) -> Result<bool> {
     let any = txn.call(|conn| {
-        let sql = "SELECT EXISTS (SELECT 1 FROM permission WHERE admin AND principal GLOB 'usr_*')";
+        let sql = "SELECT EXISTS (
+                     SELECT 1 FROM permission p
+                     JOIN user u ON u.id = p.principal
+                     JOIN user_password w ON w.user_id = u.id
+                     WHERE p.admin AND u.state = 'active')";
         conn.query_row(sql, [], |row| row.get(0))
     });
     Ok(any.await?)

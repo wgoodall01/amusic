@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateLibraryData, CreateLibraryErrors, CreateLibraryResponses, CreateSessionData, CreateSessionErrors, CreateSessionResponses, CreateUserData, CreateUserErrors, CreateUserResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteLibraryData, DeleteLibraryErrors, DeleteLibraryResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, FirstTimeSetupData, FirstTimeSetupErrors, FirstTimeSetupResponses, ForkLibraryData, ForkLibraryErrors, ForkLibraryResponses, GetApiKeyData, GetApiKeyErrors, GetApiKeyResponses, GetAuthMetadataData, GetAuthMetadataErrors, GetAuthMetadataResponses, GetCompData, GetCompErrors, GetCompResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetLibraryData, GetLibraryErrors, GetLibraryResponses, GetMeData, GetMeErrors, GetMeResponses, GetRecData, GetRecErrors, GetRecResponses, GetReleaseData, GetReleaseErrors, GetReleaseResponses, GetTagData, GetTagErrors, GetTagResponses, GetUserData, GetUserErrors, GetUserResponses, GetVersionData, GetVersionResponses, RefreshLibrariesData, RefreshLibrariesErrors, RefreshLibrariesResponses, ReplaceLibraryData, ReplaceLibraryErrors, ReplaceLibraryResponses, SearchApiKeysData, SearchApiKeysErrors, SearchApiKeysResponses, SearchCompsData, SearchCompsErrors, SearchCompsResponses, SearchLibrariesData, SearchLibrariesErrors, SearchLibrariesResponses, SearchRecsData, SearchRecsErrors, SearchRecsResponses, SearchReleasesData, SearchReleasesErrors, SearchReleasesResponses, SearchTagsData, SearchTagsErrors, SearchTagsResponses, SearchUsersData, SearchUsersErrors, SearchUsersResponses, SetMyPasswordData, SetMyPasswordErrors, SetMyPasswordResponses, UpdateApiKeyData, UpdateApiKeyErrors, UpdateApiKeyResponses, UpdateLibraryData, UpdateLibraryErrors, UpdateLibraryResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses } from './types.gen';
+import type { CompletePasswordResetData, CompletePasswordResetErrors, CompletePasswordResetResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateLibraryData, CreateLibraryErrors, CreateLibraryResponses, CreatePasswordResetData, CreatePasswordResetErrors, CreatePasswordResetResponses, CreateSessionData, CreateSessionErrors, CreateSessionResponses, CreateUserData, CreateUserErrors, CreateUserResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteLibraryData, DeleteLibraryErrors, DeleteLibraryResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, EndMySessionData, EndMySessionErrors, EndMySessionResponses, EndMySessionsData, EndMySessionsErrors, EndMySessionsResponses, EndUserSessionData, EndUserSessionErrors, EndUserSessionResponses, EndUserSessionsData, EndUserSessionsErrors, EndUserSessionsResponses, FirstTimeSetupData, FirstTimeSetupErrors, FirstTimeSetupResponses, ForkLibraryData, ForkLibraryErrors, ForkLibraryResponses, GetApiKeyData, GetApiKeyErrors, GetApiKeyResponses, GetAuthMetadataData, GetAuthMetadataErrors, GetAuthMetadataResponses, GetCompData, GetCompErrors, GetCompResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetLibraryData, GetLibraryErrors, GetLibraryResponses, GetMeData, GetMeErrors, GetMeResponses, GetPasswordResetData, GetPasswordResetErrors, GetPasswordResetResponses, GetRecData, GetRecErrors, GetRecResponses, GetReleaseData, GetReleaseErrors, GetReleaseResponses, GetTagData, GetTagErrors, GetTagResponses, GetUserData, GetUserErrors, GetUserResponses, GetVersionData, GetVersionResponses, ListConfigData, ListConfigErrors, ListConfigResponses, ListMySessionsData, ListMySessionsErrors, ListMySessionsResponses, ListUserSessionsData, ListUserSessionsErrors, ListUserSessionsResponses, RefreshLibrariesData, RefreshLibrariesErrors, RefreshLibrariesResponses, RemoveUserPasswordData, RemoveUserPasswordErrors, RemoveUserPasswordResponses, ReplaceLibraryData, ReplaceLibraryErrors, ReplaceLibraryResponses, ResetConfigData, ResetConfigErrors, ResetConfigResponses, SearchApiKeysData, SearchApiKeysErrors, SearchApiKeysResponses, SearchCompsData, SearchCompsErrors, SearchCompsResponses, SearchLibrariesData, SearchLibrariesErrors, SearchLibrariesResponses, SearchRecsData, SearchRecsErrors, SearchRecsResponses, SearchReleasesData, SearchReleasesErrors, SearchReleasesResponses, SearchTagsData, SearchTagsErrors, SearchTagsResponses, SearchUsersData, SearchUsersErrors, SearchUsersResponses, SetConfigData, SetConfigErrors, SetConfigResponses, SetMyPasswordData, SetMyPasswordErrors, SetMyPasswordResponses, SetUserPasswordData, SetUserPasswordErrors, SetUserPasswordResponses, UpdateApiKeyData, UpdateApiKeyErrors, UpdateApiKeyResponses, UpdateLibraryData, UpdateLibraryErrors, UpdateLibraryResponses, UpdateMeData, UpdateMeErrors, UpdateMeResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -38,6 +38,25 @@ export const firstTimeSetup = <ThrowOnError extends boolean = false>(options: Op
 export const getAuthMetadata = <ThrowOnError extends boolean = false>(options?: Options<GetAuthMetadataData, ThrowOnError>): RequestResult<GetAuthMetadataResponses, GetAuthMetadataErrors, ThrowOnError> => (options?.client ?? client).get<GetAuthMetadataResponses, GetAuthMetadataErrors, ThrowOnError>({ url: '/api/auth/metadata', ...options });
 
 /**
+ * Whom a link to choose a password is for
+ */
+export const getPasswordReset = <ThrowOnError extends boolean = false>(options: Options<GetPasswordResetData, ThrowOnError>): RequestResult<GetPasswordResetResponses, GetPasswordResetErrors, ThrowOnError> => (options.client ?? client).get<GetPasswordResetResponses, GetPasswordResetErrors, ThrowOnError>({ url: '/api/auth/password_reset', ...options });
+
+/**
+ * Chooses a password, with a link
+ *
+ * Works once. Log in with it afterwards.
+ */
+export const completePasswordReset = <ThrowOnError extends boolean = false>(options: Options<CompletePasswordResetData, ThrowOnError>): RequestResult<CompletePasswordResetResponses, CompletePasswordResetErrors, ThrowOnError> => (options.client ?? client).post<CompletePasswordResetResponses, CompletePasswordResetErrors, ThrowOnError>({
+    url: '/api/auth/password_reset',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Logs out
  */
 export const deleteSession = <ThrowOnError extends boolean = false>(options?: Options<DeleteSessionData, ThrowOnError>): RequestResult<DeleteSessionResponses, DeleteSessionErrors, ThrowOnError> => (options?.client ?? client).delete<DeleteSessionResponses, DeleteSessionErrors, ThrowOnError>({
@@ -63,7 +82,7 @@ export const createSession = <ThrowOnError extends boolean = false>(options: Opt
  */
 export const createApiKey = <ThrowOnError extends boolean = false>(options: Options<CreateApiKeyData, ThrowOnError>): RequestResult<CreateApiKeyResponses, CreateApiKeyErrors, ThrowOnError> => (options.client ?? client).post<CreateApiKeyResponses, CreateApiKeyErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/api-keys',
+    url: '/api/v1/admin/api-keys',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -72,11 +91,11 @@ export const createApiKey = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
- * Finds API keys: everyone's for an admin, otherwise your own
+ * Finds API keys
  */
 export const searchApiKeys = <ThrowOnError extends boolean = false>(options?: Options<SearchApiKeysData, ThrowOnError>): RequestResult<SearchApiKeysResponses, SearchApiKeysErrors, ThrowOnError> => (options?.client ?? client).get<SearchApiKeysResponses, SearchApiKeysErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/api-keys/search',
+    url: '/api/v1/admin/api-keys/search',
     ...options
 });
 
@@ -85,7 +104,7 @@ export const searchApiKeys = <ThrowOnError extends boolean = false>(options?: Op
  */
 export const deleteApiKey = <ThrowOnError extends boolean = false>(options: Options<DeleteApiKeyData, ThrowOnError>): RequestResult<DeleteApiKeyResponses, DeleteApiKeyErrors, ThrowOnError> => (options.client ?? client).delete<DeleteApiKeyResponses, DeleteApiKeyErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/api-keys/{id}',
+    url: '/api/v1/admin/api-keys/{id}',
     ...options
 });
 
@@ -94,7 +113,7 @@ export const deleteApiKey = <ThrowOnError extends boolean = false>(options: Opti
  */
 export const getApiKey = <ThrowOnError extends boolean = false>(options: Options<GetApiKeyData, ThrowOnError>): RequestResult<GetApiKeyResponses, GetApiKeyErrors, ThrowOnError> => (options.client ?? client).get<GetApiKeyResponses, GetApiKeyErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/api-keys/{id}',
+    url: '/api/v1/admin/api-keys/{id}',
     ...options
 });
 
@@ -103,7 +122,7 @@ export const getApiKey = <ThrowOnError extends boolean = false>(options: Options
  */
 export const updateApiKey = <ThrowOnError extends boolean = false>(options: Options<UpdateApiKeyData, ThrowOnError>): RequestResult<UpdateApiKeyResponses, UpdateApiKeyErrors, ThrowOnError> => (options.client ?? client).patch<UpdateApiKeyResponses, UpdateApiKeyErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/api-keys/{id}',
+    url: '/api/v1/admin/api-keys/{id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -112,16 +131,42 @@ export const updateApiKey = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
- * Whether the server has what it needs to work
+ * Lists every setting
  */
-export const getHealth = <ThrowOnError extends boolean = false>(options?: Options<GetHealthData, ThrowOnError>): RequestResult<GetHealthResponses, GetHealthErrors, ThrowOnError> => (options?.client ?? client).get<GetHealthResponses, GetHealthErrors, ThrowOnError>({ url: '/api/v1/health', ...options });
+export const listConfig = <ThrowOnError extends boolean = false>(options?: Options<ListConfigData, ThrowOnError>): RequestResult<ListConfigResponses, ListConfigErrors, ThrowOnError> => (options?.client ?? client).get<ListConfigResponses, ListConfigErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/config',
+    ...options
+});
+
+/**
+ * Puts a setting back to its default
+ */
+export const resetConfig = <ThrowOnError extends boolean = false>(options: Options<ResetConfigData, ThrowOnError>): RequestResult<ResetConfigResponses, ResetConfigErrors, ThrowOnError> => (options.client ?? client).delete<ResetConfigResponses, ResetConfigErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/config/{id}',
+    ...options
+});
+
+/**
+ * Changes a setting
+ */
+export const setConfig = <ThrowOnError extends boolean = false>(options: Options<SetConfigData, ThrowOnError>): RequestResult<SetConfigResponses, SetConfigErrors, ThrowOnError> => (options.client ?? client).put<SetConfigResponses, SetConfigErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/config/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Creates an empty library
  */
 export const createLibrary = <ThrowOnError extends boolean = false>(options: Options<CreateLibraryData, ThrowOnError>): RequestResult<CreateLibraryResponses, CreateLibraryErrors, ThrowOnError> => (options.client ?? client).post<CreateLibraryResponses, CreateLibraryErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/libraries',
+    url: '/api/v1/admin/libraries',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -134,9 +179,177 @@ export const createLibrary = <ThrowOnError extends boolean = false>(options: Opt
  */
 export const refreshLibraries = <ThrowOnError extends boolean = false>(options?: Options<RefreshLibrariesData, ThrowOnError>): RequestResult<RefreshLibrariesResponses, RefreshLibrariesErrors, ThrowOnError> => (options?.client ?? client).post<RefreshLibrariesResponses, RefreshLibrariesErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/libraries/refresh',
+    url: '/api/v1/admin/libraries/refresh',
     ...options
 });
+
+/**
+ * Deletes a library. Its file moves to `library/.trash` on the server
+ */
+export const deleteLibrary = <ThrowOnError extends boolean = false>(options: Options<DeleteLibraryData, ThrowOnError>): RequestResult<DeleteLibraryResponses, DeleteLibraryErrors, ThrowOnError> => (options.client ?? client).delete<DeleteLibraryResponses, DeleteLibraryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/libraries/{library_id}',
+    ...options
+});
+
+/**
+ * Changes a library's name, or whether it's the favorite. What's absent stays the same
+ */
+export const updateLibrary = <ThrowOnError extends boolean = false>(options: Options<UpdateLibraryData, ThrowOnError>): RequestResult<UpdateLibraryResponses, UpdateLibraryErrors, ThrowOnError> => (options.client ?? client).patch<UpdateLibraryResponses, UpdateLibraryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/libraries/{library_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Creates a library that starts as a copy of this one
+ */
+export const forkLibrary = <ThrowOnError extends boolean = false>(options: Options<ForkLibraryData, ThrowOnError>): RequestResult<ForkLibraryResponses, ForkLibraryErrors, ThrowOnError> => (options.client ?? client).post<ForkLibraryResponses, ForkLibraryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/libraries/{library_id}/fork',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Replaces everything in this library with a copy of what's in another
+ *
+ * It keeps its id and its name. What it was moves to `library/.trash` on the server.
+ */
+export const replaceLibrary = <ThrowOnError extends boolean = false>(options: Options<ReplaceLibraryData, ThrowOnError>): RequestResult<ReplaceLibraryResponses, ReplaceLibraryErrors, ThrowOnError> => (options.client ?? client).post<ReplaceLibraryResponses, ReplaceLibraryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/libraries/{library_id}/replace-with',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Adds a user, or invites one
+ */
+export const createUser = <ThrowOnError extends boolean = false>(options: Options<CreateUserData, ThrowOnError>): RequestResult<CreateUserResponses, CreateUserErrors, ThrowOnError> => (options.client ?? client).post<CreateUserResponses, CreateUserErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/users',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Finds users
+ */
+export const searchUsers = <ThrowOnError extends boolean = false>(options?: Options<SearchUsersData, ThrowOnError>): RequestResult<SearchUsersResponses, SearchUsersErrors, ThrowOnError> => (options?.client ?? client).get<SearchUsersResponses, SearchUsersErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/users/search',
+    ...options
+});
+
+/**
+ * Deletes a user, with their sessions and API keys
+ */
+export const deleteUser = <ThrowOnError extends boolean = false>(options: Options<DeleteUserData, ThrowOnError>): RequestResult<DeleteUserResponses, DeleteUserErrors, ThrowOnError> => (options.client ?? client).delete<DeleteUserResponses, DeleteUserErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/users/{id}',
+    ...options
+});
+
+/**
+ * Gets a user
+ */
+export const getUser = <ThrowOnError extends boolean = false>(options: Options<GetUserData, ThrowOnError>): RequestResult<GetUserResponses, GetUserErrors, ThrowOnError> => (options.client ?? client).get<GetUserResponses, GetUserErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/users/{id}',
+    ...options
+});
+
+/**
+ * Changes a user. What's absent stays the same
+ */
+export const updateUser = <ThrowOnError extends boolean = false>(options: Options<UpdateUserData, ThrowOnError>): RequestResult<UpdateUserResponses, UpdateUserErrors, ThrowOnError> => (options.client ?? client).patch<UpdateUserResponses, UpdateUserErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/users/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Removes a user's password, so that they can't log in with one
+ */
+export const removeUserPassword = <ThrowOnError extends boolean = false>(options: Options<RemoveUserPasswordData, ThrowOnError>): RequestResult<RemoveUserPasswordResponses, RemoveUserPasswordErrors, ThrowOnError> => (options.client ?? client).delete<RemoveUserPasswordResponses, RemoveUserPasswordErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/users/{id}/password',
+    ...options
+});
+
+/**
+ * Sets a user's password
+ */
+export const setUserPassword = <ThrowOnError extends boolean = false>(options: Options<SetUserPasswordData, ThrowOnError>): RequestResult<SetUserPasswordResponses, SetUserPasswordErrors, ThrowOnError> => (options.client ?? client).post<SetUserPasswordResponses, SetUserPasswordErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/users/{id}/password',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Makes a link for a user to choose a password with
+ *
+ * It works once. Any link they had before stops working.
+ */
+export const createPasswordReset = <ThrowOnError extends boolean = false>(options: Options<CreatePasswordResetData, ThrowOnError>): RequestResult<CreatePasswordResetResponses, CreatePasswordResetErrors, ThrowOnError> => (options.client ?? client).post<CreatePasswordResetResponses, CreatePasswordResetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/users/{id}/password-reset',
+    ...options
+});
+
+/**
+ * Logs a user out everywhere
+ */
+export const endUserSessions = <ThrowOnError extends boolean = false>(options: Options<EndUserSessionsData, ThrowOnError>): RequestResult<EndUserSessionsResponses, EndUserSessionsErrors, ThrowOnError> => (options.client ?? client).delete<EndUserSessionsResponses, EndUserSessionsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/users/{id}/sessions',
+    ...options
+});
+
+/**
+ * Lists where a user is logged in, last used first
+ */
+export const listUserSessions = <ThrowOnError extends boolean = false>(options: Options<ListUserSessionsData, ThrowOnError>): RequestResult<ListUserSessionsResponses, ListUserSessionsErrors, ThrowOnError> => (options.client ?? client).get<ListUserSessionsResponses, ListUserSessionsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/users/{id}/sessions',
+    ...options
+});
+
+/**
+ * Ends one of a user's sessions
+ */
+export const endUserSession = <ThrowOnError extends boolean = false>(options: Options<EndUserSessionData, ThrowOnError>): RequestResult<EndUserSessionResponses, EndUserSessionErrors, ThrowOnError> => (options.client ?? client).delete<EndUserSessionResponses, EndUserSessionErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/users/{user_id}/sessions/{id}',
+    ...options
+});
+
+/**
+ * Whether the server has what it needs to work
+ */
+export const getHealth = <ThrowOnError extends boolean = false>(options?: Options<GetHealthData, ThrowOnError>): RequestResult<GetHealthResponses, GetHealthErrors, ThrowOnError> => (options?.client ?? client).get<GetHealthResponses, GetHealthErrors, ThrowOnError>({ url: '/api/v1/health', ...options });
 
 /**
  * Finds libraries
@@ -148,34 +361,12 @@ export const searchLibraries = <ThrowOnError extends boolean = false>(options?: 
 });
 
 /**
- * Deletes a library. Its file moves to `library/.trash` on the server
- */
-export const deleteLibrary = <ThrowOnError extends boolean = false>(options: Options<DeleteLibraryData, ThrowOnError>): RequestResult<DeleteLibraryResponses, DeleteLibraryErrors, ThrowOnError> => (options.client ?? client).delete<DeleteLibraryResponses, DeleteLibraryErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/libraries/{library_id}',
-    ...options
-});
-
-/**
  * Gets a library
  */
 export const getLibrary = <ThrowOnError extends boolean = false>(options: Options<GetLibraryData, ThrowOnError>): RequestResult<GetLibraryResponses, GetLibraryErrors, ThrowOnError> => (options.client ?? client).get<GetLibraryResponses, GetLibraryErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/libraries/{library_id}',
     ...options
-});
-
-/**
- * Changes a library's name, or whether it's the favorite. What's absent stays the same
- */
-export const updateLibrary = <ThrowOnError extends boolean = false>(options: Options<UpdateLibraryData, ThrowOnError>): RequestResult<UpdateLibraryResponses, UpdateLibraryErrors, ThrowOnError> => (options.client ?? client).patch<UpdateLibraryResponses, UpdateLibraryErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/libraries/{library_id}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
 });
 
 /**
@@ -194,19 +385,6 @@ export const getComp = <ThrowOnError extends boolean = false>(options: Options<G
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/libraries/{library_id}/comps/{comp_id}',
     ...options
-});
-
-/**
- * Creates a library that starts as a copy of this one
- */
-export const forkLibrary = <ThrowOnError extends boolean = false>(options: Options<ForkLibraryData, ThrowOnError>): RequestResult<ForkLibraryResponses, ForkLibraryErrors, ThrowOnError> => (options.client ?? client).post<ForkLibraryResponses, ForkLibraryErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/libraries/{library_id}/fork',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
 });
 
 /**
@@ -246,21 +424,6 @@ export const getRelease = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
- * Replaces everything in this library with a copy of what's in another
- *
- * It keeps its id and its name. What it was moves to `library/.trash` on the server.
- */
-export const replaceLibrary = <ThrowOnError extends boolean = false>(options: Options<ReplaceLibraryData, ThrowOnError>): RequestResult<ReplaceLibraryResponses, ReplaceLibraryErrors, ThrowOnError> => (options.client ?? client).post<ReplaceLibraryResponses, ReplaceLibraryErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/libraries/{library_id}/replace-with',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
  * Finds tags in a library, in alphabetical order, people by their last names
  */
 export const searchTags = <ThrowOnError extends boolean = false>(options: Options<SearchTagsData, ThrowOnError>): RequestResult<SearchTagsResponses, SearchTagsErrors, ThrowOnError> => (options.client ?? client).get<SearchTagsResponses, SearchTagsErrors, ThrowOnError>({
@@ -288,7 +451,20 @@ export const getMe = <ThrowOnError extends boolean = false>(options?: Options<Ge
 });
 
 /**
- * Changes your password, and logs you out everywhere else
+ * Changes your name or email. What's absent stays the same
+ */
+export const updateMe = <ThrowOnError extends boolean = false>(options: Options<UpdateMeData, ThrowOnError>): RequestResult<UpdateMeResponses, UpdateMeErrors, ThrowOnError> => (options.client ?? client).patch<UpdateMeResponses, UpdateMeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/me',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Changes your password
  */
 export const setMyPassword = <ThrowOnError extends boolean = false>(options: Options<SetMyPasswordData, ThrowOnError>): RequestResult<SetMyPasswordResponses, SetMyPasswordErrors, ThrowOnError> => (options.client ?? client).post<SetMyPasswordResponses, SetMyPasswordErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -301,56 +477,30 @@ export const setMyPassword = <ThrowOnError extends boolean = false>(options: Opt
 });
 
 /**
- * Adds a user
+ * Logs you out everywhere, here too
  */
-export const createUser = <ThrowOnError extends boolean = false>(options: Options<CreateUserData, ThrowOnError>): RequestResult<CreateUserResponses, CreateUserErrors, ThrowOnError> => (options.client ?? client).post<CreateUserResponses, CreateUserErrors, ThrowOnError>({
+export const endMySessions = <ThrowOnError extends boolean = false>(options?: Options<EndMySessionsData, ThrowOnError>): RequestResult<EndMySessionsResponses, EndMySessionsErrors, ThrowOnError> => (options?.client ?? client).delete<EndMySessionsResponses, EndMySessionsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/users',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Finds users
- */
-export const searchUsers = <ThrowOnError extends boolean = false>(options?: Options<SearchUsersData, ThrowOnError>): RequestResult<SearchUsersResponses, SearchUsersErrors, ThrowOnError> => (options?.client ?? client).get<SearchUsersResponses, SearchUsersErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/users/search',
+    url: '/api/v1/me/sessions',
     ...options
 });
 
 /**
- * Deletes a user, with their sessions and API keys
+ * Lists where you're logged in, last used first
  */
-export const deleteUser = <ThrowOnError extends boolean = false>(options: Options<DeleteUserData, ThrowOnError>): RequestResult<DeleteUserResponses, DeleteUserErrors, ThrowOnError> => (options.client ?? client).delete<DeleteUserResponses, DeleteUserErrors, ThrowOnError>({
+export const listMySessions = <ThrowOnError extends boolean = false>(options?: Options<ListMySessionsData, ThrowOnError>): RequestResult<ListMySessionsResponses, ListMySessionsErrors, ThrowOnError> => (options?.client ?? client).get<ListMySessionsResponses, ListMySessionsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/users/{id}',
+    url: '/api/v1/me/sessions',
     ...options
 });
 
 /**
- * Gets a user
+ * Ends one of your sessions
  */
-export const getUser = <ThrowOnError extends boolean = false>(options: Options<GetUserData, ThrowOnError>): RequestResult<GetUserResponses, GetUserErrors, ThrowOnError> => (options.client ?? client).get<GetUserResponses, GetUserErrors, ThrowOnError>({
+export const endMySession = <ThrowOnError extends boolean = false>(options: Options<EndMySessionData, ThrowOnError>): RequestResult<EndMySessionResponses, EndMySessionErrors, ThrowOnError> => (options.client ?? client).delete<EndMySessionResponses, EndMySessionErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/users/{id}',
+    url: '/api/v1/me/sessions/{id}',
     ...options
-});
-
-/**
- * Changes a user. What's absent stays the same
- */
-export const updateUser = <ThrowOnError extends boolean = false>(options: Options<UpdateUserData, ThrowOnError>): RequestResult<UpdateUserResponses, UpdateUserErrors, ThrowOnError> => (options.client ?? client).patch<UpdateUserResponses, UpdateUserErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/users/{id}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
 });
 
 /**

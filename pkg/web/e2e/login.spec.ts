@@ -12,14 +12,14 @@ test("pages need a login", async ({ page }) => {
   await logIn(page);
   await expect(page).toHaveURL("/library");
   await page.goto("/profile");
-  await expect(page.getByTestId("me")).toHaveText(ada.name);
+  await expect(page.getByLabel("Name")).toHaveValue(ada.name);
 });
 
 test("logging in returns to the page that needed it", async ({ page }) => {
-  await page.goto("/settings?a=1#b");
-  await expect(page).toHaveURL("/login?returnTo=%2Fsettings%3Fa%3D1%23b");
+  await page.goto("/settings/server?a=1#b");
+  await expect(page).toHaveURL("/login?returnTo=%2Fsettings%2Fserver%3Fa%3D1%23b");
   await fillIn(page);
-  await expect(page).toHaveURL("/settings?a=1#b");
+  await expect(page).toHaveURL("/settings/server?a=1#b");
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 });
 
@@ -50,7 +50,7 @@ test("logging in never leads to another site", async ({ page, baseURL }) => {
 test("logging out ends the session, in every tab", async ({ page, context, request }) => {
   await logIn(page);
   await page.getByRole("link", { name: "Profile" }).click();
-  await expect(page.getByTestId("me")).toHaveText(ada.name);
+  await expect(page.getByLabel("Name")).toHaveValue(ada.name);
   const token = await page.evaluate(() => localStorage.getItem("token"));
   const other = await context.newPage();
   await other.goto("/");

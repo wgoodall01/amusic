@@ -16,11 +16,16 @@ export type ApiKeyInfo = {
     hint: string;
     id: ApiKeyId;
     name: string;
-    owner: null | UserId;
+    owner: null | ApiKeyOwner;
     /**
      * What it may do, as long as its owner may too.
      */
     permission: Permission;
+};
+
+export type ApiKeyOwner = {
+    id: UserId;
+    name: string;
 };
 
 export type AuthMetadata = {
@@ -66,6 +71,44 @@ export type CompRef = {
     name: string;
 };
 
+export type CompletePasswordReset = {
+    code: string;
+    /**
+     * Also logs them out everywhere.
+     */
+    end_sessions: boolean;
+    /**
+     * What to be called, instead of what the admin put.
+     */
+    name?: string | null;
+    password: string;
+};
+
+/**
+ * A setting, or a row that isn't one.
+ */
+export type ConfigEntry = {
+    default: unknown;
+    description: string | null;
+    id: string;
+    /**
+     * Whether it's set. If not, a later version may change it.
+     */
+    is_set: boolean;
+    /**
+     * Null if this version of amusic has no such setting.
+     */
+    name: string | null;
+    /**
+     * Why the value isn't used, and the default is.
+     */
+    problem: string | null;
+    /**
+     * What it's set to, or its default.
+     */
+    value: unknown;
+};
+
 export type CreateApiKey = {
     name: string;
     owner?: null | UserId;
@@ -84,7 +127,10 @@ export type CreateSession = {
 export type CreateUser = {
     email: string;
     name: string;
-    password: string;
+    /**
+     * Without one they're invited: make a link for them to choose their own.
+     */
+    password?: string | null;
     permission: Permission;
 };
 
@@ -163,6 +209,10 @@ export type LibraryProblem = 'not_a_library' | 'newer' | 'damaged';
  * Who is asking.
  */
 export type Me = {
+    /**
+     * Null for an API key.
+     */
+    email: string | null;
     id: string;
     kind: PrincipalKind;
     name: string;
@@ -170,6 +220,15 @@ export type Me = {
      * Everything they may do, counting what admin implies and the limits of an API key's owner.
      */
     permission: Permission;
+};
+
+export type NewPasswordReset = {
+    /**
+     * The link is `/reset?code=` and this, on the web app. The API doesn't show it again.
+     */
+    code: string;
+    expires_at: string;
+    kind: ResetKind;
 };
 
 /**
@@ -194,7 +253,7 @@ export type PagedApiKeyInfo = {
         hint: string;
         id: ApiKeyId;
         name: string;
-        owner: null | UserId;
+        owner: null | ApiKeyOwner;
         /**
          * What it may do, as long as its owner may too.
          */
@@ -306,8 +365,21 @@ export type PagedUserInfo = {
      * A user and what they may do.
      */
     records: Array<User & {
+        /**
+         * Whether they can log in with a password.
+         */
+        has_password: boolean;
         permission: Permission;
     }>;
+};
+
+/**
+ * Whose password a link is for.
+ */
+export type PasswordResetInfo = {
+    email: string;
+    kind: ResetKind;
+    name: string;
 };
 
 /**
@@ -315,7 +387,7 @@ export type PagedUserInfo = {
  */
 export type Permission = {
     /**
-     * Manage users, API keys and settings. Implies all the others.
+     * Manage users, API keys, libraries and settings. Implies all the others.
      */
     admin: boolean;
     /**
@@ -403,9 +475,56 @@ export type ReplaceLibrary = {
     source: LibraryId;
 };
 
+/**
+ * It only changes how the link's page looks.
+ */
+export type ResetKind = 'invite' | 'reset';
+
+export type SessionId = string;
+
+/**
+ * Somewhere that a user is logged in, without the token.
+ */
+export type SessionInfo = {
+    created_at: string;
+    id: SessionId;
+    /**
+     * Where it was last used from.
+     */
+    ip: string | null;
+    /**
+     * Whether it's the one that's asking.
+     */
+    is_this: boolean;
+    /**
+     * To the minute.
+     */
+    last_used_at: string;
+    /**
+     * The browser that last used it, as it describes itself.
+     */
+    user_agent: string | null;
+};
+
+export type SetConfig = {
+    value: unknown;
+};
+
 export type SetMyPassword = {
     current_password: string;
+    /**
+     * Also logs the caller out everywhere, here too.
+     */
+    end_sessions: boolean;
     new_password: string;
+};
+
+export type SetPassword = {
+    /**
+     * Also logs them out everywhere.
+     */
+    end_sessions: boolean;
+    password: string;
 };
 
 export type Tag = {
@@ -505,13 +624,22 @@ export type UpdateLibrary = {
     name?: string | null;
 };
 
-export type UpdateUser = {
+export type UpdateMe = {
+    current_password?: string | null;
+    /**
+     * Changing it needs `current_password`, because it's what the caller logs in with.
+     */
     email?: string | null;
     name?: string | null;
+};
+
+export type UpdateUser = {
     /**
-     * Also logs them out everywhere.
+     * Disabling a user logs them out everywhere, and cancels their link.
      */
-    password?: string | null;
+    disabled?: boolean | null;
+    email?: string | null;
+    name?: string | null;
     permission?: null | Permission;
 };
 
@@ -519,6 +647,7 @@ export type User = {
     email: string;
     id: UserId;
     name: string;
+    state: UserState;
 };
 
 export type UserId = string;
@@ -527,8 +656,14 @@ export type UserId = string;
  * A user and what they may do.
  */
 export type UserInfo = User & {
+    /**
+     * Whether they can log in with a password.
+     */
+    has_password: boolean;
     permission: Permission;
 };
+
+export type UserState = 'invited' | 'active' | 'disabled';
 
 export type Version = {
     version: string;
@@ -572,6 +707,49 @@ export type GetAuthMetadataResponses = {
 
 export type GetAuthMetadataResponse = GetAuthMetadataResponses[keyof GetAuthMetadataResponses];
 
+export type GetPasswordResetData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The `code` in the link.
+         */
+        code: string;
+    };
+    url: '/api/auth/password_reset';
+};
+
+export type GetPasswordResetErrors = {
+    default: ErrorResponse;
+};
+
+export type GetPasswordResetError = GetPasswordResetErrors[keyof GetPasswordResetErrors];
+
+export type GetPasswordResetResponses = {
+    200: PasswordResetInfo;
+};
+
+export type GetPasswordResetResponse = GetPasswordResetResponses[keyof GetPasswordResetResponses];
+
+export type CompletePasswordResetData = {
+    body: CompletePasswordReset;
+    path?: never;
+    query?: never;
+    url: '/api/auth/password_reset';
+};
+
+export type CompletePasswordResetErrors = {
+    default: ErrorResponse;
+};
+
+export type CompletePasswordResetError = CompletePasswordResetErrors[keyof CompletePasswordResetErrors];
+
+export type CompletePasswordResetResponses = {
+    204: void;
+};
+
+export type CompletePasswordResetResponse = CompletePasswordResetResponses[keyof CompletePasswordResetResponses];
+
 export type DeleteSessionData = {
     body?: never;
     path?: never;
@@ -614,7 +792,7 @@ export type CreateApiKeyData = {
     body: CreateApiKey;
     path?: never;
     query?: never;
-    url: '/api/v1/api-keys';
+    url: '/api/v1/admin/api-keys';
 };
 
 export type CreateApiKeyErrors = {
@@ -646,7 +824,7 @@ export type SearchApiKeysData = {
          */
         cursor?: string;
     };
-    url: '/api/v1/api-keys/search';
+    url: '/api/v1/admin/api-keys/search';
 };
 
 export type SearchApiKeysErrors = {
@@ -667,7 +845,7 @@ export type DeleteApiKeyData = {
         id: ApiKeyId;
     };
     query?: never;
-    url: '/api/v1/api-keys/{id}';
+    url: '/api/v1/admin/api-keys/{id}';
 };
 
 export type DeleteApiKeyErrors = {
@@ -688,7 +866,7 @@ export type GetApiKeyData = {
         id: ApiKeyId;
     };
     query?: never;
-    url: '/api/v1/api-keys/{id}';
+    url: '/api/v1/admin/api-keys/{id}';
 };
 
 export type GetApiKeyErrors = {
@@ -709,7 +887,7 @@ export type UpdateApiKeyData = {
         id: ApiKeyId;
     };
     query?: never;
-    url: '/api/v1/api-keys/{id}';
+    url: '/api/v1/admin/api-keys/{id}';
 };
 
 export type UpdateApiKeyErrors = {
@@ -723,6 +901,435 @@ export type UpdateApiKeyResponses = {
 };
 
 export type UpdateApiKeyResponse = UpdateApiKeyResponses[keyof UpdateApiKeyResponses];
+
+export type ListConfigData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/config';
+};
+
+export type ListConfigErrors = {
+    default: ErrorResponse;
+};
+
+export type ListConfigError = ListConfigErrors[keyof ListConfigErrors];
+
+export type ListConfigResponses = {
+    200: Array<ConfigEntry>;
+};
+
+export type ListConfigResponse = ListConfigResponses[keyof ListConfigResponses];
+
+export type ResetConfigData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/config/{id}';
+};
+
+export type ResetConfigErrors = {
+    default: ErrorResponse;
+};
+
+export type ResetConfigError = ResetConfigErrors[keyof ResetConfigErrors];
+
+export type ResetConfigResponses = {
+    204: void;
+};
+
+export type ResetConfigResponse = ResetConfigResponses[keyof ResetConfigResponses];
+
+export type SetConfigData = {
+    body: SetConfig;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/config/{id}';
+};
+
+export type SetConfigErrors = {
+    default: ErrorResponse;
+};
+
+export type SetConfigError = SetConfigErrors[keyof SetConfigErrors];
+
+export type SetConfigResponses = {
+    200: ConfigEntry;
+};
+
+export type SetConfigResponse = SetConfigResponses[keyof SetConfigResponses];
+
+export type CreateLibraryData = {
+    body: CreateLibrary;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/libraries';
+};
+
+export type CreateLibraryErrors = {
+    default: ErrorResponse;
+};
+
+export type CreateLibraryError = CreateLibraryErrors[keyof CreateLibraryErrors];
+
+export type CreateLibraryResponses = {
+    200: LibraryInfo;
+};
+
+export type CreateLibraryResponse = CreateLibraryResponses[keyof CreateLibraryResponses];
+
+export type RefreshLibrariesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/libraries/refresh';
+};
+
+export type RefreshLibrariesErrors = {
+    default: ErrorResponse;
+};
+
+export type RefreshLibrariesError = RefreshLibrariesErrors[keyof RefreshLibrariesErrors];
+
+export type RefreshLibrariesResponses = {
+    204: void;
+};
+
+export type RefreshLibrariesResponse = RefreshLibrariesResponses[keyof RefreshLibrariesResponses];
+
+export type DeleteLibraryData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+    };
+    query?: never;
+    url: '/api/v1/admin/libraries/{library_id}';
+};
+
+export type DeleteLibraryErrors = {
+    default: ErrorResponse;
+};
+
+export type DeleteLibraryError = DeleteLibraryErrors[keyof DeleteLibraryErrors];
+
+export type DeleteLibraryResponses = {
+    204: void;
+};
+
+export type DeleteLibraryResponse = DeleteLibraryResponses[keyof DeleteLibraryResponses];
+
+export type UpdateLibraryData = {
+    body: UpdateLibrary;
+    path: {
+        library_id: LibraryId;
+    };
+    query?: never;
+    url: '/api/v1/admin/libraries/{library_id}';
+};
+
+export type UpdateLibraryErrors = {
+    default: ErrorResponse;
+};
+
+export type UpdateLibraryError = UpdateLibraryErrors[keyof UpdateLibraryErrors];
+
+export type UpdateLibraryResponses = {
+    200: LibraryInfo;
+};
+
+export type UpdateLibraryResponse = UpdateLibraryResponses[keyof UpdateLibraryResponses];
+
+export type ForkLibraryData = {
+    body: ForkLibrary;
+    path: {
+        library_id: LibraryId;
+    };
+    query?: never;
+    url: '/api/v1/admin/libraries/{library_id}/fork';
+};
+
+export type ForkLibraryErrors = {
+    default: ErrorResponse;
+};
+
+export type ForkLibraryError = ForkLibraryErrors[keyof ForkLibraryErrors];
+
+export type ForkLibraryResponses = {
+    200: LibraryInfo;
+};
+
+export type ForkLibraryResponse = ForkLibraryResponses[keyof ForkLibraryResponses];
+
+export type ReplaceLibraryData = {
+    body: ReplaceLibrary;
+    path: {
+        library_id: LibraryId;
+    };
+    query?: never;
+    url: '/api/v1/admin/libraries/{library_id}/replace-with';
+};
+
+export type ReplaceLibraryErrors = {
+    default: ErrorResponse;
+};
+
+export type ReplaceLibraryError = ReplaceLibraryErrors[keyof ReplaceLibraryErrors];
+
+export type ReplaceLibraryResponses = {
+    200: LibraryInfo;
+};
+
+export type ReplaceLibraryResponse = ReplaceLibraryResponses[keyof ReplaceLibraryResponses];
+
+export type CreateUserData = {
+    body: CreateUser;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/users';
+};
+
+export type CreateUserErrors = {
+    default: ErrorResponse;
+};
+
+export type CreateUserError = CreateUserErrors[keyof CreateUserErrors];
+
+export type CreateUserResponses = {
+    200: UserInfo;
+};
+
+export type CreateUserResponse = CreateUserResponses[keyof CreateUserResponses];
+
+export type SearchUsersData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Part of a name or email. Without it, everyone.
+         */
+        q?: string;
+        /**
+         * How many records to get, at most.
+         */
+        limit?: number;
+        /**
+         * The `next_cursor` of the page before. Without it, or if it's empty, this is the first page.
+         */
+        cursor?: string;
+    };
+    url: '/api/v1/admin/users/search';
+};
+
+export type SearchUsersErrors = {
+    default: ErrorResponse;
+};
+
+export type SearchUsersError = SearchUsersErrors[keyof SearchUsersErrors];
+
+export type SearchUsersResponses = {
+    200: PagedUserInfo;
+};
+
+export type SearchUsersResponse = SearchUsersResponses[keyof SearchUsersResponses];
+
+export type DeleteUserData = {
+    body?: never;
+    path: {
+        id: UserId;
+    };
+    query?: never;
+    url: '/api/v1/admin/users/{id}';
+};
+
+export type DeleteUserErrors = {
+    default: ErrorResponse;
+};
+
+export type DeleteUserError = DeleteUserErrors[keyof DeleteUserErrors];
+
+export type DeleteUserResponses = {
+    204: void;
+};
+
+export type DeleteUserResponse = DeleteUserResponses[keyof DeleteUserResponses];
+
+export type GetUserData = {
+    body?: never;
+    path: {
+        id: UserId;
+    };
+    query?: never;
+    url: '/api/v1/admin/users/{id}';
+};
+
+export type GetUserErrors = {
+    default: ErrorResponse;
+};
+
+export type GetUserError = GetUserErrors[keyof GetUserErrors];
+
+export type GetUserResponses = {
+    200: UserInfo;
+};
+
+export type GetUserResponse = GetUserResponses[keyof GetUserResponses];
+
+export type UpdateUserData = {
+    body: UpdateUser;
+    path: {
+        id: UserId;
+    };
+    query?: never;
+    url: '/api/v1/admin/users/{id}';
+};
+
+export type UpdateUserErrors = {
+    default: ErrorResponse;
+};
+
+export type UpdateUserError = UpdateUserErrors[keyof UpdateUserErrors];
+
+export type UpdateUserResponses = {
+    200: UserInfo;
+};
+
+export type UpdateUserResponse = UpdateUserResponses[keyof UpdateUserResponses];
+
+export type RemoveUserPasswordData = {
+    body?: never;
+    path: {
+        id: UserId;
+    };
+    query?: {
+        /**
+         * Also logs them out everywhere.
+         */
+        end_sessions?: boolean;
+    };
+    url: '/api/v1/admin/users/{id}/password';
+};
+
+export type RemoveUserPasswordErrors = {
+    default: ErrorResponse;
+};
+
+export type RemoveUserPasswordError = RemoveUserPasswordErrors[keyof RemoveUserPasswordErrors];
+
+export type RemoveUserPasswordResponses = {
+    204: void;
+};
+
+export type RemoveUserPasswordResponse = RemoveUserPasswordResponses[keyof RemoveUserPasswordResponses];
+
+export type SetUserPasswordData = {
+    body: SetPassword;
+    path: {
+        id: UserId;
+    };
+    query?: never;
+    url: '/api/v1/admin/users/{id}/password';
+};
+
+export type SetUserPasswordErrors = {
+    default: ErrorResponse;
+};
+
+export type SetUserPasswordError = SetUserPasswordErrors[keyof SetUserPasswordErrors];
+
+export type SetUserPasswordResponses = {
+    204: void;
+};
+
+export type SetUserPasswordResponse = SetUserPasswordResponses[keyof SetUserPasswordResponses];
+
+export type CreatePasswordResetData = {
+    body?: never;
+    path: {
+        id: UserId;
+    };
+    query?: never;
+    url: '/api/v1/admin/users/{id}/password-reset';
+};
+
+export type CreatePasswordResetErrors = {
+    default: ErrorResponse;
+};
+
+export type CreatePasswordResetError = CreatePasswordResetErrors[keyof CreatePasswordResetErrors];
+
+export type CreatePasswordResetResponses = {
+    200: NewPasswordReset;
+};
+
+export type CreatePasswordResetResponse = CreatePasswordResetResponses[keyof CreatePasswordResetResponses];
+
+export type EndUserSessionsData = {
+    body?: never;
+    path: {
+        id: UserId;
+    };
+    query?: never;
+    url: '/api/v1/admin/users/{id}/sessions';
+};
+
+export type EndUserSessionsErrors = {
+    default: ErrorResponse;
+};
+
+export type EndUserSessionsError = EndUserSessionsErrors[keyof EndUserSessionsErrors];
+
+export type EndUserSessionsResponses = {
+    204: void;
+};
+
+export type EndUserSessionsResponse = EndUserSessionsResponses[keyof EndUserSessionsResponses];
+
+export type ListUserSessionsData = {
+    body?: never;
+    path: {
+        id: UserId;
+    };
+    query?: never;
+    url: '/api/v1/admin/users/{id}/sessions';
+};
+
+export type ListUserSessionsErrors = {
+    default: ErrorResponse;
+};
+
+export type ListUserSessionsError = ListUserSessionsErrors[keyof ListUserSessionsErrors];
+
+export type ListUserSessionsResponses = {
+    200: Array<SessionInfo>;
+};
+
+export type ListUserSessionsResponse = ListUserSessionsResponses[keyof ListUserSessionsResponses];
+
+export type EndUserSessionData = {
+    body?: never;
+    path: {
+        user_id: UserId;
+        id: SessionId;
+    };
+    query?: never;
+    url: '/api/v1/admin/users/{user_id}/sessions/{id}';
+};
+
+export type EndUserSessionErrors = {
+    default: ErrorResponse;
+};
+
+export type EndUserSessionError = EndUserSessionErrors[keyof EndUserSessionErrors];
+
+export type EndUserSessionResponses = {
+    204: void;
+};
+
+export type EndUserSessionResponse = EndUserSessionResponses[keyof EndUserSessionResponses];
 
 export type GetHealthData = {
     body?: never;
@@ -748,44 +1355,6 @@ export type GetHealthResponses = {
 };
 
 export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
-
-export type CreateLibraryData = {
-    body: CreateLibrary;
-    path?: never;
-    query?: never;
-    url: '/api/v1/libraries';
-};
-
-export type CreateLibraryErrors = {
-    default: ErrorResponse;
-};
-
-export type CreateLibraryError = CreateLibraryErrors[keyof CreateLibraryErrors];
-
-export type CreateLibraryResponses = {
-    200: LibraryInfo;
-};
-
-export type CreateLibraryResponse = CreateLibraryResponses[keyof CreateLibraryResponses];
-
-export type RefreshLibrariesData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/libraries/refresh';
-};
-
-export type RefreshLibrariesErrors = {
-    default: ErrorResponse;
-};
-
-export type RefreshLibrariesError = RefreshLibrariesErrors[keyof RefreshLibrariesErrors];
-
-export type RefreshLibrariesResponses = {
-    204: void;
-};
-
-export type RefreshLibrariesResponse = RefreshLibrariesResponses[keyof RefreshLibrariesResponses];
 
 export type SearchLibrariesData = {
     body?: never;
@@ -819,27 +1388,6 @@ export type SearchLibrariesResponses = {
 
 export type SearchLibrariesResponse = SearchLibrariesResponses[keyof SearchLibrariesResponses];
 
-export type DeleteLibraryData = {
-    body?: never;
-    path: {
-        library_id: LibraryId;
-    };
-    query?: never;
-    url: '/api/v1/libraries/{library_id}';
-};
-
-export type DeleteLibraryErrors = {
-    default: ErrorResponse;
-};
-
-export type DeleteLibraryError = DeleteLibraryErrors[keyof DeleteLibraryErrors];
-
-export type DeleteLibraryResponses = {
-    204: void;
-};
-
-export type DeleteLibraryResponse = DeleteLibraryResponses[keyof DeleteLibraryResponses];
-
 export type GetLibraryData = {
     body?: never;
     path: {
@@ -860,27 +1408,6 @@ export type GetLibraryResponses = {
 };
 
 export type GetLibraryResponse = GetLibraryResponses[keyof GetLibraryResponses];
-
-export type UpdateLibraryData = {
-    body: UpdateLibrary;
-    path: {
-        library_id: LibraryId;
-    };
-    query?: never;
-    url: '/api/v1/libraries/{library_id}';
-};
-
-export type UpdateLibraryErrors = {
-    default: ErrorResponse;
-};
-
-export type UpdateLibraryError = UpdateLibraryErrors[keyof UpdateLibraryErrors];
-
-export type UpdateLibraryResponses = {
-    200: LibraryInfo;
-};
-
-export type UpdateLibraryResponse = UpdateLibraryResponses[keyof UpdateLibraryResponses];
 
 export type SearchCompsData = {
     body?: never;
@@ -946,27 +1473,6 @@ export type GetCompResponses = {
 };
 
 export type GetCompResponse = GetCompResponses[keyof GetCompResponses];
-
-export type ForkLibraryData = {
-    body: ForkLibrary;
-    path: {
-        library_id: LibraryId;
-    };
-    query?: never;
-    url: '/api/v1/libraries/{library_id}/fork';
-};
-
-export type ForkLibraryErrors = {
-    default: ErrorResponse;
-};
-
-export type ForkLibraryError = ForkLibraryErrors[keyof ForkLibraryErrors];
-
-export type ForkLibraryResponses = {
-    200: LibraryInfo;
-};
-
-export type ForkLibraryResponse = ForkLibraryResponses[keyof ForkLibraryResponses];
 
 export type SearchRecsData = {
     body?: never;
@@ -1100,27 +1606,6 @@ export type GetReleaseResponses = {
 
 export type GetReleaseResponse = GetReleaseResponses[keyof GetReleaseResponses];
 
-export type ReplaceLibraryData = {
-    body: ReplaceLibrary;
-    path: {
-        library_id: LibraryId;
-    };
-    query?: never;
-    url: '/api/v1/libraries/{library_id}/replace-with';
-};
-
-export type ReplaceLibraryErrors = {
-    default: ErrorResponse;
-};
-
-export type ReplaceLibraryError = ReplaceLibraryErrors[keyof ReplaceLibraryErrors];
-
-export type ReplaceLibraryResponses = {
-    200: LibraryInfo;
-};
-
-export type ReplaceLibraryResponse = ReplaceLibraryResponses[keyof ReplaceLibraryResponses];
-
 export type SearchTagsData = {
     body?: never;
     path: {
@@ -1204,6 +1689,25 @@ export type GetMeResponses = {
 
 export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
 
+export type UpdateMeData = {
+    body: UpdateMe;
+    path?: never;
+    query?: never;
+    url: '/api/v1/me';
+};
+
+export type UpdateMeErrors = {
+    default: ErrorResponse;
+};
+
+export type UpdateMeError = UpdateMeErrors[keyof UpdateMeErrors];
+
+export type UpdateMeResponses = {
+    200: Me;
+};
+
+export type UpdateMeResponse = UpdateMeResponses[keyof UpdateMeResponses];
+
 export type SetMyPasswordData = {
     body: SetMyPassword;
     path?: never;
@@ -1223,119 +1727,64 @@ export type SetMyPasswordResponses = {
 
 export type SetMyPasswordResponse = SetMyPasswordResponses[keyof SetMyPasswordResponses];
 
-export type CreateUserData = {
-    body: CreateUser;
-    path?: never;
-    query?: never;
-    url: '/api/v1/users';
-};
-
-export type CreateUserErrors = {
-    default: ErrorResponse;
-};
-
-export type CreateUserError = CreateUserErrors[keyof CreateUserErrors];
-
-export type CreateUserResponses = {
-    200: UserInfo;
-};
-
-export type CreateUserResponse = CreateUserResponses[keyof CreateUserResponses];
-
-export type SearchUsersData = {
+export type EndMySessionsData = {
     body?: never;
     path?: never;
-    query?: {
-        /**
-         * Part of a name or email. Without it, everyone.
-         */
-        q?: string;
-        /**
-         * How many records to get, at most.
-         */
-        limit?: number;
-        /**
-         * The `next_cursor` of the page before. Without it, or if it's empty, this is the first page.
-         */
-        cursor?: string;
-    };
-    url: '/api/v1/users/search';
-};
-
-export type SearchUsersErrors = {
-    default: ErrorResponse;
-};
-
-export type SearchUsersError = SearchUsersErrors[keyof SearchUsersErrors];
-
-export type SearchUsersResponses = {
-    200: PagedUserInfo;
-};
-
-export type SearchUsersResponse = SearchUsersResponses[keyof SearchUsersResponses];
-
-export type DeleteUserData = {
-    body?: never;
-    path: {
-        id: UserId;
-    };
     query?: never;
-    url: '/api/v1/users/{id}';
+    url: '/api/v1/me/sessions';
 };
 
-export type DeleteUserErrors = {
+export type EndMySessionsErrors = {
     default: ErrorResponse;
 };
 
-export type DeleteUserError = DeleteUserErrors[keyof DeleteUserErrors];
+export type EndMySessionsError = EndMySessionsErrors[keyof EndMySessionsErrors];
 
-export type DeleteUserResponses = {
+export type EndMySessionsResponses = {
     204: void;
 };
 
-export type DeleteUserResponse = DeleteUserResponses[keyof DeleteUserResponses];
+export type EndMySessionsResponse = EndMySessionsResponses[keyof EndMySessionsResponses];
 
-export type GetUserData = {
+export type ListMySessionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/me/sessions';
+};
+
+export type ListMySessionsErrors = {
+    default: ErrorResponse;
+};
+
+export type ListMySessionsError = ListMySessionsErrors[keyof ListMySessionsErrors];
+
+export type ListMySessionsResponses = {
+    200: Array<SessionInfo>;
+};
+
+export type ListMySessionsResponse = ListMySessionsResponses[keyof ListMySessionsResponses];
+
+export type EndMySessionData = {
     body?: never;
     path: {
-        id: UserId;
+        id: SessionId;
     };
     query?: never;
-    url: '/api/v1/users/{id}';
+    url: '/api/v1/me/sessions/{id}';
 };
 
-export type GetUserErrors = {
+export type EndMySessionErrors = {
     default: ErrorResponse;
 };
 
-export type GetUserError = GetUserErrors[keyof GetUserErrors];
+export type EndMySessionError = EndMySessionErrors[keyof EndMySessionErrors];
 
-export type GetUserResponses = {
-    200: UserInfo;
+export type EndMySessionResponses = {
+    204: void;
 };
 
-export type GetUserResponse = GetUserResponses[keyof GetUserResponses];
-
-export type UpdateUserData = {
-    body: UpdateUser;
-    path: {
-        id: UserId;
-    };
-    query?: never;
-    url: '/api/v1/users/{id}';
-};
-
-export type UpdateUserErrors = {
-    default: ErrorResponse;
-};
-
-export type UpdateUserError = UpdateUserErrors[keyof UpdateUserErrors];
-
-export type UpdateUserResponses = {
-    200: UserInfo;
-};
-
-export type UpdateUserResponse = UpdateUserResponses[keyof UpdateUserResponses];
+export type EndMySessionResponse = EndMySessionResponses[keyof EndMySessionResponses];
 
 export type GetVersionData = {
     body?: never;

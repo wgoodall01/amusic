@@ -1,7 +1,7 @@
 //! Errors and arguments, as HTTP has them.
 
 use crate::app::App;
-use crate::context::Ctx;
+use crate::context::{Client, Ctx};
 use crate::error::Error;
 use crate::model::LibraryId;
 use axum::Json;
@@ -11,6 +11,7 @@ use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use std::convert::Infallible;
 use std::str::FromStr;
 use std::sync::Arc;
 use utoipa::ToSchema;
@@ -36,16 +37,17 @@ impl ApiError {
 impl From<Error> for ApiError {
     fn from(error: Error) -> Self {
         let code = match &error {
-            Error::Invalid(_) => StatusCode::BAD_REQUEST,
+            Error::Invalid(_) | Error::BadSetting(_) => StatusCode::BAD_REQUEST,
             Error::NotLoggedIn | Error::WrongToken | Error::WrongLogin => StatusCode::UNAUTHORIZED,
-            Error::Forbidden(_)
-            | Error::NotForApiKeys
-            | Error::NotYourApiKey
-            | Error::WrongPassword => StatusCode::FORBIDDEN,
-            Error::NotFound(_) => StatusCode::NOT_FOUND,
-            Error::BadLibrary(_) | Error::EmailTaken | Error::LastAdmin | Error::AlreadySetUp => {
-                StatusCode::CONFLICT
+            Error::Forbidden(_) | Error::NotForApiKeys | Error::WrongPassword => {
+                StatusCode::FORBIDDEN
             }
+            Error::NotFound(_) | Error::WrongResetCode => StatusCode::NOT_FOUND,
+            Error::BadLibrary(_)
+            | Error::EmailTaken
+            | Error::UserDisabled
+            | Error::LastAdmin
+            | Error::AlreadySetUp => StatusCode::CONFLICT,
             Error::Internal(error) => {
                 tracing::error!(error = format!("{error:#}"), "request failed");
                 return Self::new(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error");
@@ -69,6 +71,14 @@ impl FromRequestParts<Arc<App>> for Ctx {
 
     async fn from_request_parts(parts: &mut Parts, app: &Arc<App>) -> ApiResult<Self> {
         Ok(Ctx::from_request(app.clone(), parts).await?)
+    }
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for Client {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Infallible> {
+        Ok(Client::from_request(parts))
     }
 }
 
@@ -107,10 +117,22 @@ impl<T: FromStr, S: Send + Sync> FromRequestParts<S> for InLibrary<T> {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> ApiResult<Self> {
+        let PathIds(library, id) = PathIds::from_request_parts(parts, state).await?;
+        Ok(Self(library, id))
+    }
+}
+
+/// Two ids in a path, in order.
+pub struct PathIds<A, B>(pub A, pub B);
+
+impl<A: FromStr, B: FromStr, S: Send + Sync> FromRequestParts<S> for PathIds<A, B> {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> ApiResult<Self> {
         let path = Path::<(String, String)>::from_request_parts(parts, state).await;
         let ids = path
             .ok()
-            .and_then(|Path((library, id))| Some(Self(library.parse().ok()?, id.parse().ok()?)));
+            .and_then(|Path((a, b))| Some(Self(a.parse().ok()?, b.parse().ok()?)));
         ids.ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "No such id"))
     }
 }

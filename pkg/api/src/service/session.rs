@@ -1,24 +1,19 @@
-//! Logging in and out.
+//! Logging in and out. Admins can end anyone's sessions, and everyone their own.
 
 use super::new_secret;
 use crate::app::App;
-use crate::context::{Caller, Ctx, Principal};
-use crate::db::{AppReadTxn, AppWriteTxn};
+use crate::config::SessionExpiry;
+use crate::context::{Caller, Client, Ctx, Permission, Principal};
+use crate::db::AppWriteTxn;
 use crate::error::{Error, Result};
-use crate::model::{Session, SessionId, UserId};
+use crate::model::{Session, SessionId, UserId, UserState};
 use crate::{password, repo};
-use anyhow::anyhow;
-use chrono::{TimeDelta, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 const PREFIX: &str = "am_ss_";
 
-/// How long a session lasts after its last use, unless the setting says otherwise.
-const EXPIRY: TimeDelta = TimeDelta::hours(24);
-const EXPIRY_SETTING: &str = "session.expiry_ms";
-/// 100 years
-const MAX_EXPIRY_MS: i64 = 100 * 365 * 24 * 60 * 60 * 1000;
 /// How far a session's expiry has to move before we write it down.
 const EXPIRY_STEP: TimeDelta = TimeDelta::minutes(1);
 
@@ -36,28 +31,98 @@ pub struct NewSession {
     pub token: String,
 }
 
+/// Somewhere that a user is logged in, without the token.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SessionInfo {
+    pub id: SessionId,
+    pub created_at: DateTime<Utc>,
+    /// To the minute.
+    pub last_used_at: DateTime<Utc>,
+    /// Where it was last used from.
+    #[schema(required)]
+    pub ip: Option<String>,
+    /// The browser that last used it, as it describes itself.
+    #[schema(required)]
+    pub user_agent: Option<String>,
+    /// Whether it's the one that's asking.
+    pub is_this: bool,
+}
+
+/// A user's sessions, last used first.
+pub async fn list(user_id: UserId, ctx: &Ctx) -> Result<Vec<SessionInfo>> {
+    ctx.require_permission(&[Permission::Admin]).await?;
+    active(user_id, ctx).await
+}
+
+/// Ends one of a user's sessions.
+pub async fn end(user_id: UserId, id: SessionId, ctx: &mut Ctx) -> Result<()> {
+    ctx.require_permission(&[Permission::Admin]).await?;
+    end_one(user_id, id, ctx).await
+}
+
+/// Ends all of a user's sessions.
+pub async fn end_all(user_id: UserId, ctx: &mut Ctx) -> Result<()> {
+    ctx.require_permission(&[Permission::Admin]).await?;
+    let (txn, ctx) = ctx.write_app().await?;
+    end_all_of(user_id, &txn, ctx).await?;
+    txn.commit().await
+}
+
+/// The caller's own sessions, last used first.
+pub async fn list_mine(ctx: &Ctx) -> Result<Vec<SessionInfo>> {
+    active(ctx.require_user()?, ctx).await
+}
+
+/// Ends one of the caller's own sessions.
+pub async fn end_mine(id: SessionId, ctx: &mut Ctx) -> Result<()> {
+    end_one(ctx.require_user()?, id, ctx).await
+}
+
+/// Ends all of the caller's own sessions, including the one that asks.
+pub async fn end_all_mine(ctx: &mut Ctx) -> Result<()> {
+    let user_id = ctx.require_user()?;
+    let (txn, ctx) = ctx.write_app().await?;
+    end_all_of(user_id, &txn, ctx).await?;
+    txn.commit().await
+}
+
 /// Ends the session that asks.
 pub async fn log_out(ctx: &mut Ctx) -> Result<()> {
     let id = ctx.session_id().ok_or(Error::NotForApiKeys)?;
-    let (txn, ctx) = ctx.write_app().await?;
-    repo::session::delete(id, &txn, ctx).await?;
-    txn.commit().await?;
-    Ok(())
+    end_mine(id, ctx).await
 }
 
-/// Ends all of a user's sessions, except the one that asks, if that's one of them and `keep_this`.
-pub(super) async fn end_all(
-    user_id: UserId,
-    keep_this: bool,
-    txn: &AppWriteTxn<'_>,
-    ctx: &Ctx,
-) -> Result<()> {
-    let keep = ctx.session_id().filter(|_| keep_this);
-    repo::session::delete_for_user(user_id, keep, txn, ctx).await
+pub(super) async fn end_all_of(user_id: UserId, txn: &AppWriteTxn<'_>, ctx: &Ctx) -> Result<()> {
+    repo::session::delete_for_user(user_id, txn, ctx).await
+}
+
+async fn active(user_id: UserId, ctx: &Ctx) -> Result<Vec<SessionInfo>> {
+    let txn = ctx.read_app().await?;
+    let mut sessions = repo::session::for_user(user_id, &txn, ctx).await?;
+    let now = Utc::now();
+    sessions.retain(|session| session.expires_at > now);
+    sessions.sort_by_key(|session| std::cmp::Reverse(session.last_used_at));
+    let info = |session: Session| SessionInfo {
+        is_this: ctx.session_id() == Some(session.id),
+        id: session.id,
+        created_at: session.created_at,
+        last_used_at: session.last_used_at,
+        ip: session.ip,
+        user_agent: session.user_agent,
+    };
+    Ok(sessions.into_iter().map(info).collect())
+}
+
+async fn end_one(user_id: UserId, id: SessionId, ctx: &mut Ctx) -> Result<()> {
+    let (txn, ctx) = ctx.write_app().await?;
+    if !repo::session::delete(user_id, id, &txn, ctx).await? {
+        return Err(Error::NotFound("session"));
+    }
+    txn.commit().await
 }
 
 /// Weird: this is how somebody becomes known.
-pub async fn log_in(input: CreateSession, app: &App) -> Result<NewSession> {
+pub async fn log_in(input: CreateSession, client: Client, app: &App) -> Result<NewSession> {
     let email = input.email.trim();
     let find = async || {
         let txn = app.weird_read_app().await?;
@@ -73,13 +138,18 @@ pub async fn log_in(input: CreateSession, app: &App) -> Result<NewSession> {
     let now = repo::user_password::find_by_email(email, &txn).await?;
     now.filter(|now| now.user_id == known.user_id && now.bcrypt_hash == known.bcrypt_hash)
         .ok_or(Error::WrongLogin)?;
-    let session = start(known.user_id, &txn, app).await?;
+    let session = start(known.user_id, client, &txn, app).await?;
     txn.commit().await?;
     Ok(session)
 }
 
 /// Weird: this logs in whomever it's told to. Check their password first.
-pub(super) async fn start(user_id: UserId, txn: &AppWriteTxn<'_>, app: &App) -> Result<NewSession> {
+pub(super) async fn start(
+    user_id: UserId,
+    client: Client,
+    txn: &AppWriteTxn<'_>,
+    app: &App,
+) -> Result<NewSession> {
     let now = Utc::now();
     repo::session::delete_expired(now, txn).await?;
     let session = Session {
@@ -87,28 +157,33 @@ pub(super) async fn start(user_id: UserId, txn: &AppWriteTxn<'_>, app: &App) -> 
         token: new_secret(PREFIX),
         user_id,
         created_at: now,
-        expires_at: now + expiry(txn, app).await?,
+        last_used_at: now,
+        expires_at: now + app.setting::<SessionExpiry>(txn).await?.get(),
+        ip: client.ip,
+        user_agent: client.user_agent,
     };
     repo::session::create(&session, txn).await?;
     let token = session.token;
     Ok(NewSession { token })
 }
 
-/// Weird: `Ctx::from_request` calls this to find out who is asking. Puts off the session's expiry.
-pub async fn authenticate(token: &str, app: &App) -> Result<Caller> {
+/// Weird: `Ctx::from_request` calls this to find out who is asking. Puts off the session's expiry,
+/// and notes where it was used from.
+pub async fn authenticate(token: &str, client: Client, app: &App) -> Result<Caller> {
     let txn = app.weird_read_app().await?;
     let found = repo::session::find_by_token(token, &txn).await?;
     let now = Utc::now();
-    let (session, permission) = found
-        .filter(|(session, _)| session.expires_at > now)
+    let (session, _, permission) = found
+        .filter(|(session, user, _)| session.expires_at > now && user.state == UserState::Active)
         .ok_or(Error::WrongToken)?;
 
-    let expires_at = now + expiry(&txn, app).await?;
+    let expires_at = now + app.setting::<SessionExpiry>(&txn).await?.get();
     drop(txn);
     // Later, or if the setting has changed, sooner
-    if (expires_at - session.expires_at).abs() >= EXPIRY_STEP {
+    let moved = (expires_at - session.expires_at).abs() >= EXPIRY_STEP;
+    if moved || client.ip != session.ip {
         let txn = app.weird_write_app().await?;
-        repo::session::set_expiry(session.id, expires_at, &txn).await?;
+        repo::session::set_last_use(session.id, now, expires_at, client, &txn).await?;
         txn.commit().await?;
     }
     Ok(Caller {
@@ -116,12 +191,4 @@ pub async fn authenticate(token: &str, app: &App) -> Result<Caller> {
         session_id: Some(session.id),
         permission: permission.implied(),
     })
-}
-
-async fn expiry(txn: &AppReadTxn, app: &App) -> Result<TimeDelta> {
-    match app.setting::<i64>(EXPIRY_SETTING, txn).await? {
-        None => Ok(EXPIRY),
-        Some(ms) if (1..=MAX_EXPIRY_MS).contains(&ms) => Ok(TimeDelta::milliseconds(ms)),
-        Some(_) => Err(anyhow!("The setting {EXPIRY_SETTING} is out of range").into()),
-    }
 }

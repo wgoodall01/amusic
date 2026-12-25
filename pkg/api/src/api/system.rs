@@ -37,13 +37,9 @@ pub struct Health {
     )
 )]
 pub async fn health(State(app): State<Arc<App>>) -> (StatusCode, Json<Health>) {
-    let config = &app.config;
-    let app_dir = check("app_dir", &config.app_dir, writable(&config.app_dir).await);
-    let media_dir = check(
-        "media_dir",
-        &config.media_dir,
-        readable(&config.media_dir).await,
-    );
+    let env = &app.env;
+    let app_dir = check("app_dir", &env.app_dir, writable(&env.app_dir).await);
+    let media_dir = check("media_dir", &env.media_dir, readable(&env.media_dir).await);
     let (code, status) = if [app_dir, media_dir] == [HealthStatus::Healthy; 2] {
         (StatusCode::OK, HealthStatus::Healthy)
     } else {

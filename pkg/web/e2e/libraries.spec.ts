@@ -104,7 +104,7 @@ test("the favorite library opens first", async ({ page }) => {
   await page.route("**/api/v1/libraries/search?*", (route) =>
     route.fulfill({ json: { records: [opera, jazz], next_cursor: null } })
   );
-  await page.route(`**/api/v1/libraries/${jazz.id}{,/**}`, (route) => {
+  await page.route(`**/api/v1/{,admin/}libraries/${jazz.id}{,/**}`, (route) => {
     if (route.request().method() === "PATCH") Object.assign(jazz, route.request().postDataJSON());
     const list = route.request().url().includes("/search");
     return route.fulfill({ json: list ? { records: [], next_cursor: null } : jazz });

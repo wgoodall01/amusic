@@ -8,6 +8,7 @@ pub mod api_key;
 pub mod comp;
 pub mod config;
 pub mod library;
+pub mod password_reset;
 pub mod permission;
 pub mod rec;
 pub mod release;
