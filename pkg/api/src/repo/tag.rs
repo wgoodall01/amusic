@@ -20,14 +20,23 @@ pub(super) fn from_row(row: &Row) -> anyhow::Result<Tag> {
     })
 }
 
-/// Every tag, and how many things have it. With an attr, only tags used with it, and only those uses.
+/// Every tag, and how many comps and recs have it, or a tag that implies it. With an attr, only tags
+/// used with it, and only those uses.
 pub async fn uses(attr: Option<String>, txn: &LibReadTxn, _ctx: &Ctx) -> Result<Vec<(Tag, i64)>> {
     let found = txn.call(move |conn| {
         let mut query = conn.prepare_cached(
-            "SELECT t.*, count(g.tag_id) AS uses FROM tag t
-             LEFT JOIN tagging g ON g.tag_id = t.id
-               AND (?1 IS NULL OR g.attr_id = (SELECT id FROM attr WHERE name = ?1))
-             GROUP BY t.id HAVING ?1 IS NULL OR uses > 0",
+            "WITH RECURSIVE
+               narrower(id, tag_id) AS (
+                 SELECT id, id FROM tag
+                 UNION SELECT n.id, i.tag_id FROM narrower n JOIN tag_implies i ON i.implies_id = n.tag_id),
+               used(id, uses) AS (
+                 SELECT n.id, count(DISTINCT g.node_id)
+                   FROM narrower n CROSS JOIN tagging g ON g.tag_id = n.tag_id
+                  WHERE substr(g.node_id, 1, 3) IN ('cmp', 'rec')
+                    AND (?1 IS NULL OR g.attr_id = (SELECT id FROM attr WHERE name = ?1))
+                  GROUP BY n.id)
+             SELECT t.*, coalesce(u.uses, 0) AS uses FROM tag t LEFT JOIN used u ON u.id = t.id
+              WHERE ?1 IS NULL OR u.uses > 0",
         )?;
         let found =
             query.query_and_then([attr], |row| anyhow::Ok((from_row(row)?, row.get("uses")?)))?;

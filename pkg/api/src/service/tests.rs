@@ -670,6 +670,9 @@ async fn tags_say_where_they_are_used() {
     assert_eq!(find("", Some("person"), None).await, [dvorak.clone(), zed]);
     assert_eq!(find("dvor", None, Some("composer")).await, [dvorak]);
     assert_eq!(find("", Some(""), None).await, [("live".to_string(), 0)]);
+    // There's a symphony, which is classical
+    let classical = ("classical".to_string(), 1);
+    assert_eq!(find("", Some("genre"), None).await, [classical]);
 
     let classical = tag::get(library, nth("tag", 3), &ctx).await.unwrap();
     assert_eq!(classical.implied_by[0].name, "symphony");

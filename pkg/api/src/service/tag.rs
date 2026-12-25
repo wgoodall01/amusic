@@ -13,7 +13,8 @@ use utoipa::ToSchema;
 pub struct TagInfo {
     #[serde(flatten)]
     pub tag: Tag,
-    /// How many things have it, with the attr that was asked for, if any.
+    /// How many compositions and recordings have it, or a tag that implies it. If an attr was asked
+    /// for, only those that have it with that.
     pub uses: i64,
 }
 
