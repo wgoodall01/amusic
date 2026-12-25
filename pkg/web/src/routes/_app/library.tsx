@@ -55,7 +55,8 @@ function Libraries() {
   const me = useQuery(queryGetMe());
   const libraries = useLibraries();
   const [creating, setCreating] = useState(false);
-  const all = libraries.data?.records;
+  // Newest first, but for the favorite
+  const all = libraries.data?.records.toSorted((a, b) => +b.favorite - +a.favorite);
   const admin = me.data?.permission.admin ?? false;
 
   return (

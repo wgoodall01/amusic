@@ -100,8 +100,9 @@ test("the favorite library opens first", async ({ page }) => {
   // Not a real one, because it would be the favorite in the other tests too
   const library = { name: "Jazz", created_at: "2026-12-25T00:00:00Z", forked_from: null };
   const jazz = { id: "lib_01j5kq8x4v3nz9c0h2m6p7r8s0", library, problem: null, favorite: false };
+  const opera = { ...jazz, id: "lib_opera", library: { ...library, name: "Opera" } };
   await page.route("**/api/v1/libraries/search?*", (route) =>
-    route.fulfill({ json: { records: [jazz], next_cursor: null } })
+    route.fulfill({ json: { records: [opera, jazz], next_cursor: null } })
   );
   await page.route(`**/api/v1/libraries/${jazz.id}{,/**}`, (route) => {
     if (route.request().method() === "PATCH") Object.assign(jazz, route.request().postDataJSON());
@@ -112,8 +113,11 @@ test("the favorite library opens first", async ({ page }) => {
   await expect(page).toHaveURL("/library");
   const star = page.getByRole("button", { name: "Favorite Jazz" });
   await expect(star).toHaveAttribute("aria-pressed", "false");
+  const items = page.getByTestId("libraries").getByRole("listitem");
+  await expect(items).toHaveText([/Opera/, /Jazz/]);
   await star.click();
   await expect(star).toHaveAttribute("aria-pressed", "true");
+  await expect(items).toHaveText([/Jazz/, /Opera/]);
 
   await page.goto("/");
   await expect(page).toHaveURL(`/${jazz.id}/work`);
