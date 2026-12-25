@@ -19,12 +19,12 @@ Install [mise](https://mise.jdx.dev), which gets every other tool at the right v
 mise install
 make dev                                     # http://localhost:3000, and the API's docs at /api/docs
 make dev MEDIA_DIR=/Volumes/Music/AJGiTunes  # with real music
-make check test e2e                          # e2e is in a headless browser
+make lint test e2e                           # e2e is in a headless browser
 make e2e-docker                              # builds the container, and tests that
 ```
 
 The web app calls the API with a client in `pkg/web/src/api_client`, which is generated and
-committed. After changing an endpoint, run `make gen` and commit what changes. CI fails if you forget.
+committed. After changing an endpoint, run `make codegen` and commit what changes. CI fails if you forget.
 
 ## Running it
 

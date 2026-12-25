@@ -11,6 +11,7 @@ export function getRouter() {
 function Queries({ children }: { children: ReactNode }) {
   // Each login starts afresh, so nobody sees what was loaded for somebody else
   const token = useToken();
+  // oxlint-disable-next-line react/exhaustive-deps
   const queryClient = useMemo(() => new QueryClient(), [token]);
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }

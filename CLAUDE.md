@@ -26,23 +26,32 @@ it, and ask before deleting any of it.
 - **The backend must be tidy. The frontend can tolerate a little mess.** The backend looks after
   people's data, and everything else is built on it.
 
-## Working here
+## Building and testing
 
 [mise](https://mise.jdx.dev) installs every tool but Docker, at the versions in `mise.toml`: `mise install`.
-Add new tools there, with an exact version. Use Bun, not Node or npm.
+Add new tools there, with an exact version. For JavaScript and TypeScript, use only Bun: never Node, npm
+or npx.
 
 Everything runs from the root, with `make`:
 
 | | |
 |---|---|
-| `make dev` | Both servers, on http://localhost:3000 |
-| `make check` | Formatting, lints and types |
-| `make fmt` | Fixes the formatting |
-| `make test` | The API's tests |
-| `make e2e` | The web app and the API, in a headless browser |
-| `make e2e-docker` | The same against the container, and tests of the container itself. Needs Docker, and is slow |
-| `make gen` | Regenerates the web app's API client |
+| `make build` | Builds the API and the web app. One of them: `build-api`, `build-web` |
+| `make dev` | Runs both, on http://localhost:3000, and reloads the web app as it changes |
+| `make lint` | Everything below, changing nothing. One of them: `lint-api`, `lint-web`, `lint-scripts` |
+| | Rust: `rustfmt`, and `clippy` with warnings as errors |
+| | TypeScript: `oxfmt`, `oxlint` and `tsc` |
+| | Shell scripts: `shellcheck` |
+| `make fmt` | Formats the Rust and the TypeScript |
+| `make test` | The API's tests, in about a second |
+| `make e2e` | The web app and the API together, in a headless browser |
+| `make codegen` | Writes the OpenAPI spec from the Rust code, and the web app's API client from that |
+| `make docker` | Builds the container image, `amusic` |
+| `make e2e-docker` | Builds the image, and tests it: the same browser tests, then the container itself. Slow |
 | `make test-prototype` | The prototype's tests |
 
-Before committing, run `make check test`, and `make e2e` if the app's behavior changed. After changing an
-endpoint, run `make gen` too and commit the result, or CI fails.
+- Before committing, run `make lint test`, and `make e2e` if the app's behavior changed.
+- After changing an endpoint, run `make codegen` and commit what changes. The generated client is in git so
+  that neither package needs the other to build.
+- CI runs `lint`, `test` and `e2e-docker`, and fails if generated files are out of date. It publishes the
+  image from `main` and `v*` tags.

@@ -59,16 +59,16 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   endpoint has no `Ctx` and says `security(())`. A test fails if the two don't agree.
 - Every operation has a unique `operation_id`, such as `searchUsers`, which names it in the web client.
 - Take arguments with `Body`, `Params` and `PathId`, not axum's own, so that all errors look the same.
-- List new handlers in `api::router`, and run `make gen`.
+- List new handlers in `api::router`, and run `make codegen`.
 
 ## Build and test
 
 ```sh
-make api           # build
+make build-api     # build
 make dev-api       # run, on http://localhost:8000, with docs at /api/docs
 make test          # all tests, in about a second
 cargo test NAME    # some of them
-make check         # rustfmt and clippy, where a warning is an error
+make lint-api      # rustfmt and clippy, where a warning is an error
 ```
 
 - `src/api/tests.rs` tests through HTTP. Use it for what a client can see.

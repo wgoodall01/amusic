@@ -22,20 +22,22 @@ static files. There is no server rendering and no server code, so don't use TanS
   `useMutation({ ...mutationCreateSession(), onSuccess })`. The client adds the token by itself.
 - Requests go to `/api/...` on the same origin. Vite passes them on in development, and Caddy does in the
   container.
-- If the client is missing something, change `pkg/api` and run `make gen`. Both generated files are
+- If the client is missing something, change `pkg/api` and run `make codegen`. Both generated files are
   committed.
 - A new page goes in `src/routes/_app/`, unless it has to work without a login.
 - To log in or out, call `setToken`, and let the routes react to it. Don't navigate by hand.
 - Import from `src` as `@/...`.
+- Bun runs everything, and runs TypeScript as it is: write scripts in TypeScript, with Bun's own APIs.
+  Don't add Node, `tsx` or a build step for them.
 - There is no styling yet. Don't add any until asked. It will be shadcn/ui.
 
 ## Build and test
 
 ```sh
-make dev      # with the API, on http://localhost:3000
-make web      # build, to dist/client
-make check    # Prettier and TypeScript
-make e2e      # the browser tests
+make dev        # with the API, on http://localhost:3000
+make build-web  # build, to dist/client
+make lint-web   # oxfmt, oxlint and tsc
+make e2e        # the browser tests
 ```
 
 - The browser tests start their own servers with no data, so they can run beside `make dev`. The `setup`

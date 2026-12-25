@@ -4,23 +4,23 @@
 export APP_DIR ?= $(CURDIR)/data/app
 export MEDIA_DIR ?= $(CURDIR)/data/media
 
-.PHONY: all
-all: api web
+.PHONY: build
+build: build-api build-web
 
-.PHONY: api
-api:
+.PHONY: build-api
+build-api:
 	cargo build
 
-.PHONY: web
-web: node_modules
+.PHONY: build-web
+build-web: node_modules
 	cd pkg/web && bun run build
 
 # The API client for the web app. It's committed, so only a change to the API needs this.
-.PHONY: gen
-gen: node_modules
+.PHONY: codegen
+codegen: node_modules
 	mkdir -p target
 	cargo run --quiet --bin gen_openapi_spec > target/openapi.json
-	cd pkg/web && bun run gen
+	cd pkg/web && bun run codegen
 
 # Both servers, with the web app on http://localhost:3000
 .PHONY: dev
@@ -41,11 +41,21 @@ fmt: node_modules
 	cargo fmt
 	cd pkg/web && bun run fmt
 
-.PHONY: check
-check: node_modules
+# Changes nothing. `make fmt` fixes the formatting.
+.PHONY: lint
+lint: lint-api lint-web lint-scripts
+
+.PHONY: lint-api
+lint-api:
 	cargo fmt --check
 	cargo clippy --all-targets --locked -- -D warnings
-	cd pkg/web && bun run fmt:check && bun run typecheck
+
+.PHONY: lint-web
+lint-web: node_modules
+	cd pkg/web && bun run fmt:check && bun run lint && bun run typecheck
+
+.PHONY: lint-scripts
+lint-scripts:
 	shellcheck scripts/*.sh
 
 .PHONY: test

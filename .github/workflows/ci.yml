@@ -23,13 +23,13 @@ jobs:
           version: 2026.12.18
           install_args: bun rust shellcheck
       - uses: Swatinem/rust-cache@v2
-      - run: make check
+      - run: make lint
       - run: make test
-      - run: make gen web
+      - run: make codegen build-web
       - name: Check that generated files are up to date
         run: |
           if [ -n "$(git status --porcelain)" ]; then
-            echo "::error::Generated files are out of date. Run 'make gen web' and commit what changes."
+            echo "::error::Generated files are out of date. Run 'make codegen build-web' and commit what changes."
             git add --intent-to-add . && git diff
             exit 1
           fi
