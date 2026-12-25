@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { createApiKey, createLibrary, createSession, createUser, deleteApiKey, deleteLibrary, deleteSession, deleteUser, firstTimeSetup, forkLibrary, getApiKey, getAuthMetadata, getComp, getHealth, getLibrary, getMe, getRec, getTag, getUser, getVersion, type Options, refreshLibraries, replaceLibrary, searchApiKeys, searchComps, searchLibraries, searchRecs, searchTags, searchUsers, setMyPassword, updateApiKey, updateLibrary, updateUser } from '../sdk.gen';
-import type { CreateApiKeyData, CreateApiKeyError, CreateApiKeyResponse, CreateLibraryData, CreateLibraryError, CreateLibraryResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, CreateUserData, CreateUserError, CreateUserResponse, DeleteApiKeyData, DeleteApiKeyError, DeleteApiKeyResponse, DeleteLibraryData, DeleteLibraryError, DeleteLibraryResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteUserData, DeleteUserError, DeleteUserResponse, FirstTimeSetupData, FirstTimeSetupError, FirstTimeSetupResponse, ForkLibraryData, ForkLibraryError, ForkLibraryResponse, GetApiKeyData, GetApiKeyError, GetApiKeyResponse, GetAuthMetadataData, GetAuthMetadataError, GetAuthMetadataResponse, GetCompData, GetCompError, GetCompResponse, GetHealthData, GetHealthError, GetHealthResponse, GetLibraryData, GetLibraryError, GetLibraryResponse, GetMeData, GetMeError, GetMeResponse, GetRecData, GetRecError, GetRecResponse, GetTagData, GetTagError, GetTagResponse, GetUserData, GetUserError, GetUserResponse, GetVersionData, GetVersionResponse, RefreshLibrariesData, RefreshLibrariesError, RefreshLibrariesResponse, ReplaceLibraryData, ReplaceLibraryError, ReplaceLibraryResponse, SearchApiKeysData, SearchApiKeysError, SearchApiKeysResponse, SearchCompsData, SearchCompsError, SearchCompsResponse, SearchLibrariesData, SearchLibrariesError, SearchLibrariesResponse, SearchRecsData, SearchRecsError, SearchRecsResponse, SearchTagsData, SearchTagsError, SearchTagsResponse, SearchUsersData, SearchUsersError, SearchUsersResponse, SetMyPasswordData, SetMyPasswordError, SetMyPasswordResponse, UpdateApiKeyData, UpdateApiKeyError, UpdateApiKeyResponse, UpdateLibraryData, UpdateLibraryError, UpdateLibraryResponse, UpdateUserData, UpdateUserError, UpdateUserResponse } from '../types.gen';
+import { createApiKey, createLibrary, createSession, createUser, deleteApiKey, deleteLibrary, deleteSession, deleteUser, firstTimeSetup, forkLibrary, getApiKey, getAuthMetadata, getComp, getHealth, getLibrary, getMe, getRec, getRelease, getTag, getUser, getVersion, type Options, refreshLibraries, replaceLibrary, searchApiKeys, searchComps, searchLibraries, searchRecs, searchReleases, searchTags, searchUsers, setMyPassword, updateApiKey, updateLibrary, updateUser } from '../sdk.gen';
+import type { CreateApiKeyData, CreateApiKeyError, CreateApiKeyResponse, CreateLibraryData, CreateLibraryError, CreateLibraryResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, CreateUserData, CreateUserError, CreateUserResponse, DeleteApiKeyData, DeleteApiKeyError, DeleteApiKeyResponse, DeleteLibraryData, DeleteLibraryError, DeleteLibraryResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteUserData, DeleteUserError, DeleteUserResponse, FirstTimeSetupData, FirstTimeSetupError, FirstTimeSetupResponse, ForkLibraryData, ForkLibraryError, ForkLibraryResponse, GetApiKeyData, GetApiKeyError, GetApiKeyResponse, GetAuthMetadataData, GetAuthMetadataError, GetAuthMetadataResponse, GetCompData, GetCompError, GetCompResponse, GetHealthData, GetHealthError, GetHealthResponse, GetLibraryData, GetLibraryError, GetLibraryResponse, GetMeData, GetMeError, GetMeResponse, GetRecData, GetRecError, GetRecResponse, GetReleaseData, GetReleaseError, GetReleaseResponse, GetTagData, GetTagError, GetTagResponse, GetUserData, GetUserError, GetUserResponse, GetVersionData, GetVersionResponse, RefreshLibrariesData, RefreshLibrariesError, RefreshLibrariesResponse, ReplaceLibraryData, ReplaceLibraryError, ReplaceLibraryResponse, SearchApiKeysData, SearchApiKeysError, SearchApiKeysResponse, SearchCompsData, SearchCompsError, SearchCompsResponse, SearchLibrariesData, SearchLibrariesError, SearchLibrariesResponse, SearchRecsData, SearchRecsError, SearchRecsResponse, SearchReleasesData, SearchReleasesError, SearchReleasesResponse, SearchTagsData, SearchTagsError, SearchTagsResponse, SearchUsersData, SearchUsersError, SearchUsersResponse, SetMyPasswordData, SetMyPasswordError, SetMyPasswordResponse, UpdateApiKeyData, UpdateApiKeyError, UpdateApiKeyResponse, UpdateLibraryData, UpdateLibraryError, UpdateLibraryResponse, UpdateUserData, UpdateUserError, UpdateUserResponse } from '../types.gen';
 
 /**
  * Creates the first user, an admin, and logs them in
@@ -555,6 +555,72 @@ export const queryGetRec = (options: Options<GetRecData>) => queryOptions<GetRec
         return data;
     },
     queryKey: getRecQueryKey(options)
+});
+
+export const searchReleasesQueryKey = (options: Options<SearchReleasesData>) => createQueryKey('searchReleases', options);
+
+/**
+ * Finds releases in a library, in alphabetical order
+ */
+export const querySearchReleases = (options: Options<SearchReleasesData>) => queryOptions<SearchReleasesResponse, SearchReleasesError, SearchReleasesResponse, ReturnType<typeof searchReleasesQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await searchReleases({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: searchReleasesQueryKey(options)
+});
+
+export const searchReleasesInfiniteQueryKey = (options: Options<SearchReleasesData>): QueryKey<Options<SearchReleasesData>> => createQueryKey('searchReleases', options, true);
+
+/**
+ * Finds releases in a library, in alphabetical order
+ */
+export const searchReleasesInfiniteOptions = (options: Options<SearchReleasesData>) => {
+    const opts = infiniteQueryOptions<SearchReleasesResponse, SearchReleasesError, InfiniteData<SearchReleasesResponse>, QueryKey<Options<SearchReleasesData>>, string | Pick<QueryKey<Options<SearchReleasesData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<SearchReleasesData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    cursor: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await searchReleases({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: searchReleasesInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+export const getReleaseQueryKey = (options: Options<GetReleaseData>) => createQueryKey('getRelease', options);
+
+/**
+ * Gets a release
+ */
+export const queryGetRelease = (options: Options<GetReleaseData>) => queryOptions<GetReleaseResponse, GetReleaseError, GetReleaseResponse, ReturnType<typeof getReleaseQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getRelease({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getReleaseQueryKey(options)
 });
 
 /**

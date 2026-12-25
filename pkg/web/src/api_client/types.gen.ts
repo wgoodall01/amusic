@@ -256,6 +256,25 @@ export type PagedRecInfo = {
     }>;
 };
 
+export type PagedReleaseInfo = {
+    /**
+     * Null on the last page.
+     */
+    next_cursor: string | null;
+    records: Array<{
+        /**
+         * Whose name is on it.
+         */
+        artists: Array<Tag>;
+        id: ReleaseId;
+        name: string;
+        /**
+         * When it came out: 1970, 1970-03 or 1970-03-26.
+         */
+        released: string | null;
+    }>;
+};
+
 export type PagedTagInfo = {
     /**
      * Null on the last page.
@@ -263,7 +282,7 @@ export type PagedTagInfo = {
     next_cursor: string | null;
     records: Array<Tag & {
         /**
-         * How many compositions and recordings have it, or a tag that implies it. If an attr was asked
+         * How many compositions, recordings and releases have it, or a tag that implies it. If an attr was asked
          * for, only those that have it with that.
          */
         uses: number;
@@ -345,7 +364,29 @@ export type Release = {
     notes: string | null;
 };
 
+export type ReleaseDetail = ReleaseInfo & {
+    notes: string | null;
+    /**
+     * What's on it, in order.
+     */
+    recs: Array<RecInfo>;
+    taggings: Array<Tagging>;
+};
+
 export type ReleaseId = string;
+
+export type ReleaseInfo = {
+    /**
+     * Whose name is on it.
+     */
+    artists: Array<Tag>;
+    id: ReleaseId;
+    name: string;
+    /**
+     * When it came out: 1970, 1970-03 or 1970-03-26.
+     */
+    released: string | null;
+};
 
 export type ReplaceLibrary = {
     /**
@@ -397,7 +438,7 @@ export type TagId = string;
 
 export type TagInfo = Tag & {
     /**
-     * How many compositions and recordings have it, or a tag that implies it. If an attr was asked
+     * How many compositions, recordings and releases have it, or a tag that implies it. If an attr was asked
      * for, only those that have it with that.
      */
     uses: number;
@@ -412,7 +453,7 @@ export type TagUse = {
     on: TagUseOn;
 };
 
-export type TagUseOn = 'comp' | 'rec';
+export type TagUseOn = 'comp' | 'rec' | 'release';
 
 /**
  * Something said about a comp, a rec, or anything else that takes tags. It has a tag or a value.
@@ -982,6 +1023,70 @@ export type GetRecResponses = {
 };
 
 export type GetRecResponse = GetRecResponses[keyof GetRecResponses];
+
+export type SearchReleasesData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+    };
+    query?: {
+        /**
+         * Words from its name or its tags.
+         */
+        q?: string;
+        /**
+         * Only what has this tag, or one that implies it.
+         */
+        tag_id?: TagId;
+        /**
+         * With `tag_id`: only where the tag has this attr. Empty for tags without one.
+         */
+        attr?: string;
+        /**
+         * How many records to get, at most.
+         */
+        limit?: number;
+        /**
+         * The `next_cursor` of the page before. Without it, or if it's empty, this is the first page.
+         */
+        cursor?: string;
+    };
+    url: '/api/v1/libraries/{library_id}/releases/search';
+};
+
+export type SearchReleasesErrors = {
+    default: ErrorResponse;
+};
+
+export type SearchReleasesError = SearchReleasesErrors[keyof SearchReleasesErrors];
+
+export type SearchReleasesResponses = {
+    200: PagedReleaseInfo;
+};
+
+export type SearchReleasesResponse = SearchReleasesResponses[keyof SearchReleasesResponses];
+
+export type GetReleaseData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+        release_id: ReleaseId;
+    };
+    query?: never;
+    url: '/api/v1/libraries/{library_id}/releases/{release_id}';
+};
+
+export type GetReleaseErrors = {
+    default: ErrorResponse;
+};
+
+export type GetReleaseError = GetReleaseErrors[keyof GetReleaseErrors];
+
+export type GetReleaseResponses = {
+    200: ReleaseDetail;
+};
+
+export type GetReleaseResponse = GetReleaseResponses[keyof GetReleaseResponses];
 
 export type ReplaceLibraryData = {
     body: ReplaceLibrary;

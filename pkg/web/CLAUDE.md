@@ -52,6 +52,8 @@ static files. There is no server rendering and no server code, so don't use TanS
   are as big as an `xs` button. A new component has to fit in.
 - To choose one of a few things, use `RadioCard` from `src/form.tsx`, never a bare radio button. All of
   the card can be tapped.
+- On a phone (narrower than `md`), the sidebar is a bar along the bottom. Anything at the edge of the screen has
+  to leave room for `env(safe-area-inset-*)`.
 - Don't depend on hovering.
 - `font-heading` is Ysabeau, which only has the weight 400. Everything else is IBM Plex Sans. Both come
   from npm.

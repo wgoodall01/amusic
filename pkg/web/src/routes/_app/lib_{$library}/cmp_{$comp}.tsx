@@ -19,7 +19,7 @@ function CompPage() {
   );
   if (!comp)
     return (
-      <main className="p-8">
+      <main className="p-4 md:p-8">
         <Problem error={error} />
       </main>
     );

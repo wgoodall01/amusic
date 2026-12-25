@@ -12,6 +12,7 @@ pub mod api_key;
 pub mod comp;
 pub mod library;
 pub mod rec;
+pub mod release;
 pub mod session;
 pub mod tag;
 #[cfg(test)]

@@ -10,9 +10,9 @@ export const Route = createFileRoute("/_app")({ component: App });
 function App() {
   if (!useToken()) return <ToLogin />;
   return (
-    <div className="flex">
+    <div className="flex max-md:min-h-dvh max-md:flex-col-reverse">
       <Sidebar />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)]">
         <Outlet />
       </div>
     </div>

@@ -2,6 +2,7 @@ use super::api_key::{self, CreateApiKey};
 use super::comp::{self, CompFilter};
 use super::library::{self, CreateLibrary, ForkLibrary, LibraryInfo, ReplaceLibrary};
 use super::rec::{self, RecFilter};
+use super::release::{self, ReleaseFilter};
 use super::tag::{self, TagFilter, TagUseOn};
 use super::user::{self, CreateUser, FirstTimeSetup, UpdateUser};
 use crate::app::App;
@@ -510,8 +511,13 @@ async fn with_music(ctx: &mut Ctx) -> LibraryId {
           ('trk_3', 'rec_2', 0, '3', 0, 'II', NULL), ('trk_4', 'rec_3', 0, '4', 0, 'Largo', 5);
         INSERT INTO track_comp VALUES ('trk_1', 0, 'cmp_3'), ('trk_2', 0, 'cmp_2'),
           ('trk_3', 0, 'cmp_2'), ('trk_4', 0, 'cmp_5');
-        INSERT INTO release VALUES ('rel_1', 'Nine', NULL);
-        INSERT INTO release_rec VALUES ('rel_1', 0, 'rec_1');";
+        INSERT INTO release VALUES ('rel_1', 'Nine', NULL), ('rel_2', 'Élan', NULL),
+          ('rel_3', 'Nine', NULL);
+        INSERT INTO release_rec VALUES ('rel_1', 0, 'rec_3'), ('rel_1', 1, 'rec_1');
+        INSERT INTO attr VALUES ('atr_5', 'artist', 'rel', 'tag', 'person', 0),
+          ('atr_6', 'released', 'rel', 'date', NULL, 1);
+        INSERT INTO tagging VALUES ('rel_1', 'atr_5', 'tag_4', NULL, NULL),
+          ('rel_1', 'atr_6', NULL, '1991', NULL), ('rel_3', 'atr_6', NULL, '1985', NULL);";
     let mut whole = String::new();
     for (n, piece) in sql.split('_').enumerate() {
         whole += if n == 0 { "" } else { "_" };
@@ -649,6 +655,43 @@ async fn recs_say_what_they_play() {
 }
 
 #[tokio::test]
+async fn releases_say_what_is_on_them() {
+    let (app, _dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let library = with_music(&mut ctx).await;
+    let find = async |q: &str, tag_id: Option<u8>| {
+        let filter = ReleaseFilter {
+            q: q.into(),
+            tag_id: tag_id.map(|n| nth("tag", n)),
+            attr: tag_id.map(|_| "artist".into()),
+        };
+        let found = release::search(library, filter, first_page(), &ctx).await;
+        let found = found.unwrap().records.into_iter();
+        found.map(|r| (r.name, r.released)).collect::<Vec<_>>()
+    };
+    let elan = ("Élan".to_string(), None);
+    let nine = |year: &str| ("Nine".to_string(), Some(year.to_string()));
+    assert_eq!(
+        find("", None).await,
+        [elan.clone(), nine("1985"), nine("1991")]
+    );
+    assert_eq!(find("elan", None).await, [elan]);
+    assert_eq!(find("nine zed", None).await, [nine("1991")]);
+    assert_eq!(find("", Some(4)).await, [nine("1991")]);
+
+    let nine = release::get(library, nth("rel", 1), &ctx).await.unwrap();
+    assert_eq!(nine.info.artists[0].name, "Bernard Zed");
+    let recs: Vec<_> = nine.recs.iter().map(|rec| &rec.name).collect();
+    assert_eq!(recs, ["Somebody", "Zed, 1990"]);
+    assert_eq!(nine.recs[1].comps[0].name, "Symphony No. 9");
+    assert_eq!(nine.recs[1].recorded.as_deref(), Some("1990"));
+    fails!(
+        Error::NotFound("release"),
+        release::get(library, nth("rel", 9), &ctx)
+    );
+}
+
+#[tokio::test]
 async fn tags_say_where_they_are_used() {
     let (app, _dir) = App::test().await;
     let mut ctx = Ctx::test(&app);
@@ -666,13 +709,17 @@ async fn tags_say_where_they_are_used() {
             .collect::<Vec<_>>()
     };
     let dvorak = ("Antonín Dvořák".to_string(), 2);
-    let zed = ("Bernard Zed".to_string(), 1);
+    let zed = ("Bernard Zed".to_string(), 2); // He conducts, and has a release
     assert_eq!(find("", Some("person"), None).await, [dvorak.clone(), zed]);
     assert_eq!(find("dvor", None, Some("composer")).await, [dvorak]);
     assert_eq!(find("", Some(""), None).await, [("live".to_string(), 0)]);
     // There's a symphony, which is classical
     let classical = ("classical".to_string(), 1);
     assert_eq!(find("", Some("genre"), None).await, [classical]);
+
+    let zed = tag::get(library, nth("tag", 4), &ctx).await.unwrap();
+    let uses: Vec<_> = zed.uses.iter().map(|u| (u.on, u.count)).collect();
+    assert_eq!(uses, [(TagUseOn::Rec, 1), (TagUseOn::Release, 1)]);
 
     let classical = tag::get(library, nth("tag", 3), &ctx).await.unwrap();
     assert_eq!(classical.implied_by[0].name, "symphony");
@@ -699,6 +746,8 @@ async fn music_needs_permission_to_read() {
         comp::get(library, nth("cmp", 1), &ctx),
         rec::search(library, RecFilter::default(), first_page(), &ctx),
         rec::get(library, nth("rec", 1), &ctx),
+        release::search(library, ReleaseFilter::default(), first_page(), &ctx),
+        release::get(library, nth("rel", 1), &ctx),
         tag::search(library, TagFilter::default(), first_page(), &ctx),
         tag::get(library, nth("tag", 1), &ctx),
     );

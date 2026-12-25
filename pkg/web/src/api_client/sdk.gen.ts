@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateLibraryData, CreateLibraryErrors, CreateLibraryResponses, CreateSessionData, CreateSessionErrors, CreateSessionResponses, CreateUserData, CreateUserErrors, CreateUserResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteLibraryData, DeleteLibraryErrors, DeleteLibraryResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, FirstTimeSetupData, FirstTimeSetupErrors, FirstTimeSetupResponses, ForkLibraryData, ForkLibraryErrors, ForkLibraryResponses, GetApiKeyData, GetApiKeyErrors, GetApiKeyResponses, GetAuthMetadataData, GetAuthMetadataErrors, GetAuthMetadataResponses, GetCompData, GetCompErrors, GetCompResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetLibraryData, GetLibraryErrors, GetLibraryResponses, GetMeData, GetMeErrors, GetMeResponses, GetRecData, GetRecErrors, GetRecResponses, GetTagData, GetTagErrors, GetTagResponses, GetUserData, GetUserErrors, GetUserResponses, GetVersionData, GetVersionResponses, RefreshLibrariesData, RefreshLibrariesErrors, RefreshLibrariesResponses, ReplaceLibraryData, ReplaceLibraryErrors, ReplaceLibraryResponses, SearchApiKeysData, SearchApiKeysErrors, SearchApiKeysResponses, SearchCompsData, SearchCompsErrors, SearchCompsResponses, SearchLibrariesData, SearchLibrariesErrors, SearchLibrariesResponses, SearchRecsData, SearchRecsErrors, SearchRecsResponses, SearchTagsData, SearchTagsErrors, SearchTagsResponses, SearchUsersData, SearchUsersErrors, SearchUsersResponses, SetMyPasswordData, SetMyPasswordErrors, SetMyPasswordResponses, UpdateApiKeyData, UpdateApiKeyErrors, UpdateApiKeyResponses, UpdateLibraryData, UpdateLibraryErrors, UpdateLibraryResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses } from './types.gen';
+import type { CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateLibraryData, CreateLibraryErrors, CreateLibraryResponses, CreateSessionData, CreateSessionErrors, CreateSessionResponses, CreateUserData, CreateUserErrors, CreateUserResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteLibraryData, DeleteLibraryErrors, DeleteLibraryResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, FirstTimeSetupData, FirstTimeSetupErrors, FirstTimeSetupResponses, ForkLibraryData, ForkLibraryErrors, ForkLibraryResponses, GetApiKeyData, GetApiKeyErrors, GetApiKeyResponses, GetAuthMetadataData, GetAuthMetadataErrors, GetAuthMetadataResponses, GetCompData, GetCompErrors, GetCompResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetLibraryData, GetLibraryErrors, GetLibraryResponses, GetMeData, GetMeErrors, GetMeResponses, GetRecData, GetRecErrors, GetRecResponses, GetReleaseData, GetReleaseErrors, GetReleaseResponses, GetTagData, GetTagErrors, GetTagResponses, GetUserData, GetUserErrors, GetUserResponses, GetVersionData, GetVersionResponses, RefreshLibrariesData, RefreshLibrariesErrors, RefreshLibrariesResponses, ReplaceLibraryData, ReplaceLibraryErrors, ReplaceLibraryResponses, SearchApiKeysData, SearchApiKeysErrors, SearchApiKeysResponses, SearchCompsData, SearchCompsErrors, SearchCompsResponses, SearchLibrariesData, SearchLibrariesErrors, SearchLibrariesResponses, SearchRecsData, SearchRecsErrors, SearchRecsResponses, SearchReleasesData, SearchReleasesErrors, SearchReleasesResponses, SearchTagsData, SearchTagsErrors, SearchTagsResponses, SearchUsersData, SearchUsersErrors, SearchUsersResponses, SetMyPasswordData, SetMyPasswordErrors, SetMyPasswordResponses, UpdateApiKeyData, UpdateApiKeyErrors, UpdateApiKeyResponses, UpdateLibraryData, UpdateLibraryErrors, UpdateLibraryResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -224,6 +224,24 @@ export const searchRecs = <ThrowOnError extends boolean = false>(options: Option
 export const getRec = <ThrowOnError extends boolean = false>(options: Options<GetRecData, ThrowOnError>): RequestResult<GetRecResponses, GetRecErrors, ThrowOnError> => (options.client ?? client).get<GetRecResponses, GetRecErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/libraries/{library_id}/recs/{rec_id}',
+    ...options
+});
+
+/**
+ * Finds releases in a library, in alphabetical order
+ */
+export const searchReleases = <ThrowOnError extends boolean = false>(options: Options<SearchReleasesData, ThrowOnError>): RequestResult<SearchReleasesResponses, SearchReleasesErrors, ThrowOnError> => (options.client ?? client).get<SearchReleasesResponses, SearchReleasesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/libraries/{library_id}/releases/search',
+    ...options
+});
+
+/**
+ * Gets a release
+ */
+export const getRelease = <ThrowOnError extends boolean = false>(options: Options<GetReleaseData, ThrowOnError>): RequestResult<GetReleaseResponses, GetReleaseErrors, ThrowOnError> => (options.client ?? client).get<GetReleaseResponses, GetReleaseErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/libraries/{library_id}/releases/{release_id}',
     ...options
 });
 

@@ -29,6 +29,12 @@ const rec = {
   recorded: "1965",
   duration_ms: 3_723_000,
 };
+const ring = {
+  id: "rel_ring",
+  name: "Der Ring",
+  artists: [wagner],
+  released: "1967",
+};
 const said = (attr: string | null, of: object | null, value: string | null = null) => ({
   attr,
   tag: of,
@@ -78,12 +84,19 @@ async function withMusic(page: Page) {
         ...rec,
         notes: null,
         taggings: [said("recorded", null, "1965")],
-        releases: [{ id: "rel_ring", name: "Der Ring", notes: null }],
+        releases: [{ id: ring.id, name: ring.name, notes: null }],
         tracks: [
           track("1", "Wes Herd", [scene]),
           track("2", "Kühlende", [scene]),
           track("3", "Applause", []),
         ],
+      }),
+      "/releases/search": () => list(has([ring])),
+      "/releases/rel_ring": () => ({
+        ...ring,
+        notes: null,
+        taggings: [said("artist", wagner), said("released", null, "1967")],
+        recs: [rec],
       }),
       "/tags/search": () => {
         const kind = url.searchParams.get("kind");
@@ -99,7 +112,10 @@ async function withMusic(page: Page) {
         taggings: [],
         implies: [],
         implied_by: [],
-        uses: [{ on: "comp", attr: "composer", count: 1 }],
+        uses: [
+          { on: "comp", attr: "composer", count: 1 },
+          { on: "release", attr: "artist", count: 1 },
+        ],
       }),
     };
     const answer = answers[url.pathname.split(L)[1]!];
@@ -169,6 +185,27 @@ test("a work leads to its parts and recordings", async ({ page }) => {
   await expect(page).toHaveURL(`${L}/cmp_work`);
 });
 
+test("releases are listed, and lead to what is on them", async ({ page }) => {
+  await withMusic(page);
+  await page.goto(L);
+  await page.getByRole("link", { name: "Releases" }).click();
+  await expect(links(page, "Releases")).toHaveText([/Der RingRichard Wagner1967/]);
+  await page.getByRole("searchbox").fill("tosca");
+  await expect(page.getByText("Nothing found.")).toBeVisible();
+  await page.getByRole("searchbox").fill("ring");
+
+  await links(page, "Releases").click();
+  await expect(page).toHaveURL(`${L}/rel_ring`);
+  await expect(links(page, "Recordings")).toHaveText([/1Die WalküreSolti, 19651:02:03/]);
+  await links(page, "Recordings").click();
+  await page.getByRole("main").getByRole("link", { name: "Der Ring" }).click();
+  await expect(page).toHaveURL(`${L}/rel_ring`);
+
+  await page.getByRole("main").getByRole("link", { name: "Richard Wagner" }).click();
+  await expect(page.getByRole("heading", { name: "Releases as artist" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Der Ring" })).toBeVisible();
+});
+
 test("composers and tags lead to what has them", async ({ page }) => {
   await withMusic(page);
   await page.goto(`${L}/composer`);
@@ -190,4 +227,32 @@ test("an id that isn't there says so", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveText("No such composition");
   await page.goto(`${L}/xyz_nope`);
   await expect(page.getByText("There is no such page.")).toBeVisible();
+});
+
+test("a phone has a bar along the bottom", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const phone = await page.context().newCDPSession(page);
+  await phone.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 34 } });
+  await withMusic(page);
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
+
+  for (const path of ["/tag", "/cmp_work", "/rec_solti", "/rel_ring", "/tag_wagner"]) {
+    await page.goto(L + path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    // Nothing is wider than the screen, and the bar is at its bottom, however far down the page is
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+    const bar = (await nav.boundingBox())!;
+    expect(bar.y + bar.height).toBe(667);
+    const link = (await nav.getByRole("link", { name: "Releases" }).boundingBox())!;
+    expect(link.y + link.height).toBeLessThanOrEqual(667 - 34);
+  }
+  await expect(nav.getByRole("link")).toHaveText([
+    "Libraries",
+    "Works",
+    "Composers",
+    "Releases",
+    "Tags",
+    "Playlists",
+  ]);
 });

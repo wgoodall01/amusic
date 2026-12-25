@@ -1,4 +1,4 @@
-import type { CompInfo, CompRef, RecInfo, Tag, Tagging } from "@/api_client";
+import type { CompInfo, CompRef, RecInfo, ReleaseInfo, Tag, Tagging } from "@/api_client";
 import { queryGetLibrary } from "@/api_client/@tanstack/react-query.gen";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -30,6 +30,11 @@ export function useLinkTo() {
         return linkOptions({ to: "/lib_{$library}/cmp_{$comp}", params: { library, comp: rest } });
       case "rec":
         return linkOptions({ to: "/lib_{$library}/rec_{$rec}", params: { library, rec: rest } });
+      case "rel":
+        return linkOptions({
+          to: "/lib_{$library}/rel_{$release}",
+          params: { library, release: rest },
+        });
       case "tag":
         return linkOptions({ to: "/lib_{$library}/tag_{$tag}", params: { library, tag: rest } });
       default:
@@ -96,14 +101,38 @@ export function CompRow({ comp, by }: { comp: CompInfo; by?: string }) {
 }
 
 /** Without `plays`, for a page that says already what is played. */
-export function RecRow({ rec, plays = false }: { rec: RecInfo; plays?: boolean }) {
+export function RecRow({
+  rec,
+  plays = false,
+  before,
+}: {
+  rec: RecInfo;
+  plays?: boolean;
+  before?: ReactNode;
+}) {
   const comps = rec.comps.map((comp) => names([...comp.path, comp], " › ")).join(", ");
   return (
     <Row
       to={rec.id}
+      before={before}
       title={plays ? comps || rec.name : rec.name}
       detail={plays && comps ? rec.name : undefined}
       after={duration(rec.duration_ms)}
+    />
+  );
+}
+
+/** Leaves out the artist with the id `by`, for a page of their own. */
+export function ReleaseRow({ release, by }: { release: ReleaseInfo; by?: string }) {
+  return (
+    <Row
+      to={release.id}
+      title={release.name}
+      detail={names(
+        release.artists.filter(({ id }) => id !== by),
+        ", "
+      )}
+      after={release.released}
     />
   );
 }

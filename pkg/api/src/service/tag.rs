@@ -13,7 +13,7 @@ use utoipa::ToSchema;
 pub struct TagInfo {
     #[serde(flatten)]
     pub tag: Tag,
-    /// How many compositions and recordings have it, or a tag that implies it. If an attr was asked
+    /// How many compositions, recordings and releases have it, or a tag that implies it. If an attr was asked
     /// for, only those that have it with that.
     pub uses: i64,
 }
@@ -46,6 +46,7 @@ pub struct TagUse {
 pub enum TagUseOn {
     Comp,
     Rec,
+    Release,
 }
 
 /// What to look for.
@@ -101,6 +102,7 @@ pub async fn get(library: LibraryId, id: TagId, ctx: &Ctx) -> Result<TagDetail> 
                 let on = match node.as_str() {
                     "cmp" => TagUseOn::Comp,
                     "rec" => TagUseOn::Rec,
+                    "rel" => TagUseOn::Release,
                     _ => return None,
                 };
                 Some(TagUse { on, attr, count })

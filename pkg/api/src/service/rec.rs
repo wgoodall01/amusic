@@ -2,6 +2,7 @@
 
 use super::comp::{CompInfo, Comps};
 use crate::context::{Ctx, Permission};
+use crate::db::LibReadTxn;
 use crate::error::{Error, Result};
 use crate::model::{CompId, LibraryId, RecId, Release, TagId, Tagging, TrackId};
 use crate::page::{PageRef, Paged};
@@ -9,7 +10,7 @@ use crate::repo;
 use crate::repo::rec::RecRow;
 use crate::text::{Query, sort_key};
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use utoipa::ToSchema;
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -125,15 +126,12 @@ pub async fn search(
         let recorded = recorded(taggings(rec)).unwrap_or("~".into());
         format!("{work}\n{recorded}\t{}\t{}", sort_key(&rec.name), rec.id)
     })?;
-    let info = |(rec, plays): (RecRow, Vec<CompId>)| RecInfo {
-        id: rec.id,
-        recorded: recorded(taggings(&rec)),
-        name: rec.name,
-        comps: plays.iter().map(|comp| comps.info(*comp)).collect(),
-        duration_ms: rec.duration_ms,
-    };
+    let records = page.records.into_iter().map(|(rec, plays)| {
+        let taggings = taggings(&rec);
+        info(rec, &plays, &comps, taggings)
+    });
     Ok(Paged {
-        records: page.records.into_iter().map(info).collect(),
+        records: records.collect(),
         next_cursor: page.next_cursor,
     })
 }
@@ -175,6 +173,33 @@ pub async fn get(library: LibraryId, id: RecId, ctx: &Ctx) -> Result<RecDetail> 
             })
             .collect(),
     })
+}
+
+/// These, in the same order.
+pub(super) async fn infos(ids: &[RecId], txn: &LibReadTxn, ctx: &Ctx) -> Result<Vec<RecInfo>> {
+    let recs = repo::rec::list(Some(ids), txn, ctx).await?;
+    let played: Vec<_> = recs.iter().flat_map(|rec| &rec.comps).copied().collect();
+    let comps = Comps::some(&played, txn, ctx).await?;
+    let taggings = repo::tagging::of(ids, txn, ctx).await?;
+    let mut infos: HashMap<_, _> = recs
+        .into_iter()
+        .map(|rec| {
+            let taggings = taggings.get(&rec.id).map_or(&[][..], |all| all);
+            let plays = comps.common(&rec.comps);
+            (rec.id, info(rec, &plays, &comps, taggings))
+        })
+        .collect();
+    Ok(ids.iter().filter_map(|id| infos.remove(id)).collect())
+}
+
+fn info(rec: RecRow, plays: &[CompId], comps: &Comps, taggings: &[Tagging]) -> RecInfo {
+    RecInfo {
+        id: rec.id,
+        name: rec.name,
+        comps: plays.iter().map(|comp| comps.info(*comp)).collect(),
+        recorded: recorded(taggings),
+        duration_ms: rec.duration_ms,
+    }
 }
 
 fn recorded(taggings: &[Tagging]) -> Option<String> {

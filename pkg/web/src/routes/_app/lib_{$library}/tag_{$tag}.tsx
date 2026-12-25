@@ -1,4 +1,4 @@
-import { searchComps, searchRecs, type TagUse } from "@/api_client";
+import { searchComps, searchRecs, searchReleases, type TagUse } from "@/api_client";
 import { queryGetTag } from "@/api_client/@tanstack/react-query.gen";
 import { Problem } from "@/form";
 import {
@@ -7,6 +7,7 @@ import {
   Fact,
   Facts,
   RecRow,
+  ReleaseRow,
   Rows,
   Section,
   TagBadge,
@@ -25,7 +26,7 @@ function TagPage() {
   const { data: tag, error } = useQuery(queryGetTag({ path: { library_id, tag_id } }));
   if (!tag)
     return (
-      <main className="p-8">
+      <main className="p-4 md:p-8">
         <Problem error={error} />
       </main>
     );
@@ -55,56 +56,74 @@ function TagPage() {
   );
 }
 
+const things = { comp: "Works", rec: "Recordings", release: "Releases" };
+
 function Use({ use, tag_id }: { use: TagUse; tag_id: string }) {
   const { library_id } = useLibrary();
   const query = { tag_id, attr: use.attr ?? "", limit: 25 };
-  const comp = use.on === "comp";
-  const comps = usePages(
-    ["comps", library_id, query],
-    (page, signal) =>
-      searchComps({
-        path: { library_id },
-        query: { ...query, ...page },
-        signal,
-        throwOnError: true,
-      }),
-    { enabled: comp }
-  );
-  const recs = usePages(
-    ["recs", library_id, query],
-    (page, signal) =>
-      searchRecs({
-        path: { library_id },
-        query: { ...query, ...page },
-        signal,
-        throwOnError: true,
-      }),
-    { enabled: !comp }
-  );
-  const things = comp ? "Works" : "Recordings";
+  const title = things[use.on];
+  const List = { comp: Comps, rec: Recs, release: Releases }[use.on];
   return (
-    <Section title={use.attr ? `${things} as ${use.attr}` : things} count={use.count}>
-      {comp ? (
-        <Results list={comps}>
-          {(all) => (
-            <Rows>
-              {all.map((comp) => (
-                <CompRow key={comp.id} comp={comp} by={tag_id} />
-              ))}
-            </Rows>
-          )}
-        </Results>
-      ) : (
-        <Results list={recs}>
-          {(all) => (
-            <Rows>
-              {all.map((rec) => (
-                <RecRow key={rec.id} rec={rec} plays />
-              ))}
-            </Rows>
-          )}
-        </Results>
-      )}
+    <Section title={use.attr ? `${title} as ${use.attr}` : title} count={use.count}>
+      <List library_id={library_id} query={query} />
     </Section>
+  );
+}
+
+type ListProps = { library_id: string; query: { tag_id: string; attr: string; limit: number } };
+
+function Comps({ library_id, query }: ListProps) {
+  const comps = usePages(["comps", library_id, query], (page, signal) =>
+    searchComps({ path: { library_id }, query: { ...query, ...page }, signal, throwOnError: true })
+  );
+  return (
+    <Results list={comps}>
+      {(all) => (
+        <Rows>
+          {all.map((comp) => (
+            <CompRow key={comp.id} comp={comp} by={query.tag_id} />
+          ))}
+        </Rows>
+      )}
+    </Results>
+  );
+}
+
+function Recs({ library_id, query }: ListProps) {
+  const recs = usePages(["recs", library_id, query], (page, signal) =>
+    searchRecs({ path: { library_id }, query: { ...query, ...page }, signal, throwOnError: true })
+  );
+  return (
+    <Results list={recs}>
+      {(all) => (
+        <Rows>
+          {all.map((rec) => (
+            <RecRow key={rec.id} rec={rec} plays />
+          ))}
+        </Rows>
+      )}
+    </Results>
+  );
+}
+
+function Releases({ library_id, query }: ListProps) {
+  const releases = usePages(["releases", library_id, query], (page, signal) =>
+    searchReleases({
+      path: { library_id },
+      query: { ...query, ...page },
+      signal,
+      throwOnError: true,
+    })
+  );
+  return (
+    <Results list={releases}>
+      {(all) => (
+        <Rows>
+          {all.map((release) => (
+            <ReleaseRow key={release.id} release={release} by={query.tag_id} />
+          ))}
+        </Rows>
+      )}
+    </Results>
   );
 }

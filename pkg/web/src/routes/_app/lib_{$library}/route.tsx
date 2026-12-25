@@ -13,7 +13,7 @@ function InLibrary() {
   const problem = library.data?.problem;
   if (library.error || problem)
     return (
-      <main className="p-8">
+      <main className="p-4 md:p-8">
         <Problem error={library.error ?? { error: problems[problem!] }} />
       </main>
     );

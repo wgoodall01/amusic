@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** A page beside the sidebar. */
+/** A page beside the sidebar, or above it on a phone. */
 export function Page({
   title,
   within,
@@ -14,7 +14,7 @@ export function Page({
   children: ReactNode;
 }) {
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-6 p-8">
+    <main className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-8">
       <header className="flex items-end justify-between gap-4">
         <div>
           {within && <div className="mb-1 text-sm text-muted-foreground">{within}</div>}
