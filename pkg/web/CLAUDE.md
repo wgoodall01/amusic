@@ -50,6 +50,25 @@ static files. There is no server rendering and no server code, so don't use TanS
   built in, never loaded from a CDN or another site. A browser test checks this.
 - Use the theme's colors, such as `text-muted-foreground`, and no others.
 
+## No slopheads
+
+What is a slophead? LLMs love putting one- or two-sentence tautological subheadings everywhere in the
+UI. You are to avoid this. If there's any explanatory text, it had better inform the user of something
+they couldn't otherwise obviously figure out.
+
+BAD:
+
+> **Users**
+> The users in the app, their roles, and how to invite them
+
+GOOD:
+
+> **Replace With**
+> Replace the contents of this library with the contents of another. The current version of this library
+> is moved to the trash.
+
+When you do add explanatory text, use simple, clear sentences, with precise action verbs.
+
 ## Build and test
 
 ```sh

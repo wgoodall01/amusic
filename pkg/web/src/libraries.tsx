@@ -50,7 +50,6 @@ export function CreateDialog({ close }: { close: () => void }) {
   return (
     <NameDialog
       title="New library"
-      description="It starts out empty."
       button="Create"
       request={create}
       submit={(name) => create.mutate({ body: { name } })}
@@ -125,8 +124,8 @@ export function ReplaceDialog(props: {
       <DialogHeader>
         <DialogTitle>Replace {nameOf(info)}</DialogTitle>
         <DialogDescription>
-          Everything in it becomes a copy of what's in the library you choose. It keeps its name.
-          What it was moves to the trash on the server.
+          Replace the contents of this library with the contents of another. The current version of
+          this library is moved to the trash.
         </DialogDescription>
       </DialogHeader>
       <RadioGroup value={source ?? null} onValueChange={(id) => setSource(String(id))}>
