@@ -3,7 +3,10 @@ import {
   queryGetAuthMetadata,
 } from "@/api_client/@tanstack/react-query.gen";
 import { setToken, useToken } from "@/auth";
-import { Field, Problem } from "@/form";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { onSubmit, Problem, TextField } from "@/form";
+import { Welcome } from "@/page";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 
@@ -21,29 +24,38 @@ function Setup() {
     return <Navigate to="/login" replace />;
 
   return (
-    <main>
-      <h1>Welcome to amusic</h1>
-      <p>Create the first user, who will be an admin.</p>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          const form = new FormData(event.currentTarget);
-          const field = (name: string) => String(form.get(name));
-          create.mutate({
-            body: {
-              name: field("name"),
-              email: field("email"),
-              password: field("password"),
-            },
-          });
-        }}
-      >
-        <Field label="Name" name="name" autoComplete="name" />
-        <Field label="Email" name="email" type="email" autoComplete="username" />
-        <Field label="Password" name="password" type="password" autoComplete="new-password" />
-        <button disabled={create.isPending}>Create user</button>
-        <Problem error={create.error} />
-      </form>
-    </main>
+    <Welcome>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h1>Welcome</h1>
+          </CardTitle>
+          <CardDescription>Create the first user, who will be an admin.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form
+            className="space-y-4"
+            onSubmit={onSubmit((field) =>
+              create.mutate({
+                body: { name: field("name"), email: field("email"), password: field("password") },
+              })
+            )}
+          >
+            <TextField label="Name" name="name" autoComplete="name" />
+            <TextField label="Email" name="email" type="email" autoComplete="username" />
+            <TextField
+              label="Password"
+              name="password"
+              type="password"
+              autoComplete="new-password"
+            />
+            <Problem error={create.error} />
+            <Button type="submit" className="w-full" disabled={create.isPending}>
+              Create user
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+    </Welcome>
   );
 }

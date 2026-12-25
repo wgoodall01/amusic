@@ -5,16 +5,19 @@ static files. There is no server rendering and no server code, so don't use TanS
 
 ## Layout
 
-|                        |                                                                      |
-| ---------------------- | -------------------------------------------------------------------- |
-| `src/routes/`          | The pages. The file name is the address.                             |
-| `src/routes/_app/`     | Pages that need a login. `_app.tsx` sends everyone else to `/login`. |
-| `src/auth.ts`          | The session token: `useToken`, `setToken`, and logging out on a 401. |
-| `src/form.tsx`         | Form fields and error messages.                                      |
-| `src/router.tsx`       | Sets up the router, and a query cache for each login.                |
-| `src/api_client/`      | Generated from the API's OpenAPI spec. Never edit it.                |
-| `src/routeTree.gen.ts` | Generated from `src/routes`. Never edit it.                          |
-| `e2e/`                 | Tests in a headless browser.                                         |
+|                                   |                                                                      |
+| --------------------------------- | -------------------------------------------------------------------- |
+| `src/routes/`                     | The pages. The file name is the address.                             |
+| `src/routes/_app/`                | Pages that need a login. `_app.tsx` sends everyone else to `/login`. |
+| `src/routes/_app/lib_{$library}/` | Pages in a library, whose id is `lib_` and the param.                |
+| `src/auth.ts`                     | The session token: `useToken`, `setToken`, and logging out on a 401. |
+| `src/sidebar.tsx`, `src/page.tsx` | What every page has around it.                                       |
+| `src/form.tsx`                    | Form fields and error messages.                                      |
+| `src/components/ui/`              | shadcn/ui's components, which are ours to change.                    |
+| `src/router.tsx`                  | Sets up the router, and a query cache for each login.                |
+| `src/api_client/`                 | Generated from the API's OpenAPI spec. Never edit it.                |
+| `src/routeTree.gen.ts`            | Generated from `src/routes`. Never edit it.                          |
+| `e2e/`                            | Tests in a headless browser.                                         |
 
 ## Conventions
 
@@ -29,7 +32,19 @@ static files. There is no server rendering and no server code, so don't use TanS
 - Import from `src` as `@/...`.
 - Bun runs everything, and runs TypeScript as it is: write scripts in TypeScript, with Bun's own APIs.
   Don't add Node, `tsx` or a build step for them.
-- There is no styling yet. Don't add any until asked. It will be shadcn/ui.
+- `/login?returnTo=/...` leads back to a page. Only `safeReturnTo` decides whether it may.
+
+## Looks
+
+- Components are shadcn/ui on Base UI, from preset `b2N5XJhI7E`, with Phosphor icons. Look there before
+  making your own, and add one with `bunx --bun shadcn@latest add NAME`, in this folder.
+- They're made for fingers, on a large iPad. We changed these in `src/components/ui`, so don't overwrite
+  them: buttons, inputs and menu items are a step taller than shadcn's, and checkboxes and radio buttons
+  are as big as a button. A new component has to fit in.
+- Don't depend on hovering.
+- `font-heading` is Ysabeau, which only has the weight 400. Everything else is IBM Plex Sans. Both are
+  bundled, so the app works without the internet.
+- Use the theme's colors, such as `text-muted-foreground`, and no others.
 
 ## Build and test
 

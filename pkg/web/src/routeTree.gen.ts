@@ -13,6 +13,13 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppLib_Char123libraryChar125RouteRouteImport } from './routes/_app/lib_{$library}/route'
+import { Route as AppProfileRouteImport } from './routes/_app/profile'
+import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppLib_Char123libraryChar125IndexRouteImport } from './routes/_app/lib_{$library}/index'
+import { Route as AppLib_Char123libraryChar125ComposersRouteImport } from './routes/_app/lib_{$library}/composers'
+import { Route as AppLib_Char123libraryChar125PlaylistsRouteImport } from './routes/_app/lib_{$library}/playlists'
+import { Route as AppLib_Char123libraryChar125WorksRouteImport } from './routes/_app/lib_{$library}/works'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -33,30 +40,121 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppLib_Char123libraryChar125RouteRoute =
+  AppLib_Char123libraryChar125RouteRouteImport.update({
+    id: '/lib_{$library}',
+    path: '/lib_{$library}',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppProfileRoute = AppProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLib_Char123libraryChar125IndexRoute =
+  AppLib_Char123libraryChar125IndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppLib_Char123libraryChar125RouteRoute,
+  } as any)
+const AppLib_Char123libraryChar125ComposersRoute =
+  AppLib_Char123libraryChar125ComposersRouteImport.update({
+    id: '/composers',
+    path: '/composers',
+    getParentRoute: () => AppLib_Char123libraryChar125RouteRoute,
+  } as any)
+const AppLib_Char123libraryChar125PlaylistsRoute =
+  AppLib_Char123libraryChar125PlaylistsRouteImport.update({
+    id: '/playlists',
+    path: '/playlists',
+    getParentRoute: () => AppLib_Char123libraryChar125RouteRoute,
+  } as any)
+const AppLib_Char123libraryChar125WorksRoute =
+  AppLib_Char123libraryChar125WorksRouteImport.update({
+    id: '/works',
+    path: '/works',
+    getParentRoute: () => AppLib_Char123libraryChar125RouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
+  '/lib_{$library}': typeof AppLib_Char123libraryChar125RouteRouteWithChildren
+  '/profile': typeof AppProfileRoute
+  '/settings': typeof AppSettingsRoute
+  '/lib_{$library}/composers': typeof AppLib_Char123libraryChar125ComposersRoute
+  '/lib_{$library}/playlists': typeof AppLib_Char123libraryChar125PlaylistsRoute
+  '/lib_{$library}/works': typeof AppLib_Char123libraryChar125WorksRoute
+  '/lib_{$library}/': typeof AppLib_Char123libraryChar125IndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
+  '/profile': typeof AppProfileRoute
+  '/settings': typeof AppSettingsRoute
   '/': typeof AppIndexRoute
+  '/lib_{$library}/composers': typeof AppLib_Char123libraryChar125ComposersRoute
+  '/lib_{$library}/playlists': typeof AppLib_Char123libraryChar125PlaylistsRoute
+  '/lib_{$library}/works': typeof AppLib_Char123libraryChar125WorksRoute
+  '/lib_{$library}': typeof AppLib_Char123libraryChar125IndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
+  '/_app/lib_{$library}': typeof AppLib_Char123libraryChar125RouteRouteWithChildren
+  '/_app/profile': typeof AppProfileRoute
+  '/_app/settings': typeof AppSettingsRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/lib_{$library}/composers': typeof AppLib_Char123libraryChar125ComposersRoute
+  '/_app/lib_{$library}/playlists': typeof AppLib_Char123libraryChar125PlaylistsRoute
+  '/_app/lib_{$library}/works': typeof AppLib_Char123libraryChar125WorksRoute
+  '/_app/lib_{$library}/': typeof AppLib_Char123libraryChar125IndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/login' | '/setup'
+  fullPaths:
+    | '/'
+    | '/login'
+    | '/setup'
+    | '/lib_{$library}'
+    | '/profile'
+    | '/settings'
+    | '/lib_{$library}/composers'
+    | '/lib_{$library}/playlists'
+    | '/lib_{$library}/works'
+    | '/lib_{$library}/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/login' | '/setup' | '/'
-  id: '__root__' | '/_app' | '/login' | '/setup' | '/_app/'
+  to:
+    | '/login'
+    | '/setup'
+    | '/profile'
+    | '/settings'
+    | '/'
+    | '/lib_{$library}/composers'
+    | '/lib_{$library}/playlists'
+    | '/lib_{$library}/works'
+    | '/lib_{$library}'
+  id:
+    | '__root__'
+    | '/_app'
+    | '/login'
+    | '/setup'
+    | '/_app/lib_{$library}'
+    | '/_app/profile'
+    | '/_app/settings'
+    | '/_app/'
+    | '/_app/lib_{$library}/composers'
+    | '/_app/lib_{$library}/playlists'
+    | '/_app/lib_{$library}/works'
+    | '/_app/lib_{$library}/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -95,14 +193,94 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/lib_{$library}': {
+      id: '/_app/lib_{$library}'
+      path: '/lib_{$library}'
+      fullPath: '/lib_{$library}'
+      preLoaderRoute: typeof AppLib_Char123libraryChar125RouteRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/profile': {
+      id: '/_app/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof AppProfileRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/lib_{$library}/': {
+      id: '/_app/lib_{$library}/'
+      path: '/'
+      fullPath: '/lib_{$library}/'
+      preLoaderRoute: typeof AppLib_Char123libraryChar125IndexRouteImport
+      parentRoute: typeof AppLib_Char123libraryChar125RouteRoute
+    }
+    '/_app/lib_{$library}/composers': {
+      id: '/_app/lib_{$library}/composers'
+      path: '/composers'
+      fullPath: '/lib_{$library}/composers'
+      preLoaderRoute: typeof AppLib_Char123libraryChar125ComposersRouteImport
+      parentRoute: typeof AppLib_Char123libraryChar125RouteRoute
+    }
+    '/_app/lib_{$library}/playlists': {
+      id: '/_app/lib_{$library}/playlists'
+      path: '/playlists'
+      fullPath: '/lib_{$library}/playlists'
+      preLoaderRoute: typeof AppLib_Char123libraryChar125PlaylistsRouteImport
+      parentRoute: typeof AppLib_Char123libraryChar125RouteRoute
+    }
+    '/_app/lib_{$library}/works': {
+      id: '/_app/lib_{$library}/works'
+      path: '/works'
+      fullPath: '/lib_{$library}/works'
+      preLoaderRoute: typeof AppLib_Char123libraryChar125WorksRouteImport
+      parentRoute: typeof AppLib_Char123libraryChar125RouteRoute
+    }
   }
 }
 
+interface AppLib_Char123libraryChar125RouteRouteChildren {
+  AppLib_Char123libraryChar125ComposersRoute: typeof AppLib_Char123libraryChar125ComposersRoute
+  AppLib_Char123libraryChar125PlaylistsRoute: typeof AppLib_Char123libraryChar125PlaylistsRoute
+  AppLib_Char123libraryChar125WorksRoute: typeof AppLib_Char123libraryChar125WorksRoute
+  AppLib_Char123libraryChar125IndexRoute: typeof AppLib_Char123libraryChar125IndexRoute
+}
+
+const AppLib_Char123libraryChar125RouteRouteChildren: AppLib_Char123libraryChar125RouteRouteChildren =
+  {
+    AppLib_Char123libraryChar125ComposersRoute:
+      AppLib_Char123libraryChar125ComposersRoute,
+    AppLib_Char123libraryChar125PlaylistsRoute:
+      AppLib_Char123libraryChar125PlaylistsRoute,
+    AppLib_Char123libraryChar125WorksRoute:
+      AppLib_Char123libraryChar125WorksRoute,
+    AppLib_Char123libraryChar125IndexRoute:
+      AppLib_Char123libraryChar125IndexRoute,
+  }
+
+const AppLib_Char123libraryChar125RouteRouteWithChildren =
+  AppLib_Char123libraryChar125RouteRoute._addFileChildren(
+    AppLib_Char123libraryChar125RouteRouteChildren,
+  )
+
 interface AppRouteChildren {
+  AppLib_Char123libraryChar125RouteRoute: typeof AppLib_Char123libraryChar125RouteRouteWithChildren
+  AppProfileRoute: typeof AppProfileRoute
+  AppSettingsRoute: typeof AppSettingsRoute
   AppIndexRoute: typeof AppIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppLib_Char123libraryChar125RouteRoute:
+    AppLib_Char123libraryChar125RouteRouteWithChildren,
+  AppProfileRoute: AppProfileRoute,
+  AppSettingsRoute: AppSettingsRoute,
   AppIndexRoute: AppIndexRoute,
 }
 

@@ -1,9 +1,27 @@
 import { useToken } from "@/auth";
-import { createFileRoute, Navigate, Outlet } from "@tanstack/react-router";
+import { safeReturnTo } from "@/return_to";
+import { Sidebar } from "@/sidebar";
+import { createFileRoute, Navigate, Outlet, useRouter } from "@tanstack/react-router";
+import { useState } from "react";
 
 // Every page in the _app folder needs a login
 export const Route = createFileRoute("/_app")({ component: App });
 
 function App() {
-  return useToken() ? <Outlet /> : <Navigate to="/login" replace />;
+  if (!useToken()) return <ToLogin />;
+  return (
+    <div className="flex">
+      <Sidebar />
+      <div className="min-w-0 flex-1">
+        <Outlet />
+      </div>
+    </div>
+  );
+}
+
+function ToLogin() {
+  const router = useRouter();
+  // Only the page that we were on at first: the address changes before this goes away
+  const [returnTo] = useState(() => safeReturnTo(router.state.location.href));
+  return <Navigate to="/login" search={{ returnTo }} replace />;
 }

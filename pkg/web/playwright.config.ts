@@ -34,8 +34,8 @@ export default defineConfig({
           gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
         },
         {
-          command: `bun run dev --port ${new URL(web).port}`,
-          env: { API_URL: api },
+          command: `bun run dev --port ${new URL(web).port} --bypass-lock`,
+          env: { API_URL: api, VITE_CACHE_DIR: "node_modules/.vite-e2e" },
           url: web,
           gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
         },

@@ -1,61 +1,172 @@
-import type { LibraryProblem } from "@/api_client";
+import type { LibraryInfo } from "@/api_client";
+import { queryGetMe, querySearchLibraries } from "@/api_client/@tanstack/react-query.gen";
+import { AlertDialog } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import {
-  mutationDeleteSession,
-  queryGetHealth,
-  queryGetMe,
-  queryGetVersion,
-  querySearchLibraries,
-} from "@/api_client/@tanstack/react-query.gen";
-import { setToken } from "@/auth";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Problem } from "@/form";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import {
+  CreateDialog,
+  DeleteDialog,
+  ForkDialog,
+  nameOf,
+  problems,
+  RenameDialog,
+  ReplaceDialog,
+} from "@/libraries";
+import { Page } from "@/page";
+import {
+  ArrowsLeftRightIcon,
+  BooksIcon,
+  DotsThreeIcon,
+  GitForkIcon,
+  PencilSimpleIcon,
+  PlusIcon,
+  TrashIcon,
+  WarningIcon,
+} from "@phosphor-icons/react";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 
-export const Route = createFileRoute("/_app/")({ component: Home });
+export const Route = createFileRoute("/_app/")({ component: Libraries });
 
-const problems: Record<LibraryProblem, string> = {
-  not_a_library: "This file isn't an amusic library.",
-  newer: "This is from a newer version of amusic.",
-  damaged: "This is damaged, or can't be read.",
-};
+type Action = "rename" | "fork" | "replace" | "delete";
 
-function Home() {
+function Libraries() {
   const me = useQuery(queryGetMe());
   const libraries = useQuery(querySearchLibraries({ query: { limit: 200 } }));
-  const version = useQuery(queryGetVersion());
-  const health = useQuery({ ...queryGetHealth(), retry: false });
-  const logOut = useMutation({ ...mutationDeleteSession(), onSettled: () => setToken() });
-
-  // When something is wrong, the API answers 503 and says what: that's an answer too.
-  const report = health.data ?? health.error;
+  const [creating, setCreating] = useState(false);
+  const all = libraries.data?.records;
+  const admin = me.data?.permission.admin ?? false;
 
   return (
-    <main>
-      <h1>amusic</h1>
-      <p>
-        Logged in as <span data-testid="me">{me.data?.name ?? me.status}</span>{" "}
-        <button onClick={() => logOut.mutate({})}>Log out</button>
-      </p>
-      <h2>Libraries</h2>
+    <Page
+      title="Libraries"
+      actions={
+        admin && (
+          <Button onClick={() => setCreating(true)}>
+            <PlusIcon data-icon="inline-start" /> New library
+          </Button>
+        )
+      }
+    >
       <Problem error={libraries.error} />
-      {libraries.data?.records.length === 0 && <p>There are none yet.</p>}
-      <ul data-testid="libraries">
-        {libraries.data?.records.map(({ id, library, problem }) => (
-          <li key={id}>
-            {library?.name ?? id} {problem && <strong>{problems[problem]}</strong>}
-          </li>
+      {libraries.isPending && <Skeleton className="h-18 w-full" />}
+      {all?.length === 0 && <p className="text-muted-foreground">There are none yet.</p>}
+      <ItemGroup data-testid="libraries">
+        {all?.map((info) => (
+          <LibraryItem
+            key={info.id}
+            info={info}
+            others={all.filter((other) => other.id !== info.id && !other.problem)}
+            admin={admin}
+          />
         ))}
-      </ul>
-      <h2>Server</h2>
-      <dl>
-        <dt>Version</dt>
-        <dd data-testid="version">{version.data?.version ?? version.status}</dd>
-        <dt>Library folder</dt>
-        <dd data-testid="app-dir">{report?.app_dir ?? health.status}</dd>
-        <dt>Media folder</dt>
-        <dd data-testid="media-dir">{report?.media_dir ?? health.status}</dd>
-      </dl>
-      <button onClick={() => health.refetch()}>Check again</button>
-    </main>
+      </ItemGroup>
+      <Dialog open={creating} onOpenChange={setCreating}>
+        <CreateDialog close={() => setCreating(false)} />
+      </Dialog>
+    </Page>
+  );
+}
+
+function LibraryItem(props: { info: LibraryInfo; others: LibraryInfo[]; admin: boolean }) {
+  const { info, others, admin } = props;
+  const [action, setAction] = useState<Action>();
+  const close = () => setAction(undefined);
+  const { id, library, problem } = info;
+
+  return (
+    <Item variant="outline" role="listitem" className="relative has-[a:hover]:bg-muted/50">
+      <ItemMedia>
+        {problem ? (
+          <WarningIcon className="size-7 text-destructive" />
+        ) : (
+          <BooksIcon className="size-7 text-primary" />
+        )}
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle className="text-base">
+          {problem ? (
+            nameOf(info)
+          ) : (
+            // The link covers the whole item, except for the menu
+            <Link
+              to="/lib_{$library}"
+              params={{ library: id.replace(/^lib_/, "") }}
+              className="outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
+            >
+              {nameOf(info)}
+            </Link>
+          )}
+        </ItemTitle>
+        <ItemDescription>
+          {problem
+            ? problems[problem]
+            : library && `Created ${new Date(library.created_at).toLocaleDateString()}`}
+        </ItemDescription>
+      </ItemContent>
+      {admin && (
+        <ItemActions className="relative">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button variant="ghost" size="icon-lg" aria-label={`Change ${nameOf(info)}`} />
+              }
+            >
+              <DotsThreeIcon weight="bold" className="size-6" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              {!problem && (
+                <>
+                  <DropdownMenuItem onClick={() => setAction("rename")}>
+                    <PencilSimpleIcon /> Rename…
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setAction("fork")}>
+                    <GitForkIcon /> Fork…
+                  </DropdownMenuItem>
+                </>
+              )}
+              <DropdownMenuItem disabled={others.length === 0} onClick={() => setAction("replace")}>
+                <ArrowsLeftRightIcon /> Replace with…
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onClick={() => setAction("delete")}>
+                <TrashIcon /> Delete…
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </ItemActions>
+      )}
+      <Dialog open={action === "rename"} onOpenChange={close}>
+        <RenameDialog info={info} close={close} />
+      </Dialog>
+      <Dialog open={action === "fork"} onOpenChange={close}>
+        <ForkDialog info={info} close={close} />
+      </Dialog>
+      <Dialog open={action === "replace"} onOpenChange={close}>
+        <ReplaceDialog info={info} others={others} close={close} />
+      </Dialog>
+      <AlertDialog open={action === "delete"} onOpenChange={close}>
+        <DeleteDialog info={info} close={close} />
+      </AlertDialog>
+    </Item>
   );
 }

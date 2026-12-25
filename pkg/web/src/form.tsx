@@ -1,21 +1,37 @@
 import type { ErrorResponse } from "@/api_client";
-import type { InputHTMLAttributes } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { WarningIcon } from "@phosphor-icons/react";
+import { useId, type ComponentProps } from "react";
 
-export function Field({
-  label,
-  ...input
-}: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
+export function TextField({ label, ...input }: { label: string } & ComponentProps<typeof Input>) {
+  const id = useId();
   return (
-    <p>
-      <label>
-        {label} <input required {...input} />
-      </label>
-    </p>
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Input id={id} required {...input} />
+    </Field>
   );
+}
+
+/** Reads a form's fields when it's submitted, instead of loading another page. */
+export function onSubmit(submit: (field: (name: string) => string) => void) {
+  return (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    event.stopPropagation(); // A dialog is inside its page, as far as React knows
+    const form = new FormData(event.currentTarget);
+    submit((name) => String(form.get(name) ?? ""));
+  };
 }
 
 /** Why a request failed. Without an answer from the API, the error isn't one of its own. */
 export function Problem({ error }: { error: ErrorResponse | null }) {
   if (error === null) return null;
-  return <p role="alert">{error.error ?? "The server can't be reached."}</p>;
+  return (
+    <Alert variant="destructive">
+      <WarningIcon />
+      <AlertDescription>{error.error ?? "The server can't be reached."}</AlertDescription>
+    </Alert>
+  );
 }

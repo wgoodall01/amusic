@@ -1,0 +1,95 @@
+import { expect, test, type Page } from "@playwright/test";
+import { logIn } from "./user";
+
+const item = (page: Page, name: string) =>
+  page.getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) });
+
+async function choose(page: Page, library: string, action: string) {
+  await page.getByRole("button", { name: `Change ${library}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: action }).click();
+}
+
+async function create(page: Page, name: string) {
+  await page.getByRole("button", { name: "New library" }).click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(item(page, name)).toBeVisible();
+}
+
+test("an admin manages libraries", async ({ page }) => {
+  await logIn(page);
+  await create(page, "Opera");
+
+  await choose(page, "Opera", "Rename");
+  await page.getByLabel("Name", { exact: true }).fill("Opera & Lieder");
+  await page.getByRole("button", { name: "Rename" }).click();
+  await expect(item(page, "Opera & Lieder")).toBeVisible();
+  await expect(item(page, "Opera")).toBeHidden();
+
+  await choose(page, "Opera & Lieder", "Fork");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Opera & Lieder (fork)");
+  await page.getByLabel("Name", { exact: true }).fill("Experiment");
+  await page.getByRole("button", { name: "Fork" }).click();
+  await expect(item(page, "Experiment")).toBeVisible();
+
+  await choose(page, "Opera & Lieder", "Replace");
+  const replace = page.getByRole("dialog").getByRole("button", { name: "Replace" });
+  await expect(replace).toBeDisabled();
+  await page.getByRole("radio", { name: "Experiment" }).click();
+  await replace.click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(item(page, "Opera & Lieder")).toBeVisible();
+
+  await choose(page, "Experiment", "Delete");
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(item(page, "Experiment")).toBeHidden();
+});
+
+test("a library has pages of its own", async ({ page }) => {
+  await logIn(page);
+  await create(page, "Jazz");
+  const nav = page.getByRole("navigation");
+  await expect(nav.getByRole("link")).toHaveText(["Libraries", "Settings", "Profile"]);
+
+  await page.getByRole("link", { name: "Jazz" }).click();
+  await expect(page).toHaveURL(/\/lib_[0-9a-z]{26}\/works$/);
+  await expect(nav.getByRole("link")).toHaveText([
+    "Libraries",
+    "Works",
+    "Composers",
+    "Playlists",
+    "Settings",
+    "Profile",
+  ]);
+  for (const name of ["Composers", "Playlists", "Works"]) {
+    await nav.getByRole("link", { name }).click();
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+    await expect(nav.locator("[aria-current=page]")).toHaveText(name);
+    await expect(page.getByRole("main")).toContainText("Jazz");
+  }
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/playlists$/);
+  await nav.getByRole("link", { name: "Libraries" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(nav.getByRole("link")).toHaveCount(3);
+
+  await page.goto("/lib_01j5kq8x4v3nz9c0h2m6p7r8s0");
+  await expect(page.getByRole("alert")).toHaveText("No such library");
+});
+
+test("a library with a problem doesn't hide the others", async ({ page }) => {
+  await page.route("**/api/v1/libraries/search?*", (route) => {
+    const library = { name: "Fine", created_at: "2026-12-25T00:00:00Z", forked_from: null };
+    const records = [
+      { id: "lib_x", library: null, problem: "newer" },
+      { id: "lib_y", library, problem: null },
+    ];
+    return route.fulfill({ json: { records, next_cursor: null } });
+  });
+  await logIn(page);
+  await expect(item(page, "lib_x")).toContainText("newer version");
+  await expect(page.getByRole("link", { name: "Fine" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "lib_x" })).toBeHidden();
+});
