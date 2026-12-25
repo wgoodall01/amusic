@@ -1,17 +1,20 @@
 # Every tool this repo needs, except Docker: `mise install` gets them all.
 
 # Older versions can't verify the signatures of some of these
-min_version = { soft = "2026.12.18" }
+min_version = { soft = "2026.12.16" }
 
 [settings]
 idiomatic_version_file_enable_tools = ["rust"] # Its version is in rust-toolchain.toml
+
+[env]
+UV_PYTHON = "3.13.18" # The same as below. Otherwise uv may find another first
 
 [tools]
 bun = "1.5.0" # Keep the version the same in the Dockerfile
 shellcheck = "0.12.0"
 
 # For the prototypes
-python = "3.13.18"
+python = "3.13.18" # Not one with SQLite 3.54.1, which refuses some of the queries
 uv = "0.14.0"
 duckdb = "1.5.2" # The same as the Python package that the scripts ask for
 codex = "0.180.0"

@@ -72,7 +72,16 @@ expect '{{.State.Health.Status}}' healthy
 kill_process server
 expect '{{.RestartCount}} {{.State.Health.Status}}' '1 healthy'
 
-echo "== It's unhealthy without a folder"
+echo "== The users are still there"
+url="http://$(docker port "$id" 8080)"
+grep -q '"needs_first_time_setup":false' <<<"$(curl -sS "$url/api/auth/metadata")" || fail "it asks for a first user again"
+
+echo "== It doesn't start without a folder for the library"
+start -v "$folders/media:/data/media:ro"
+expect '{{.State.Status}} {{.State.ExitCode}}' 'exited 1'
+grep -q 'Failed to open /data/app/amusic.db' <<<"$(docker logs "$id" 2>&1)" || fail "the log doesn't say why"
+
+echo "== It's unhealthy without the music"
 start -v "$folders/app:/data/app" --health-interval 1s --health-start-period 0s
 expect '{{.State.Health.Status}}' unhealthy
 url="http://$(docker port "$id" 8080)"

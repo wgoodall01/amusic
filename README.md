@@ -2,7 +2,7 @@
 
 A music library built around compositions and recordings, not albums. The design of the metadata and
 the queries, with Python prototypes of both, is in [`prototype`](prototype/README.md). The app is
-just starting: so far, a web page that asks the API how it's doing.
+just starting: so far, it has users and logins, but no music.
 
 | | |
 |---|---|
@@ -28,7 +28,7 @@ committed. After changing an endpoint, run `make gen` and commit what changes. C
 
 ## Running it
 
-One container has everything. It serves plain HTTP on port 8080, and has no logins yet.
+One container has everything. It serves plain HTTP on port 8080.
 
 ```sh
 docker run -d --name amusic --restart unless-stopped -p 127.0.0.1:8080:8080 \
@@ -38,12 +38,42 @@ docker run -d --name amusic --restart unless-stopped -p 127.0.0.1:8080:8080 \
     ghcr.io/wgoodall01/amusic:latest
 ```
 
-CI publishes `latest` from every push to `main`, and a `v*` tag under its own name. They're for x86-64
-only; elsewhere, `make docker` builds one called `amusic`.
+Then open it, and create the first user, who is an admin. Until there is one, anybody who can open it
+can do that.
 
-- `/data/app` is where the library goes. `--user` has to be someone who can write to it.
+CI publishes `latest` from every push to `main`, and a `v*` tag under its own name, each for both x86-64
+and arm64.
+
+- `/data/app` is where the app keeps its data. `--user` has to be someone who can write to it. The
+  container won't start without it.
 - `/data/media` holds the music, in any arrangement. It's only read.
 
 Inside, [Caddy](Caddyfile) serves the web app and passes `/api` to the API server. If either of them
 stops, the container does too, and `--restart` starts it again. The container is unhealthy if it can't
 use one of the folders.
+
+## Data
+
+- `/data/app/amusic.db` holds users, API keys, permissions and settings. Its tables are in
+  [`pkg/api/migrations`](pkg/api/migrations), and the server upgrades it when it starts.
+- `/data/app/library/SLUG.db` will hold each library, whose slug is its name in URLs. The files in the
+  folder are the list of libraries. Nothing makes them yet.
+
+The database code uses [derepo](https://crates.io/crates/derepo), with plain SQL where a join is
+better. Ids are derepo's, such as `usr_` and 26 characters, and sort by when they were made.
+
+## Logins
+
+Every request to the API needs `Authorization: Bearer TOKEN`, except the few that log in or ask how the
+server is. The token is one of these:
+
+- **A session**, `am_ss_...`, from logging in. It ends 24 hours after its last use. The setting
+  `session.expiry_ms` in the `config` table changes that.
+- **An API key**, `am_sk_...`, for programs. It never does more than its owner may. A key without an
+  owner belongs to no one, and only admins can make those.
+
+Users and keys each have four permissions, for every library: `read`, `write`, `play`, and `admin`,
+which includes the others and manages users. There's always at least one admin. Changing a password
+ends that user's other sessions.
+
+API keys and session tokens are in `amusic.db` as they are, not hashed, so keep that file private.

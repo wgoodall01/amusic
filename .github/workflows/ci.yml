@@ -34,8 +34,14 @@ jobs:
             exit 1
           fi
 
+  # On a machine of each architecture, so that what gets tested is what gets published
   container:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
@@ -44,15 +50,15 @@ jobs:
           install_args: bun
       - run: make e2e-docker
       - if: github.event_name == 'push'
-        run: docker save amusic | gzip > image.tar.gz
+        run: docker tag amusic amusic:${{ matrix.arch }} && docker save amusic:${{ matrix.arch }} | gzip > ${{ matrix.arch }}.tar.gz
       - if: github.event_name == 'push'
         uses: actions/upload-artifact@v7
         with:
-          name: image
-          path: image.tar.gz
+          name: image-${{ matrix.arch }}
+          path: ${{ matrix.arch }}.tar.gz
           retention-days: 1
 
-  # The image that was tested, as `latest` from main, or with the name of a v* tag
+  # The images that were tested, under one name: `latest` from main, or the name of a v* tag
   publish:
     if: github.event_name == 'push'
     needs: [check, container]
@@ -64,7 +70,14 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: image
-      - run: docker load --input image.tar.gz
+          pattern: image-*
+          merge-multiple: true
       - run: echo "${{ github.token }}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
-      - run: docker tag amusic "$IMAGE" && docker push "$IMAGE"
+      - run: |
+          for arch in amd64 arm64; do
+            docker load --input $arch.tar.gz
+            docker tag amusic:$arch "$IMAGE-$arch"
+            docker push "$IMAGE-$arch"
+          done
+          docker buildx imagetools create --tag "$IMAGE" "$IMAGE-amd64" "$IMAGE-arm64"
+          docker buildx imagetools inspect "$IMAGE"

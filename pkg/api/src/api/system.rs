@@ -29,6 +29,7 @@ pub struct Health {
     path = "/health",
     tag = "System",
     operation_id = "getHealth",
+    security(()),
     responses(
         (status = 200, description = "Healthy", body = Health),
         (status = 503, description = "Something is wrong", body = Health),
@@ -92,6 +93,7 @@ pub struct Version {
     path = "/version",
     tag = "System",
     operation_id = "getVersion",
+    security(()),
     responses((status = 200, description = "The version", body = Version))
 )]
 pub async fn version() -> Json<Version> {

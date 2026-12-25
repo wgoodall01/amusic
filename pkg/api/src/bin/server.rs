@@ -1,5 +1,7 @@
 use anyhow::{Context, Result};
-use api::{config::Config, http_server};
+use api::api::auth::needs_first_time_setup;
+use api::config::Config;
+use api::http_server::{self, AppState};
 use std::io::IsTerminal;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -15,12 +17,16 @@ async fn main() -> Result<()> {
 
     let config = Config::try_from_env()?;
     let mut terminate = signal(SignalKind::terminate())?;
+    let state = AppState::new(config.clone()).await?;
+    if needs_first_time_setup(&state.db).await? {
+        tracing::warn!("There are no users yet. The first person to open the app creates one");
+    }
     let listener = TcpListener::bind(config.listen)
         .await
         .with_context(|| format!("Failed to listen on {}", config.listen))?;
     tracing::info!("listening on http://{}", listener.local_addr()?);
 
-    axum::serve(listener, http_server::build_server(config))
+    axum::serve(listener, http_server::build_server(state))
         .with_graceful_shutdown(async move {
             tokio::select! {
                 _ = terminate.recv() => {}

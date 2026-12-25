@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { logIn } from "./user";
 
 test("the web app shows what the API says", async ({ page, baseURL }) => {
   const origins = new Set<string>();
@@ -7,7 +8,7 @@ test("the web app shows what the API says", async ({ page, baseURL }) => {
   page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
   page.on("pageerror", (e) => problems.push(e.message));
 
-  await page.goto("/");
+  await logIn(page);
   await expect(page.getByTestId("version")).toHaveText(/^\d+\.\d+\.\d+$/);
   await expect(page.getByTestId("app-dir")).toHaveText("healthy");
   await expect(page.getByTestId("media-dir")).toHaveText("healthy");
@@ -27,7 +28,7 @@ test("the web app says which folder is unhealthy", async ({ page }) => {
       json: { status: "unhealthy", app_dir: "healthy", media_dir: "unhealthy" },
     })
   );
-  await page.goto("/");
+  await logIn(page);
   await expect(page.getByTestId("app-dir")).toHaveText("healthy");
   await expect(page.getByTestId("media-dir")).toHaveText("unhealthy");
 });

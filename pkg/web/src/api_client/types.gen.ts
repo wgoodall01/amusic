@@ -4,6 +4,71 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type ApiKeyId = string;
+
+/**
+ * An API key, without the key itself.
+ */
+export type ApiKeyInfo = {
+    /**
+     * How the key starts, to tell which it is.
+     */
+    hint: string;
+    id: ApiKeyId;
+    name: string;
+    owner: null | UserId;
+    /**
+     * What it may do, as long as its owner may too.
+     */
+    permission: Permission;
+};
+
+export type AuthMetadata = {
+    /**
+     * Whether there are no users yet, so that it's time for the first-time setup.
+     */
+    needs_first_time_setup: boolean;
+};
+
+export type CreateApiKey = {
+    name: string;
+    owner?: null | UserId;
+    permission: Permission;
+};
+
+export type CreateSession = {
+    email: string;
+    password: string;
+};
+
+export type CreateUser = {
+    email: string;
+    name: string;
+    password: string;
+    permission: Permission;
+};
+
+export type CreatedApiKey = {
+    api_key: ApiKeyInfo;
+    /**
+     * The key itself. This is the only time that the API shows it.
+     */
+    secret: string;
+};
+
+/**
+ * What every failed request returns.
+ */
+export type ErrorResponse = {
+    error: string;
+};
+
+export type FirstTimeSetup = {
+    email: string;
+    name: string;
+    password: string;
+};
+
 export type Health = {
     /**
      * Whether the folder for the library can be written to.
@@ -21,9 +86,320 @@ export type Health = {
 
 export type HealthStatus = 'healthy' | 'unhealthy';
 
+/**
+ * Who is asking.
+ */
+export type Me = {
+    id: string;
+    kind: PrincipalKind;
+    name: string;
+    /**
+     * Everything they may do, counting what admin implies and the limits of an API key's owner.
+     */
+    permission: Permission;
+};
+
+/**
+ * What logging in gives you.
+ */
+export type NewSession = {
+    /**
+     * Send this as `Authorization: Bearer`.
+     */
+    token: string;
+};
+
+/**
+ * `derepo::Page`, for the API.
+ */
+export type PagedApiKeyInfo = {
+    /**
+     * Null on the last page.
+     */
+    next_cursor: string | null;
+    records: Array<{
+        /**
+         * How the key starts, to tell which it is.
+         */
+        hint: string;
+        id: ApiKeyId;
+        name: string;
+        owner: null | UserId;
+        /**
+         * What it may do, as long as its owner may too.
+         */
+        permission: Permission;
+    }>;
+};
+
+/**
+ * `derepo::Page`, for the API.
+ */
+export type PagedUserInfo = {
+    /**
+     * Null on the last page.
+     */
+    next_cursor: string | null;
+    /**
+     * A user and what they may do.
+     */
+    records: Array<User & {
+        permission: Permission;
+    }>;
+};
+
+/**
+ * What someone may do, in every library.
+ */
+export type Permission = {
+    /**
+     * Manage users, API keys and settings. Implies all the others.
+     */
+    admin: boolean;
+    /**
+     * Play music.
+     */
+    play: boolean;
+    /**
+     * See what's in a library.
+     */
+    read: boolean;
+    /**
+     * Change what's in a library.
+     */
+    write: boolean;
+};
+
+export type PrincipalKind = 'user' | 'api_key';
+
+export type SetMyPassword = {
+    current_password: string;
+    new_password: string;
+};
+
+export type UpdateApiKey = {
+    name?: string | null;
+    permission?: null | Permission;
+};
+
+export type UpdateUser = {
+    email?: string | null;
+    name?: string | null;
+    /**
+     * Also logs them out everywhere.
+     */
+    password?: string | null;
+    permission?: null | Permission;
+};
+
+export type User = {
+    email: string;
+    id: UserId;
+    name: string;
+};
+
+export type UserId = string;
+
+/**
+ * A user and what they may do.
+ */
+export type UserInfo = User & {
+    permission: Permission;
+};
+
 export type Version = {
     version: string;
 };
+
+export type FirstTimeSetupData = {
+    body: FirstTimeSetup;
+    path?: never;
+    query?: never;
+    url: '/api/auth/first_time_setup';
+};
+
+export type FirstTimeSetupErrors = {
+    default: ErrorResponse;
+};
+
+export type FirstTimeSetupError = FirstTimeSetupErrors[keyof FirstTimeSetupErrors];
+
+export type FirstTimeSetupResponses = {
+    200: NewSession;
+};
+
+export type FirstTimeSetupResponse = FirstTimeSetupResponses[keyof FirstTimeSetupResponses];
+
+export type GetAuthMetadataData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/metadata';
+};
+
+export type GetAuthMetadataErrors = {
+    default: ErrorResponse;
+};
+
+export type GetAuthMetadataError = GetAuthMetadataErrors[keyof GetAuthMetadataErrors];
+
+export type GetAuthMetadataResponses = {
+    200: AuthMetadata;
+};
+
+export type GetAuthMetadataResponse = GetAuthMetadataResponses[keyof GetAuthMetadataResponses];
+
+export type DeleteSessionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/session';
+};
+
+export type DeleteSessionErrors = {
+    default: ErrorResponse;
+};
+
+export type DeleteSessionError = DeleteSessionErrors[keyof DeleteSessionErrors];
+
+export type DeleteSessionResponses = {
+    204: void;
+};
+
+export type DeleteSessionResponse = DeleteSessionResponses[keyof DeleteSessionResponses];
+
+export type CreateSessionData = {
+    body: CreateSession;
+    path?: never;
+    query?: never;
+    url: '/api/auth/session';
+};
+
+export type CreateSessionErrors = {
+    default: ErrorResponse;
+};
+
+export type CreateSessionError = CreateSessionErrors[keyof CreateSessionErrors];
+
+export type CreateSessionResponses = {
+    200: NewSession;
+};
+
+export type CreateSessionResponse = CreateSessionResponses[keyof CreateSessionResponses];
+
+export type CreateApiKeyData = {
+    body: CreateApiKey;
+    path?: never;
+    query?: never;
+    url: '/api/v1/api-keys';
+};
+
+export type CreateApiKeyErrors = {
+    default: ErrorResponse;
+};
+
+export type CreateApiKeyError = CreateApiKeyErrors[keyof CreateApiKeyErrors];
+
+export type CreateApiKeyResponses = {
+    200: CreatedApiKey;
+};
+
+export type CreateApiKeyResponse = CreateApiKeyResponses[keyof CreateApiKeyResponses];
+
+export type SearchApiKeysData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Part of a name. Without it, every key.
+         */
+        q?: string;
+        /**
+         * How many records to get, at most.
+         */
+        limit?: number;
+        /**
+         * The `next_cursor` of the page before. Without it, this is the first page.
+         */
+        cursor?: string;
+    };
+    url: '/api/v1/api-keys/search';
+};
+
+export type SearchApiKeysErrors = {
+    default: ErrorResponse;
+};
+
+export type SearchApiKeysError = SearchApiKeysErrors[keyof SearchApiKeysErrors];
+
+export type SearchApiKeysResponses = {
+    200: PagedApiKeyInfo;
+};
+
+export type SearchApiKeysResponse = SearchApiKeysResponses[keyof SearchApiKeysResponses];
+
+export type DeleteApiKeyData = {
+    body?: never;
+    path: {
+        id: ApiKeyId;
+    };
+    query?: never;
+    url: '/api/v1/api-keys/{id}';
+};
+
+export type DeleteApiKeyErrors = {
+    default: ErrorResponse;
+};
+
+export type DeleteApiKeyError = DeleteApiKeyErrors[keyof DeleteApiKeyErrors];
+
+export type DeleteApiKeyResponses = {
+    204: void;
+};
+
+export type DeleteApiKeyResponse = DeleteApiKeyResponses[keyof DeleteApiKeyResponses];
+
+export type GetApiKeyData = {
+    body?: never;
+    path: {
+        id: ApiKeyId;
+    };
+    query?: never;
+    url: '/api/v1/api-keys/{id}';
+};
+
+export type GetApiKeyErrors = {
+    default: ErrorResponse;
+};
+
+export type GetApiKeyError = GetApiKeyErrors[keyof GetApiKeyErrors];
+
+export type GetApiKeyResponses = {
+    200: ApiKeyInfo;
+};
+
+export type GetApiKeyResponse = GetApiKeyResponses[keyof GetApiKeyResponses];
+
+export type UpdateApiKeyData = {
+    body: UpdateApiKey;
+    path: {
+        id: ApiKeyId;
+    };
+    query?: never;
+    url: '/api/v1/api-keys/{id}';
+};
+
+export type UpdateApiKeyErrors = {
+    default: ErrorResponse;
+};
+
+export type UpdateApiKeyError = UpdateApiKeyErrors[keyof UpdateApiKeyErrors];
+
+export type UpdateApiKeyResponses = {
+    200: ApiKeyInfo;
+};
+
+export type UpdateApiKeyResponse = UpdateApiKeyResponses[keyof UpdateApiKeyResponses];
 
 export type GetHealthData = {
     body?: never;
@@ -49,6 +425,158 @@ export type GetHealthResponses = {
 };
 
 export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
+
+export type GetMeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/me';
+};
+
+export type GetMeErrors = {
+    default: ErrorResponse;
+};
+
+export type GetMeError = GetMeErrors[keyof GetMeErrors];
+
+export type GetMeResponses = {
+    200: Me;
+};
+
+export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
+
+export type SetMyPasswordData = {
+    body: SetMyPassword;
+    path?: never;
+    query?: never;
+    url: '/api/v1/me/password';
+};
+
+export type SetMyPasswordErrors = {
+    default: ErrorResponse;
+};
+
+export type SetMyPasswordError = SetMyPasswordErrors[keyof SetMyPasswordErrors];
+
+export type SetMyPasswordResponses = {
+    204: void;
+};
+
+export type SetMyPasswordResponse = SetMyPasswordResponses[keyof SetMyPasswordResponses];
+
+export type CreateUserData = {
+    body: CreateUser;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users';
+};
+
+export type CreateUserErrors = {
+    default: ErrorResponse;
+};
+
+export type CreateUserError = CreateUserErrors[keyof CreateUserErrors];
+
+export type CreateUserResponses = {
+    200: UserInfo;
+};
+
+export type CreateUserResponse = CreateUserResponses[keyof CreateUserResponses];
+
+export type SearchUsersData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Part of a name or email. Without it, everyone.
+         */
+        q?: string;
+        /**
+         * How many records to get, at most.
+         */
+        limit?: number;
+        /**
+         * The `next_cursor` of the page before. Without it, this is the first page.
+         */
+        cursor?: string;
+    };
+    url: '/api/v1/users/search';
+};
+
+export type SearchUsersErrors = {
+    default: ErrorResponse;
+};
+
+export type SearchUsersError = SearchUsersErrors[keyof SearchUsersErrors];
+
+export type SearchUsersResponses = {
+    200: PagedUserInfo;
+};
+
+export type SearchUsersResponse = SearchUsersResponses[keyof SearchUsersResponses];
+
+export type DeleteUserData = {
+    body?: never;
+    path: {
+        id: UserId;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}';
+};
+
+export type DeleteUserErrors = {
+    default: ErrorResponse;
+};
+
+export type DeleteUserError = DeleteUserErrors[keyof DeleteUserErrors];
+
+export type DeleteUserResponses = {
+    204: void;
+};
+
+export type DeleteUserResponse = DeleteUserResponses[keyof DeleteUserResponses];
+
+export type GetUserData = {
+    body?: never;
+    path: {
+        id: UserId;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}';
+};
+
+export type GetUserErrors = {
+    default: ErrorResponse;
+};
+
+export type GetUserError = GetUserErrors[keyof GetUserErrors];
+
+export type GetUserResponses = {
+    200: UserInfo;
+};
+
+export type GetUserResponse = GetUserResponses[keyof GetUserResponses];
+
+export type UpdateUserData = {
+    body: UpdateUser;
+    path: {
+        id: UserId;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}';
+};
+
+export type UpdateUserErrors = {
+    default: ErrorResponse;
+};
+
+export type UpdateUserError = UpdateUserErrors[keyof UpdateUserErrors];
+
+export type UpdateUserResponses = {
+    200: UserInfo;
+};
+
+export type UpdateUserResponse = UpdateUserResponses[keyof UpdateUserResponses];
 
 export type GetVersionData = {
     body?: never;
