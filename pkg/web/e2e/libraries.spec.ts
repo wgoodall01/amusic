@@ -53,16 +53,17 @@ test("a library has pages of its own", async ({ page }) => {
   await expect(nav.getByRole("link")).toHaveText(["Libraries", "Settings", "Profile"]);
 
   await page.getByRole("link", { name: "Jazz" }).click();
-  await expect(page).toHaveURL(/\/lib_[0-9a-z]{26}\/works$/);
+  await expect(page).toHaveURL(/\/lib_[0-9a-z]{26}\/work$/);
   await expect(nav.getByRole("link")).toHaveText([
     "Libraries",
     "Works",
     "Composers",
+    "Tags",
     "Playlists",
     "Settings",
     "Profile",
   ]);
-  for (const name of ["Composers", "Playlists", "Works"]) {
+  for (const name of ["Composers", "Tags", "Playlists", "Works"]) {
     await nav.getByRole("link", { name }).click();
     await expect(page.getByRole("heading", { name })).toBeVisible();
     await expect(nav.locator("[aria-current=page]")).toHaveText(name);
@@ -70,7 +71,7 @@ test("a library has pages of its own", async ({ page }) => {
   }
 
   await page.goBack();
-  await expect(page).toHaveURL(/\/playlists$/);
+  await expect(page).toHaveURL(/\/playlist$/);
   await nav.getByRole("link", { name: "Libraries" }).click();
   await expect(page).toHaveURL("/");
   await expect(nav.getByRole("link")).toHaveCount(3);

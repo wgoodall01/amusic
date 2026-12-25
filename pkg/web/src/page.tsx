@@ -9,7 +9,7 @@ export function Page({
 }: {
   title: string;
   /** What the page is part of. */
-  within?: string;
+  within?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -17,7 +17,7 @@ export function Page({
     <main className="mx-auto w-full max-w-5xl space-y-6 p-8">
       <header className="flex items-end justify-between gap-4">
         <div>
-          {within && <p className="text-sm text-muted-foreground">{within}</p>}
+          {within && <div className="mb-1 text-sm text-muted-foreground">{within}</div>}
           <h1 className="text-4xl">{title}</h1>
         </div>
         {actions}

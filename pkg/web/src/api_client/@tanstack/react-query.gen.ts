@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { createApiKey, createLibrary, createSession, createUser, deleteApiKey, deleteLibrary, deleteSession, deleteUser, firstTimeSetup, forkLibrary, getApiKey, getAuthMetadata, getHealth, getLibrary, getMe, getUser, getVersion, type Options, refreshLibraries, replaceLibrary, searchApiKeys, searchLibraries, searchUsers, setMyPassword, updateApiKey, updateLibrary, updateUser } from '../sdk.gen';
-import type { CreateApiKeyData, CreateApiKeyError, CreateApiKeyResponse, CreateLibraryData, CreateLibraryError, CreateLibraryResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, CreateUserData, CreateUserError, CreateUserResponse, DeleteApiKeyData, DeleteApiKeyError, DeleteApiKeyResponse, DeleteLibraryData, DeleteLibraryError, DeleteLibraryResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteUserData, DeleteUserError, DeleteUserResponse, FirstTimeSetupData, FirstTimeSetupError, FirstTimeSetupResponse, ForkLibraryData, ForkLibraryError, ForkLibraryResponse, GetApiKeyData, GetApiKeyError, GetApiKeyResponse, GetAuthMetadataData, GetAuthMetadataError, GetAuthMetadataResponse, GetHealthData, GetHealthError, GetHealthResponse, GetLibraryData, GetLibraryError, GetLibraryResponse, GetMeData, GetMeError, GetMeResponse, GetUserData, GetUserError, GetUserResponse, GetVersionData, GetVersionResponse, RefreshLibrariesData, RefreshLibrariesError, RefreshLibrariesResponse, ReplaceLibraryData, ReplaceLibraryError, ReplaceLibraryResponse, SearchApiKeysData, SearchApiKeysError, SearchApiKeysResponse, SearchLibrariesData, SearchLibrariesError, SearchLibrariesResponse, SearchUsersData, SearchUsersError, SearchUsersResponse, SetMyPasswordData, SetMyPasswordError, SetMyPasswordResponse, UpdateApiKeyData, UpdateApiKeyError, UpdateApiKeyResponse, UpdateLibraryData, UpdateLibraryError, UpdateLibraryResponse, UpdateUserData, UpdateUserError, UpdateUserResponse } from '../types.gen';
+import { createApiKey, createLibrary, createSession, createUser, deleteApiKey, deleteLibrary, deleteSession, deleteUser, firstTimeSetup, forkLibrary, getApiKey, getAuthMetadata, getComp, getHealth, getLibrary, getMe, getRec, getTag, getUser, getVersion, type Options, refreshLibraries, replaceLibrary, searchApiKeys, searchComps, searchLibraries, searchRecs, searchTags, searchUsers, setMyPassword, updateApiKey, updateLibrary, updateUser } from '../sdk.gen';
+import type { CreateApiKeyData, CreateApiKeyError, CreateApiKeyResponse, CreateLibraryData, CreateLibraryError, CreateLibraryResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, CreateUserData, CreateUserError, CreateUserResponse, DeleteApiKeyData, DeleteApiKeyError, DeleteApiKeyResponse, DeleteLibraryData, DeleteLibraryError, DeleteLibraryResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteUserData, DeleteUserError, DeleteUserResponse, FirstTimeSetupData, FirstTimeSetupError, FirstTimeSetupResponse, ForkLibraryData, ForkLibraryError, ForkLibraryResponse, GetApiKeyData, GetApiKeyError, GetApiKeyResponse, GetAuthMetadataData, GetAuthMetadataError, GetAuthMetadataResponse, GetCompData, GetCompError, GetCompResponse, GetHealthData, GetHealthError, GetHealthResponse, GetLibraryData, GetLibraryError, GetLibraryResponse, GetMeData, GetMeError, GetMeResponse, GetRecData, GetRecError, GetRecResponse, GetTagData, GetTagError, GetTagResponse, GetUserData, GetUserError, GetUserResponse, GetVersionData, GetVersionResponse, RefreshLibrariesData, RefreshLibrariesError, RefreshLibrariesResponse, ReplaceLibraryData, ReplaceLibraryError, ReplaceLibraryResponse, SearchApiKeysData, SearchApiKeysError, SearchApiKeysResponse, SearchCompsData, SearchCompsError, SearchCompsResponse, SearchLibrariesData, SearchLibrariesError, SearchLibrariesResponse, SearchRecsData, SearchRecsError, SearchRecsResponse, SearchTagsData, SearchTagsError, SearchTagsResponse, SearchUsersData, SearchUsersError, SearchUsersResponse, SetMyPasswordData, SetMyPasswordError, SetMyPasswordResponse, UpdateApiKeyData, UpdateApiKeyError, UpdateApiKeyResponse, UpdateLibraryData, UpdateLibraryError, UpdateLibraryResponse, UpdateUserData, UpdateUserError, UpdateUserResponse } from '../types.gen';
 
 /**
  * Creates the first user, an admin, and logs them in
@@ -408,6 +408,72 @@ export const mutationUpdateLibrary = (options?: Partial<Options<UpdateLibraryDat
     return mutationOptions;
 };
 
+export const searchCompsQueryKey = (options: Options<SearchCompsData>) => createQueryKey('searchComps', options);
+
+/**
+ * Finds compositions in a library, in alphabetical order by composer and name
+ */
+export const querySearchComps = (options: Options<SearchCompsData>) => queryOptions<SearchCompsResponse, SearchCompsError, SearchCompsResponse, ReturnType<typeof searchCompsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await searchComps({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: searchCompsQueryKey(options)
+});
+
+export const searchCompsInfiniteQueryKey = (options: Options<SearchCompsData>): QueryKey<Options<SearchCompsData>> => createQueryKey('searchComps', options, true);
+
+/**
+ * Finds compositions in a library, in alphabetical order by composer and name
+ */
+export const searchCompsInfiniteOptions = (options: Options<SearchCompsData>) => {
+    const opts = infiniteQueryOptions<SearchCompsResponse, SearchCompsError, InfiniteData<SearchCompsResponse>, QueryKey<Options<SearchCompsData>>, string | Pick<QueryKey<Options<SearchCompsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<SearchCompsData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    cursor: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await searchComps({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: searchCompsInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+export const getCompQueryKey = (options: Options<GetCompData>) => createQueryKey('getComp', options);
+
+/**
+ * Gets a composition
+ */
+export const queryGetComp = (options: Options<GetCompData>) => queryOptions<GetCompResponse, GetCompError, GetCompResponse, ReturnType<typeof getCompQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getComp({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getCompQueryKey(options)
+});
+
 /**
  * Creates a library that starts as a copy of this one
  */
@@ -424,6 +490,72 @@ export const mutationForkLibrary = (options?: Partial<Options<ForkLibraryData>>)
     };
     return mutationOptions;
 };
+
+export const searchRecsQueryKey = (options: Options<SearchRecsData>) => createQueryKey('searchRecs', options);
+
+/**
+ * Finds recordings in a library, in alphabetical order by what they play, and then by date
+ */
+export const querySearchRecs = (options: Options<SearchRecsData>) => queryOptions<SearchRecsResponse, SearchRecsError, SearchRecsResponse, ReturnType<typeof searchRecsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await searchRecs({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: searchRecsQueryKey(options)
+});
+
+export const searchRecsInfiniteQueryKey = (options: Options<SearchRecsData>): QueryKey<Options<SearchRecsData>> => createQueryKey('searchRecs', options, true);
+
+/**
+ * Finds recordings in a library, in alphabetical order by what they play, and then by date
+ */
+export const searchRecsInfiniteOptions = (options: Options<SearchRecsData>) => {
+    const opts = infiniteQueryOptions<SearchRecsResponse, SearchRecsError, InfiniteData<SearchRecsResponse>, QueryKey<Options<SearchRecsData>>, string | Pick<QueryKey<Options<SearchRecsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<SearchRecsData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    cursor: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await searchRecs({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: searchRecsInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+export const getRecQueryKey = (options: Options<GetRecData>) => createQueryKey('getRec', options);
+
+/**
+ * Gets a recording
+ */
+export const queryGetRec = (options: Options<GetRecData>) => queryOptions<GetRecResponse, GetRecError, GetRecResponse, ReturnType<typeof getRecQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getRec({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getRecQueryKey(options)
+});
 
 /**
  * Replaces everything in this library with a copy of what's in another
@@ -443,6 +575,72 @@ export const mutationReplaceLibrary = (options?: Partial<Options<ReplaceLibraryD
     };
     return mutationOptions;
 };
+
+export const searchTagsQueryKey = (options: Options<SearchTagsData>) => createQueryKey('searchTags', options);
+
+/**
+ * Finds tags in a library, in alphabetical order, people by their last names
+ */
+export const querySearchTags = (options: Options<SearchTagsData>) => queryOptions<SearchTagsResponse, SearchTagsError, SearchTagsResponse, ReturnType<typeof searchTagsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await searchTags({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: searchTagsQueryKey(options)
+});
+
+export const searchTagsInfiniteQueryKey = (options: Options<SearchTagsData>): QueryKey<Options<SearchTagsData>> => createQueryKey('searchTags', options, true);
+
+/**
+ * Finds tags in a library, in alphabetical order, people by their last names
+ */
+export const searchTagsInfiniteOptions = (options: Options<SearchTagsData>) => {
+    const opts = infiniteQueryOptions<SearchTagsResponse, SearchTagsError, InfiniteData<SearchTagsResponse>, QueryKey<Options<SearchTagsData>>, string | Pick<QueryKey<Options<SearchTagsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<SearchTagsData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    cursor: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await searchTags({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: searchTagsInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+export const getTagQueryKey = (options: Options<GetTagData>) => createQueryKey('getTag', options);
+
+/**
+ * Gets a tag
+ */
+export const queryGetTag = (options: Options<GetTagData>) => queryOptions<GetTagResponse, GetTagError, GetTagResponse, ReturnType<typeof getTagQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getTag({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getTagQueryKey(options)
+});
 
 export const getMeQueryKey = (options?: Options<GetMeData>) => createQueryKey('getMe', options);
 

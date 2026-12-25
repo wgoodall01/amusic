@@ -9,8 +9,11 @@
 //!   to users and passwords. `user` and `api_key` each write the permissions of their own.
 
 pub mod api_key;
+pub mod comp;
 pub mod library;
+pub mod rec;
 pub mod session;
+pub mod tag;
 #[cfg(test)]
 mod tests;
 pub mod user;

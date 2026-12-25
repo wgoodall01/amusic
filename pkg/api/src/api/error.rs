@@ -3,6 +3,7 @@
 use crate::app::App;
 use crate::context::Ctx;
 use crate::error::Error;
+use crate::model::LibraryId;
 use axum::Json;
 use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request};
 use axum::http::StatusCode;
@@ -96,6 +97,21 @@ impl<T: DeserializeOwned, S: Send + Sync> FromRequestParts<S> for Params<T> {
             Ok(Query(params)) => Ok(Self(params)),
             Err(e) => Err(ApiError::new(e.status(), e.body_text())),
         }
+    }
+}
+
+/// The id of a library, and of something in it.
+pub struct InLibrary<T>(pub LibraryId, pub T);
+
+impl<T: FromStr, S: Send + Sync> FromRequestParts<S> for InLibrary<T> {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> ApiResult<Self> {
+        let path = Path::<(String, String)>::from_request_parts(parts, state).await;
+        let ids = path
+            .ok()
+            .and_then(|Path((library, id))| Some(Self(library.parse().ok()?, id.parse().ok()?)));
+        ids.ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "No such id"))
     }
 }
 

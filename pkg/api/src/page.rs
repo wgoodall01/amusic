@@ -6,7 +6,8 @@ use std::fmt::Display;
 use std::str::FromStr;
 use utoipa::{IntoParams, ToSchema};
 
-/// Which page of a list to get. Lists are newest first.
+/// Which page of a list to get. Lists are newest first, except for what's in a library, which is in
+/// alphabetical order.
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct PageRef {
@@ -14,7 +15,7 @@ pub struct PageRef {
     #[serde(default = "default_limit")]
     #[param(default = 50, minimum = 1, maximum = 200)]
     pub limit: usize,
-    /// The `next_cursor` of the page before. Without it, this is the first page.
+    /// The `next_cursor` of the page before. Without it, or if it's empty, this is the first page.
     pub cursor: Option<String>,
 }
 
@@ -32,7 +33,7 @@ impl PageRef {
         id: impl Fn(&T) -> I,
     ) -> Result<Paged<T>> {
         self.check()?;
-        if let Some(cursor) = self.cursor {
+        if let Some(cursor) = self.cursor() {
             let cursor: I = cursor.parse().map_err(|_| BAD_CURSOR)?;
             all.retain(|record| id(record) < cursor);
         }
@@ -44,13 +45,32 @@ impl PageRef {
         })
     }
 
+    /// A page of a list that isn't in order yet. The key has to be different for each record.
+    pub fn sorted<T>(self, all: Vec<T>, key: impl Fn(&T) -> String) -> Result<Paged<T>> {
+        self.check()?;
+        let mut all: Vec<_> = all
+            .into_iter()
+            .map(|record| (key(&record), record))
+            .collect();
+        if let Some(cursor) = self.cursor() {
+            all.retain(|(key, _)| *key > cursor);
+        }
+        all.sort_unstable_by(|(a, _), (b, _)| a.cmp(b));
+        let more = all.len() > self.limit;
+        all.truncate(self.limit);
+        Ok(Paged {
+            next_cursor: all.last().filter(|_| more).map(|(key, _)| key.clone()),
+            records: all.into_iter().map(|(_, record)| record).collect(),
+        })
+    }
+
     pub async fn get<T: Model + Send + 'static>(
         self,
         mut list: ListBuilder<T>,
         txn: &AppReadTxn,
     ) -> Result<Paged<T>> {
         self.check()?;
-        if let Some(cursor) = self.cursor {
+        if let Some(cursor) = self.cursor() {
             list = list.after(cursor);
         }
         let page = list.page_size(self.limit).execute(txn).await;
@@ -63,6 +83,10 @@ impl PageRef {
             records: page.records,
             next_cursor: page.next_cursor,
         })
+    }
+
+    fn cursor(&self) -> Option<String> {
+        self.cursor.clone().filter(|cursor| !cursor.is_empty())
     }
 
     fn check(&self) -> Result<()> {

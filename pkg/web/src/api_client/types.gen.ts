@@ -30,6 +30,42 @@ export type AuthMetadata = {
     needs_first_time_setup: boolean;
 };
 
+export type CompDetail = CompInfo & {
+    notes: string | null;
+    /**
+     * Its parts, in order, without their own parts.
+     */
+    parts: Array<CompInfo>;
+    /**
+     * What's said about it. What's said about the work it's part of isn't repeated here.
+     */
+    taggings: Array<Tagging>;
+};
+
+export type CompId = string;
+
+export type CompInfo = {
+    /**
+     * When it was composed: 1970, 1970-03 or 1970-03-26. Its own, or else that of what it's part of.
+     */
+    composed: string | null;
+    /**
+     * Its own, or else those of what it's part of.
+     */
+    composers: Array<Tag>;
+    id: CompId;
+    name: string;
+    /**
+     * What it's part of, from the work down. Empty if it is a work.
+     */
+    path: Array<CompRef>;
+};
+
+export type CompRef = {
+    id: CompId;
+    name: string;
+};
+
 export type CreateApiKey = {
     name: string;
     owner?: null | UserId;
@@ -162,6 +198,29 @@ export type PagedApiKeyInfo = {
     }>;
 };
 
+export type PagedCompInfo = {
+    /**
+     * Null on the last page.
+     */
+    next_cursor: string | null;
+    records: Array<{
+        /**
+         * When it was composed: 1970, 1970-03 or 1970-03-26. Its own, or else that of what it's part of.
+         */
+        composed: string | null;
+        /**
+         * Its own, or else those of what it's part of.
+         */
+        composers: Array<Tag>;
+        id: CompId;
+        name: string;
+        /**
+         * What it's part of, from the work down. Empty if it is a work.
+         */
+        path: Array<CompRef>;
+    }>;
+};
+
 export type PagedLibraryInfo = {
     /**
      * Null on the last page.
@@ -171,6 +230,42 @@ export type PagedLibraryInfo = {
         id: LibraryId;
         library: null | Library;
         problem: null | LibraryProblem;
+    }>;
+};
+
+export type PagedRecInfo = {
+    /**
+     * Null on the last page.
+     */
+    next_cursor: string | null;
+    records: Array<{
+        /**
+         * What it plays. If that's several parts of one work, the smallest part that has them all.
+         */
+        comps: Array<CompInfo>;
+        duration_ms: number | null;
+        id: RecId;
+        /**
+         * Mostly who performs it, and when.
+         */
+        name: string;
+        /**
+         * When it was recorded: 1970, 1970-03 or 1970-03-26.
+         */
+        recorded: string | null;
+    }>;
+};
+
+export type PagedTagInfo = {
+    /**
+     * Null on the last page.
+     */
+    next_cursor: string | null;
+    records: Array<Tag & {
+        /**
+         * How many things have it, with the attr that was asked for, if any.
+         */
+        uses: number;
     }>;
 };
 
@@ -211,6 +306,46 @@ export type Permission = {
 
 export type PrincipalKind = 'user' | 'api_key';
 
+export type RecDetail = RecInfo & {
+    notes: string | null;
+    /**
+     * The albums and such that it's on.
+     */
+    releases: Array<Release>;
+    taggings: Array<Tagging>;
+    /**
+     * In order.
+     */
+    tracks: Array<TrackInfo>;
+};
+
+export type RecId = string;
+
+export type RecInfo = {
+    /**
+     * What it plays. If that's several parts of one work, the smallest part that has them all.
+     */
+    comps: Array<CompInfo>;
+    duration_ms: number | null;
+    id: RecId;
+    /**
+     * Mostly who performs it, and when.
+     */
+    name: string;
+    /**
+     * When it was recorded: 1970, 1970-03 or 1970-03-26.
+     */
+    recorded: string | null;
+};
+
+export type Release = {
+    id: ReleaseId;
+    name: string;
+    notes: string | null;
+};
+
+export type ReleaseId = string;
+
 export type ReplaceLibrary = {
     /**
      * The library to copy, which stays as it is.
@@ -221,6 +356,89 @@ export type ReplaceLibrary = {
 export type SetMyPassword = {
     current_password: string;
     new_password: string;
+};
+
+export type Tag = {
+    id: TagId;
+    /**
+     * What it is: `person`, `group`, `genre`, `type`, `period`, `key` or `instrument`. Null for all
+     * the rest, such as "live".
+     */
+    kind: string | null;
+    name: string;
+    notes: string | null;
+    /**
+     * "Mahler, Gustav"
+     */
+    sort_name: string | null;
+};
+
+export type TagDetail = Tag & {
+    /**
+     * The narrower tags that imply it, directly.
+     */
+    implied_by: Array<Tag>;
+    /**
+     * The broader tags that it implies, directly.
+     */
+    implies: Array<Tag>;
+    /**
+     * What's said about the tag itself, such as when a person was born.
+     */
+    taggings: Array<Tagging>;
+    /**
+     * Where it's used, or a tag that implies it is.
+     */
+    uses: Array<TagUse>;
+};
+
+export type TagId = string;
+
+export type TagInfo = Tag & {
+    /**
+     * How many things have it, with the attr that was asked for, if any.
+     */
+    uses: number;
+};
+
+export type TagUse = {
+    /**
+     * Null for where it's simply true.
+     */
+    attr: string | null;
+    count: number;
+    on: TagUseOn;
+};
+
+export type TagUseOn = 'comp' | 'rec';
+
+/**
+ * Something said about a comp, a rec, or anything else that takes tags. It has a tag or a value.
+ */
+export type Tagging = {
+    /**
+     * In what capacity, or what the value means: `composer`, `opus_no`. Null if the tag is simply
+     * true of it.
+     */
+    attr: string | null;
+    note: string | null;
+    tag: null | Tag;
+    value: string | null;
+};
+
+export type TrackId = string;
+
+export type TrackInfo = {
+    /**
+     * What it plays. Mostly one, but none for applause.
+     */
+    comps: Array<CompInfo>;
+    duration_ms: number | null;
+    id: TrackId;
+    /**
+     * As its file has it. `comps` is more reliable.
+     */
+    title: string;
 };
 
 export type UpdateApiKey = {
@@ -369,7 +587,7 @@ export type SearchApiKeysData = {
          */
         limit?: number;
         /**
-         * The `next_cursor` of the page before. Without it, this is the first page.
+         * The `next_cursor` of the page before. Without it, or if it's empty, this is the first page.
          */
         cursor?: string;
     };
@@ -527,7 +745,7 @@ export type SearchLibrariesData = {
          */
         limit?: number;
         /**
-         * The `next_cursor` of the page before. Without it, this is the first page.
+         * The `next_cursor` of the page before. Without it, or if it's empty, this is the first page.
          */
         cursor?: string;
     };
@@ -609,6 +827,71 @@ export type UpdateLibraryResponses = {
 
 export type UpdateLibraryResponse = UpdateLibraryResponses[keyof UpdateLibraryResponses];
 
+export type SearchCompsData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+    };
+    query?: {
+        /**
+         * Words from its name, its composers, its numbers, or the names of what it's part of. Without it
+         * or a tag, only whole works.
+         */
+        q?: string;
+        /**
+         * Only what has this tag, or one that implies it.
+         */
+        tag_id?: TagId;
+        /**
+         * With `tag_id`: only where the tag has this attr. Empty for tags without one.
+         */
+        attr?: string;
+        /**
+         * How many records to get, at most.
+         */
+        limit?: number;
+        /**
+         * The `next_cursor` of the page before. Without it, or if it's empty, this is the first page.
+         */
+        cursor?: string;
+    };
+    url: '/api/v1/libraries/{library_id}/comps/search';
+};
+
+export type SearchCompsErrors = {
+    default: ErrorResponse;
+};
+
+export type SearchCompsError = SearchCompsErrors[keyof SearchCompsErrors];
+
+export type SearchCompsResponses = {
+    200: PagedCompInfo;
+};
+
+export type SearchCompsResponse = SearchCompsResponses[keyof SearchCompsResponses];
+
+export type GetCompData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+        comp_id: CompId;
+    };
+    query?: never;
+    url: '/api/v1/libraries/{library_id}/comps/{comp_id}';
+};
+
+export type GetCompErrors = {
+    default: ErrorResponse;
+};
+
+export type GetCompError = GetCompErrors[keyof GetCompErrors];
+
+export type GetCompResponses = {
+    200: CompDetail;
+};
+
+export type GetCompResponse = GetCompResponses[keyof GetCompResponses];
+
 export type ForkLibraryData = {
     body: ForkLibrary;
     path: {
@@ -630,6 +913,74 @@ export type ForkLibraryResponses = {
 
 export type ForkLibraryResponse = ForkLibraryResponses[keyof ForkLibraryResponses];
 
+export type SearchRecsData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+    };
+    query?: {
+        /**
+         * Words from its name, its tags, or what it plays.
+         */
+        q?: string;
+        /**
+         * Only what has this tag, or one that implies it.
+         */
+        tag_id?: TagId;
+        /**
+         * With `tag_id`: only where the tag has this attr. Empty for tags without one.
+         */
+        attr?: string;
+        /**
+         * Only what plays this, some of it, or something that it's part of.
+         */
+        comp_id?: CompId;
+        /**
+         * How many records to get, at most.
+         */
+        limit?: number;
+        /**
+         * The `next_cursor` of the page before. Without it, or if it's empty, this is the first page.
+         */
+        cursor?: string;
+    };
+    url: '/api/v1/libraries/{library_id}/recs/search';
+};
+
+export type SearchRecsErrors = {
+    default: ErrorResponse;
+};
+
+export type SearchRecsError = SearchRecsErrors[keyof SearchRecsErrors];
+
+export type SearchRecsResponses = {
+    200: PagedRecInfo;
+};
+
+export type SearchRecsResponse = SearchRecsResponses[keyof SearchRecsResponses];
+
+export type GetRecData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+        rec_id: RecId;
+    };
+    query?: never;
+    url: '/api/v1/libraries/{library_id}/recs/{rec_id}';
+};
+
+export type GetRecErrors = {
+    default: ErrorResponse;
+};
+
+export type GetRecError = GetRecErrors[keyof GetRecErrors];
+
+export type GetRecResponses = {
+    200: RecDetail;
+};
+
+export type GetRecResponse = GetRecResponses[keyof GetRecResponses];
+
 export type ReplaceLibraryData = {
     body: ReplaceLibrary;
     path: {
@@ -650,6 +1001,70 @@ export type ReplaceLibraryResponses = {
 };
 
 export type ReplaceLibraryResponse = ReplaceLibraryResponses[keyof ReplaceLibraryResponses];
+
+export type SearchTagsData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+    };
+    query?: {
+        /**
+         * Words from its name.
+         */
+        q?: string;
+        /**
+         * What it is: `person`, `genre`. Empty for tags without a kind.
+         */
+        kind?: string;
+        /**
+         * Only what's used with this attr: `composer`.
+         */
+        attr?: string;
+        /**
+         * How many records to get, at most.
+         */
+        limit?: number;
+        /**
+         * The `next_cursor` of the page before. Without it, or if it's empty, this is the first page.
+         */
+        cursor?: string;
+    };
+    url: '/api/v1/libraries/{library_id}/tags/search';
+};
+
+export type SearchTagsErrors = {
+    default: ErrorResponse;
+};
+
+export type SearchTagsError = SearchTagsErrors[keyof SearchTagsErrors];
+
+export type SearchTagsResponses = {
+    200: PagedTagInfo;
+};
+
+export type SearchTagsResponse = SearchTagsResponses[keyof SearchTagsResponses];
+
+export type GetTagData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+        tag_id: TagId;
+    };
+    query?: never;
+    url: '/api/v1/libraries/{library_id}/tags/{tag_id}';
+};
+
+export type GetTagErrors = {
+    default: ErrorResponse;
+};
+
+export type GetTagError = GetTagErrors[keyof GetTagErrors];
+
+export type GetTagResponses = {
+    200: TagDetail;
+};
+
+export type GetTagResponse = GetTagResponses[keyof GetTagResponses];
 
 export type GetMeData = {
     body?: never;
@@ -721,7 +1136,7 @@ export type SearchUsersData = {
          */
         limit?: number;
         /**
-         * The `next_cursor` of the page before. Without it, this is the first page.
+         * The `next_cursor` of the page before. Without it, or if it's empty, this is the first page.
          */
         cursor?: string;
     };

@@ -15,6 +15,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 | `libraries.rs` | `Libraries`: the library files. The only code that adds, moves or removes one. |
 | `model.rs` | A struct for each table, and the ids. |
 | `error.rs` | `Error`, which services and repos return. `api/error.rs` turns it into a status code. |
+| `text.rs` | How people search and sort: without accents, and with No. 2 before No. 10. |
 | `db.rs`, `page.rs`, `password.rs`, ... | Plumbing. |
 | `bin/` | `server`, `gen_openapi_spec`, and `container_init`, which is PID 1 in the container. |
 
@@ -73,7 +74,10 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - Resources are plural and in kebab case: `GET /{resources}/search`, `POST /{resources}`, and `GET`,
   `PATCH` and `DELETE /{resources}/{id}`. In a `PATCH`, what's absent stays the same.
 - What's in a library is under `/libraries/{library_id}/`.
-- Lists have pages with a cursor, never an offset, and are newest first. Use `PageRef` and `Paged`.
+- Lists have pages with a cursor, never an offset. Use `PageRef` and `Paged`. They're newest first, but
+  what's in a library is in alphabetical order, through `PageRef::sorted` and `text::sort_key`.
+- What refers to a composition has its whole `path`, so that nobody has to ask for its parents.
+- `Comps::all` reads every composition, which only a text search needs. Otherwise use `Comps::some`.
 - A field that says which variant something is, is called `kind`, not `type`.
 - Take `Ctx` as the first argument of a handler, so that a stranger learns nothing but "log in". A public
   endpoint has no `Ctx` and says `security(())`. A test fails if the two don't agree.
@@ -85,7 +89,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 
 ```sh
 make build-api     # build
-make dev-api       # run, on http://localhost:8000, with docs at /api/docs
+make dev-api       # run, on http://localhost:8000, with docs at /api/docs. Restarts after a change
 make test          # all tests, in about a second
 cargo test NAME    # some of them
 make lint-api      # rustfmt and clippy, where a warning is an error

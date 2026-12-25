@@ -12,6 +12,7 @@ UV_PYTHON = "3.13.18" # The same as below. Otherwise uv may find another first
 [tools]
 bun = "1.5.0" # Keep the version the same in the Dockerfile
 shellcheck = "0.12.0"
+watchexec = "2.9.1" # Restarts the API in `make dev`
 
 # For the prototypes
 python = "3.13.18" # Not one with SQLite 3.54.1, which refuses some of the queries

@@ -17,9 +17,13 @@ import { Route as AppLib_Char123libraryChar125RouteRouteImport } from './routes/
 import { Route as AppProfileRouteImport } from './routes/_app/profile'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppLib_Char123libraryChar125IndexRouteImport } from './routes/_app/lib_{$library}/index'
-import { Route as AppLib_Char123libraryChar125ComposersRouteImport } from './routes/_app/lib_{$library}/composers'
-import { Route as AppLib_Char123libraryChar125PlaylistsRouteImport } from './routes/_app/lib_{$library}/playlists'
-import { Route as AppLib_Char123libraryChar125WorksRouteImport } from './routes/_app/lib_{$library}/works'
+import { Route as AppLib_Char123libraryChar125Cmp_Char123compChar125RouteImport } from './routes/_app/lib_{$library}/cmp_{$comp}'
+import { Route as AppLib_Char123libraryChar125ComposerRouteImport } from './routes/_app/lib_{$library}/composer'
+import { Route as AppLib_Char123libraryChar125PlaylistRouteImport } from './routes/_app/lib_{$library}/playlist'
+import { Route as AppLib_Char123libraryChar125Rec_Char123recChar125RouteImport } from './routes/_app/lib_{$library}/rec_{$rec}'
+import { Route as AppLib_Char123libraryChar125TagRouteImport } from './routes/_app/lib_{$library}/tag'
+import { Route as AppLib_Char123libraryChar125Tag_Char123tagChar125RouteImport } from './routes/_app/lib_{$library}/tag_{$tag}'
+import { Route as AppLib_Char123libraryChar125WorkRouteImport } from './routes/_app/lib_{$library}/work'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -62,22 +66,46 @@ const AppLib_Char123libraryChar125IndexRoute =
     path: '/',
     getParentRoute: () => AppLib_Char123libraryChar125RouteRoute,
   } as any)
-const AppLib_Char123libraryChar125ComposersRoute =
-  AppLib_Char123libraryChar125ComposersRouteImport.update({
-    id: '/composers',
-    path: '/composers',
+const AppLib_Char123libraryChar125Cmp_Char123compChar125Route =
+  AppLib_Char123libraryChar125Cmp_Char123compChar125RouteImport.update({
+    id: '/cmp_{$comp}',
+    path: '/cmp_{$comp}',
     getParentRoute: () => AppLib_Char123libraryChar125RouteRoute,
   } as any)
-const AppLib_Char123libraryChar125PlaylistsRoute =
-  AppLib_Char123libraryChar125PlaylistsRouteImport.update({
-    id: '/playlists',
-    path: '/playlists',
+const AppLib_Char123libraryChar125ComposerRoute =
+  AppLib_Char123libraryChar125ComposerRouteImport.update({
+    id: '/composer',
+    path: '/composer',
     getParentRoute: () => AppLib_Char123libraryChar125RouteRoute,
   } as any)
-const AppLib_Char123libraryChar125WorksRoute =
-  AppLib_Char123libraryChar125WorksRouteImport.update({
-    id: '/works',
-    path: '/works',
+const AppLib_Char123libraryChar125PlaylistRoute =
+  AppLib_Char123libraryChar125PlaylistRouteImport.update({
+    id: '/playlist',
+    path: '/playlist',
+    getParentRoute: () => AppLib_Char123libraryChar125RouteRoute,
+  } as any)
+const AppLib_Char123libraryChar125Rec_Char123recChar125Route =
+  AppLib_Char123libraryChar125Rec_Char123recChar125RouteImport.update({
+    id: '/rec_{$rec}',
+    path: '/rec_{$rec}',
+    getParentRoute: () => AppLib_Char123libraryChar125RouteRoute,
+  } as any)
+const AppLib_Char123libraryChar125TagRoute =
+  AppLib_Char123libraryChar125TagRouteImport.update({
+    id: '/tag',
+    path: '/tag',
+    getParentRoute: () => AppLib_Char123libraryChar125RouteRoute,
+  } as any)
+const AppLib_Char123libraryChar125Tag_Char123tagChar125Route =
+  AppLib_Char123libraryChar125Tag_Char123tagChar125RouteImport.update({
+    id: '/tag_{$tag}',
+    path: '/tag_{$tag}',
+    getParentRoute: () => AppLib_Char123libraryChar125RouteRoute,
+  } as any)
+const AppLib_Char123libraryChar125WorkRoute =
+  AppLib_Char123libraryChar125WorkRouteImport.update({
+    id: '/work',
+    path: '/work',
     getParentRoute: () => AppLib_Char123libraryChar125RouteRoute,
   } as any)
 
@@ -88,9 +116,13 @@ export interface FileRoutesByFullPath {
   '/lib_{$library}': typeof AppLib_Char123libraryChar125RouteRouteWithChildren
   '/profile': typeof AppProfileRoute
   '/settings': typeof AppSettingsRoute
-  '/lib_{$library}/composers': typeof AppLib_Char123libraryChar125ComposersRoute
-  '/lib_{$library}/playlists': typeof AppLib_Char123libraryChar125PlaylistsRoute
-  '/lib_{$library}/works': typeof AppLib_Char123libraryChar125WorksRoute
+  '/lib_{$library}/cmp_{$comp}': typeof AppLib_Char123libraryChar125Cmp_Char123compChar125Route
+  '/lib_{$library}/composer': typeof AppLib_Char123libraryChar125ComposerRoute
+  '/lib_{$library}/playlist': typeof AppLib_Char123libraryChar125PlaylistRoute
+  '/lib_{$library}/rec_{$rec}': typeof AppLib_Char123libraryChar125Rec_Char123recChar125Route
+  '/lib_{$library}/tag': typeof AppLib_Char123libraryChar125TagRoute
+  '/lib_{$library}/tag_{$tag}': typeof AppLib_Char123libraryChar125Tag_Char123tagChar125Route
+  '/lib_{$library}/work': typeof AppLib_Char123libraryChar125WorkRoute
   '/lib_{$library}/': typeof AppLib_Char123libraryChar125IndexRoute
 }
 export interface FileRoutesByTo {
@@ -99,9 +131,13 @@ export interface FileRoutesByTo {
   '/profile': typeof AppProfileRoute
   '/settings': typeof AppSettingsRoute
   '/': typeof AppIndexRoute
-  '/lib_{$library}/composers': typeof AppLib_Char123libraryChar125ComposersRoute
-  '/lib_{$library}/playlists': typeof AppLib_Char123libraryChar125PlaylistsRoute
-  '/lib_{$library}/works': typeof AppLib_Char123libraryChar125WorksRoute
+  '/lib_{$library}/cmp_{$comp}': typeof AppLib_Char123libraryChar125Cmp_Char123compChar125Route
+  '/lib_{$library}/composer': typeof AppLib_Char123libraryChar125ComposerRoute
+  '/lib_{$library}/playlist': typeof AppLib_Char123libraryChar125PlaylistRoute
+  '/lib_{$library}/rec_{$rec}': typeof AppLib_Char123libraryChar125Rec_Char123recChar125Route
+  '/lib_{$library}/tag': typeof AppLib_Char123libraryChar125TagRoute
+  '/lib_{$library}/tag_{$tag}': typeof AppLib_Char123libraryChar125Tag_Char123tagChar125Route
+  '/lib_{$library}/work': typeof AppLib_Char123libraryChar125WorkRoute
   '/lib_{$library}': typeof AppLib_Char123libraryChar125IndexRoute
 }
 export interface FileRoutesById {
@@ -113,9 +149,13 @@ export interface FileRoutesById {
   '/_app/profile': typeof AppProfileRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/': typeof AppIndexRoute
-  '/_app/lib_{$library}/composers': typeof AppLib_Char123libraryChar125ComposersRoute
-  '/_app/lib_{$library}/playlists': typeof AppLib_Char123libraryChar125PlaylistsRoute
-  '/_app/lib_{$library}/works': typeof AppLib_Char123libraryChar125WorksRoute
+  '/_app/lib_{$library}/cmp_{$comp}': typeof AppLib_Char123libraryChar125Cmp_Char123compChar125Route
+  '/_app/lib_{$library}/composer': typeof AppLib_Char123libraryChar125ComposerRoute
+  '/_app/lib_{$library}/playlist': typeof AppLib_Char123libraryChar125PlaylistRoute
+  '/_app/lib_{$library}/rec_{$rec}': typeof AppLib_Char123libraryChar125Rec_Char123recChar125Route
+  '/_app/lib_{$library}/tag': typeof AppLib_Char123libraryChar125TagRoute
+  '/_app/lib_{$library}/tag_{$tag}': typeof AppLib_Char123libraryChar125Tag_Char123tagChar125Route
+  '/_app/lib_{$library}/work': typeof AppLib_Char123libraryChar125WorkRoute
   '/_app/lib_{$library}/': typeof AppLib_Char123libraryChar125IndexRoute
 }
 export interface FileRouteTypes {
@@ -127,9 +167,13 @@ export interface FileRouteTypes {
     | '/lib_{$library}'
     | '/profile'
     | '/settings'
-    | '/lib_{$library}/composers'
-    | '/lib_{$library}/playlists'
-    | '/lib_{$library}/works'
+    | '/lib_{$library}/cmp_{$comp}'
+    | '/lib_{$library}/composer'
+    | '/lib_{$library}/playlist'
+    | '/lib_{$library}/rec_{$rec}'
+    | '/lib_{$library}/tag'
+    | '/lib_{$library}/tag_{$tag}'
+    | '/lib_{$library}/work'
     | '/lib_{$library}/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -138,9 +182,13 @@ export interface FileRouteTypes {
     | '/profile'
     | '/settings'
     | '/'
-    | '/lib_{$library}/composers'
-    | '/lib_{$library}/playlists'
-    | '/lib_{$library}/works'
+    | '/lib_{$library}/cmp_{$comp}'
+    | '/lib_{$library}/composer'
+    | '/lib_{$library}/playlist'
+    | '/lib_{$library}/rec_{$rec}'
+    | '/lib_{$library}/tag'
+    | '/lib_{$library}/tag_{$tag}'
+    | '/lib_{$library}/work'
     | '/lib_{$library}'
   id:
     | '__root__'
@@ -151,9 +199,13 @@ export interface FileRouteTypes {
     | '/_app/profile'
     | '/_app/settings'
     | '/_app/'
-    | '/_app/lib_{$library}/composers'
-    | '/_app/lib_{$library}/playlists'
-    | '/_app/lib_{$library}/works'
+    | '/_app/lib_{$library}/cmp_{$comp}'
+    | '/_app/lib_{$library}/composer'
+    | '/_app/lib_{$library}/playlist'
+    | '/_app/lib_{$library}/rec_{$rec}'
+    | '/_app/lib_{$library}/tag'
+    | '/_app/lib_{$library}/tag_{$tag}'
+    | '/_app/lib_{$library}/work'
     | '/_app/lib_{$library}/'
   fileRoutesById: FileRoutesById
 }
@@ -221,45 +273,84 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLib_Char123libraryChar125IndexRouteImport
       parentRoute: typeof AppLib_Char123libraryChar125RouteRoute
     }
-    '/_app/lib_{$library}/composers': {
-      id: '/_app/lib_{$library}/composers'
-      path: '/composers'
-      fullPath: '/lib_{$library}/composers'
-      preLoaderRoute: typeof AppLib_Char123libraryChar125ComposersRouteImport
+    '/_app/lib_{$library}/cmp_{$comp}': {
+      id: '/_app/lib_{$library}/cmp_{$comp}'
+      path: '/cmp_{$comp}'
+      fullPath: '/lib_{$library}/cmp_{$comp}'
+      preLoaderRoute: typeof AppLib_Char123libraryChar125Cmp_Char123compChar125RouteImport
       parentRoute: typeof AppLib_Char123libraryChar125RouteRoute
     }
-    '/_app/lib_{$library}/playlists': {
-      id: '/_app/lib_{$library}/playlists'
-      path: '/playlists'
-      fullPath: '/lib_{$library}/playlists'
-      preLoaderRoute: typeof AppLib_Char123libraryChar125PlaylistsRouteImport
+    '/_app/lib_{$library}/composer': {
+      id: '/_app/lib_{$library}/composer'
+      path: '/composer'
+      fullPath: '/lib_{$library}/composer'
+      preLoaderRoute: typeof AppLib_Char123libraryChar125ComposerRouteImport
       parentRoute: typeof AppLib_Char123libraryChar125RouteRoute
     }
-    '/_app/lib_{$library}/works': {
-      id: '/_app/lib_{$library}/works'
-      path: '/works'
-      fullPath: '/lib_{$library}/works'
-      preLoaderRoute: typeof AppLib_Char123libraryChar125WorksRouteImport
+    '/_app/lib_{$library}/playlist': {
+      id: '/_app/lib_{$library}/playlist'
+      path: '/playlist'
+      fullPath: '/lib_{$library}/playlist'
+      preLoaderRoute: typeof AppLib_Char123libraryChar125PlaylistRouteImport
+      parentRoute: typeof AppLib_Char123libraryChar125RouteRoute
+    }
+    '/_app/lib_{$library}/rec_{$rec}': {
+      id: '/_app/lib_{$library}/rec_{$rec}'
+      path: '/rec_{$rec}'
+      fullPath: '/lib_{$library}/rec_{$rec}'
+      preLoaderRoute: typeof AppLib_Char123libraryChar125Rec_Char123recChar125RouteImport
+      parentRoute: typeof AppLib_Char123libraryChar125RouteRoute
+    }
+    '/_app/lib_{$library}/tag': {
+      id: '/_app/lib_{$library}/tag'
+      path: '/tag'
+      fullPath: '/lib_{$library}/tag'
+      preLoaderRoute: typeof AppLib_Char123libraryChar125TagRouteImport
+      parentRoute: typeof AppLib_Char123libraryChar125RouteRoute
+    }
+    '/_app/lib_{$library}/tag_{$tag}': {
+      id: '/_app/lib_{$library}/tag_{$tag}'
+      path: '/tag_{$tag}'
+      fullPath: '/lib_{$library}/tag_{$tag}'
+      preLoaderRoute: typeof AppLib_Char123libraryChar125Tag_Char123tagChar125RouteImport
+      parentRoute: typeof AppLib_Char123libraryChar125RouteRoute
+    }
+    '/_app/lib_{$library}/work': {
+      id: '/_app/lib_{$library}/work'
+      path: '/work'
+      fullPath: '/lib_{$library}/work'
+      preLoaderRoute: typeof AppLib_Char123libraryChar125WorkRouteImport
       parentRoute: typeof AppLib_Char123libraryChar125RouteRoute
     }
   }
 }
 
 interface AppLib_Char123libraryChar125RouteRouteChildren {
-  AppLib_Char123libraryChar125ComposersRoute: typeof AppLib_Char123libraryChar125ComposersRoute
-  AppLib_Char123libraryChar125PlaylistsRoute: typeof AppLib_Char123libraryChar125PlaylistsRoute
-  AppLib_Char123libraryChar125WorksRoute: typeof AppLib_Char123libraryChar125WorksRoute
+  AppLib_Char123libraryChar125Cmp_Char123compChar125Route: typeof AppLib_Char123libraryChar125Cmp_Char123compChar125Route
+  AppLib_Char123libraryChar125ComposerRoute: typeof AppLib_Char123libraryChar125ComposerRoute
+  AppLib_Char123libraryChar125PlaylistRoute: typeof AppLib_Char123libraryChar125PlaylistRoute
+  AppLib_Char123libraryChar125Rec_Char123recChar125Route: typeof AppLib_Char123libraryChar125Rec_Char123recChar125Route
+  AppLib_Char123libraryChar125TagRoute: typeof AppLib_Char123libraryChar125TagRoute
+  AppLib_Char123libraryChar125Tag_Char123tagChar125Route: typeof AppLib_Char123libraryChar125Tag_Char123tagChar125Route
+  AppLib_Char123libraryChar125WorkRoute: typeof AppLib_Char123libraryChar125WorkRoute
   AppLib_Char123libraryChar125IndexRoute: typeof AppLib_Char123libraryChar125IndexRoute
 }
 
 const AppLib_Char123libraryChar125RouteRouteChildren: AppLib_Char123libraryChar125RouteRouteChildren =
   {
-    AppLib_Char123libraryChar125ComposersRoute:
-      AppLib_Char123libraryChar125ComposersRoute,
-    AppLib_Char123libraryChar125PlaylistsRoute:
-      AppLib_Char123libraryChar125PlaylistsRoute,
-    AppLib_Char123libraryChar125WorksRoute:
-      AppLib_Char123libraryChar125WorksRoute,
+    AppLib_Char123libraryChar125Cmp_Char123compChar125Route:
+      AppLib_Char123libraryChar125Cmp_Char123compChar125Route,
+    AppLib_Char123libraryChar125ComposerRoute:
+      AppLib_Char123libraryChar125ComposerRoute,
+    AppLib_Char123libraryChar125PlaylistRoute:
+      AppLib_Char123libraryChar125PlaylistRoute,
+    AppLib_Char123libraryChar125Rec_Char123recChar125Route:
+      AppLib_Char123libraryChar125Rec_Char123recChar125Route,
+    AppLib_Char123libraryChar125TagRoute: AppLib_Char123libraryChar125TagRoute,
+    AppLib_Char123libraryChar125Tag_Char123tagChar125Route:
+      AppLib_Char123libraryChar125Tag_Char123tagChar125Route,
+    AppLib_Char123libraryChar125WorkRoute:
+      AppLib_Char123libraryChar125WorkRoute,
     AppLib_Char123libraryChar125IndexRoute:
       AppLib_Char123libraryChar125IndexRoute,
   }

@@ -12,6 +12,8 @@ static files. There is no server rendering and no server code, so don't use TanS
 | `src/routes/_app/lib_{$library}/` | Pages in a library, whose id is `lib_` and the param.                |
 | `src/auth.ts`                     | The session token: `useToken`, `setToken`, and logging out on a 401. |
 | `src/sidebar.tsx`, `src/page.tsx` | What every page has around it.                                       |
+| `src/music.tsx`                   | Rows, badges, facts and links for what's in a library.               |
+| `src/search.tsx`                  | `SearchBox`, and `usePages` and `Results` for lists with pages.      |
 | `src/form.tsx`                    | Form fields and error messages.                                      |
 | `src/components/ui/`              | shadcn/ui's components, which are ours to change.                    |
 | `src/router.tsx`                  | Sets up the router, and a query cache for each login.                |
@@ -29,6 +31,13 @@ static files. There is no server rendering and no server code, so don't use TanS
   committed.
 - A new page goes in `src/routes/_app/`, unless it has to work without a login.
 - To log in or out, call `setToken`, and let the routes react to it. Don't navigate by hand.
+- The prefix of an id says which page it has: `lib_{$library}/cmp_{$comp}.tsx` is for `cmp_...`. Link with
+  `useLinkTo()`, which takes a whole id. The library's id is the only one that another may follow in an
+  address: a part of a work is at `/lib_.../cmp_<part>`, never `/cmp_<work>/cmp_<part>`.
+- One request has all that a page needs. An answer about a composition has its `path`, from the work down,
+  so don't ask for its parents one by one. If something's missing, add it to the API.
+- Get a list with `usePages`, which is TanStack's `useInfiniteQuery` over the generated client. Don't use
+  the generated `...InfiniteOptions`: their types don't work with our version of TanStack Query.
 - Import from `src` as `@/...`.
 - Bun runs everything, and runs TypeScript as it is: write scripts in TypeScript, with Bun's own APIs.
   Don't add Node, `tsx` or a build step for them.

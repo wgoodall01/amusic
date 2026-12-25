@@ -1,0 +1,193 @@
+import { expect, test, type Page } from "@playwright/test";
+import { logIn } from "./user";
+
+// There's no way to import music yet, so this is what the API would say
+const L = "/lib_01j5kq8x4v3nz9c0h2m6p7r8s0";
+const tag = (id: string, kind: string | null, name: string, sort_name: string | null = null) => ({
+  id: `tag_${id}`,
+  kind,
+  name,
+  sort_name,
+  notes: null,
+});
+const wagner = tag("wagner", "person", "Richard Wagner", "Wagner, Richard");
+const opera = tag("opera", "type", "opera");
+const comp = (id: string, name: string, path: object[] = []) => ({
+  id: `cmp_${id}`,
+  name,
+  path,
+  composers: [wagner],
+  composed: "1856",
+});
+const work = comp("work", "Die Walküre");
+const act = comp("act", "Akt I", [{ id: work.id, name: work.name }]);
+const scene = comp("scene", "Szene 1", [...act.path, { id: act.id, name: act.name }]);
+const rec = {
+  id: "rec_solti",
+  name: "Solti, 1965",
+  comps: [work],
+  recorded: "1965",
+  duration_ms: 3_723_000,
+};
+const said = (attr: string | null, of: object | null, value: string | null = null) => ({
+  attr,
+  tag: of,
+  value,
+  note: null,
+});
+const track = (id: string, title: string, comps: object[]) => ({
+  id: `trk_${id}`,
+  title,
+  duration_ms: 242_000,
+  comps,
+});
+
+async function withMusic(page: Page) {
+  const asked: URL[] = [];
+  const list = (records: object[], next_cursor: string | null = null) => ({ records, next_cursor });
+  await page.route(`**/api/v1/libraries${L}{,/**}`, (route) => {
+    const url = new URL(route.request().url());
+    asked.push(url);
+    const q = url.searchParams.get("q") ?? "";
+    const has = <T extends { name: string }>(all: T[]) =>
+      all.filter(({ name }) => name.toLowerCase().includes(q.toLowerCase()));
+    const answers: Record<string, () => object> = {
+      "": () => ({
+        id: L.slice(1),
+        library: { name: "Opera", created_at: "2026-12-25T00:00:00Z", forked_from: null },
+        problem: null,
+      }),
+      "/comps/search": () => {
+        if (q) return list(has([work, act, scene]));
+        const second = url.searchParams.get("cursor") === "more";
+        return second ? list([comp("last", "Parsifal")]) : list([work], "more");
+      },
+      "/comps/cmp_work": () => ({
+        ...work,
+        notes: null,
+        taggings: [
+          said("composer", wagner),
+          said("catalog_no", null, "WWV 86B"),
+          said(null, opera),
+        ],
+        parts: [act],
+      }),
+      "/comps/cmp_scene": () => ({ ...scene, notes: null, taggings: [], parts: [] }),
+      "/recs/search": () => list([rec]),
+      "/recs/rec_solti": () => ({
+        ...rec,
+        notes: null,
+        taggings: [said("recorded", null, "1965")],
+        releases: [{ id: "rel_ring", name: "Der Ring", notes: null }],
+        tracks: [
+          track("1", "Wes Herd", [scene]),
+          track("2", "Kühlende", [scene]),
+          track("3", "Applause", []),
+        ],
+      }),
+      "/tags/search": () => {
+        const kind = url.searchParams.get("kind");
+        const all = has([wagner, opera, tag("live", null, "live")]);
+        const found = all.filter((t) => kind === null || (t.kind ?? "") === kind);
+        const composers = url.searchParams.get("attr") === "composer";
+        return list(
+          found.filter((t) => !composers || t === wagner).map((t) => ({ ...t, uses: 1 }))
+        );
+      },
+      "/tags/tag_wagner": () => ({
+        ...wagner,
+        taggings: [],
+        implies: [],
+        implied_by: [],
+        uses: [{ on: "comp", attr: "composer", count: 1 }],
+      }),
+    };
+    const answer = answers[url.pathname.split(L)[1]!];
+    return answer
+      ? route.fulfill({ json: answer() })
+      : route.fulfill({ status: 404, json: { error: "No such composition" } });
+  });
+  await logIn(page);
+  await expect(page.getByRole("heading", { name: "Libraries" })).toBeVisible();
+  return asked;
+}
+
+const links = (page: Page, list: string) =>
+  page.getByRole("list", { name: list }).getByRole("link");
+
+test("works are listed and searched", async ({ page }) => {
+  await withMusic(page);
+  await page.goto(L);
+  // The second page comes by itself
+  await expect(links(page, "Works")).toHaveText([/Die Walküre/, /Parsifal/]);
+
+  const search = page.getByRole("searchbox");
+  await search.fill("szene");
+  await expect(links(page, "Works")).toHaveText([/Szene 1.*Die Walküre › Akt I/]);
+  await expect(page).toHaveURL(`${L}/work?q=szene`);
+
+  await links(page, "Works").click();
+  await expect(page).toHaveURL(`${L}/cmp_scene`);
+  await page.goBack();
+  await expect(search).toHaveValue("szene");
+  await page.getByRole("link", { name: "Works" }).click();
+  await expect(search).toHaveValue("");
+  await expect(links(page, "Works")).toHaveCount(2);
+
+  await search.fill("9");
+  await expect(page.getByText("Nothing found.")).toBeVisible();
+});
+
+test("a work leads to its parts and recordings", async ({ page }) => {
+  const asked = await withMusic(page);
+  await page.goto(`${L}/cmp_work`);
+  await expect(page.getByRole("main")).toContainText("WWV 86B");
+  await expect(links(page, "Parts")).toHaveText([/Akt I/]);
+
+  await links(page, "Recordings").click();
+  await expect(page).toHaveURL(`${L}/rec_solti`);
+  await expect(page.getByRole("heading", { name: "Solti, 1965" })).toBeVisible();
+  await expect(page.getByRole("main")).toContainText("Der Ring");
+  await expect(page.getByRole("list", { name: "Tracks" }).getByRole("listitem")).toHaveText([
+    /1Akt I › Szene 1Wes Herd4:02/,
+    /2Akt I › Szene 1Kühlende4:02/,
+    /3Applause4:02/,
+  ]);
+
+  // The address has no other id than the library's and its own, and the page says where it is
+  asked.length = 0;
+  await links(page, "Tracks").first().click();
+  await expect(page).toHaveURL(`${L}/cmp_scene`);
+  await expect(page.getByLabel("breadcrumb").getByRole("link")).toHaveText([
+    "Die Walküre",
+    "Akt I",
+  ]);
+  await expect(page.getByRole("main")).toContainText("Richard Wagner");
+  const comps = asked.filter((url) => url.pathname.includes("/comps/"));
+  expect(comps).toHaveLength(1);
+  await page.getByLabel("breadcrumb").getByRole("link", { name: "Die Walküre" }).click();
+  await expect(page).toHaveURL(`${L}/cmp_work`);
+});
+
+test("composers and tags lead to what has them", async ({ page }) => {
+  await withMusic(page);
+  await page.goto(`${L}/composer`);
+  await expect(links(page, "Composers")).toHaveText([/Wagner, Richard1 work$/]);
+  await links(page, "Composers").click();
+  await expect(page).toHaveURL(`${L}/tag_wagner`);
+  await expect(page.getByRole("heading", { name: "Works as composer" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Die Walküre" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Tags" }).click();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Types", "Other", "People"]);
+  await page.getByRole("searchbox").fill("oper");
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Types"]);
+});
+
+test("an id that isn't there says so", async ({ page }) => {
+  await withMusic(page);
+  await page.goto(`${L}/cmp_nope`);
+  await expect(page.getByRole("alert")).toHaveText("No such composition");
+  await page.goto(`${L}/xyz_nope`);
+  await expect(page.getByText("There is no such page.")).toBeVisible();
+});

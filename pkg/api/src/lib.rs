@@ -11,3 +11,4 @@ pub mod page;
 pub mod password;
 pub mod repo;
 pub mod service;
+pub mod text;

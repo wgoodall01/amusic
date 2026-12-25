@@ -9,7 +9,7 @@ export const Route = createFileRoute("/_app/lib_{$library}")({ component: InLibr
 
 function InLibrary() {
   const library_id = `lib_${Route.useParams().library}`;
-  const library = useQuery({ ...queryGetLibrary({ path: { library_id } }), retry: false });
+  const library = useQuery(queryGetLibrary({ path: { library_id } }));
   const problem = library.data?.problem;
   if (library.error || problem)
     return (

@@ -1,5 +1,8 @@
 use super::api_key::{self, CreateApiKey};
+use super::comp::{self, CompFilter};
 use super::library::{self, CreateLibrary, ForkLibrary, LibraryInfo, ReplaceLibrary};
+use super::rec::{self, RecFilter};
+use super::tag::{self, TagFilter, TagUseOn};
 use super::user::{self, CreateUser, FirstTimeSetup, UpdateUser};
 use crate::app::App;
 use crate::context::{Ctx, Permission, Principal};
@@ -474,4 +477,226 @@ async fn a_library_can_be_tagged() {
     let sql = "INSERT INTO tagging(node_id, tag_id) VALUES ('cmp_a', 'tag_classical')";
     let error = txn.call(move |conn| conn.execute(sql, [])).await;
     assert!(error.unwrap_err().to_string().contains("already tagged"));
+}
+
+/// Two works by Dvořák, one with parts, one by nobody, and three recordings.
+async fn with_music(ctx: &mut Ctx) -> LibraryId {
+    let library = CreateLibrary {
+        name: "Music".into(),
+    };
+    let id = library::create(library, ctx).await.unwrap().id;
+    let (txn, _) = ctx.write_library(id).await.unwrap();
+    // The ids are filled up with zeros below, as `nth` does
+    let sql = "
+        INSERT INTO comp VALUES ('cmp_1', NULL, NULL, 'Symphony No. 9', NULL),
+          ('cmp_2', 'cmp_1', 1, 'Largo', NULL), ('cmp_3', 'cmp_1', 0, 'Adagio', NULL),
+          ('cmp_4', NULL, NULL, 'Symphony No. 10', NULL), ('cmp_5', NULL, NULL, 'Largo', NULL);
+        INSERT INTO tag VALUES ('tag_1', 'person', 'Antonín Dvořák', 'Dvořák, Antonín', NULL),
+          ('tag_2', 'type', 'symphony', NULL, NULL), ('tag_3', 'genre', 'classical', NULL, NULL),
+          ('tag_4', 'person', 'Bernard Zed', 'Zed, Bernard', NULL), ('tag_5', NULL, 'live', NULL, NULL);
+        INSERT INTO tag_implies VALUES ('tag_2', 'tag_3');
+        INSERT INTO attr VALUES ('atr_1', 'composer', 'cmp', 'tag', 'person', 0),
+          ('atr_2', 'nickname', 'cmp', 'text', NULL, 0), ('atr_3', 'recorded', 'rec', 'date', NULL, 1),
+          ('atr_4', 'conductor', 'rec', 'tag', 'person', 0);
+        INSERT INTO tagging VALUES ('cmp_1', 'atr_1', 'tag_1', NULL, NULL),
+          ('cmp_4', 'atr_1', 'tag_1', NULL, NULL), ('cmp_1', NULL, 'tag_2', NULL, NULL),
+          ('cmp_1', 'atr_2', NULL, 'New World', NULL);
+        INSERT INTO rec VALUES ('rec_1', 'Zed, 1990', NULL), ('rec_2', 'Zed, 1980', NULL),
+          ('rec_3', 'Somebody', NULL);
+        INSERT INTO tagging VALUES ('rec_1', 'atr_3', NULL, '1990', NULL),
+          ('rec_2', 'atr_3', NULL, '1980-05', NULL), ('rec_1', 'atr_4', 'tag_4', NULL, NULL);
+        INSERT INTO track (id, rec_id, position, path, mtime, title, duration_ms) VALUES
+          ('trk_1', 'rec_1', 0, '1', 0, 'I', 1000), ('trk_2', 'rec_1', 1, '2', 0, 'II', 2000),
+          ('trk_3', 'rec_2', 0, '3', 0, 'II', NULL), ('trk_4', 'rec_3', 0, '4', 0, 'Largo', 5);
+        INSERT INTO track_comp VALUES ('trk_1', 0, 'cmp_3'), ('trk_2', 0, 'cmp_2'),
+          ('trk_3', 0, 'cmp_2'), ('trk_4', 0, 'cmp_5');
+        INSERT INTO release VALUES ('rel_1', 'Nine', NULL);
+        INSERT INTO release_rec VALUES ('rel_1', 0, 'rec_1');";
+    let mut whole = String::new();
+    for (n, piece) in sql.split('_').enumerate() {
+        whole += if n == 0 { "" } else { "_" };
+        let digit = piece.starts_with(|c: char| c.is_ascii_digit()) && piece[1..].starts_with('\'');
+        whole += if digit { ZEROS } else { "" };
+        whole += piece;
+    }
+    txn.call(move |conn| conn.execute_batch(&whole))
+        .await
+        .unwrap();
+    txn.commit().await.unwrap();
+    id
+}
+
+const ZEROS: &str = "0000000000000000000000000";
+
+fn nth<T: std::str::FromStr<Err: std::fmt::Debug>>(kind: &str, n: u8) -> T {
+    format!("{kind}_{ZEROS}{n}").parse().unwrap()
+}
+
+#[tokio::test]
+async fn comps_are_found_and_sorted() {
+    let (app, _dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let library = with_music(&mut ctx).await;
+    let find = async |q: &str, tag_id: Option<u8>, attr: Option<&str>| {
+        let filter = CompFilter {
+            q: q.into(),
+            tag_id: tag_id.map(|n| nth("tag", n)),
+            attr: attr.map(String::from),
+        };
+        let found = comp::search(library, filter, first_page(), &ctx).await;
+        let ids = found.unwrap().records.into_iter().map(|c| c.id.to_string());
+        ids.map(|id| id[id.len() - 1..].parse().unwrap())
+            .collect::<Vec<u8>>()
+    };
+    // Works, by composer and number, and last what has no composer
+    assert_eq!(find("", None, None).await, [1, 4, 5]);
+    // A part only if its own name matches
+    assert_eq!(find("dvorak", None, None).await, [1, 4]);
+    assert_eq!(find("dvorak largo", None, None).await, [2]);
+    assert_eq!(find("largo", None, None).await, [2, 5]);
+    assert_eq!(find("new world", None, None).await, [1]);
+    // A symphony is classical
+    assert_eq!(find("", Some(3), None).await, [1]);
+    assert_eq!(find("", Some(1), Some("composer")).await, [1, 4]);
+    assert_eq!(find("", Some(1), Some("")).await, [0u8; 0]);
+
+    let mut page = first_page();
+    page.limit = 2;
+    page.cursor = Some("".into()); // Also the first page
+    let first = comp::search(library, CompFilter::default(), page, &ctx)
+        .await
+        .unwrap();
+    let page = PageRef {
+        limit: 2,
+        cursor: first.next_cursor,
+    };
+    let second = comp::search(library, CompFilter::default(), page, &ctx)
+        .await
+        .unwrap();
+    assert_eq!(second.records.len(), 1);
+    assert_eq!(second.records[0].id, nth("cmp", 5));
+    assert_eq!(second.next_cursor, None);
+}
+
+#[tokio::test]
+async fn a_part_says_what_it_is_part_of() {
+    let (app, _dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let library = with_music(&mut ctx).await;
+
+    let work = comp::get(library, nth("cmp", 1), &ctx).await.unwrap();
+    assert!(work.info.path.is_empty());
+    let parts: Vec<_> = work.parts.iter().map(|part| &part.name).collect();
+    assert_eq!(parts, ["Adagio", "Largo"]);
+    assert_eq!(work.taggings.len(), 3);
+
+    let part = comp::get(library, nth("cmp", 2), &ctx).await.unwrap();
+    assert_eq!(part.info.path[0].name, "Symphony No. 9");
+    assert_eq!(part.info.composers[0].name, "Antonín Dvořák");
+    assert!(part.taggings.is_empty());
+
+    fails!(
+        Error::NotFound("composition"),
+        comp::get(library, nth("cmp", 9), &ctx)
+    );
+}
+
+#[tokio::test]
+async fn recs_say_what_they_play() {
+    let (app, _dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let library = with_music(&mut ctx).await;
+    let find = async |filter: RecFilter| {
+        let found = rec::search(library, filter, first_page(), &ctx).await;
+        found.unwrap().records
+    };
+    let names = |recs: &[rec::RecInfo]| recs.iter().map(|r| r.name.clone()).collect::<Vec<_>>();
+    let playing = |n| RecFilter {
+        comp_id: Some(nth("cmp", n)),
+        ..Default::default()
+    };
+
+    let all = find(RecFilter::default()).await;
+    assert_eq!(names(&all), ["Zed, 1980", "Zed, 1990", "Somebody"]);
+    // One movement, and all of them
+    assert_eq!(all[0].comps[0].name, "Largo");
+    assert_eq!(all[1].comps[0].name, "Symphony No. 9");
+    assert_eq!(all[1].duration_ms, Some(3000));
+
+    assert_eq!(names(&find(playing(1)).await), ["Zed, 1980", "Zed, 1990"]);
+    assert_eq!(names(&find(playing(3)).await), ["Zed, 1990"]);
+    let conducted = RecFilter {
+        tag_id: Some(nth("tag", 4)),
+        attr: Some("conductor".into()),
+        ..playing(1)
+    };
+    assert_eq!(names(&find(conducted).await), ["Zed, 1990"]);
+    let q = RecFilter {
+        q: "bernard symphony".into(),
+        ..Default::default()
+    };
+    assert_eq!(names(&find(q).await), ["Zed, 1990"]);
+
+    let rec = rec::get(library, nth("rec", 1), &ctx).await.unwrap();
+    assert_eq!(rec.info.recorded.as_deref(), Some("1990"));
+    assert_eq!(rec.releases[0].name, "Nine");
+    let tracks: Vec<_> = rec.tracks.iter().map(|t| &t.comps[0].name).collect();
+    assert_eq!(tracks, ["Adagio", "Largo"]);
+    fails!(
+        Error::NotFound("recording"),
+        rec::get(library, nth("rec", 9), &ctx)
+    );
+}
+
+#[tokio::test]
+async fn tags_say_where_they_are_used() {
+    let (app, _dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let library = with_music(&mut ctx).await;
+    let find = async |q: &str, kind: Option<&str>, attr: Option<&str>| {
+        let filter = TagFilter {
+            q: q.into(),
+            kind: kind.map(String::from),
+            attr: attr.map(String::from),
+        };
+        let found = tag::search(library, filter, first_page(), &ctx).await;
+        let found = found.unwrap().records.into_iter();
+        found
+            .map(|info| (info.tag.name, info.uses))
+            .collect::<Vec<_>>()
+    };
+    let dvorak = ("Antonín Dvořák".to_string(), 2);
+    let zed = ("Bernard Zed".to_string(), 1);
+    assert_eq!(find("", Some("person"), None).await, [dvorak.clone(), zed]);
+    assert_eq!(find("dvor", None, Some("composer")).await, [dvorak]);
+    assert_eq!(find("", Some(""), None).await, [("live".to_string(), 0)]);
+
+    let classical = tag::get(library, nth("tag", 3), &ctx).await.unwrap();
+    assert_eq!(classical.implied_by[0].name, "symphony");
+    assert_eq!(classical.uses.len(), 1);
+    assert_eq!(classical.uses[0].on, TagUseOn::Comp);
+    assert_eq!(
+        (&classical.uses[0].attr, classical.uses[0].count),
+        (&None, 1)
+    );
+    fails!(
+        Error::NotFound("tag"),
+        tag::get(library, nth("tag", 9), &ctx)
+    );
+}
+
+#[tokio::test]
+async fn music_needs_permission_to_read() {
+    let (app, _dir) = App::test().await;
+    let library = with_music(&mut Ctx::test(&app)).await;
+    let ctx = Ctx::test_as(&app, Principal::User(UserId::new()), NONE);
+    fails!(
+        Error::Forbidden(Permission::Read),
+        comp::search(library, CompFilter::default(), first_page(), &ctx),
+        comp::get(library, nth("cmp", 1), &ctx),
+        rec::search(library, RecFilter::default(), first_page(), &ctx),
+        rec::get(library, nth("rec", 1), &ctx),
+        tag::search(library, TagFilter::default(), first_page(), &ctx),
+        tag::get(library, nth("tag", 1), &ctx),
+    );
 }

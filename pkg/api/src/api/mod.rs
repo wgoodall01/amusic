@@ -8,10 +8,13 @@ use utoipa_axum::routes;
 
 pub mod api_key;
 pub mod auth;
+pub mod comp;
 pub mod error;
 pub mod library;
 pub mod me;
+pub mod rec;
 pub mod system;
+pub mod tag;
 #[cfg(test)]
 mod tests;
 pub mod user;
@@ -40,6 +43,12 @@ pub fn router() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(library::refresh))
         .routes(routes!(library::get, library::update, library::delete))
         .routes(routes!(library::fork))
-        .routes(routes!(library::replace_with));
+        .routes(routes!(library::replace_with))
+        .routes(routes!(comp::search))
+        .routes(routes!(comp::get))
+        .routes(routes!(rec::search))
+        .routes(routes!(rec::get))
+        .routes(routes!(tag::search))
+        .routes(routes!(tag::get));
     OpenApiRouter::new().nest("/auth", auth).nest("/v1", v1)
 }

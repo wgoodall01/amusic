@@ -25,6 +25,7 @@ utoipa = { version = "5", features = ["axum_extras", "chrono"] }
 utoipa-axum = "0.2"
 utoipa-swagger-ui = { version = "9", features = ["axum", "vendored"] }
 uuid = { version = "1", features = ["v7", "serde"] }
+deunicode = "1.6.2"
 
 [dev-dependencies]
 http-body-util = "0.1"

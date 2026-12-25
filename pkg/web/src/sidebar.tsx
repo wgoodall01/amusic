@@ -4,6 +4,7 @@ import {
   MusicNotesIcon,
   PenNibIcon,
   PlaylistIcon,
+  TagIcon,
   UserCircleIcon,
   type Icon,
 } from "@phosphor-icons/react";
@@ -25,17 +26,22 @@ export function Sidebar() {
             <Item
               icon={MusicNotesIcon}
               label="Works"
-              link={linkOptions({ to: "/lib_{$library}/works", params: { library } })}
+              link={linkOptions({ to: "/lib_{$library}/work", params: { library } })}
             />
             <Item
               icon={PenNibIcon}
               label="Composers"
-              link={linkOptions({ to: "/lib_{$library}/composers", params: { library } })}
+              link={linkOptions({ to: "/lib_{$library}/composer", params: { library } })}
+            />
+            <Item
+              icon={TagIcon}
+              label="Tags"
+              link={linkOptions({ to: "/lib_{$library}/tag", params: { library } })}
             />
             <Item
               icon={PlaylistIcon}
               label="Playlists"
-              link={linkOptions({ to: "/lib_{$library}/playlists", params: { library } })}
+              link={linkOptions({ to: "/lib_{$library}/playlist", params: { library } })}
             />
           </>
         )}

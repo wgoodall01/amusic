@@ -1,0 +1,113 @@
+//! Tags: people, genres, keys, and anything else there is to say about music.
+
+use crate::context::{Ctx, Permission};
+use crate::error::{Error, Result};
+use crate::model::{LibraryId, Tag, TagId, Tagging};
+use crate::page::{PageRef, Paged};
+use crate::repo;
+use crate::text::{self, Query};
+use serde::Serialize;
+use utoipa::ToSchema;
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TagInfo {
+    #[serde(flatten)]
+    pub tag: Tag,
+    /// How many things have it, with the attr that was asked for, if any.
+    pub uses: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TagDetail {
+    #[serde(flatten)]
+    pub tag: Tag,
+    /// What's said about the tag itself, such as when a person was born.
+    pub taggings: Vec<Tagging>,
+    /// The broader tags that it implies, directly.
+    pub implies: Vec<Tag>,
+    /// The narrower tags that imply it, directly.
+    pub implied_by: Vec<Tag>,
+    /// Where it's used, or a tag that implies it is.
+    pub uses: Vec<TagUse>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TagUse {
+    pub on: TagUseOn,
+    /// Null for where it's simply true.
+    #[schema(required)]
+    pub attr: Option<String>,
+    pub count: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum TagUseOn {
+    Comp,
+    Rec,
+}
+
+/// What to look for.
+#[derive(Default)]
+pub struct TagFilter {
+    /// Words from its name.
+    pub q: String,
+    /// Empty for tags without one.
+    pub kind: Option<String>,
+    /// Is used with this attr: `composer`.
+    pub attr: Option<String>,
+}
+
+/// In alphabetical order, people by their last names.
+pub async fn search(
+    library: LibraryId,
+    filter: TagFilter,
+    page: PageRef,
+    ctx: &Ctx,
+) -> Result<Paged<TagInfo>> {
+    ctx.require_permission(&[Permission::Read]).await?;
+    let txn = ctx.read_library(library).await?;
+    let mut all = repo::tag::uses(filter.attr, &txn, ctx).await?;
+    let q = Query::new(&filter.q);
+    all.retain(|(tag, _)| {
+        let kind = tag.kind.as_deref().unwrap_or("");
+        filter.kind.as_ref().is_none_or(|k| k == kind) && q.all_in(&tag.name)
+    });
+    let all = all.into_iter().map(|(tag, uses)| TagInfo { tag, uses });
+    page.sorted(all.collect(), |info| {
+        format!("{}\t{}", sort_key(&info.tag), info.tag.id)
+    })
+}
+
+pub async fn get(library: LibraryId, id: TagId, ctx: &Ctx) -> Result<TagDetail> {
+    ctx.require_permission(&[Permission::Read]).await?;
+    let txn = ctx.read_library(library).await?;
+    let tag = repo::tag::get(id, &txn, ctx).await?;
+    let mut taggings = repo::tagging::of(&[id], &txn, ctx).await?;
+    let mut implies = repo::tag::implied_by(id, &txn, ctx).await?;
+    let mut implied_by = repo::tag::implying(id, &txn, ctx).await?;
+    implies.sort_by_cached_key(sort_key);
+    implied_by.sort_by_cached_key(sort_key);
+    let uses = repo::tagging::count(id, &txn, ctx).await?;
+    Ok(TagDetail {
+        tag: tag.ok_or(Error::NotFound("tag"))?,
+        taggings: taggings.remove(&id).unwrap_or_default(),
+        implies,
+        implied_by,
+        uses: uses
+            .into_iter()
+            .filter_map(|(node, attr, count)| {
+                let on = match node.as_str() {
+                    "cmp" => TagUseOn::Comp,
+                    "rec" => TagUseOn::Rec,
+                    _ => return None,
+                };
+                Some(TagUse { on, attr, count })
+            })
+            .collect(),
+    })
+}
+
+pub(super) fn sort_key(tag: &Tag) -> String {
+    text::sort_key(tag.sort_name.as_ref().unwrap_or(&tag.name))
+}

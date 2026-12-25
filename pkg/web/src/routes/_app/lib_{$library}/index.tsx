@@ -2,6 +2,6 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_app/lib_{$library}/")({
   beforeLoad: ({ params }) => {
-    throw redirect({ to: "/lib_{$library}/works", params, replace: true });
+    throw redirect({ to: "/lib_{$library}/work", params, replace: true });
   },
 });

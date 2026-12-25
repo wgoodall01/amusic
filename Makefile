@@ -33,7 +33,17 @@ dev:
 .PHONY: dev-api
 dev-api:
 	mkdir -p _data/app _data/media
-	cargo run
+	cargo build --bin server
+	$(MAKE) -j2 dev-api-build dev-api-run
+
+# Two watchers, so that the server keeps running until a new one has been built
+.PHONY: dev-api-build
+dev-api-build:
+	watchexec --postpone --watch pkg/api --watch Cargo.toml --watch Cargo.lock -- cargo build --bin server
+
+.PHONY: dev-api-run
+dev-api-run:
+	watchexec --restart --no-vcs-ignore --watch-non-recursive target/debug --filter server -- target/debug/server
 
 .PHONY: dev-web
 dev-web: node_modules

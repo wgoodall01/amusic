@@ -32,6 +32,11 @@ ids! {
     SessionId, "Session", "ses";
     ApiKeyId, "ApiKey", "api";
     LibraryId, "Library", "lib";
+    CompId, "Comp", "cmp";
+    RecId, "Rec", "rec";
+    TrackId, "Track", "trk";
+    ReleaseId, "Release", "rel";
+    TagId, "Tag", "tag";
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Model, ToSchema)]
@@ -150,4 +155,68 @@ pub struct Library {
     /// The library that this began as a copy of. It may be gone.
     #[schema(required)]
     pub forked_from: Option<LibraryId>,
+}
+
+/// A piece of music, or a part of one.
+#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+#[derepo(table = "comp")]
+pub struct Comp {
+    #[derepo(pk)]
+    pub id: CompId,
+    pub parent_id: Option<CompId>,
+    pub position: Option<i64>,
+    pub name: String,
+    pub notes: Option<String>,
+}
+
+/// One performance.
+#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+#[derepo(table = "rec")]
+pub struct Rec {
+    #[derepo(pk)]
+    pub id: RecId,
+    pub name: String,
+    pub notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Model, ToSchema)]
+#[derepo(table = "release")]
+pub struct Release {
+    #[derepo(pk)]
+    pub id: ReleaseId,
+    pub name: String,
+    #[schema(required)]
+    pub notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Model, ToSchema)]
+#[derepo(table = "tag")]
+pub struct Tag {
+    #[derepo(pk)]
+    pub id: TagId,
+    /// What it is: `person`, `group`, `genre`, `type`, `period`, `key` or `instrument`. Null for all
+    /// the rest, such as "live".
+    #[schema(required)]
+    pub kind: Option<String>,
+    pub name: String,
+    /// "Mahler, Gustav"
+    #[schema(required)]
+    pub sort_name: Option<String>,
+    #[schema(required)]
+    pub notes: Option<String>,
+}
+
+/// Something said about a comp, a rec, or anything else that takes tags. It has a tag or a value.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Tagging {
+    /// In what capacity, or what the value means: `composer`, `opus_no`. Null if the tag is simply
+    /// true of it.
+    #[schema(required)]
+    pub attr: Option<String>,
+    #[schema(required)]
+    pub tag: Option<Tag>,
+    #[schema(required)]
+    pub value: Option<String>,
+    #[schema(required)]
+    pub note: Option<String>,
 }
