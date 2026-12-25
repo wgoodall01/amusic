@@ -21,15 +21,19 @@ export function Page({
     <main className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-8">
       <header className="flex items-end justify-between gap-4">
         <div>
-          {kind && (
-            // As in the sidebar, a full icon in this color is where we are
-            <p className="mb-1 flex items-center gap-1.5 text-sm font-medium text-primary">
-              <kind.icon weight="fill" className="size-5" />
-              {kind.label}
-            </p>
-          )}
           <h1 className="text-4xl">{title}</h1>
-          {within && <div className="mt-1 text-sm text-muted-foreground">{within}</div>}
+          {(kind || within) && (
+            <div className="mt-1 flex flex-wrap items-start gap-x-4 text-sm text-muted-foreground">
+              {kind && (
+                // As in the sidebar, a full icon in this color is where we are
+                <p className="flex items-center gap-1.5 py-1 font-medium text-primary">
+                  <kind.icon weight="fill" className="size-5" />
+                  {kind.label}
+                </p>
+              )}
+              {within && <div>{within}</div>}
+            </div>
+          )}
         </div>
         {actions}
       </header>

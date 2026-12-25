@@ -55,8 +55,8 @@ static files. There is no server rendering and no server code, so don't use TanS
   the card can be tapped.
 - On a phone (narrower than `md`), the sidebar is a bar along the bottom. Anything at the edge of the screen has
   to leave room for `env(safe-area-inset-*)`.
-- A page about one thing says what it is above its name: give `Page` a `kind`. A kind always has the same
-  icon, from `src/kind.ts`. Order: what it is, its name, what it's part of.
+- A page about one thing says what it is under its name: give `Page` a `kind`. A kind always has the same
+  icon, from `src/kind.ts`. Order: its name, what it is, what it's part of.
 - Don't depend on hovering.
 - `font-heading` is Ysabeau, which only has the weight 400. Everything else is IBM Plex Sans. Both come
   from npm.
