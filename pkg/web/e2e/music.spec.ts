@@ -107,6 +107,13 @@ async function withMusic(page: Page) {
           found.filter((t) => !composers || t === wagner).map((t) => ({ ...t, uses: 1 }))
         );
       },
+      "/tags/tag_live": () => ({
+        ...tag("live", null, "live"),
+        taggings: [],
+        implies: [],
+        implied_by: [],
+        uses: [],
+      }),
       "/tags/tag_wagner": () => ({
         ...wagner,
         taggings: [],
@@ -259,4 +266,20 @@ test("a phone has a bar along the bottom", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await expect(page).toHaveURL("/settings");
   await expect(nav.getByRole("link")).toHaveText(["Libraries", "Settings", "Profile"]);
+});
+
+test("a page says what kind of thing it's about", async ({ page }) => {
+  await withMusic(page);
+  const kinds = {
+    cmp_work: "Work",
+    cmp_scene: "Work part",
+    rec_solti: "Recording",
+    rel_ring: "Release",
+    tag_wagner: "Person",
+    tag_live: "Tag",
+  };
+  for (const [id, kind] of Object.entries(kinds)) {
+    await page.goto(`${L}/${id}`);
+    await expect(page.getByRole("main").locator("header p"), id).toHaveText(kind);
+  }
 });

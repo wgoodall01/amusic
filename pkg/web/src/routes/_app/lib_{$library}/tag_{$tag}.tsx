@@ -1,8 +1,8 @@
 import { searchComps, searchRecs, searchReleases, type TagUse } from "@/api_client";
 import { queryGetTag } from "@/api_client/@tanstack/react-query.gen";
 import { Problem } from "@/form";
+import { tagKind } from "@/kind";
 import {
-  attrLabel,
   CompRow,
   Fact,
   Facts,
@@ -31,7 +31,7 @@ function TagPage() {
       </main>
     );
   return (
-    <Page title={tag.name} within={attrLabel(tag.kind ?? "tag")}>
+    <Page kind={tagKind(tag.kind)} title={tag.name}>
       {tag.notes && <p>{tag.notes}</p>}
       <Facts taggings={tag.taggings} mbKind="artist">
         {tag.implies.length > 0 && (

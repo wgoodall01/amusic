@@ -1,6 +1,7 @@
 import type { RecDetail, TrackInfo } from "@/api_client";
 import { queryGetRec } from "@/api_client/@tanstack/react-query.gen";
 import { Problem } from "@/form";
+import { kinds } from "@/kind";
 import { duration, Fact, Facts, Path, Row, Rows, Section, useLibrary, useLinkTo } from "@/music";
 import { Page } from "@/page";
 import { useQuery } from "@tanstack/react-query";
@@ -21,6 +22,7 @@ function RecPage() {
     );
   return (
     <Page
+      kind={kinds.rec}
       title={rec.name}
       within={rec.comps.map((comp) => (
         <Path key={comp.id} path={[...comp.path, comp]} />

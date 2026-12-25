@@ -1,6 +1,7 @@
 import { searchRecs } from "@/api_client";
 import { queryGetComp } from "@/api_client/@tanstack/react-query.gen";
 import { Problem } from "@/form";
+import { kinds } from "@/kind";
 import { Fact, Facts, Path, RecRow, Row, Rows, Section, TagBadge, useLibrary } from "@/music";
 import { Page } from "@/page";
 import { Results, usePages } from "@/search";
@@ -25,7 +26,11 @@ function CompPage() {
     );
   const inherited = !comp.taggings.some((tagging) => tagging.attr === "composer");
   return (
-    <Page title={comp.name} within={comp.path.length > 0 && <Path path={comp.path} />}>
+    <Page
+      kind={comp.path.length > 0 ? kinds.part : kinds.work}
+      title={comp.name}
+      within={comp.path.length > 0 && <Path path={comp.path} />}
+    >
       {comp.notes && <p>{comp.notes}</p>}
       <Facts taggings={comp.taggings} mbKind="work">
         {inherited && comp.composers.length > 0 && (

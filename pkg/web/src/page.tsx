@@ -1,14 +1,18 @@
+import type { Kind } from "@/kind";
 import type { ReactNode } from "react";
 
 /** A page beside the sidebar, or above it on a phone. */
 export function Page({
+  kind,
   title,
   within,
   actions,
   children,
 }: {
+  /** For a page about one thing: what it is. */
+  kind?: Kind;
   title: string;
-  /** What the page is part of. */
+  /** What the thing is part of. */
   within?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
@@ -17,8 +21,15 @@ export function Page({
     <main className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-8">
       <header className="flex items-end justify-between gap-4">
         <div>
-          {within && <div className="mb-1 text-sm text-muted-foreground">{within}</div>}
+          {kind && (
+            // As in the sidebar, a full icon in this color is where we are
+            <p className="mb-1 flex items-center gap-1.5 text-sm font-medium text-primary">
+              <kind.icon weight="fill" className="size-5" />
+              {kind.label}
+            </p>
+          )}
           <h1 className="text-4xl">{title}</h1>
+          {within && <div className="mt-1 text-sm text-muted-foreground">{within}</div>}
         </div>
         {actions}
       </header>

@@ -13,6 +13,7 @@ static files. There is no server rendering and no server code, so don't use TanS
 | `src/auth.ts`                     | The session token: `useToken`, `setToken`, and logging out on a 401. |
 | `src/sidebar.tsx`, `src/page.tsx` | What every page has around it.                                       |
 | `src/music.tsx`                   | Rows, badges, facts and links for what's in a library.               |
+| `src/kind.ts`                     | The kinds of things in a library, with their names and icons.        |
 | `src/search.tsx`                  | `SearchBox`, and `usePages` and `Results` for lists with pages.      |
 | `src/form.tsx`                    | Form fields and error messages.                                      |
 | `src/components/ui/`              | shadcn/ui's components, which are ours to change.                    |
@@ -54,6 +55,8 @@ static files. There is no server rendering and no server code, so don't use TanS
   the card can be tapped.
 - On a phone (narrower than `md`), the sidebar is a bar along the bottom. Anything at the edge of the screen has
   to leave room for `env(safe-area-inset-*)`.
+- A page about one thing says what it is above its name: give `Page` a `kind`. A kind always has the same
+  icon, from `src/kind.ts`. Order: what it is, its name, what it's part of.
 - Don't depend on hovering.
 - `font-heading` is Ysabeau, which only has the weight 400. Everything else is IBM Plex Sans. Both come
   from npm.

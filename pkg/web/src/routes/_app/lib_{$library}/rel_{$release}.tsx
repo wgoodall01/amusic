@@ -1,5 +1,6 @@
 import { queryGetRelease } from "@/api_client/@tanstack/react-query.gen";
 import { Problem } from "@/form";
+import { kinds } from "@/kind";
 import { Facts, RecRow, Rows, Section, useLibrary } from "@/music";
 import { Page } from "@/page";
 import { useQuery } from "@tanstack/react-query";
@@ -20,7 +21,7 @@ function ReleasePage() {
       </main>
     );
   return (
-    <Page title={release.name}>
+    <Page kind={kinds.release} title={release.name}>
       {release.notes && <p>{release.notes}</p>}
       <Facts taggings={release.taggings} mbKind="release" />
       <Section title="Recordings">

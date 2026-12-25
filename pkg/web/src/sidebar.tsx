@@ -4,16 +4,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { kinds } from "@/kind";
 import {
   DotsNineIcon,
   DotsThreeIcon,
   GearIcon,
-  MusicNotesIcon,
   PenNibIcon,
   PlaylistIcon,
-  TagIcon,
   UserCircleIcon,
-  VinylRecordIcon,
   type Icon,
 } from "@phosphor-icons/react";
 import { linkOptions, Link, useParams, type LinkProps } from "@tanstack/react-router";
@@ -30,7 +28,7 @@ const inLibrary = (library: string): Place[] => {
   const params = { library };
   return [
     {
-      icon: MusicNotesIcon,
+      icon: kinds.work.icon,
       label: "Works",
       link: linkOptions({ to: "/lib_{$library}/work", params }),
     },
@@ -40,11 +38,15 @@ const inLibrary = (library: string): Place[] => {
       link: linkOptions({ to: "/lib_{$library}/composer", params }),
     },
     {
-      icon: VinylRecordIcon,
+      icon: kinds.release.icon,
       label: "Releases",
       link: linkOptions({ to: "/lib_{$library}/release", params }),
     },
-    { icon: TagIcon, label: "Tags", link: linkOptions({ to: "/lib_{$library}/tag", params }) },
+    {
+      icon: kinds.tag.icon,
+      label: "Tags",
+      link: linkOptions({ to: "/lib_{$library}/tag", params }),
+    },
     {
       icon: PlaylistIcon,
       label: "Playlists",
