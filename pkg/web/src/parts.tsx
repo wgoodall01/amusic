@@ -1,0 +1,184 @@
+import type { CompRec, CompTrack, Part } from "@/api_client";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { RadioGroup } from "@/components/ui/radio-group";
+import { RadioCard } from "@/form";
+import { kinds } from "@/kind";
+import { attrLabel, duration, TagBadge, useLinkTo } from "@/music";
+import { ArrowSquareOutIcon, DotsThreeIcon } from "@phosphor-icons/react";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** The recording that's chosen on a work's page. It isn't in the address, but going back brings it
+     * back. */
+    rec?: string;
+  }
+}
+
+/** The one of a work's recordings that's chosen, or else the first, which is the longest. */
+export function useChosenRec(recs: CompRec[]) {
+  const chosen = useLocation({ select: ({ state }) => state.rec });
+  return recs.find(({ id }) => id === chosen) ?? recs[0];
+}
+
+/** Chooses one of a work's recordings, for `useChosenRec`. */
+export function RecChoice({ recs, chosen }: { recs: CompRec[]; chosen: CompRec }) {
+  const navigate = useNavigate();
+  return (
+    <RadioGroup
+      aria-label="Recordings"
+      className="md:grid-cols-2"
+      value={chosen.id}
+      onValueChange={(rec: string) =>
+        void navigate({ to: ".", state: { rec }, replace: true, resetScroll: false })
+      }
+    >
+      {recs.map((rec) => (
+        <div key={rec.id} className="relative">
+          <RadioCard value={rec.id}>
+            <span className="block pr-12">{rec.name}</span>
+            <span className="block pr-12 font-normal text-muted-foreground tabular-nums">
+              {rec.duration_ms !== null && `${duration(rec.duration_ms)} · `}
+              {rec.tracks.length} {rec.tracks.length === 1 ? "track" : "tracks"}
+            </span>
+          </RadioCard>
+          <div className="absolute top-1/2 right-1 -translate-y-1/2">
+            <OpenMenu id={rec.id} name={rec.name} />
+          </div>
+        </div>
+      ))}
+    </RadioGroup>
+  );
+}
+
+/** All the parts of a work as a tree, each with the tracks that `rec` has of it. A line leads from
+ * each part to what's under it. Parts that aren't in `rec` are faint. */
+export function Parts({ id, parts, rec }: { id: string; parts: Part[]; rec?: CompRec }) {
+  const tracks = new Map<string, CompTrack[]>();
+  for (const track of rec?.tracks ?? [])
+    for (const comp of track.comp_ids) tracks.set(comp, [...(tracks.get(comp) ?? []), track]);
+  const whole = tracks.get(id) ?? [];
+  // Without a recording, there's nothing to compare with
+  const has = rec === undefined || whole.length > 0;
+  return (
+    <ul aria-label={parts.length > 0 ? "Parts" : "Tracks"} className="divide-y rounded-2xl border">
+      {whole.map((track) => (
+        <li key={track.id} className="px-4 py-2">
+          <TrackLine track={track} />
+        </li>
+      ))}
+      {parts.map((part, n) => (
+        <li key={part.id} className="py-1 pr-1 pl-4">
+          <PartLine part={part} before={n + 1} missing={!has && !isIn(part, tracks)} rec={rec} />
+          <Below part={part} rec={rec} tracks={tracks} has={has} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const isIn = (part: Part, tracks: Map<string, CompTrack[]>): boolean =>
+  tracks.has(part.id) || part.parts.some((below) => isIn(below, tracks));
+
+/** `has`: whether a track has all of what this is part of. */
+function Below(props: {
+  part: Part;
+  rec?: CompRec;
+  tracks: Map<string, CompTrack[]>;
+  has: boolean;
+}) {
+  const { part, rec, tracks } = props;
+  const own = tracks.get(part.id) ?? [];
+  const has = props.has || own.length > 0;
+  if (own.length === 0 && part.parts.length === 0) return null;
+  return (
+    <ul className="ml-2.25">
+      {own.map((track) => (
+        <Branch key={track.id} className="before:h-4">
+          <TrackLine track={track} />
+        </Branch>
+      ))}
+      {part.parts.map((below) => (
+        <Branch key={below.id} className="before:h-5">
+          <PartLine part={below} missing={!has && !isIn(below, tracks)} rec={rec} />
+          <Below part={below} rec={rec} tracks={tracks} has={has} />
+        </Branch>
+      ))}
+    </ul>
+  );
+}
+
+/** Has a curve to the middle of its first line, as high as `before:h-*`, and a line on down to the
+ * next one. */
+function Branch({ className, children }: { className: string; children: ReactNode }) {
+  return (
+    <li
+      className={`relative pl-5.75 before:absolute before:top-0 before:left-0 before:w-4 before:rounded-bl-xl before:border-b before:border-l before:border-border not-last:after:absolute not-last:after:inset-y-0 not-last:after:left-0 not-last:after:border-l not-last:after:border-border ${className}`}
+    >
+      {children}
+    </li>
+  );
+}
+
+function TrackLine({ track }: { track: CompTrack }) {
+  return (
+    <div className="flex items-start gap-2 py-1.5 pr-3 text-sm" data-testid="track">
+      <kinds.track.icon className="mt-0.5 size-4 shrink-0 text-primary" />
+      <span className="min-w-0 flex-1">{track.title}</span>
+      <span className="text-muted-foreground tabular-nums">{duration(track.duration_ms)}</span>
+    </div>
+  );
+}
+
+function PartLine(props: { part: Part; before?: number; missing: boolean; rec?: CompRec }) {
+  const { part, before, missing, rec } = props;
+  const differs = part.taggings.filter(({ attr }) => attr !== "mbid");
+  return (
+    <div className="flex items-start gap-3">
+      {before !== undefined && (
+        <span className="min-w-5 py-2 text-center text-muted-foreground tabular-nums">
+          {before}
+        </span>
+      )}
+      <div
+        data-missing={missing || undefined}
+        className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 py-2 data-missing:opacity-45"
+      >
+        <span className={before === undefined ? undefined : "font-medium"}>{part.name}</span>
+        {differs.map(({ attr, tag, value }, n) => (
+          <span key={n} className="flex items-baseline gap-1.5 text-sm text-muted-foreground">
+            {attr && attrLabel(attr)}
+            {tag ? <TagBadge tag={tag} /> : <span className="text-foreground">{value}</span>}
+          </span>
+        ))}
+      </div>
+      <OpenMenu id={part.id} name={part.name} rec={rec?.id} />
+    </div>
+  );
+}
+
+/** With `rec`, that recording is chosen there. */
+function OpenMenu({ id, name, rec }: { id: string; name: string; rec?: string }) {
+  const linkTo = useLinkTo();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={<Button variant="ghost" size="icon-lg" aria-label={`More about ${name}`} />}
+      >
+        <DotsThreeIcon weight="bold" className="size-6" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem render={<Link {...linkTo(id)} state={{ rec }} />}>
+          <ArrowSquareOutIcon /> Open
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

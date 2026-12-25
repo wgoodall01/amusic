@@ -42,6 +42,10 @@ export type CompDetail = CompInfo & {
      */
     parts: Array<Part>;
     /**
+     * The recordings that have any of it, with the longest first.
+     */
+    recs: Array<CompRec>;
+    /**
      * What's said about it. What's said about the work it's part of isn't repeated here.
      */
     taggings: Array<Tagging>;
@@ -66,9 +70,39 @@ export type CompInfo = {
     path: Array<CompRef>;
 };
 
+/**
+ * As much of a recording as has to do with one composition.
+ */
+export type CompRec = {
+    /**
+     * How long these tracks are.
+     */
+    duration_ms: number | null;
+    id: RecId;
+    name: string;
+    /**
+     * In order, without those that only play something else.
+     */
+    tracks: Array<CompTrack>;
+};
+
 export type CompRef = {
     id: CompId;
     name: string;
+};
+
+export type CompTrack = {
+    /**
+     * Which parts of the composition it plays. If it plays all of it, or something that it's part of,
+     * the composition itself.
+     */
+    comp_ids: Array<CompId>;
+    duration_ms: number | null;
+    id: TrackId;
+    /**
+     * As its file has it.
+     */
+    title: string;
 };
 
 export type CompletePasswordReset = {

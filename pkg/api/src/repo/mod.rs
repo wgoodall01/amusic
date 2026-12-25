@@ -4,6 +4,16 @@
 //! Functions take a transaction, and then a `Ctx`. One without a `Ctx` is Weird: it runs before
 //! anybody has logged in.
 
+/// For a `WITH RECURSIVE`: `related` has the comp `?1`, all its parts, and all that it's part of.
+macro_rules! related_comps {
+    () => {
+        "up(id) AS (SELECT ?1 UNION SELECT c.parent_id FROM up JOIN comp c ON c.id = up.id
+                     WHERE c.parent_id IS NOT NULL),
+         down(id) AS (SELECT ?1 UNION SELECT c.id FROM down JOIN comp c ON c.parent_id = down.id),
+         related(id) AS (SELECT id FROM up UNION SELECT id FROM down) "
+    };
+}
+
 pub mod api_key;
 pub mod comp;
 pub mod config;

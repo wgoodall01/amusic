@@ -48,6 +48,13 @@ const track = (id: string, title: string, comps: object[]) => ({
   comps,
 });
 
+const played = (id: string, name: string, duration_ms: number, tracks: object[]) => ({
+  id,
+  name,
+  duration_ms,
+  tracks,
+});
+
 async function withMusic(page: Page) {
   const asked: URL[] = [];
   const list = (records: object[], next_cursor: string | null = null) => ({ records, next_cursor });
@@ -88,8 +95,17 @@ async function withMusic(page: Page) {
           },
           { id: "cmp_act2", name: "Akt II", taggings: [], parts: [] },
         ],
+        recs: [
+          played("rec_solti", "Solti, 1965", 3_723_000, [
+            { ...track("1", "Wes Herd", []), comp_ids: ["cmp_scene"] },
+            { ...track("2", "Kühlende", []), comp_ids: ["cmp_scene"] },
+          ]),
+          played("rec_part", "Böhm, 1967", 242_000, [
+            { ...track("4", "Akt II", []), comp_ids: ["cmp_act2"] },
+          ]),
+        ],
       }),
-      "/comps/cmp_scene": () => ({ ...scene, notes: null, taggings: [], parts: [] }),
+      "/comps/cmp_scene": () => ({ ...scene, notes: null, taggings: [], parts: [], recs: [] }),
       "/recs/search": () => list([rec]),
       "/recs/rec_solti": () => ({
         ...rec,
@@ -179,23 +195,40 @@ test("a work leads to its parts and recordings", async ({ page }) => {
   // Every part at once, with what isn't true of the whole work
   const parts = page.getByRole("list", { name: "Parts" });
   await expect(parts.getByRole("listitem")).toHaveText([
-    "1Akt INicknameSturmSzene 1operaSzene 2",
-    "Szene 1opera",
+    "1Akt INicknameSturmSzene 1operaWes Herd4:02Kühlende4:02Szene 2",
+    "Szene 1operaWes Herd4:02Kühlende4:02",
+    "Wes Herd4:02",
+    "Kühlende4:02",
     "Szene 2",
     "2Akt II",
   ]);
+  const missing = parts.locator("[data-missing]");
+  await expect(missing).toHaveText(["Szene 2", "Akt II"]);
+
+  // Another recording has other tracks
+  const recs = page.getByRole("radiogroup", { name: "Recordings" });
+  await expect(recs.getByRole("radio")).toHaveCount(2);
+  await expect(recs).toContainText("Solti, 19651:02:03 · 2 tracks");
+  await expect(recs.getByRole("radio", { name: "Solti" })).toBeChecked();
+  await recs.getByText("Böhm, 1967").click();
+  await expect(recs).toContainText("4:02 · 1 track");
+  await expect(parts.getByTestId("track")).toHaveText(["Akt II4:02"]);
+  await expect(missing).toHaveText(["Akt INicknameSturm", "Szene 1opera", "Szene 2"]);
+  await expect(page).toHaveURL(`${L}/cmp_work`);
   await parts.getByRole("button", { name: "More about Szene 1" }).click();
   await page.getByRole("menuitem", { name: "Open" }).click();
   await expect(page).toHaveURL(`${L}/cmp_scene`);
   await page.goBack();
+  await expect(recs.getByRole("radio", { name: "Böhm" })).toBeChecked();
 
-  await links(page, "Recordings").click();
+  await recs.getByRole("button", { name: "More about Solti, 1965" }).click();
+  await page.getByRole("menuitem", { name: "Open" }).click();
   await expect(page).toHaveURL(`${L}/rec_solti`);
   await expect(page.getByRole("heading", { name: "Solti, 1965" })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("Der Ring");
   await expect(page.getByRole("list", { name: "Tracks" }).getByRole("listitem")).toHaveText([
-    /1Akt I › Szene 1Wes Herd4:02/,
-    /2Akt I › Szene 1Kühlende4:02/,
+    /1Wes HerdAkt I › Szene 14:02/,
+    /2KühlendeAkt I › Szene 14:02/,
     /3Applause4:02/,
   ]);
 
@@ -212,6 +245,7 @@ test("a work leads to its parts and recordings", async ({ page }) => {
   expect(comps).toHaveLength(1);
   await page.getByLabel("breadcrumb").getByRole("link", { name: "Die Walküre" }).click();
   await expect(page).toHaveURL(`${L}/cmp_work`);
+  await expect(recs.getByRole("radio", { name: "Solti" })).toBeChecked();
 });
 
 test("releases are listed, and lead to what is on them", async ({ page }) => {

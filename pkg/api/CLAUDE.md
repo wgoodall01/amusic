@@ -87,7 +87,8 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   `Ctx` says. Don't make one endpoint do both: add one to each, on top of the same `pub(super)` step.
 - Lists have pages with a cursor, never an offset. Use `PageRef` and `Paged`. They're newest first, but
   what's in a library is in alphabetical order, through `PageRef::sorted` and `text::sort_key`.
-- `getComp` has all the parts, at any depth, without pages: no work has more than a few hundred.
+- `getComp` has all the parts, at any depth, and all the recordings with their tracks, without pages. No
+  work has more than a few hundred.
 - What refers to a composition has its whole `path`, so that nobody has to ask for its parents.
 - `Comps::all` reads every composition, which only a text search needs. Otherwise use `Comps::some`.
 - A field that says which variant something is, is called `kind`, not `type`.

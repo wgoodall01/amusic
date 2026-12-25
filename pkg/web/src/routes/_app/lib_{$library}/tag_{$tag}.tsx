@@ -98,7 +98,7 @@ function Recs({ library_id, query }: ListProps) {
       {(all) => (
         <Rows>
           {all.map((rec) => (
-            <RecRow key={rec.id} rec={rec} plays />
+            <RecRow key={rec.id} rec={rec} />
           ))}
         </Rows>
       )}

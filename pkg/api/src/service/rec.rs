@@ -10,6 +10,7 @@ use crate::repo;
 use crate::repo::rec::RecRow;
 use crate::text::{Query, sort_key};
 use serde::Serialize;
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use utoipa::ToSchema;
 
@@ -49,6 +50,30 @@ pub struct TrackInfo {
     pub duration_ms: Option<i64>,
     /// What it plays. Mostly one, but none for applause.
     pub comps: Vec<CompInfo>,
+}
+
+/// As much of a recording as has to do with one composition.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CompRec {
+    pub id: RecId,
+    pub name: String,
+    /// How long these tracks are.
+    #[schema(required)]
+    pub duration_ms: Option<i64>,
+    /// In order, without those that only play something else.
+    pub tracks: Vec<CompTrack>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CompTrack {
+    pub id: TrackId,
+    /// As its file has it.
+    pub title: String,
+    #[schema(required)]
+    pub duration_ms: Option<i64>,
+    /// Which parts of the composition it plays. If it plays all of it, or something that it's part of,
+    /// the composition itself.
+    pub comp_ids: Vec<CompId>,
 }
 
 /// What to look for.
@@ -173,6 +198,49 @@ pub async fn get(library: LibraryId, id: RecId, ctx: &Ctx) -> Result<RecDetail> 
             })
             .collect(),
     })
+}
+
+/// The recordings of a composition, with the longest first. `with_parts` has its id and those of all its parts.
+pub(super) async fn of_comp(
+    comp: CompId,
+    with_parts: &[CompId],
+    txn: &LibReadTxn,
+    ctx: &Ctx,
+) -> Result<Vec<CompRec>> {
+    let with_parts: HashSet<_> = with_parts.iter().collect();
+    let mut tracks: HashMap<RecId, Vec<CompTrack>> = HashMap::new();
+    for track in repo::track::playing(comp, txn, ctx).await? {
+        let mut comp_ids = Vec::new();
+        for id in track.comps {
+            let id = if with_parts.contains(&id) { id } else { comp };
+            if !comp_ids.contains(&id) {
+                comp_ids.push(id);
+            }
+        }
+        tracks.entry(track.rec_id).or_default().push(CompTrack {
+            id: track.id,
+            title: track.title,
+            duration_ms: track.duration_ms,
+            comp_ids,
+        });
+    }
+    let ids: Vec<_> = tracks.keys().copied().collect();
+    let recs = repo::rec::list(Some(&ids), txn, ctx).await?;
+    let recs = recs.into_iter().map(|rec| {
+        let tracks = tracks.remove(&rec.id).unwrap_or_default();
+        CompRec {
+            id: rec.id,
+            name: rec.name,
+            duration_ms: tracks.iter().map(|track| track.duration_ms).sum(),
+            tracks,
+        }
+    });
+    let mut recs: Vec<_> = recs.collect();
+    recs.sort_by_cached_key(|rec| {
+        let id = rec.id.to_string();
+        (Reverse(rec.duration_ms), sort_key(&rec.name), id)
+    });
+    Ok(recs)
 }
 
 /// These, in the same order.

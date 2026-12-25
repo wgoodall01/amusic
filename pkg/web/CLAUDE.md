@@ -5,26 +5,27 @@ static files. There is no server rendering and no server code, so don't use TanS
 
 ## Layout
 
-|                                   |                                                                      |
-| --------------------------------- | -------------------------------------------------------------------- |
-| `src/routes/`                     | The pages. The file name is the address.                             |
-| `src/routes/_app/`                | Pages that need a login. `_app.tsx` sends everyone else to `/login`. |
-| `src/routes/_app/lib_{$library}/` | Pages in a library, whose id is `lib_` and the param.                |
-| `src/routes/_app/settings/`       | The tabs in Settings. `settings_/` has pages without the tabs.       |
-| `src/routes/reset.tsx`            | Where an invitation or a password reset link leads.                  |
-| `src/users.tsx`                   | The dialogs for managing users.                                      |
-| `src/sessions.tsx`                | The list of someone's sessions, for admins and for Profile.          |
-| `src/auth.ts`                     | The session token: `useToken`, `setToken`, and logging out on a 401. |
-| `src/sidebar.tsx`, `src/page.tsx` | What every page has around it.                                       |
-| `src/music.tsx`                   | Rows, badges, facts and links for what's in a library.               |
-| `src/kind.ts`                     | The kinds of things in a library, with their names and icons.        |
-| `src/search.tsx`                  | `SearchBox`, and `usePages` and `Results` for lists with pages.      |
-| `src/form.tsx`                    | Form fields and error messages.                                      |
-| `src/components/ui/`              | shadcn/ui's components, which are ours to change.                    |
-| `src/router.tsx`                  | Sets up the router, and a query cache for each login.                |
-| `src/api_client/`                 | Generated from the API's OpenAPI spec. Never edit it.                |
-| `src/routeTree.gen.ts`            | Generated from `src/routes`. Never edit it.                          |
-| `e2e/`                            | Tests in a headless browser.                                         |
+|                                   |                                                                       |
+| --------------------------------- | --------------------------------------------------------------------- |
+| `src/routes/`                     | The pages. The file name is the address.                              |
+| `src/routes/_app/`                | Pages that need a login. `_app.tsx` sends everyone else to `/login`.  |
+| `src/routes/_app/lib_{$library}/` | Pages in a library, whose id is `lib_` and the param.                 |
+| `src/routes/_app/settings/`       | The tabs in Settings. `settings_/` has pages without the tabs.        |
+| `src/routes/reset.tsx`            | Where an invitation or a password reset link leads.                   |
+| `src/users.tsx`                   | The dialogs for managing users.                                       |
+| `src/sessions.tsx`                | The list of someone's sessions, for admins and for Profile.           |
+| `src/auth.ts`                     | The session token: `useToken`, `setToken`, and logging out on a 401.  |
+| `src/sidebar.tsx`, `src/page.tsx` | What every page has around it.                                        |
+| `src/music.tsx`                   | Rows, badges, facts and links for what's in a library.                |
+| `src/parts.tsx`                   | A work's recordings, and its parts with the tracks of the chosen one. |
+| `src/kind.ts`                     | The kinds of things in a library, with their names and icons.         |
+| `src/search.tsx`                  | `SearchBox`, and `usePages` and `Results` for lists with pages.       |
+| `src/form.tsx`                    | Form fields and error messages.                                       |
+| `src/components/ui/`              | shadcn/ui's components, which are ours to change.                     |
+| `src/router.tsx`                  | Sets up the router, and a query cache for each login.                 |
+| `src/api_client/`                 | Generated from the API's OpenAPI spec. Never edit it.                 |
+| `src/routeTree.gen.ts`            | Generated from `src/routes`. Never edit it.                           |
+| `e2e/`                            | Tests in a headless browser.                                          |
 
 ## Conventions
 

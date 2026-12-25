@@ -5,6 +5,7 @@ import {
   TagIcon,
   UserIcon,
   VinylRecordIcon,
+  WaveformIcon,
   type Icon,
 } from "@phosphor-icons/react";
 
@@ -17,6 +18,7 @@ export const kinds = {
   work: { icon: MusicNotesIcon, label: "Work" },
   part: { icon: MusicNoteIcon, label: "Work part" },
   rec: { icon: MicrophoneIcon, label: "Recording" },
+  track: { icon: WaveformIcon, label: "Track" },
   release: { icon: VinylRecordIcon, label: "Release" },
   tag: { icon: TagIcon, label: "Tag" },
   user: { icon: UserIcon, label: "User" },

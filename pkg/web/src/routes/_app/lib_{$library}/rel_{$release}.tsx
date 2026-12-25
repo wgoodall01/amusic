@@ -27,7 +27,7 @@ function ReleasePage() {
       <Section title="Recordings">
         <Rows label="Recordings">
           {release.recs.map((rec, n) => (
-            <RecRow key={rec.id} rec={rec} before={n + 1} plays />
+            <RecRow key={rec.id} rec={rec} before={n + 1} />
           ))}
         </Rows>
       </Section>

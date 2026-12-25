@@ -1,10 +1,9 @@
-import { searchRecs } from "@/api_client";
 import { queryGetComp } from "@/api_client/@tanstack/react-query.gen";
 import { Problem } from "@/form";
 import { kinds } from "@/kind";
-import { Fact, Facts, Parts, Path, RecRow, Rows, Section, TagBadge, useLibrary } from "@/music";
+import { Fact, Facts, Path, Section, TagBadge, useLibrary } from "@/music";
 import { Page } from "@/page";
-import { Results, usePages } from "@/search";
+import { Parts, RecChoice, useChosenRec } from "@/parts";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
@@ -15,9 +14,7 @@ function CompPage() {
   const comp_id = `cmp_${Route.useParams().comp}`;
   const { library_id } = useLibrary();
   const { data: comp, error } = useQuery(queryGetComp({ path: { library_id, comp_id } }));
-  const recs = usePages(["recs", library_id, { comp_id }], (page, signal) =>
-    searchRecs({ path: { library_id }, query: { comp_id, ...page }, signal, throwOnError: true })
-  );
+  const rec = useChosenRec(comp?.recs ?? []);
   if (!comp)
     return (
       <main className="p-4 md:p-8">
@@ -29,7 +26,7 @@ function CompPage() {
     <Page
       kind={comp.path.length > 0 ? kinds.part : kinds.work}
       title={comp.name}
-      within={comp.path.length > 0 && <Path path={comp.path} />}
+      within={comp.path.length > 0 && <Path path={comp.path} rec={rec?.id} />}
     >
       {comp.notes && <p>{comp.notes}</p>}
       <Facts taggings={comp.taggings} mbKind="work">
@@ -41,22 +38,16 @@ function CompPage() {
           </Fact>
         )}
       </Facts>
-      {comp.parts.length > 0 && (
-        <Section title="Parts">
-          <Parts parts={comp.parts} />
+      {rec && (
+        <Section title="Recordings">
+          <RecChoice recs={comp.recs} chosen={rec} />
         </Section>
       )}
-      <Section title="Recordings">
-        <Results list={recs}>
-          {(all) => (
-            <Rows label="Recordings">
-              {all.map((rec) => (
-                <RecRow key={rec.id} rec={rec} />
-              ))}
-            </Rows>
-          )}
-        </Results>
-      </Section>
+      {(rec || comp.parts.length > 0) && (
+        <Section title={comp.parts.length > 0 ? "Parts" : "Tracks"}>
+          <Parts id={comp.id} parts={comp.parts} rec={rec} />
+        </Section>
+      )}
     </Page>
   );
 }

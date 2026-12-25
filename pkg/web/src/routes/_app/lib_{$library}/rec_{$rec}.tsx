@@ -25,7 +25,7 @@ function RecPage() {
       kind={kinds.rec}
       title={rec.name}
       within={rec.comps.map((comp) => (
-        <Path key={comp.id} path={[...comp.path, comp]} />
+        <Path key={comp.id} path={[...comp.path, comp]} rec={rec.id} />
       ))}
     >
       {rec.notes && <p>{rec.notes}</p>}
@@ -65,22 +65,21 @@ function Track({ track, n, rec }: { track: TrackInfo; n: number; rec: RecDetail 
     return (rest.length > 0 ? rest : path.slice(-1)).map(({ name }) => name).join(" › ");
   });
   const first = track.comps[0];
-  // When several tracks play the same thing, only their titles tell them apart
-  const same = rec.tracks.filter((other) => other.comps[0]?.id === first?.id).length > 1;
   if (!first)
     return (
       <li className="flex min-h-14 items-center gap-4 px-4 py-2.5">
         <span className="w-6 shrink-0 text-right text-muted-foreground">{n}</span>
-        <span className="flex-1">{track.title}</span>
+        <span className="flex-1 font-medium">{track.title}</span>
         <span className="text-sm text-muted-foreground">{duration(track.duration_ms)}</span>
       </li>
     );
   return (
     <Row
       to={first.id}
+      rec={rec.id}
       before={n}
-      title={names.join(" / ")}
-      detail={same && track.title}
+      title={track.title}
+      detail={names.join(" / ")}
       after={duration(track.duration_ms)}
     />
   );

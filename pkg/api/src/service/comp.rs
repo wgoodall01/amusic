@@ -7,6 +7,7 @@ use crate::model::{Comp, CompId, LibraryId, Tag, TagId, Tagging};
 use crate::page::{PageRef, Paged};
 use crate::repo;
 use crate::repo::tagging::Taggings;
+use crate::service::rec::CompRec;
 use crate::text::{Query, sort_key};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -41,6 +42,8 @@ pub struct CompDetail {
     pub taggings: Vec<Tagging>,
     /// Its parts, in order.
     pub parts: Vec<Part>,
+    /// The recordings that have any of it, with the longest first.
+    pub recs: Vec<CompRec>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -107,6 +110,7 @@ pub async fn get(library: LibraryId, id: CompId, ctx: &Ctx) -> Result<CompDetail
         info: comps.info(id),
         notes: comp.notes.clone(),
         parts: comps.parts(id),
+        recs: super::rec::of_comp(id, &needed, &txn, ctx).await?,
         taggings: comps.taggings.remove(&id).unwrap_or_default(),
     })
 }

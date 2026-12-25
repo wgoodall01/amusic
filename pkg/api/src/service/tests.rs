@@ -716,6 +716,61 @@ async fn a_work_has_all_its_parts_and_how_they_differ() {
 }
 
 #[tokio::test]
+async fn a_comp_has_its_recs_and_which_track_plays_what() {
+    let (app, _dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let library = with_music(&mut ctx).await;
+    let (txn, _) = ctx.write_library(library).await.unwrap();
+    // One track of the whole symphony, one that runs through both movements, and one that also has
+    // another work
+    let sql = "
+        INSERT INTO rec VALUES ('rec_#4', 'Whole', NULL), ('rec_#5', 'Both', NULL);
+        INSERT INTO track (id, rec_id, position, path, mtime, title, duration_ms) VALUES
+          ('trk_#5', 'rec_#4', 0, '5', 0, 'All', 50), ('trk_#6', 'rec_#5', 0, '6', 0, 'I-II', 60),
+          ('trk_#7', 'rec_#5', 1, '7', 0, 'Else', 7);
+        INSERT INTO track_comp VALUES ('trk_#5', 0, 'cmp_#1'), ('trk_#6', 0, 'cmp_#3'),
+          ('trk_#6', 1, 'cmp_#2'), ('trk_#6', 2, 'cmp_#5'), ('trk_#7', 0, 'cmp_#5');";
+    let sql = sql.replace('#', ZEROS);
+    txn.call(move |conn| conn.execute_batch(&sql))
+        .await
+        .unwrap();
+    txn.commit().await.unwrap();
+
+    let show = async |n| {
+        let comp = comp::get(library, nth("cmp", n), &ctx).await.unwrap();
+        let recs = comp.recs.iter().map(|rec| {
+            let tracks = rec.tracks.iter().map(|track| {
+                let comps = track.comp_ids.iter().map(|id| id.to_string());
+                let comps: Vec<_> = comps.map(|id| id[id.len() - 1..].to_owned()).collect();
+                format!("{}={}", track.title, comps.join("+"))
+            });
+            let tracks = tracks.collect::<Vec<_>>().join(", ");
+            format!("{} {:?} [{tracks}]", rec.name, rec.duration_ms)
+        });
+        recs.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        show(1).await,
+        [
+            "Zed, 1990 Some(3000) [I=3, II=2]",
+            "Both Some(60) [I-II=3+2]",
+            "Whole Some(50) [All=1]",
+            "Zed, 1980 None [II=2]",
+        ]
+    );
+    // For a movement, a track of the whole symphony counts as one of the whole movement
+    assert_eq!(
+        show(3).await,
+        [
+            "Zed, 1990 Some(1000) [I=3]",
+            "Both Some(60) [I-II=3]",
+            "Whole Some(50) [All=3]",
+        ]
+    );
+    assert!(show(4).await.is_empty());
+}
+
+#[tokio::test]
 async fn recs_say_what_they_play() {
     let (app, _dir) = App::test().await;
     let mut ctx = Ctx::test(&app);

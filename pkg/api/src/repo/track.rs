@@ -3,9 +3,11 @@ use crate::context::Ctx;
 use crate::db::LibReadTxn;
 use crate::error::Result;
 use crate::model::{CompId, RecId, TrackId};
+use derepo::sqlite::rusqlite::{Params, Statement};
 
 pub struct TrackRow {
     pub id: TrackId,
+    pub rec_id: RecId,
     pub title: String,
     pub duration_ms: Option<i64>,
     pub comps: Vec<CompId>,
@@ -15,24 +17,45 @@ pub struct TrackRow {
 pub async fn of_rec(rec: RecId, txn: &LibReadTxn, _ctx: &Ctx) -> Result<Vec<TrackRow>> {
     let found = txn.call(move |conn| {
         let mut query = conn.prepare_cached(
-            "SELECT t.id, t.title, t.duration_ms,
+            "SELECT t.id, t.rec_id, t.title, t.duration_ms,
                (SELECT group_concat(comp_id, ' ' ORDER BY position)
                   FROM track_comp WHERE track_id = t.id) AS comps
              FROM track t WHERE t.rec_id = ? ORDER BY t.position",
         )?;
-        let mut rows = query.query([rec.to_string()])?;
-        let mut all = Vec::new();
-        while let Some(row) = rows.next()? {
-            let comps: Option<String> = row.get("comps")?;
-            let comps = comps.iter().flat_map(|ids| ids.split(' '));
-            all.push(TrackRow {
-                id: id(row, "id")?,
-                title: row.get("title")?,
-                duration_ms: row.get("duration_ms")?,
-                comps: comps.map(|id| id.parse()).collect::<Result<_, _>>()?,
-            });
-        }
-        anyhow::Ok(all)
+        collect(&mut query, [rec.to_string()])
     });
     Ok(found.await?)
+}
+
+/// Those that play this, a part of it, or something that it's part of. By rec, and in order. `comps`
+/// has only what's related to this one.
+pub async fn playing(comp: CompId, txn: &LibReadTxn, _ctx: &Ctx) -> Result<Vec<TrackRow>> {
+    let found = txn.call(move |conn| {
+        let mut query = conn.prepare_cached(concat!(
+            "WITH RECURSIVE ",
+            related_comps!(),
+            "SELECT t.id, t.rec_id, t.title, t.duration_ms,
+               group_concat(tc.comp_id, ' ' ORDER BY tc.position) AS comps
+             FROM related CROSS JOIN track_comp tc ON tc.comp_id = related.id
+             JOIN track t ON t.id = tc.track_id
+             GROUP BY t.id ORDER BY t.rec_id, t.position",
+        ))?;
+        collect(&mut query, [comp.to_string()])
+    });
+    Ok(found.await?)
+}
+
+fn collect(query: &mut Statement, params: impl Params) -> anyhow::Result<Vec<TrackRow>> {
+    let found = query.query_and_then(params, |row| {
+        let comps: Option<String> = row.get("comps")?;
+        let comps = comps.iter().flat_map(|ids| ids.split(' '));
+        anyhow::Ok(TrackRow {
+            id: id(row, "id")?,
+            rec_id: id(row, "rec_id")?,
+            title: row.get("title")?,
+            duration_ms: row.get("duration_ms")?,
+            comps: comps.map(|id| id.parse()).collect::<Result<_, _>>()?,
+        })
+    })?;
+    found.collect()
 }

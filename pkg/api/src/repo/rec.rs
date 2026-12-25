@@ -50,15 +50,13 @@ pub async fn list(only: Option<&[RecId]>, txn: &LibReadTxn, _ctx: &Ctx) -> Resul
 /// Those with a track that plays this, a part of it, or something that it's part of.
 pub async fn playing(comp: CompId, txn: &LibReadTxn, _ctx: &Ctx) -> Result<Vec<RecId>> {
     let found = txn.call(move |conn| {
-        let mut query = conn.prepare_cached(
-            "WITH RECURSIVE
-               up(id) AS (SELECT ?1 UNION SELECT c.parent_id FROM up JOIN comp c ON c.id = up.id
-                           WHERE c.parent_id IS NOT NULL),
-               down(id) AS (SELECT ?1 UNION SELECT c.id FROM down JOIN comp c ON c.parent_id = down.id)
-             SELECT DISTINCT t.rec_id AS id FROM (SELECT id FROM up UNION SELECT id FROM down) c
-             CROSS JOIN track_comp tc ON tc.comp_id = c.id
+        let mut query = conn.prepare_cached(concat!(
+            "WITH RECURSIVE ",
+            related_comps!(),
+            "SELECT DISTINCT t.rec_id AS id FROM related
+             CROSS JOIN track_comp tc ON tc.comp_id = related.id
              JOIN track t ON t.id = tc.track_id",
-        )?;
+        ))?;
         query
             .query_and_then([comp.to_string()], |row| id(row, "id"))?
             .collect()
