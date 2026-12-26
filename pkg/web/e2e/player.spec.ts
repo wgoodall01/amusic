@@ -779,6 +779,20 @@ test("this device says why it can't play something", async ({ page }) => {
   await expect(panel(page).getByRole("button", { name: "Play", exact: true })).toBeEnabled();
 });
 
+test("a queue saved by an older version of the app is forgotten", async ({ page }) => {
+  await withPlayers(page, []);
+  await page.addInitScript(() => {
+    localStorage.setItem("player", "browser_this");
+    localStorage.setItem("playerOpen", "1");
+    const track = { id: "trk_1", name: "Old", comps: [] };
+    sessionStorage.setItem("queue", JSON.stringify([{ name: "Old", track }]));
+    sessionStorage.setItem("queueAt", '{"index":0,"from":0}');
+  });
+  await page.goto(`${L}/rec_solti`);
+  await expect(play(page)).toBeVisible();
+  await expect(page.getByText("Something went wrong")).toBeHidden();
+});
+
 test("whoever may not use the speakers can still listen on this device", async ({ page }) => {
   await withPlayers(page, [speaker("den", "Den")]);
   await withFiles(page);

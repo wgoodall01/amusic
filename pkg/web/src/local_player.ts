@@ -54,11 +54,15 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+// Where a tab keeps its queue. Change the number whenever what's in PlayerEntry changes, so that older ones are left alone.
+const QUEUE = "queue.2";
+const QUEUE_AT = "queueAt.2";
+
 /** What a tab had before it was refreshed. Browsers don't let it play on without a tap. */
 function restore() {
   try {
-    queue = JSON.parse(sessionStorage.getItem("queue") ?? "[]");
-    ({ index, from } = JSON.parse(sessionStorage.getItem("queueAt") ?? '{"index":0,"from":0}'));
+    queue = JSON.parse(sessionStorage.getItem(QUEUE) ?? "[]");
+    ({ index, from } = JSON.parse(sessionStorage.getItem(QUEUE_AT) ?? '{"index":0,"from":0}'));
   } catch {
     queue = [];
   }
@@ -71,15 +75,15 @@ function restore() {
 }
 
 function remember() {
-  sessionStorage.setItem("queueAt", JSON.stringify({ index, from: position() }));
+  sessionStorage.setItem(QUEUE_AT, JSON.stringify({ index, from: position() }));
 }
 
 function setQueue(entries: PlayerEntry[]) {
   queue = entries;
   try {
-    sessionStorage.setItem("queue", JSON.stringify(queue));
+    sessionStorage.setItem(QUEUE, JSON.stringify(queue));
   } catch {
-    sessionStorage.removeItem("queue"); // There's no room for it
+    sessionStorage.removeItem(QUEUE); // There's no room for it
   }
 }
 
