@@ -223,6 +223,25 @@ A work's tags go down to its parts in the same way: the composer is on the work.
 What is only about the album as a thing, such as its cover `artist` and `eid_mb_release`, goes on the album, and
 isn't inherited. An album in a box doesn't get the box's.
 
+### The album's artist
+
+`artist` is whoever the cover credits, even if that's the composer. Who plays is another question, so say both,
+although the answers are often the same.
+
+- **Every album, single, EP and compilation gets one**, unless it's by various artists. Leaving it out is how we say
+  that. There's no tag called *Various Artists*, and a label isn't an artist because it put the album together.
+- **A performance that isn't an album doesn't need one.**
+- **The albums by someone are those with them as `artist`.** Compilations that they only have a track on aren't
+  among them, but they do appear on those. Tracks don't inherit it.
+- Where the artist and the performers are the same, a page says the name once. *(not built yet)*
+
+| | artist | who plays |
+|---|---|---|
+| *Revolver* | The Beatles | The Beatles |
+| *Salome* | Richard Strauss, Vienna Philharmonic, Dohnányi, Malfitano | the orchestra, Dohnányi, the whole cast |
+| *The Best of Sam Cooke*, a compilation | Sam Cooke | Sam Cooke |
+| A label's compilation | | someone else on each track |
+
 ## 6. A performance is worked out, not stored
 
 The page of a work compares performances of it. No row stands for one any more, so this is the definition:
@@ -249,8 +268,8 @@ A track at the top is a performance by itself.
 ## 7. It doesn't matter whether it was sold
 
 A top-level rec is whatever belongs together: an album, a box set, a radio broadcast, or 80 songs
-by Louis Armstrong. If it is an album, tag it *album*. `artist`, `released` and `eid_mb_release` are there for when
-they're known.
+by Louis Armstrong. If it is an album, tag it *album*, and say who its [`artist`](#the-albums-artist) is. `released`
+and `eid_mb_release` are there for when they're known.
 
 This replaces the old rule that a release has to be something really released.
 
@@ -395,7 +414,5 @@ and the date that it had before.
 
 # Still open
 
-- **Unifying `artist` and performers.** An album's `artist` often repeats who is tagged on it: *Revolver* says *The
-  Beatles* twice. Should `artist` be only for when the cover says something else?
 - **The same audio twice.** Playing everything by the Beatles plays *Eleanor Rigby* twice, once for each album. Shuffling
   or a broad search could skip repeats of the same file, or of the same `audio_blake3`. Playing an album shouldn't.

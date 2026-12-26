@@ -159,7 +159,7 @@ These can also be said of one track, or of a [part of the album](#albums). These
 | | |
 |---|---|
 | `name` | What is it called on the cover? |
-| `artist` | Whose names are on the cover? This is not about who plays, so say that too. |
+| `artist` | Whom does the cover credit? Always say, but leave it out if the album is by various artists. This is not about who plays, so say that too, even if it is the same. |
 | `released` | When did it come out? |
 | `mb` | Which release is it in MusicBrainz? The number in a lookup, or `none`. |
 
