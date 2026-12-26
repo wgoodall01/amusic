@@ -16,6 +16,7 @@ import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppLib_Char123libraryChar125RouteRouteImport } from './routes/_app/lib_{$library}/route'
 import { Route as AppLibraryRouteImport } from './routes/_app/library'
+import { Route as AppPlayerRouteImport } from './routes/_app/player'
 import { Route as AppProfileRouteImport } from './routes/_app/profile'
 import { Route as AppSettingsRouteRouteImport } from './routes/_app/settings/route'
 import { Route as AppLib_Char123libraryChar125IndexRouteImport } from './routes/_app/lib_{$library}/index'
@@ -71,6 +72,11 @@ const AppLib_Char123libraryChar125RouteRoute =
 const AppLibraryRoute = AppLibraryRouteImport.update({
   id: '/library',
   path: '/library',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPlayerRoute = AppPlayerRouteImport.update({
+  id: '/player',
+  path: '/player',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProfileRoute = AppProfileRouteImport.update({
@@ -201,6 +207,7 @@ export interface FileRoutesByFullPath {
   '/lib_{$library}': typeof AppLib_Char123libraryChar125RouteRouteWithChildren
   '/settings': typeof AppSettingsRouteRouteWithChildren
   '/library': typeof AppLibraryRoute
+  '/player': typeof AppPlayerRoute
   '/profile': typeof AppProfileRoute
   '/lib_{$library}/settings': typeof AppLib_Char123libraryChar125SettingsRouteRouteWithChildren
   '/lib_{$library}/cmp_{$comp}': typeof AppLib_Char123libraryChar125Cmp_Char123compChar125Route
@@ -227,6 +234,7 @@ export interface FileRoutesByTo {
   '/reset': typeof ResetRoute
   '/setup': typeof SetupRoute
   '/library': typeof AppLibraryRoute
+  '/player': typeof AppPlayerRoute
   '/profile': typeof AppProfileRoute
   '/': typeof AppIndexRoute
   '/lib_{$library}/cmp_{$comp}': typeof AppLib_Char123libraryChar125Cmp_Char123compChar125Route
@@ -257,6 +265,7 @@ export interface FileRoutesById {
   '/_app/lib_{$library}': typeof AppLib_Char123libraryChar125RouteRouteWithChildren
   '/_app/settings': typeof AppSettingsRouteRouteWithChildren
   '/_app/library': typeof AppLibraryRoute
+  '/_app/player': typeof AppPlayerRoute
   '/_app/profile': typeof AppProfileRoute
   '/_app/': typeof AppIndexRoute
   '/_app/lib_{$library}/settings': typeof AppLib_Char123libraryChar125SettingsRouteRouteWithChildren
@@ -289,6 +298,7 @@ export interface FileRouteTypes {
     | '/lib_{$library}'
     | '/settings'
     | '/library'
+    | '/player'
     | '/profile'
     | '/lib_{$library}/settings'
     | '/lib_{$library}/cmp_{$comp}'
@@ -315,6 +325,7 @@ export interface FileRouteTypes {
     | '/reset'
     | '/setup'
     | '/library'
+    | '/player'
     | '/profile'
     | '/'
     | '/lib_{$library}/cmp_{$comp}'
@@ -344,6 +355,7 @@ export interface FileRouteTypes {
     | '/_app/lib_{$library}'
     | '/_app/settings'
     | '/_app/library'
+    | '/_app/player'
     | '/_app/profile'
     | '/_app/'
     | '/_app/lib_{$library}/settings'
@@ -423,6 +435,13 @@ declare module '@tanstack/react-router' {
       path: '/library'
       fullPath: '/library'
       preLoaderRoute: typeof AppLibraryRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/player': {
+      id: '/_app/player'
+      path: '/player'
+      fullPath: '/player'
+      preLoaderRoute: typeof AppPlayerRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/profile': {
@@ -660,6 +679,7 @@ interface AppRouteChildren {
   AppLib_Char123libraryChar125RouteRoute: typeof AppLib_Char123libraryChar125RouteRouteWithChildren
   AppSettingsRouteRoute: typeof AppSettingsRouteRouteWithChildren
   AppLibraryRoute: typeof AppLibraryRoute
+  AppPlayerRoute: typeof AppPlayerRoute
   AppProfileRoute: typeof AppProfileRoute
   AppIndexRoute: typeof AppIndexRoute
   AppSettingsUsr_Char123userChar125Route: typeof AppSettingsUsr_Char123userChar125Route
@@ -670,6 +690,7 @@ const AppRouteChildren: AppRouteChildren = {
     AppLib_Char123libraryChar125RouteRouteWithChildren,
   AppSettingsRouteRoute: AppSettingsRouteRouteWithChildren,
   AppLibraryRoute: AppLibraryRoute,
+  AppPlayerRoute: AppPlayerRoute,
   AppProfileRoute: AppProfileRoute,
   AppIndexRoute: AppIndexRoute,
   AppSettingsUsr_Char123userChar125Route:

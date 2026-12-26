@@ -8,6 +8,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { kinds } from "@/kind";
+import { usePlayer, useSmall } from "@/player";
+import { MiniPlayer, useLeave } from "@/player_panel";
 import { usePermission } from "@/settings";
 import {
   DotsNineIcon,
@@ -16,6 +18,7 @@ import {
   PenNibIcon,
   SignOutIcon,
   SlidersHorizontalIcon,
+  SpeakerHifiIcon,
   UserCircleIcon,
   UserIcon,
   type Icon,
@@ -86,6 +89,7 @@ export function Sidebar() {
   const library = useCurrentLibrary();
   return (
     <div className="sticky z-10 shrink-0 max-md:bottom-0 md:top-0 md:h-dvh md:py-3">
+      <MiniPlayer />
       <nav
         aria-label="Main"
         className="flex bg-sidebar text-sidebar-foreground max-md:px-1 max-md:pt-1 max-md:pb-[max(0.25rem,env(safe-area-inset-bottom))] md:h-full md:w-[calc(6rem+env(safe-area-inset-left))] md:flex-col md:gap-1 md:overflow-y-auto md:rounded-r-2xl md:py-3 md:pr-2 md:pl-[calc(0.5rem+env(safe-area-inset-left))]"
@@ -93,6 +97,7 @@ export function Sidebar() {
         {library && inLibrary(library).map((place) => <Item key={place.label} {...place} />)}
         <div className="grow max-md:hidden" />
         <div className={library ? "contents max-md:hidden" : "contents"}>
+          <PlayerButton />
           <Item {...libraries} />
           <Menu icon={UserCircleIcon} label="Account" library={library} />
         </div>
@@ -123,6 +128,35 @@ function Item({ icon: Icon, label, link }: Place) {
         </>
       )}
     </Link>
+  );
+}
+
+/** Shows and hides the player. A phone has the `MiniPlayer` for that. */
+function PlayerButton() {
+  const { allowed, open: beside, setOpen } = usePlayer();
+  const small = useSmall();
+  const navigate = useNavigate();
+  const leave = useLeave();
+  const here = useLocation({ select: ({ pathname }) => pathname === "/player" });
+  const open = small ? here : beside;
+  const toggle = () => {
+    if (!small) setOpen(!open);
+    else if (open) leave();
+    else void navigate({ to: "/player" });
+  };
+  if (!allowed) return null;
+  return (
+    <button
+      className={`${itemClass} max-md:hidden`}
+      aria-expanded={open}
+      data-status={open ? "active" : undefined}
+      onClick={toggle}
+    >
+      <span className={iconClass}>
+        <SpeakerHifiIcon className="size-6" weight={open ? "fill" : "regular"} />
+      </span>
+      <span className="group-data-[status=active]:font-medium">Player</span>
+    </button>
   );
 }
 

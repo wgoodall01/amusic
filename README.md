@@ -1,8 +1,8 @@
 # amusic
 
 A music library built around compositions and recordings, not albums. The design of the metadata and
-the queries, with Python prototypes of both, is in [`prototype`](prototype/README.md). The app is
-just starting: so far, it has users and logins, but no music.
+the queries, with Python prototypes of both, is in [`prototype`](prototype/README.md). The app
+shows a library, and plays it on Sonos speakers.
 
 | | |
 |---|---|
@@ -21,6 +21,7 @@ mise install
 make dev                                     # http://localhost:3000, and the API's docs at /api/docs
 make dev MEDIA_DIR=/Volumes/Music/AJGiTunes  # with real music
 make dev HOST=::                             # for other devices on the network too
+make dev HOST=:: SONOS_HOST=192.168.1.20     # to play on speakers, see below
 make lint test e2e                           # e2e is in a headless browser
 make e2e-docker                              # builds the container, and tests that
 ```
@@ -33,7 +34,7 @@ committed. After changing an endpoint, run `make codegen` and commit what change
 One container has everything. It serves plain HTTP on port 8080.
 
 ```sh
-docker run -d --name amusic --restart unless-stopped -p 127.0.0.1:8080:8080 \
+docker run -d --name amusic --restart unless-stopped --network host \
     --user "$(id -u):$(id -g)" \
     -v /srv/amusic:/data/app \
     -v /srv/music:/data/media:ro \
@@ -49,6 +50,20 @@ and arm64.
 - `/data/app` is where the app keeps its data. `--user` has to be someone who can write to it. The
   container won't start without it.
 - `/data/media` holds the music, in any arrangement. It's only read.
+
+### Speakers
+
+The server looks for Sonos speakers when it starts, every 10 minutes, and when somebody presses "Look for
+players". They fetch the music from the server by themselves, so they have to be able to reach it.
+
+`--network host` lets the server find them, and tells it the address to give them. Ports 8080 and 8000 have
+to be free. Without it, use `-p 8080:8080` and set these two:
+
+- `SONOS_HOST`: the IP address of any one speaker, which knows about the others.
+- `MEDIA_URL`: where speakers reach the server, such as `http://192.168.1.10:8080`.
+
+On a Mac, the firewall hides the speakers from the server in development. Set `SONOS_HOST` there too, and
+`HOST=::` so that they can reach it.
 
 Inside, [Caddy](Caddyfile) serves the web app and passes `/api` to the API server. If either of them
 stops, the container does too, and `--restart` starts it again. The container is unhealthy if it can't

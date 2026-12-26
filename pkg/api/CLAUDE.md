@@ -16,6 +16,8 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 | `context.rs` | `Ctx`, which lasts as long as a request: who is asking, and what they may do. |
 | `libraries.rs` | `Libraries`: the library files. The only code that adds, moves or removes one. |
 | `media_file.rs` | Finding a music file on the disk, however its name is spelled there. |
+| `player.rs` | The `MediaPlayer` trait, what a player can say and do, and `Players`, the ones found. |
+| `sonos/` | Sonos speakers, as a `MediaPlayer`. `fake.rs` has pretend ones, for tests. |
 | `model.rs` | A struct for each table, and the ids. |
 | `error.rs` | `Error`, which services and repos return. `api/error.rs` turns it into a status code. |
 | `attr.rs` | The built-in attributes, and how attributes show and sort. |
@@ -112,6 +114,17 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - Every operation has a unique `operation_id`, such as `searchUsers`, which names it in the web client.
 - Take arguments with `Body`, `Params` and `PathId`, not axum's own, so that all errors look the same.
 - List new handlers in `api::router`, and run `make codegen`.
+
+## Players
+
+- A player keeps its own queue, and other apps change it. So store nothing about it: ask.
+- `grouped_to` names the player that leads a group, and is `None` for one that leads or is alone. Only a leader
+  takes commands. Refuse one to a member, and never pass it on: music must not start in a room that nobody chose.
+- Check everything that will be played before touching the player. A replaced queue can't be brought back.
+- Only `sonos/` knows about Sonos. Another kind of player implements `MediaPlayer`, and `Grouping` if it can.
+- `bin/server.rs` starts looking for players, not `App::new`, so tests never touch the network.
+- **Never play on a real speaker, or change one, without asking the person whose it is.** Other people live with
+  them. What we know about Sonos is in [`SONOS_PLAYBACK_DESIGN.md`](../../SONOS_PLAYBACK_DESIGN.md).
 
 ## Build and test
 

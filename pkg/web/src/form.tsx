@@ -19,12 +19,13 @@ export function TextField({ label, ...input }: { label: string } & ComponentProp
 }
 
 /** One choice in a `RadioGroup`. All of the card can be tapped, not only its dot. */
-export function RadioCard({ value, children }: { value: string; children: React.ReactNode }) {
+export function RadioCard(props: { value: string; disabled?: boolean; children: React.ReactNode }) {
+  const { value, disabled, children } = props;
   return (
-    <FieldLabel>
-      <Field orientation="horizontal" className="p-3">
-        <RadioGroupItem value={value} />
-        <span>{children}</span>
+    <FieldLabel className="min-w-0">
+      <Field orientation="horizontal" className="p-3" data-disabled={disabled}>
+        <RadioGroupItem value={value} disabled={disabled} />
+        <span className="min-w-0 flex-1">{children}</span>
       </Field>
     </FieldLabel>
   );

@@ -1,0 +1,340 @@
+import type { Playable, PlayerInfo, PlayOn, StartAt, When } from "@/api_client";
+import {
+  mutationPlay,
+  queryGetPlayerQueue,
+  queryListPlayers,
+} from "@/api_client/@tanstack/react-query.gen";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useLibrary } from "@/music";
+import { usePermission } from "@/settings";
+import { DotsThreeIcon, PlayIcon, QueueIcon, RowsPlusBottomIcon } from "@phosphor-icons/react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createContext, type ReactNode, use, useState, useSyncExternalStore } from "react";
+
+// Which speaker plays the music, how to send it there, and the buttons for that. The panel that
+// controls it is in player_panel.tsx.
+
+type Request = Pick<PlayOn, "library_id" | "what" | "start_at" | "when">;
+
+type Player = {
+  /** False if the user may not play music. Then there's nothing about it in the app. */
+  allowed: boolean;
+  /** Every player, whether it leads a group or not. Undefined until we know. */
+  all?: PlayerInfo[];
+  /** The one that this device controls: always a leader. */
+  chosen?: PlayerInfo;
+  /** When we heard this from the server, by this device's clock. */
+  heardAt: number;
+  choose: (id: string) => void;
+  play: (request: Request) => void;
+  /** Whether it's beside the page, if there's room. */
+  open: boolean;
+  setOpen: (open: boolean) => void;
+};
+
+const Context = createContext<Player | null>(null);
+
+export function usePlayer() {
+  const player = use(Context);
+  if (!player) throw new Error("There's no PlayerProvider");
+  return player;
+}
+
+export const isPlaying = (player?: PlayerInfo) =>
+  player?.status?.state === "playing" || player?.status?.state === "loading";
+
+/** Whether a player is on something live, which has no queue to add to. */
+const isLive = (player?: PlayerInfo) =>
+  isPlaying(player) && player?.status?.source !== "queue" && player?.status?.source !== "nothing";
+
+/** The names of a leader and whoever is grouped to it. */
+export const roomsOf = (leader: PlayerInfo, all: PlayerInfo[]) =>
+  [leader, ...all.filter((other) => other.grouped_to === leader.id)]
+    .map(({ name }) => name)
+    .join(" + ");
+
+/** What a player is doing, in a few words. */
+export function doing({ status }: PlayerInfo) {
+  if (!status) return "Not answering";
+  const { current, source, state } = status;
+  if (source === "tv") return state === "playing" ? "Playing the TV" : "On the TV";
+  if (!current) return "Nothing playing";
+  const title = current.title ?? "something without a name";
+  return isPlaying({ status } as PlayerInfo) ? `Playing ${title}` : `Paused on ${title}`;
+}
+
+/** Whether there's no room for the player beside a page, so that it's a page itself. */
+export const small = () => !wide().matches;
+const wide = () => window.matchMedia("(min-width: 64rem)");
+
+/** The same, and keeps up when the window changes. */
+export const useSmall = () =>
+  useSyncExternalStore((changed) => {
+    const query = wide();
+    query.addEventListener("change", changed);
+    return () => query.removeEventListener("change", changed);
+  }, small);
+
+/** Around every page, so that the music doesn't depend on where we are. */
+export function PlayerProvider({ children }: { children: ReactNode }) {
+  const allowed = usePermission()?.play ?? false;
+  const queryClient = useQueryClient();
+  const [id, setId] = useState(() => localStorage.getItem("player"));
+  const [open, setOpenNow] = useState(() => localStorage.getItem("playerOpen") === "1");
+  const players = useQuery({ ...queryListPlayers(), enabled: allowed, refetchInterval: 2000 });
+  const all = players.data;
+  const found = all?.find((player) => player.id === id);
+  // If it was grouped to another meanwhile, that's the one to control
+  const chosen = found?.grouped_to ? all?.find((player) => player.id === found.grouped_to) : found;
+
+  const [choosing, setChoosing] = useState<Request>();
+  const [replacing, setReplacing] = useState<{ on: PlayerInfo; why: string; request: Request }>();
+  const send = useMutation({
+    ...mutationPlay(),
+    onSettled: () => queryClient.invalidateQueries({ predicate: isAboutPlayers }),
+  });
+
+  function setOpen(open: boolean) {
+    localStorage.setItem("playerOpen", open ? "1" : "0");
+    setOpenNow(open);
+  }
+
+  function choose(id: string) {
+    localStorage.setItem("player", id);
+    setId(id);
+  }
+
+  function start(on: PlayerInfo, body: Request) {
+    send.mutate({ path: { player_id: on.id }, body });
+    if (!small()) setOpen(true);
+  }
+
+  async function playOn(on: PlayerInfo, request: Request) {
+    if ((request.when ?? "now") === "now") {
+      const why = await whyAsk(on);
+      if (why) return setReplacing({ on, why, request });
+    }
+    start(on, request);
+  }
+
+  /** What would be lost, if it's somebody else's. */
+  async function whyAsk(on: PlayerInfo) {
+    if (isLive(on)) return on.status?.source === "tv" ? "It’s playing the TV." : `${doing(on)}.`;
+    const queue = await queryClient
+      .fetchQuery(queryGetPlayerQueue({ path: { player_id: on.id } }))
+      .catch(() => []); // Then playing fails too, and says why
+    const others = queue.filter(({ track }) => !track).length;
+    return (
+      others > 0 && `Its queue has ${others} ${others === 1 ? "track" : "tracks"} from another app.`
+    );
+  }
+
+  const player: Player = {
+    allowed,
+    all,
+    chosen,
+    heardAt: players.dataUpdatedAt,
+    choose,
+    play: (request) => (chosen ? void playOn(chosen, request) : setChoosing(request)),
+    open,
+    setOpen,
+  };
+  const leaders = all?.filter(({ grouped_to }) => !grouped_to) ?? [];
+  return (
+    <Context value={player}>
+      {children}
+      <Dialog open={!!choosing} onOpenChange={(open) => !open && setChoosing(undefined)}>
+        {choosing && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Play on</DialogTitle>
+              {leaders.length === 0 && <DialogDescription>No players found.</DialogDescription>}
+            </DialogHeader>
+            <ul className="divide-y rounded-2xl border">
+              {leaders.map((leader) => (
+                <li key={leader.id}>
+                  <button
+                    disabled={!leader.status}
+                    className="w-full px-4 py-2.5 text-left outline-none hover:bg-muted/50 focus-visible:bg-muted active:bg-muted disabled:opacity-50"
+                    onClick={() => {
+                      choose(leader.id);
+                      setChoosing(undefined);
+                      void playOn(leader, choosing);
+                    }}
+                  >
+                    <PlayerSummary leader={leader} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </DialogContent>
+        )}
+      </Dialog>
+      <AlertDialog open={!!replacing} onOpenChange={(open) => !open && setReplacing(undefined)}>
+        {replacing && (
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Interrupt {roomsOf(replacing.on, all ?? [])}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {replacing.why} Playing this replaces it.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  start(replacing.on, replacing.request);
+                  setReplacing(undefined);
+                }}
+              >
+                Play
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        )}
+      </AlertDialog>
+      <AlertDialog open={send.isError} onOpenChange={(open) => !open && send.reset()}>
+        {send.isError && (
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Couldn’t play this</AlertDialogTitle>
+              <AlertDialogDescription>
+                {send.error.error ?? "The server can't be reached."}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Close</AlertDialogCancel>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        )}
+      </AlertDialog>
+    </Context>
+  );
+}
+
+/** Whether a query is about players, and not about a library. */
+export const isAboutPlayers = ({ queryKey }: { queryKey: readonly unknown[] }) => {
+  const id = (queryKey[0] as { _id?: string } | undefined)?._id;
+  return id === "listPlayers" || id === "getPlayerQueue";
+};
+
+export function PlayerSummary({ leader }: { leader: PlayerInfo }) {
+  const { all } = usePlayer();
+  return (
+    <span className="block min-w-0">
+      <span className="block font-medium">{roomsOf(leader, all ?? [])}</span>
+      <span className="block truncate text-sm font-normal text-muted-foreground">
+        {doing(leader)}
+      </span>
+    </span>
+  );
+}
+
+/** What a button plays. `from` is where it starts in that, which only matters when it's played now. */
+export type ToPlay = { what: Playable; from?: StartAt };
+
+/** Whether this track, in this library, is what's on now. */
+export function useIsOn() {
+  const { library_id } = useLibrary();
+  const { chosen } = usePlayer();
+  const on = chosen?.status?.current?.track;
+  return (track_id: string) =>
+    on?.library_id === library_id && on.id === track_id
+      ? { playing: isPlaying(chosen) }
+      : undefined;
+}
+
+/** Plays something from this library. Undefined if the user may not. */
+export function usePlay() {
+  const { library_id } = useLibrary();
+  const { allowed, play } = usePlayer();
+  if (!allowed) return undefined;
+  return ({ what, from }: ToPlay, when: When = "now") =>
+    play({ library_id, what, when, start_at: when === "now" ? from : undefined });
+}
+
+/** For the heading of a page: plays all of what it's about. */
+export function PlayAll({ what }: ToPlay) {
+  const play = usePlay();
+  if (!play) return null;
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      <Button size="lg" onClick={() => play({ what })}>
+        <PlayIcon weight="fill" data-icon="inline-start" /> Play
+      </Button>
+      <MoreMenu name="playing this">
+        <AddItems what={what} />
+      </MoreMenu>
+    </div>
+  );
+}
+
+/** The three dots at the end of a line. */
+export function MoreMenu({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={<Button variant="ghost" size="icon-lg" aria-label={`More about ${name}`} />}
+      >
+        <DotsThreeIcon weight="bold" className="size-6" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** For a `MoreMenu`. `add` is what the last two add to the queue, if that's less than `Play` plays. */
+export function PlayItems({ add, ...now }: ToPlay & { add?: Playable }) {
+  const play = usePlay();
+  if (!play) return null;
+  return (
+    <>
+      <DropdownMenuItem onClick={() => play(now)}>
+        <PlayIcon /> Play
+      </DropdownMenuItem>
+      <AddItems what={add ?? now.what} />
+    </>
+  );
+}
+
+export function AddItems({ what }: { what: Playable }) {
+  const play = usePlay();
+  const { chosen } = usePlayer();
+  if (!play) return null;
+  const live = isLive(chosen);
+  return (
+    <>
+      <DropdownMenuItem disabled={live} onClick={() => play({ what }, "next")}>
+        <QueueIcon /> Play next
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={live} onClick={() => play({ what }, "last")}>
+        <RowsPlusBottomIcon /> Play last
+      </DropdownMenuItem>
+    </>
+  );
+}

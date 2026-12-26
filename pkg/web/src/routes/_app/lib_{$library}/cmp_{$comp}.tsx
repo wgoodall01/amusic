@@ -3,6 +3,7 @@ import { Problem } from "@/form";
 import { kinds } from "@/kind";
 import { Facts, Path, Section, useLibrary } from "@/music";
 import { Page } from "@/page";
+import { PlayAll } from "@/player";
 import { Parts, RecChoice, useChosenRec } from "@/parts";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -26,12 +27,13 @@ function CompPage() {
       kind={comp.path.length > 0 ? kinds.part : kinds.work}
       title={comp.name}
       within={comp.path.length > 0 && <Path path={comp.path} rec={rec?.id} />}
+      actions={rec && <PlayAll what={{ kind: "comp", comp_id: comp.id, rec_id: rec.id }} />}
     >
       {comp.notes && <p>{comp.notes}</p>}
       <Facts taggings={[...comp.taggings, ...comp.inherited]} />
       {rec && (
         <Section title="Recordings">
-          <RecChoice recs={comp.recs} chosen={rec} />
+          <RecChoice comp={comp.id} recs={comp.recs} chosen={rec} />
         </Section>
       )}
       {(rec || comp.parts.length > 0) && (

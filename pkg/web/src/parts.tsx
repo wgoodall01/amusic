@@ -1,19 +1,14 @@
 import type { CompRec, CompTrack, Part } from "@/api_client";
 import { isExternal, useAttrs, Value } from "@/attrs";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { RadioCard } from "@/form";
-import { kinds } from "@/kind";
 import { duration, TagBadge, useLinkTo } from "@/music";
-import { ArrowSquareOutIcon, DotsThreeIcon } from "@phosphor-icons/react";
+import { AddItems, MoreMenu, PlayItems, type ToPlay } from "@/player";
+import { TrackButton } from "@/track";
+import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { createContext, use, type ReactNode } from "react";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -30,7 +25,8 @@ export function useChosenRec(recs: CompRec[]) {
 }
 
 /** Chooses one of a work's recordings, for `useChosenRec`. */
-export function RecChoice({ recs, chosen }: { recs: CompRec[]; chosen: CompRec }) {
+export function RecChoice(props: { comp: string; recs: CompRec[]; chosen: CompRec }) {
+  const { comp, recs, chosen } = props;
   const navigate = useNavigate();
   return (
     <RadioGroup
@@ -51,7 +47,10 @@ export function RecChoice({ recs, chosen }: { recs: CompRec[]; chosen: CompRec }
             </span>
           </RadioCard>
           <div className="absolute top-1/2 right-1 -translate-y-1/2">
-            <OpenMenu id={rec.id} name={rec.name} />
+            <MoreMenu name={rec.name}>
+              <AddItems what={{ kind: "comp", comp_id: comp, rec_id: rec.id }} />
+              <OpenItem id={rec.id} />
+            </MoreMenu>
           </div>
         </div>
       ))}
@@ -69,21 +68,29 @@ export function Parts({ id, parts, rec }: { id: string; parts: Part[]; rec?: Com
   // Without a recording, there's nothing to compare with
   const has = rec === undefined || whole.length > 0;
   return (
-    <ul aria-label={parts.length > 0 ? "Parts" : "Tracks"} className="divide-y rounded-2xl border">
-      {whole.map((track) => (
-        <li key={track.id} className="px-4 py-2">
-          <TrackLine track={track} />
-        </li>
-      ))}
-      {parts.map((part, n) => (
-        <li key={part.id} className="py-1 pr-1 pl-4">
-          <PartLine part={part} before={n + 1} missing={!has && !isIn(part, tracks)} rec={rec} />
-          <Below part={part} rec={rec} tracks={tracks} has={has} />
-        </li>
-      ))}
-    </ul>
+    <Whole value={rec && { kind: "comp", comp_id: id, rec_id: rec.id }}>
+      <ul
+        aria-label={parts.length > 0 ? "Parts" : "Tracks"}
+        className="divide-y rounded-2xl border"
+      >
+        {whole.map((track) => (
+          <li key={track.id} className="px-4 py-2">
+            <TrackLine track={track} />
+          </li>
+        ))}
+        {parts.map((part, n) => (
+          <li key={part.id} className="py-1 pr-1 pl-4">
+            <PartLine part={part} before={n + 1} missing={!has && !isIn(part, tracks)} rec={rec} />
+            <Below part={part} rec={rec} tracks={tracks} has={has} />
+          </li>
+        ))}
+      </ul>
+    </Whole>
   );
 }
+
+/** What the page is about, in the chosen recording. All of it goes in the queue, wherever we start. */
+const Whole = createContext<ToPlay["what"] | undefined>(undefined);
 
 const isIn = (part: Part, tracks: Map<string, CompTrack[]>): boolean =>
   tracks.has(part.id) || part.parts.some((below) => isIn(below, tracks));
@@ -102,7 +109,7 @@ function Below(props: {
   return (
     <ul className="ml-2.25">
       {own.map((track) => (
-        <Branch key={track.id} className="before:h-4">
+        <Branch key={track.id} className="before:h-5">
           <TrackLine track={track} />
         </Branch>
       ))}
@@ -129,18 +136,14 @@ function Branch({ className, children }: { className: string; children: ReactNod
 }
 
 function TrackLine({ track }: { track: CompTrack }) {
-  return (
-    <div className="flex items-start gap-2 py-1.5 pr-3 text-sm" data-testid="track">
-      <kinds.track.icon className="mt-0.5 size-4 shrink-0 text-primary" />
-      <span className="min-w-0 flex-1">{track.title}</span>
-      <span className="text-muted-foreground tabular-nums">{duration(track.duration_ms)}</span>
-    </div>
-  );
+  const what = use(Whole);
+  return <TrackButton track={track} what={what} />;
 }
 
 function PartLine(props: { part: Part; before?: number; missing: boolean; rec?: CompRec }) {
   const { part, before, missing, rec } = props;
   const attrs = useAttrs();
+  const whole = use(Whole);
   const order = [...attrs.keys(), null];
   const differs = part.taggings
     .map((tagging) => ({ ...tagging, attr: attrs.get(tagging.attr ?? ""), slug: tagging.attr }))
@@ -165,26 +168,26 @@ function PartLine(props: { part: Part; before?: number; missing: boolean; rec?: 
           </span>
         ))}
       </div>
-      <OpenMenu id={part.id} name={part.name} rec={rec?.id} />
+      <MoreMenu name={part.name}>
+        {whole && rec && !missing && (
+          <PlayItems
+            what={whole}
+            from={part.id}
+            add={{ kind: "comp", comp_id: part.id, rec_id: rec.id }}
+          />
+        )}
+        <OpenItem id={part.id} rec={rec?.id} />
+      </MoreMenu>
     </div>
   );
 }
 
 /** With `rec`, that recording is chosen there. */
-function OpenMenu({ id, name, rec }: { id: string; name: string; rec?: string }) {
+function OpenItem({ id, rec }: { id: string; rec?: string }) {
   const linkTo = useLinkTo();
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon-lg" aria-label={`More about ${name}`} />}
-      >
-        <DotsThreeIcon weight="bold" className="size-6" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem render={<Link {...linkTo(id)} state={{ rec }} />}>
-          <ArrowSquareOutIcon /> Open
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <DropdownMenuItem render={<Link {...linkTo(id)} state={{ rec }} />}>
+      <ArrowSquareOutIcon /> Open
+    </DropdownMenuItem>
   );
 }

@@ -2,8 +2,10 @@ import type { RecDetail, TrackInfo } from "@/api_client";
 import { queryGetRec } from "@/api_client/@tanstack/react-query.gen";
 import { Problem } from "@/form";
 import { kinds } from "@/kind";
-import { duration, Fact, Facts, Path, Row, Rows, Section, useLibrary, useLinkTo } from "@/music";
+import { duration, Fact, Facts, Path, Rows, Section, useLibrary, useLinkTo } from "@/music";
 import { Page } from "@/page";
+import { PlayAll } from "@/player";
+import { TrackButton } from "@/track";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 
@@ -27,6 +29,7 @@ function RecPage() {
       within={rec.comps.map((comp) => (
         <Path key={comp.id} path={[...comp.path, comp]} rec={rec.id} />
       ))}
+      actions={<PlayAll what={{ kind: "rec", rec_id: rec.id }} />}
     >
       {rec.notes && <p>{rec.notes}</p>}
       <Facts taggings={rec.taggings}>
@@ -65,11 +68,13 @@ function Track({ track, n, rec }: { track: TrackInfo; n: number; rec: RecDetail 
     return (rest.length > 0 ? rest : path.slice(-1)).map(({ name }) => name).join(" › ");
   });
   return (
-    <Row
-      before={n}
-      title={track.title}
-      detail={names.join(" / ")}
-      after={duration(track.duration_ms)}
-    />
+    <li className="py-1 pr-1 pl-4">
+      <TrackButton
+        track={track}
+        what={{ kind: "rec", rec_id: rec.id }}
+        before={n}
+        detail={names.join(" / ")}
+      />
+    </li>
   );
 }

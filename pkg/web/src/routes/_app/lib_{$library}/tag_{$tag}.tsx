@@ -15,6 +15,7 @@ import {
   useLibrary,
 } from "@/music";
 import { Page } from "@/page";
+import { MoreMenu, PlayAll, PlayItems, usePlayer } from "@/player";
 import { Results, usePages } from "@/search";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -31,8 +32,13 @@ function TagPage() {
         <Problem error={error} />
       </main>
     );
+  const composed = tag.uses.some(({ on, attr }) => on === "comp" && attr === "composer");
   return (
-    <Page kind={tagKind(tag.kind)} title={tag.name}>
+    <Page
+      kind={tagKind(tag.kind)}
+      title={tag.name}
+      actions={composed && <PlayAll what={{ kind: "composer", tag_id }} />}
+    >
       {tag.notes && <p>{tag.notes}</p>}
       <Facts taggings={tag.taggings}>
         {tag.implies.length > 0 && (
@@ -75,6 +81,7 @@ function Use({ use, tag_id }: { use: TagUse; tag_id: string }) {
 type ListProps = { library_id: string; query: { tag_id: string; attr: string; limit: number } };
 
 function Comps({ library_id, query }: ListProps) {
+  const { allowed } = usePlayer();
   const comps = usePages(["comps", library_id, query], (page, signal) =>
     searchComps({ path: { library_id }, query: { ...query, ...page }, signal, throwOnError: true })
   );
@@ -83,7 +90,23 @@ function Comps({ library_id, query }: ListProps) {
       {(all) => (
         <Rows>
           {all.map((comp) => (
-            <CompRow key={comp.id} comp={comp} by={query.tag_id} />
+            <CompRow
+              key={comp.id}
+              comp={comp}
+              by={query.tag_id}
+              menu={
+                allowed &&
+                query.attr === "composer" && (
+                  <MoreMenu name={comp.name}>
+                    <PlayItems
+                      what={{ kind: "composer", tag_id: query.tag_id }}
+                      from={comp.id}
+                      add={{ kind: "comp", comp_id: comp.id }}
+                    />
+                  </MoreMenu>
+                )
+              }
+            />
           ))}
         </Rows>
       )}

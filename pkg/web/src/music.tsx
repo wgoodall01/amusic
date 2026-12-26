@@ -18,27 +18,31 @@ export function useLibrary() {
   return { library_id: `lib_${library}` };
 }
 
-/** Links to the page of something in this library, by its id. Ids are never nested in an address. */
+/** Links to the page of something in this library, by its id. */
 export function useLinkTo() {
-  const { library } = useParams({ from: "/_app/lib_{$library}" });
-  return (id: string): LinkProps => {
-    const [kind, rest = ""] = id.split("_");
-    switch (kind) {
-      case "cmp":
-        return linkOptions({ to: "/lib_{$library}/cmp_{$comp}", params: { library, comp: rest } });
-      case "rec":
-        return linkOptions({ to: "/lib_{$library}/rec_{$rec}", params: { library, rec: rest } });
-      case "rel":
-        return linkOptions({
-          to: "/lib_{$library}/rel_{$release}",
-          params: { library, release: rest },
-        });
-      case "tag":
-        return linkOptions({ to: "/lib_{$library}/tag_{$tag}", params: { library, tag: rest } });
-      default:
-        throw new Error(`${id} has no page`);
-    }
-  };
+  const { library_id } = useLibrary();
+  return (id: string) => pageOf(library_id, id);
+}
+
+/** Links to the page of something in any library. Ids are never nested in an address. */
+export function pageOf(library_id: string, id: string): LinkProps {
+  const library = library_id.replace(/^lib_/, "");
+  const [kind, rest = ""] = id.split("_");
+  switch (kind) {
+    case "cmp":
+      return linkOptions({ to: "/lib_{$library}/cmp_{$comp}", params: { library, comp: rest } });
+    case "rec":
+      return linkOptions({ to: "/lib_{$library}/rec_{$rec}", params: { library, rec: rest } });
+    case "rel":
+      return linkOptions({
+        to: "/lib_{$library}/rel_{$release}",
+        params: { library, release: rest },
+      });
+    case "tag":
+      return linkOptions({ to: "/lib_{$library}/tag_{$tag}", params: { library, tag: rest } });
+    default:
+      throw new Error(`${id} has no page`);
+  }
 }
 
 export function Rows({ children, label }: { children: ReactNode; label?: string }) {
@@ -56,6 +60,8 @@ export function Row(props: {
   title: ReactNode;
   detail?: ReactNode;
   after?: ReactNode;
+  /** A `MoreMenu`. It can't be in the link. */
+  menu?: ReactNode;
 }) {
   const linkTo = useLinkTo();
   const line = "flex min-h-14 items-center gap-4 px-4 py-2.5";
@@ -76,17 +82,18 @@ export function Row(props: {
     </>
   );
   return (
-    <li>
+    <li className="flex items-center">
       {props.to ? (
         <Link
           {...linkTo(props.to)}
-          className={`${line} outline-none hover:bg-muted/50 focus-visible:bg-muted active:bg-muted`}
+          className={`${line} min-w-0 flex-1 outline-none hover:bg-muted/50 focus-visible:bg-muted active:bg-muted`}
         >
           {content}
         </Link>
       ) : (
-        <div className={line}>{content}</div>
+        <div className={`${line} min-w-0 flex-1`}>{content}</div>
       )}
+      {props.menu && <div className="pr-1">{props.menu}</div>}
     </li>
   );
 }
@@ -95,13 +102,17 @@ const names = (all: { name: string }[], separator: string) =>
   all.map(({ name }) => name).join(separator);
 
 /** Doesn't say again that it has the tag with the id `by`, on that tag's page. */
-export function CompRow({ comp, by }: { comp: CompInfo; by?: string }) {
+export function CompRow(props: { comp: CompInfo; by?: string; menu?: ReactNode }) {
+  const { comp, by, menu } = props;
   const listed = useListed();
   const detail = [...listed([...comp.taggings, ...comp.inherited], by), names(comp.path, " › ")];
-  return <Row to={comp.id} title={comp.name} detail={detail.filter(Boolean).join(" · ")} />;
+  return (
+    <Row to={comp.id} title={comp.name} detail={detail.filter(Boolean).join(" · ")} menu={menu} />
+  );
 }
 
-export function RecRow({ rec, before, by }: { rec: RecInfo; before?: ReactNode; by?: string }) {
+export function RecRow(props: { rec: RecInfo; before?: ReactNode; by?: string; menu?: ReactNode }) {
+  const { rec, before, by, menu } = props;
   const listed = useListed();
   const comps = rec.comps.map((comp) => names([...comp.path, comp], " › ")).join(", ");
   // Its name often has the year already
@@ -113,6 +124,7 @@ export function RecRow({ rec, before, by }: { rec: RecInfo; before?: ReactNode; 
       title={comps || rec.name}
       detail={[...(comps ? [rec.name] : []), ...more].join(" · ")}
       after={duration(rec.duration_ms)}
+      menu={menu}
     />
   );
 }

@@ -20,6 +20,9 @@ static files. There is no server rendering and no server code, so don't use TanS
 | `src/attrs.tsx`                   | The library's attributes, and how to show their values.               |
 | `src/music.tsx`                   | Rows, badges, facts and links for what's in a library.                |
 | `src/parts.tsx`                   | A work's recordings, and its parts with the tracks of the chosen one. |
+| `src/player.tsx`                  | `usePlayer`, playing something, and the Play buttons and menus.       |
+| `src/player_panel.tsx`            | The player: what's on, its controls and queue, and the bar on phones. |
+| `src/track.tsx`                   | A track that plays when it's tapped.                                  |
 | `src/kind.ts`                     | The kinds of things in a library, with their names and icons.         |
 | `src/search.tsx`                  | `SearchBox`, and `usePages` and `Results` for lists with pages.       |
 | `src/form.tsx`                    | Form fields and error messages.                                       |
@@ -68,6 +71,10 @@ static files. There is no server rendering and no server code, so don't use TanS
   to leave room for `env(safe-area-inset-*)`.
 - A page about one thing says what it is under its name: give `Page` a `kind`. A kind always has the same
   icon, from `src/kind.ts`. Order: its name, what it is, what it's part of.
+- The player is down the right of every page, with a divider to resize it. Below `lg` there's no room, so it's
+  a page itself, at `/player`. The window scrolls the page, and the player scrolls by itself.
+- What a play button queues depends on the page: all of the work, recording, release or composer that it's
+  about, from what was tapped. "Play next" and "Play last" add only the thing itself.
 - Don't depend on hovering.
 - `font-heading` is Ysabeau, which only has the weight 400. Everything else is IBM Plex Sans. Both come
   from npm.
@@ -107,4 +114,5 @@ make e2e        # the browser tests
   project runs first and creates the user in `e2e/user.ts`, and `logIn(page)` logs in as them.
 - The same tests run against the container, so don't depend on the development server.
 - Find things by label, role or `data-testid`.
+- The tests' server never looks for speakers. `e2e/player.spec.ts` answers for it.
 - There are no unit tests. Test what a person would see.
