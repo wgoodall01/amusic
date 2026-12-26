@@ -315,11 +315,11 @@ test("a phone has a bar along the bottom", async ({ page }) => {
   await expect(page.getByRole("menuitem")).toHaveText([
     "Libraries",
     "Profile",
-    "Library Settings",
-    "Server Settings",
+    "Library Setup",
+    "Settings",
     "Log out",
   ]);
-  await page.getByRole("menuitem", { name: "Server Settings" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
   await expect(page).toHaveURL("/settings/user");
   await expect(nav.getByRole("link")).toHaveText(["Composers", "Works", "Releases", "Tags"]);
 });

@@ -150,13 +150,13 @@ function Menu(props: { icon: Icon; label: string; library?: string; places?: Pla
   if (admin && library)
     all.push({
       icon: SlidersHorizontalIcon,
-      label: "Library Settings",
+      label: "Library Setup",
       link: linkOptions({ to: "/lib_{$library}/settings", params: { library } }),
     });
   if (admin)
     all.push({
       icon: GearIcon,
-      label: "Server Settings",
+      label: "Settings",
       link: linkOptions({ to: "/settings" }),
     });
   return (

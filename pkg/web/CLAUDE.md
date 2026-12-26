@@ -10,8 +10,8 @@ static files. There is no server rendering and no server code, so don't use TanS
 | `src/routes/`                     | The pages. The file name is the address.                              |
 | `src/routes/_app/`                | Pages that need a login. `_app.tsx` sends everyone else to `/login`.  |
 | `src/routes/_app/lib_{$library}/` | Pages in a library, whose id is `lib_` and the param.                 |
-| `src/routes/_app/settings/`       | The tabs in Server Settings. `settings_/` has pages without the tabs. |
-| `src/routes/_app/lib_*/settings/` | The tabs in Library Settings.                                         |
+| `src/routes/_app/settings/`       | The tabs in Settings. `settings_/` has pages without the tabs.        |
+| `src/routes/_app/lib_*/settings/` | The tabs in Library Setup.                                            |
 | `src/routes/reset.tsx`            | Where an invitation or a password reset link leads.                   |
 | `src/users.tsx`                   | The dialogs for managing users.                                       |
 | `src/sessions.tsx`                | The list of someone's sessions, for admins and for Profile.           |

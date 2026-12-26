@@ -14,7 +14,7 @@ export const Route = createFileRoute("/_app/settings")({ component: ServerSettin
 function ServerSettings() {
   return (
     <Settings
-      title="Server Settings"
+      title="Settings"
       tabs={
         <>
           <Tab link={linkOptions({ to: "/settings/user" })}>Users</Tab>

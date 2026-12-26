@@ -3,7 +3,7 @@ import { account, fillIn, logIn } from "./user";
 
 async function openSettings(page: Page) {
   await logIn(page);
-  await account(page, "Server Settings");
+  await account(page, "Settings");
   await expect(page).toHaveURL("/settings/user");
 }
 

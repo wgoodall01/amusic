@@ -20,7 +20,7 @@ test("logging in returns to the page that needed it", async ({ page }) => {
   await expect(page).toHaveURL("/login?returnTo=%2Fsettings%2Fserver%3Fa%3D1%23b");
   await fillIn(page);
   await expect(page).toHaveURL("/settings/server?a=1#b");
-  await expect(page.getByRole("heading", { name: "Server Settings" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 });
 
 test("logging in never leads to another site", async ({ page, baseURL }) => {

@@ -74,7 +74,7 @@ test("a library has pages of its own", async ({ page }) => {
   // No other page leaves the library, even after a refresh
   for (const [name, url] of [
     ["Profile", "/profile"],
-    ["Server Settings", "/settings/user"],
+    ["Settings", "/settings/user"],
   ] as const) {
     await account(page, name);
     await expect(page).toHaveURL(url);
@@ -108,9 +108,9 @@ test("a library has settings of its own", async ({ page }) => {
   await logIn(page);
   await create(page, "Chamber");
   await page.getByRole("link", { name: "Chamber" }).click();
-  await account(page, "Library Settings");
+  await account(page, "Library Setup");
   await expect(page).toHaveURL(/\/lib_[0-9a-z]{26}\/settings\/general$/);
-  await expect(page.getByRole("heading", { name: "Library Settings" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Library Setup" })).toBeVisible();
 
   const name = page.getByLabel("Name", { exact: true });
   await expect(name).toHaveValue("Chamber");
@@ -125,7 +125,7 @@ test("a library has settings of its own", async ({ page }) => {
   await expect(item(page, "Chamber Music (fork)")).toBeVisible();
 
   await page.getByRole("link", { name: "Chamber Music", exact: true }).click();
-  await account(page, "Library Settings");
+  await account(page, "Library Setup");
   await page.getByRole("button", { name: "Replace with…" }).click();
   await page.getByRole("radio", { name: "Chamber Music (fork)" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Replace" }).click();

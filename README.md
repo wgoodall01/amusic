@@ -125,7 +125,7 @@ An admin invites someone, or resets their password, by choosing a password or by
 `/reset?code=...`. The server sends no email, so the admin passes the link on. It works once, for 48 hours
 (`password_reset.expiry_ms`), and making another one cancels it.
 
-The settings are in the `config` table, and under Server Settings → ... → Advanced Configuration. If a value in
+The settings are in the `config` table, and under Settings → ... → Advanced Configuration. If a value in
 the table is invalid, the server logs an error and uses the default.
 
 API keys and session tokens are in `amusic.db` as they are, not hashed, so keep that file private.

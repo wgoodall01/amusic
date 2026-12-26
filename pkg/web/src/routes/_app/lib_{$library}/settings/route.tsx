@@ -9,7 +9,7 @@ function LibrarySettings() {
   const params = Route.useParams();
   return (
     <Settings
-      title="Library Settings"
+      title="Library Setup"
       tabs={
         <Tab link={linkOptions({ to: "/lib_{$library}/settings/general", params })}>General</Tab>
       }
