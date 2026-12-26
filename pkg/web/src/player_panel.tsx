@@ -24,13 +24,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   DropdownMenuItem,
   DropdownMenuSub,
@@ -409,31 +403,24 @@ function Group({ on }: { on: LivePlayer }) {
   const small = useSmall();
   const able = all?.filter(({ can_group }) => can_group) ?? [];
   if (!on.can_group || able.length < 2) return null;
-  const button = (
-    <Button variant="ghost" size="icon-lg" aria-label="Group">
-      <SpeakerGroupIcon className="size-7" />
-    </Button>
-  );
-  if (small)
-    return (
-      <Dialog>
-        <DialogTrigger render={button} />
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Group Players</DialogTitle>
-          </DialogHeader>
-          <Members on={on} able={able} />
-        </DialogContent>
-      </Dialog>
-    );
+  const [Root, Trigger, Content, Title] = small
+    ? [Dialog, DialogTrigger, DialogContent, DialogTitle]
+    : [Popover, PopoverTrigger, PopoverContent, PopoverTitle];
+  const place = small ? {} : ({ side: "left", align: "start", sideOffset: 0 } as const);
   return (
-    <Popover>
-      <PopoverTrigger render={button} />
-      <PopoverContent side="left" align="start" sideOffset={0}>
-        <PopoverTitle className="font-sans">Group Players</PopoverTitle>
+    <Root>
+      <Trigger
+        render={
+          <Button variant="ghost" size="icon-lg" aria-label="Group">
+            <SpeakerGroupIcon className="size-7" />
+          </Button>
+        }
+      />
+      <Content {...place}>
+        <Title className="font-sans text-base font-medium">Group Players</Title>
         <Members on={on} able={able} />
-      </PopoverContent>
-    </Popover>
+      </Content>
+    </Root>
   );
 }
 
