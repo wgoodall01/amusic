@@ -409,14 +409,13 @@ function Group({ on }: { on: LivePlayer }) {
       <SpeakerGroupIcon className="size-7" />
     </Button>
   );
-  const title = `Play along with ${on.name}`;
   if (small)
     return (
       <Dialog>
         <DialogTrigger render={button} />
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
+            <DialogTitle>Group Players</DialogTitle>
           </DialogHeader>
           <Others on={on} others={others} />
         </DialogContent>
@@ -426,7 +425,7 @@ function Group({ on }: { on: LivePlayer }) {
     <Popover>
       <PopoverTrigger render={button} />
       <PopoverContent side="left" align="start" sideOffset={0}>
-        <PopoverTitle className="font-sans">{title}</PopoverTitle>
+        <PopoverTitle className="font-sans">Group Players</PopoverTitle>
         <Others on={on} others={others} />
       </PopoverContent>
     </Popover>

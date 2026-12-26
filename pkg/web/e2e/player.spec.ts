@@ -248,7 +248,7 @@ test("the panel controls the speaker and its group", async ({ page }) => {
   told.length = 0;
   const button = panel(page).getByRole("button", { name: "Group", exact: true });
   await button.click();
-  const popover = page.getByRole("dialog", { name: "Play along with Den" });
+  const popover = page.getByRole("dialog", { name: "Group Players" });
   await expect
     .poll(async () => {
       const [box, by] = [(await popover.boundingBox())!, (await button.boundingBox())!];
