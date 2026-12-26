@@ -796,12 +796,12 @@ export type Related = {
      */
     composers: Array<Tag>;
     /**
-     * For a work, the recordings of any of it, with the longest first. For a recording, what it's
-     * directly part of.
+     * For a work, the recordings of any of it, with the longest first. Empty for a
+     * recording.
      */
     recs: Array<RelatedRec>;
     /**
-     * For a recording, the whole works that it plays any of, in order. For a work part, its whole work.
+     * For a recording, the whole works that it plays any of, in order. Empty for a work.
      */
     works: Array<RelatedWork>;
 };
@@ -818,7 +818,10 @@ export type RelatedRec = {
 export type RelatedWork = {
     id: WorkId;
     name: string;
-    rec_id: null | RecId;
+    /**
+     * The one of the work's `recs` that this is, or that's in this.
+     */
+    rec_id: RecId;
 };
 
 export type ReplaceLibrary = {

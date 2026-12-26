@@ -1,16 +1,10 @@
 import type { AttrInfo, WorkRef, RecRef, Tag, Tagging } from "@/api_client";
 import { isExternal, urlOf, useAttrs, Value } from "@/attrs";
-import { ArrowSquareOutIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { Badge } from "@/components/ui/badge";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
+import { kinds } from "@/kind";
 import { Link, linkOptions, useParams, type LinkProps } from "@tanstack/react-router";
-import { Children, Fragment, type ReactNode } from "react";
+import { Children, type ReactNode } from "react";
 
 /** The library that we're in. */
 export function useLibrary() {
@@ -106,28 +100,44 @@ export function TagBadge({ tag, children }: { tag: Tag; children?: ReactNode }) 
   );
 }
 
-/** What something is part of, from the whole work down. With `rec`, that recording is chosen there. */
-export function Path({ path, rec }: { path: (WorkRef | RecRef)[]; rec?: string }) {
+/** For the line under a title. "in" is only for what has this as a part, and is of the same kind, from the
+ * top down. "of" is only for what this is a recording of. With `rec`, that recording is chosen on a
+ * work's page. */
+export function Relations(props: {
+  in?: (WorkRef | RecRef)[];
+  of?: (WorkRef | RecRef)[];
+  rec?: string;
+}) {
   const linkTo = useLinkTo();
-  return (
-    <Breadcrumb>
-      <BreadcrumbList>
-        {path.map((work, n) => (
-          <Fragment key={work.id}>
-            {n > 0 && <BreadcrumbSeparator />}
-            <BreadcrumbItem>
-              <BreadcrumbLink
-                className="py-1"
-                render={<Link {...linkTo(work.id)} state={{ rec }} />}
+  const all = (["of", "in"] as const).flatMap((word) => {
+    const path = props[word] ?? [];
+    return path.length > 0 ? [{ word, path }] : [];
+  });
+  if (all.length === 0) return null;
+  return all.map(({ word, path }, n) => {
+    const { icon: Icon } = path[0]!.id.startsWith("wrk_") ? kinds.work : kinds.rec;
+    return (
+      <div key={word} className="flex items-center gap-1.5">
+        {word}
+        <ol aria-label={word} className="flex items-center gap-1">
+          <Icon className="size-4" />
+          {path.map((to, depth) => (
+            <li key={to.id} className="flex items-center gap-1">
+              {depth > 0 && <CaretRightIcon className="size-3" />}
+              <Link
+                {...linkTo(to.id)}
+                state={{ rec: props.rec }}
+                className="py-1 hover:text-foreground"
               >
-                {work.name}
-              </BreadcrumbLink>
-            </BreadcrumbItem>
-          </Fragment>
-        ))}
-      </BreadcrumbList>
-    </Breadcrumb>
-  );
+                {to.name}
+              </Link>
+              {depth === path.length - 1 && n < all.length - 1 && <span className="-ml-1">,</span>}
+            </li>
+          ))}
+        </ol>
+      </div>
+    );
+  });
 }
 
 export function Section(props: { title: string; count?: number; children: ReactNode }) {

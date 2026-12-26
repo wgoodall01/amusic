@@ -425,18 +425,16 @@ export function usePlay() {
     play({ library_id, what, when, shuffle, start_at: when === "now" ? from : undefined });
 }
 
-/** For the heading of a page: plays all of what it's about. `whole` is for `GoTo`. */
-export function PlayAll({ what, whole }: ToPlay & { whole?: boolean }) {
+/** For the heading of a page: plays all of what it's about. */
+export function PlayAll({ what }: ToPlay) {
   const play = usePlay();
   if (!play) return null;
   return (
     <div className="flex shrink-0 items-center gap-1">
       <MoreMenu name="playing this">
         <AddItems what={what} />
-        {what.kind === "work" && (
-          <GoTo id={what.work_id} whole={whole} rec={what.rec_id ?? undefined} />
-        )}
-        {what.kind === "rec" && <GoTo id={what.rec_id} whole={whole} />}
+        {what.kind === "work" && <GoTo id={what.work_id} rec={what.rec_id ?? undefined} />}
+        {what.kind === "rec" && <GoTo id={what.rec_id} />}
       </MoreMenu>
       <ButtonGroup>
         <Button size="lg" onClick={() => play({ what })}>

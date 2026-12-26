@@ -78,7 +78,10 @@ static files. There is no server rendering and no server code, so don't use TanS
 - On a phone (narrower than `md`), the sidebar is a bar along the bottom. Anything at the edge of the screen has
   to leave room for `env(safe-area-inset-*)`.
 - A page about one thing says what it is under its name: give `Page` a `kind`. A kind always has the same
-  icon, from `src/kind.ts`. Order: its name, what it is, what it's part of.
+  icon, from `src/kind.ts`. Under the name is a single line, never
+  more: "Track · of Eleanor Rigby, in Revolver". If there's no room, it scrolls sideways.
+- _In_ means "this is my parent, of the same type", with the whole path: "Work part · in Die Walküre › Akt I".
+  _Of_ strictly means "this is a recording of that". Never use either for anything else. `Relations` writes them.
 - This Device is a player in the browser, that the server doesn't know about. It needs only `read`, always plays
   `transcode.ogg`, and keeps its queue in the tab. It has two audio elements, so that the next track is ready
   when one ends. Safari only lets an element play by itself after one tap has started it, which `unlock` is for:
@@ -89,8 +92,9 @@ static files. There is no server rendering and no server code, so don't use TanS
 - What a play button queues depends on the page: all of the work, recording or composer that it's
   about, from what was tapped. "Play next" and "Play last" add only the thing itself.
   The server shuffles, and keeps each performance whole unless there's only one.
-- Wherever a work or a recording is shown, it has a `MoreMenu` that ends with `GoTo`. The API works out where
-  that leads, when the menu opens. If there are several places, they're in a submenu.
+- Wherever a work or a recording is shown, it has a `MoreMenu` that ends with `GoTo`. "Go to Work" on a work,
+  or "Go to Recording" on a recording, always opens its own page. The API works out where the rest
+  leads, when the menu opens. If there are several places, they're in a submenu.
 - Don't depend on hovering.
 - The page can't be zoomed by pinching, as in an app. `__root.tsx` and `styles.css` see to it.
 - The app has to work without the internet. Fonts, icons, scripts and the rest are installed from npm and

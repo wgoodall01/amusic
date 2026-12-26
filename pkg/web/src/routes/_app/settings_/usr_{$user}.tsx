@@ -37,7 +37,7 @@ function UserPage() {
       kind={kinds.user}
       title={user.data?.name ?? "…"}
       within={
-        <Link to="/settings/user" className="flex items-center py-1 hover:text-foreground">
+        <Link to="/settings/user" className="py-1 hover:text-foreground">
           All users
         </Link>
       }

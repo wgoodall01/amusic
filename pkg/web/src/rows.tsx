@@ -17,7 +17,7 @@ export function WorkRow(props: { work: WorkInfo; by?: string; items?: ReactNode 
       menu={
         <MoreMenu name={work.name}>
           {items}
-          <GoTo id={work.id} whole={work.path.length === 0} />
+          <GoTo id={work.id} />
         </MoreMenu>
       }
     />
@@ -38,7 +38,7 @@ export function RecRow({ rec, by }: { rec: RecInfo; by?: string }) {
       after={duration(rec.duration_ms)}
       menu={
         <MoreMenu name={rec.name}>
-          <GoTo id={rec.id} whole={rec.path.length === 0} />
+          <GoTo id={rec.id} />
         </MoreMenu>
       }
     />

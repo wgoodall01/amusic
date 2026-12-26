@@ -1,3 +1,4 @@
+import { ScrollFade } from "@/components/scroll_fade";
 import type { Kind } from "@/kind";
 import type { ReactNode } from "react";
 
@@ -15,7 +16,7 @@ export function Page({
   title: string;
   /** Where the sidebar says enough. Only screen readers get the title then. */
   hideTitle?: boolean;
-  /** What the thing is part of. */
+  /** What the thing has to do with, on the same line, which scrolls if there's no room. */
   within?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
@@ -30,16 +31,20 @@ export function Page({
           <div className="min-w-0">
             <h1 className={kind ? "font-display text-4xl font-normal" : "text-3xl/10"}>{title}</h1>
             {(kind || within) && (
-              <div className="mt-1 flex flex-wrap items-start gap-x-4 text-sm text-muted-foreground">
-                {kind && (
-                  // As in the sidebar, a full icon in this color is where we are
-                  <p className="flex items-center gap-1.5 py-1 font-medium text-primary">
-                    <kind.icon weight="fill" className="size-5" />
-                    {kind.label}
-                  </p>
-                )}
-                {within && <div>{within}</div>}
-              </div>
+              // A long one doesn't push the actions away, unless there's little room anyway
+              <ScrollFade axis="x" className="mt-1 max-w-xl no-scrollbar">
+                <div className="flex items-center gap-1.5 text-sm whitespace-nowrap text-muted-foreground">
+                  {kind && (
+                    // As in the sidebar, a full icon in this color is where we are
+                    <p className="flex items-center gap-1.5 py-1 font-medium text-primary">
+                      <kind.icon weight="fill" className="size-5" />
+                      {kind.label}
+                    </p>
+                  )}
+                  {kind && within && <span aria-hidden>·</span>}
+                  {within}
+                </div>
+              </ScrollFade>
             )}
           </div>
           {/* As high as the title's letters, which start below the top of their line */}

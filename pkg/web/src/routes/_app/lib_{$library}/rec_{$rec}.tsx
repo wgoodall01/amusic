@@ -1,9 +1,9 @@
-import type { RecDetail, RecPart } from "@/api_client";
+import type { RecDetail, RecPart, WorkPath } from "@/api_client";
 import { queryLibraryRecGet } from "@/api_client/@tanstack/react-query.gen";
 import { Problem } from "@/form";
 import { kinds } from "@/kind";
 import { GoTo, MoreMenu } from "@/menu";
-import { duration, Fact, Facts, Path, Rows, Section, useLibrary } from "@/music";
+import { duration, Fact, Facts, Relations, Rows, Section, useLibrary } from "@/music";
 import { Page } from "@/page";
 import { PlayAll, PlayItems, usePlayer } from "@/player";
 import { TrackButton } from "@/track";
@@ -13,8 +13,6 @@ import { createFileRoute } from "@tanstack/react-router";
 // An album or a set, a part of one, or a track
 export const Route = createFileRoute("/_app/lib_{$library}/rec_{$rec}")({ component: RecPage });
 
-/** More works than this are only in the list of tracks. */
-const FEW = 3;
 /** The name of a missing track of which we only know that it's there. */
 const UNKNOWN = "Unknown Track";
 
@@ -28,7 +26,7 @@ function RecPage() {
         <Problem error={error} />
       </main>
     );
-  const works = rec.works.length > FEW ? [] : rec.works;
+  const plays = pathOfOnly(rec.works);
   // On a work's page, a track is chosen by what it's in
   const isSet = rec.kind === "set";
   const chosen = isSet ? rec.id : (rec.path.at(-1)?.id ?? rec.id);
@@ -39,18 +37,11 @@ function RecPage() {
       kind={isSet ? kinds.rec : kinds.track}
       title={rec.name || UNKNOWN}
       within={
-        (rec.path.length > 0 || works.length > 0) && (
-          <>
-            {rec.path.length > 0 && <Path path={rec.path} />}
-            {works.map((work) => (
-              <Path key={work.id} path={[...work.path, work]} rec={chosen} />
-            ))}
-          </>
-        )
+        rec.path.length + plays.length > 0 && <Relations in={rec.path} of={plays} rec={chosen} />
       }
       actions={
         tracks.some(({ kind }) => kind === "track") && (
-          <PlayAll what={{ kind: "rec", rec_id: rec.id }} whole={rec.path.length === 0} />
+          <PlayAll what={{ kind: "rec", rec_id: rec.id }} />
         )
       }
     >
@@ -73,6 +64,10 @@ function RecPage() {
   );
 }
 
+/** From the whole work down to what it plays. If that's several works, only the tracks say so. */
+const pathOfOnly = ([work, ...others]: WorkPath[]) =>
+  work && others.length === 0 ? [...work.path, work] : [];
+
 /** With those that are missing, so that the others keep their numbers. */
 const tracksOf = ({ parts }: { parts: RecPart[] }): RecPart[] =>
   parts.flatMap((part) => (part.kind === "set" ? tracksOf(part) : [part]));
@@ -83,8 +78,9 @@ function Parts(props: {
   rec: RecDetail;
   by: string;
   numbers: Map<string, number>;
+  under?: string;
 }) {
-  const { parts, rec, by, numbers } = props;
+  const { parts, rec, by, numbers, under } = props;
   const { allowed } = usePlayer();
   return parts.map((part) =>
     part.kind === "set" ? (
@@ -104,33 +100,36 @@ function Parts(props: {
                 add={{ kind: "rec", rec_id: part.id }}
               />
             )}
-            <GoTo id={part.id} own />
+            <GoTo id={part.id} />
           </MoreMenu>
         </div>
         <ul aria-label={part.name} className="divide-y border-t">
-          <Parts parts={part.parts} rec={rec} by={part.by} numbers={numbers} />
+          <Parts parts={part.parts} rec={rec} by={part.by} numbers={numbers} under={part.name} />
         </ul>
       </li>
     ) : (
-      <Track key={part.id} track={part} rec={rec} by={by} n={numbers.get(part.id)} />
+      <Track key={part.id} track={part} rec={rec} by={by} n={numbers.get(part.id)} under={under} />
     )
   );
 }
 
 /** Says who plays only if that's somebody else than for the rest. */
-function Track(props: { track: RecPart; rec: RecDetail; by: string; n?: number }) {
-  const { track, rec, by, n } = props;
+function Track(props: {
+  track: RecPart;
+  rec: RecDetail;
+  by: string;
+  n?: number;
+  /** The name of the part that it's listed under. */
+  under?: string;
+}) {
+  const { track, rec, by, n, under } = props;
   const title = track.title ?? (track.name || UNKNOWN);
   const missing = track.kind === "missing_track";
   // What the heading says already
-  const known = new Set(
-    rec.works.length > FEW
-      ? []
-      : rec.works.flatMap((work) => [...work.path, work]).map(({ id }) => id)
-  );
+  const known = new Set(pathOfOnly(rec.works).map(({ id }) => id));
   const names = track.works.map((work) => {
     const path = [...work.path, work];
-    const rest = path.filter(({ id }) => !known.has(id));
+    const rest = path.filter(({ id, name }) => !known.has(id) && name !== under);
     return (rest.length > 0 ? rest : path.slice(-1)).map(({ name }) => name).join(" › ");
   });
   const plays = names.join(" / ");

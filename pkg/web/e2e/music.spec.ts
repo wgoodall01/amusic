@@ -80,14 +80,17 @@ test("a work leads to its parts and recordings", async ({ page }) => {
   asked.length = 0;
   await expect(links(page, "Tracks")).toHaveCount(0);
   await page.goto(`${L}/wrk_scene`);
-  await expect(page.getByLabel("breadcrumb").getByRole("link")).toHaveText([
+  await expect(page.getByRole("list", { name: "in", exact: true }).getByRole("link")).toHaveText([
     "Die Walküre",
     "Akt I",
   ]);
   await expect(page.getByRole("main")).toContainText("Richard Wagner");
   const works = asked.filter((url) => url.pathname.includes("/work/"));
   expect(works).toHaveLength(1);
-  await page.getByLabel("breadcrumb").getByRole("link", { name: "Die Walküre" }).click();
+  await page
+    .getByRole("list", { name: "in", exact: true })
+    .getByRole("link", { name: "Die Walküre" })
+    .click();
   await expect(page).toHaveURL(`${L}/wrk_work`);
   await expect(recs.getByRole("radio", { name: "Solti" })).toBeChecked();
 });
@@ -121,7 +124,10 @@ test("recordings are listed, and lead to what is in them", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Go to Recording" }).click();
   await expect(page).toHaveURL(`${L}/rec_solti`);
   await expect(page.getByRole("main")).toContainText("1967"); // From what it's in
-  await page.getByLabel("breadcrumb").getByRole("link", { name: "Der Ring" }).click();
+  await page
+    .getByRole("list", { name: "in", exact: true })
+    .getByRole("link", { name: "Der Ring" })
+    .click();
   await expect(page).toHaveURL(`${L}/rec_ring`);
 
   await page.getByRole("main").getByRole("link", { name: "Richard Wagner" }).click();
@@ -134,7 +140,7 @@ test("recordings are listed, and lead to what is in them", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Go to Recording" }).click();
   await expect(page).toHaveURL(`${L}/rec_4`);
   await expect(page.getByTestId("track")).toHaveText([/1Vorspiel/]);
-  await page.getByLabel("breadcrumb").getByRole("link", { name: "Parsifal" }).click();
+  await page.getByRole("list", { name: "of" }).getByRole("link", { name: "Parsifal" }).click();
   await expect(page).toHaveURL(`${L}/wrk_last`);
 });
 
@@ -213,16 +219,21 @@ test("a page says what kind of thing it's about", async ({ page }) => {
   await withMusic(page);
   const kinds = {
     wrk_work: "Work",
-    wrk_scene: "Work part",
-    rec_solti: "Recording",
-    rec_ring: "Recording",
-    rec_4: "Track",
+    wrk_scene: "Work part·in Die WalküreAkt I",
+    rec_solti: "Recording·of Die Walküre,in Der Ring",
+    rec_ring: "Recording", // Of several works
+    rec_4: "Track·of Parsifal,in Der Ring",
     tag_wagner: "Person",
     tag_live: "Variant",
   };
-  for (const [id, kind] of Object.entries(kinds)) {
+  // It's always one line, and no wider than the screen
+  await page.setViewportSize({ width: 375, height: 667 });
+  for (const [id, text] of Object.entries(kinds)) {
     await page.goto(`${L}/${id}`);
-    await expect(page.getByRole("main").locator("header p"), id).toHaveText(kind);
+    const line = page.getByRole("main").locator("header p").locator("..");
+    await expect(line, id).toHaveText(text.replaceAll(/(in|of) /g, "$1"));
+    expect((await line.boundingBox())!.height, id).toBeLessThan(32);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
   }
 });
 
@@ -240,7 +251,7 @@ test("the menu of every work and recording leads to what it has to do with", asy
   await open("Die Walküre");
   await expect(item("Go to Composer")).toBeEnabled();
   await expect(item("Go to Artist")).toBeDisabled();
-  await expect(item("Go to Work")).toHaveCount(0);
+  await expect(item("Go to Work")).toBeEnabled();
   await item("Go to Recording").click();
   await expect(item(/^Böhm/)).toBeVisible();
   await item(/^Solti, 1965.*Der Ring › Die Walküre/).click();
@@ -251,6 +262,12 @@ test("the menu of every work and recording leads to what it has to do with", asy
   await item("Go to Work").click();
   await expect(page).toHaveURL(/wrk_work$/);
   await open("Szene 1");
+  await item("Go to Work").click(); // Its own page, though it's part of another
+  await expect(page).toHaveURL(/wrk_scene$/);
+  await page.goBack();
+  await open("playing this");
+  await expect(item("Go to Composer")).toBeEnabled();
+  await expect(item("Go to Work")).toHaveCount(0); // We're there
   await item("Go to Composer").click();
   await expect(page).toHaveURL(/tag_wagner$/);
 
@@ -261,6 +278,9 @@ test("the menu of every work and recording leads to what it has to do with", asy
   await page.keyboard.press("Escape");
   await page.goto(`${L}/rec`);
   await open("Der Ring");
+  await item("Go to Recording").click();
+  await expect(page).toHaveURL(/rec_ring$/);
+  await open("playing this");
   await expect(item("Go to Recording")).toHaveCount(0);
   await item("Go to Work").click();
   await expect(page).toHaveURL(/wrk_work$/);

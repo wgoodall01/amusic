@@ -1,7 +1,7 @@
 import { queryLibraryWorkGet } from "@/api_client/@tanstack/react-query.gen";
 import { Problem } from "@/form";
 import { kinds } from "@/kind";
-import { Facts, Path, Section, useLibrary } from "@/music";
+import { Facts, Relations, Section, useLibrary } from "@/music";
 import { Page } from "@/page";
 import { PlayAll } from "@/player";
 import { Parts, RecChoice, useChosenRec } from "@/parts";
@@ -26,15 +26,8 @@ function WorkPage() {
     <Page
       kind={work.path.length > 0 ? kinds.part : kinds.work}
       title={work.name}
-      within={work.path.length > 0 && <Path path={work.path} rec={rec?.id} />}
-      actions={
-        rec && (
-          <PlayAll
-            what={{ kind: "work", work_id: work.id, rec_id: rec.id }}
-            whole={work.path.length === 0}
-          />
-        )
-      }
+      within={work.path.length > 0 && <Relations in={work.path} rec={rec?.id} />}
+      actions={rec && <PlayAll what={{ kind: "work", work_id: work.id, rec_id: rec.id }} />}
     >
       {work.notes && <p>{work.notes}</p>}
       <Facts taggings={[...work.taggings, ...work.inherited]} />

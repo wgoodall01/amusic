@@ -44,19 +44,18 @@ export function MoreMenu(props: { name: string; className?: string; children: Re
   );
 }
 
-/** For the `MoreMenu` of a work or a recording: leads to what it has to do with. */
+/**
+ * For the `MoreMenu` of a work or a recording: leads to its own page, unless we're on it, and to what it
+ * has to do with.
+ */
 export function GoTo(props: {
   id: string;
   /** If it may be another one than we're in. */
   library_id?: string;
-  /** It isn't part of anything, so it doesn't lead to something of its own kind. */
-  whole?: boolean;
   /** The recording to choose on a work's page, if `id` is a work. */
   rec?: string;
-  /** We're on the page of what this recording is in, so it leads to its own page instead. */
-  own?: boolean;
 }) {
-  const { id, whole, rec, own } = props;
+  const { id, rec } = props;
   const { library } = useParams({ strict: false });
   const here = useHere();
   const library_id = props.library_id ?? `lib_${library}`;
@@ -70,18 +69,22 @@ export function GoTo(props: {
     enabled: !isWork,
   });
   const related: Related | undefined = isWork ? ofWork.data : ofRec.data;
-  const works = related?.works.map((work) => ({ ...work, rec: work.rec_id ?? rec }));
-  const above = related?.recs.map(({ id, name, path }) => {
+  const own = [{ id, name: "", rec }];
+  const works = related?.works.map((work) => ({ ...work, rec: work.rec_id }));
+  const recs = related?.recs.map(({ id, name, path }) => {
     // Two of the same people and year are told apart by their albums
     const album = path.map(({ name }) => name).join(" › ");
     return { id, name, detail: album === name ? undefined : album };
   });
-  const recs = own && id !== here ? [{ id, name: "" }] : above;
   const item = { library_id };
   return (
     <DropdownMenuGroup className="not-first:mt-1 not-first:border-t not-first:pt-1">
-      {!(whole && isWork) && <Item {...item} what="Work" icon={kinds.work.icon} all={works} />}
-      {!(whole && !isWork) && <Item {...item} what="Recording" icon={kinds.rec.icon} all={recs} />}
+      {!(isWork && id === here) && (
+        <Item {...item} what="Work" icon={kinds.work.icon} all={isWork ? own : works} />
+      )}
+      {(isWork || id !== here) && (
+        <Item {...item} what="Recording" icon={kinds.rec.icon} all={isWork ? recs : own} />
+      )}
       <Item {...item} what="Composer" icon={PenNibIcon} all={related?.composers} />
       <Item {...item} what="Artist" icon={UserSoundIcon} all={related?.artists} />
     </DropdownMenuGroup>

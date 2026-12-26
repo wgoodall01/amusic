@@ -1,4 +1,4 @@
-//! What the menu of a work or a recording leads to: "Go to Composer", and so on.
+//! What the menu of a work or a recording leads to, besides its own page: "Go to Composer", and so on.
 
 use super::rec::{Recs, performances};
 use super::work::Works;
@@ -13,10 +13,10 @@ use utoipa::ToSchema;
 /// What a work or a recording has to do with. Nothing is here twice.
 #[derive(Debug, Default, Serialize, ToSchema)]
 pub struct Related {
-    /// For a recording, the whole works that it plays any of, in order. For a work part, its whole work.
+    /// For a recording, the whole works that it plays any of, in order. Empty for a work.
     pub works: Vec<RelatedWork>,
-    /// For a work, the recordings of any of it, with the longest first. For a recording, what it's
-    /// directly part of.
+    /// For a work, the recordings of any of it, with the longest first. Empty for a
+    /// recording.
     pub recs: Vec<RelatedRec>,
     /// Of the work and its parts, or of what the recording plays.
     pub composers: Vec<Tag>,
@@ -28,9 +28,8 @@ pub struct Related {
 pub struct RelatedWork {
     pub id: WorkId,
     pub name: String,
-    /// For a recording: the one of the work's `recs` that this is, or that's in this.
-    #[schema(required)]
-    pub rec_id: Option<RecId>,
+    /// The one of the work's `recs` that this is, or that's in this.
+    pub rec_id: RecId,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -59,15 +58,8 @@ pub async fn of_rec(library: LibraryId, id: RecId, ctx: &Ctx) -> Result<Related>
     ctx.require_permission(&[Permission::Read]).await?;
     let txn = ctx.read_library(library).await?;
     let recs = Recs::whole(&[id], &txn, ctx).await?;
-    let rec = recs.get(id).ok_or(Error::NotFound("recording"))?;
+    recs.get(id).ok_or(Error::NotFound("recording"))?;
     let mut related = Related::default();
-    if let Some(parent) = rec.parent_id {
-        related.recs.push(RelatedRec {
-            id: parent,
-            name: recs.name(parent),
-            path: recs.path(Some(parent)),
-        });
-    }
     add_tags(&mut related.artists, recs.performers(id));
     for track in recs.tracks_and_missing(id) {
         add_tags(&mut related.artists, recs.performers(track));
@@ -80,7 +72,7 @@ pub async fn of_rec(library: LibraryId, id: RecId, ctx: &Ctx) -> Result<Related>
                 related.works.push(RelatedWork {
                     id: whole.id,
                     name: whole.name.clone(),
-                    rec_id: Some(recs.performance(track)),
+                    rec_id: recs.performance(track),
                 });
             }
         }
@@ -93,16 +85,10 @@ pub async fn of_work(library: LibraryId, id: WorkId, ctx: &Ctx) -> Result<Relate
     let txn = ctx.read_library(library).await?;
     let mut parts = repo::work::with_parts(id, &txn, ctx).await?;
     let works = Works::some(&parts, &txn, ctx).await?;
-    let path = works.path(id);
-    let whole = *path.first().ok_or(Error::NotFound("work"))?;
-    let mut related = Related::default();
-    if whole.id != id {
-        related.works.push(RelatedWork {
-            id: whole.id,
-            name: whole.name.clone(),
-            rec_id: None,
-        });
+    if works.path(id).is_empty() {
+        return Err(Error::NotFound("work"));
     }
+    let mut related = Related::default();
     parts.sort_by_cached_key(|part| works.sort_key(*part));
     related.add_composers(id, &works);
     for part in parts {

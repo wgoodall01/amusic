@@ -441,7 +441,7 @@ test("a menu leads to what's playing, if it's from a library", async ({ page }) 
     route.fulfill({
       json: {
         works: [{ id: "wrk_work", name: "Die Walküre", rec_id: "rec_solti" }],
-        recs: [{ id: "rec_solti", name: "Die Walküre", path: [] }],
+        recs: [],
         composers: [person("wagner", "Richard Wagner")],
         artists,
       },
@@ -454,7 +454,7 @@ test("a menu leads to what's playing, if it's from a library", async ({ page }) 
   const go = (to: string) => page.getByRole("menuitem", { name: `Go to ${to}` });
   for (const [to, url] of [
     ["Work", /wrk_work/],
-    ["Recording", /rec_solti/],
+    ["Recording", /rec_1$/],
     ["Composer", /tag_wagner/],
   ] as const) {
     await more.click();
@@ -650,8 +650,9 @@ test("an admin sees how the server follows the speakers", async ({ page }) => {
   await page.reload();
   await expect(host).toHaveValue("192.0.2.7");
   await host.fill("");
+  const saved = page.waitForResponse((response) => response.request().method() === "DELETE");
   await main.getByRole("button", { name: "Save" }).click();
-  await expect(main.getByRole("button", { name: "Save" })).toBeEnabled();
+  await saved;
   await page.reload();
   await expect(host).toHaveValue("");
 });

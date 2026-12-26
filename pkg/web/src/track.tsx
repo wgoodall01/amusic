@@ -49,7 +49,7 @@ export function TrackButton(props: {
       )}
       <MoreMenu name={track.title}>
         {!missing && <AddItems what={{ kind: "rec", rec_id: track.id }} />}
-        <GoTo id={track.id} own={what?.kind === "rec"} />
+        <GoTo id={track.id} />
       </MoreMenu>
     </div>
   );

@@ -1517,9 +1517,8 @@ async fn menus_lead_to_what_something_has_to_do_with() {
     let library = with_music(&mut ctx).await;
     let show = |found: Related| {
         let works = found.works.iter().map(|work| {
-            let rec = work.rec_id.map(|id| id.to_string());
-            let rec = rec.map_or(String::new(), |id| format!(" in {}", &id[id.len() - 1..]));
-            format!("{}{rec}", work.name)
+            let rec = work.rec_id.to_string();
+            format!("{} in {}", work.name, &rec[rec.len() - 1..])
         });
         let tags = |tags: &[Tag]| tags.iter().map(|t| t.name.clone()).collect::<Vec<_>>();
         [
@@ -1546,13 +1545,13 @@ async fn menus_lead_to_what_something_has_to_do_with() {
     assert_eq!(rec(6).await, [&all, "", dvorak, &both]);
     // A track in it, and one by itself
     let whole = "Symphony No. 9 in 5";
-    assert_eq!(rec(1).await, [whole, "Symphony No. 9", dvorak, zed]);
+    assert_eq!(rec(1).await, [whole, "", dvorak, zed]);
     assert_eq!(rec(3).await, ["Symphony No. 9 in 3", "", dvorak, zed]);
     assert_eq!(rec(7).await, ["", "", "", ""]);
 
     let recs = "Bernard Zed, 1990, Bernard Zed, 1980";
     assert_eq!(work(1).await, ["", recs, dvorak, zed]);
-    assert_eq!(work(2).await, ["Symphony No. 9", recs, dvorak, zed]);
+    assert_eq!(work(2).await, ["", recs, dvorak, zed]);
     assert_eq!(work(4).await, ["", "", dvorak, ""]);
     assert!(
         related::of_work(library, nth("wrk", 9), &ctx)
