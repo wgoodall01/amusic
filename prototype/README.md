@@ -24,7 +24,7 @@ schema, and prototype scripts in Python:
 | [`query.py`](query.py) | Turns a query into SQL, and what it finds into a list of tracks. |
 | [`inspect_media.py`](inspect_media.py) | Prints what one media file says about itself, with its hashes and fingerprint. |
 | [`itunes.py`](itunes.py) | Loads an `iTunes Library.xml` into DuckDB, with every field and playlist. |
-| [`subset.sql`](subset.sql) | Picks the 919 songs in it that we design the tags against. |
+| [`subset.sql`](subset.sql) | Picks the 4,770 songs in it that we design the tags against. |
 | [`batch_songs.py`](batch_songs.py) | Writes down which of those songs a batch is about. |
 | [`describe.py`](describe.py) | Has 16 agents at a time write batches for all the songs you give it. |
 | [`merge_batches.py`](merge_batches.py) | Makes one batch of theirs, with everything in it once. |

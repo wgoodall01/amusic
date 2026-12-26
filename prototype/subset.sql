@@ -5,19 +5,20 @@ CREATE OR REPLACE TABLE subset AS
 SELECT p.area, p.pick, s.id AS song_id
 FROM song s LEFT JOIN album a ON a.id = s.album_id
 JOIN (VALUES
-  ('opera',     'Wagner, all audio'),
-  ('opera',     'Liszt, Wagner transcriptions'),
+  ('composer',  'Bach'),
+  ('composer',  'Beethoven'),
+  ('composer',  'Mahler'),
+  ('composer',  'Schubert'),
+  ('composer',  'Schumann'),
+  ('composer',  'Wagner'),
+  ('composer',  'Messiaen'),
+  ('composer',  'Liszt, Schubert and Wagner transcriptions'),
+  ('jazz',      'Jazz, all'),
   ('opera',     'Strauss, Ariadne auf Naxos'),
   ('opera',     'Strauss, Salome x2'),
-  ('classical', 'Messiaen, all'),
-  ('classical', 'Kreisleriana x3'),
   ('classical', 'Verklärte Nacht x3'),
   ('classical', 'Elgar 3 sketches'),
-  ('classical', 'Nikolayeva plays Bach'),
   ('classical', 'Janáček, Pohádka'),
-  ('jazz',      'Louis Armstrong'),
-  ('jazz',      'Rattle, The Jazz Album'),
-  ('jazz',      'Swingle Singers, Bach Hits Back'),
   ('pop',       'Beatles, 1962-1966'),
   ('pop',       'Beatles, Revolver'),
   ('pop',       'Sam Cooke'),
@@ -26,19 +27,21 @@ JOIN (VALUES
   ('songs',     'Silent Night'),
   ('songs',     'Body and Soul')
 ) p(area, pick) ON CASE p.pick
-  WHEN 'Wagner, all audio'                     THEN s.composer = 'Wagner'
-  WHEN 'Liszt, Wagner transcriptions'    THEN s.composer = 'Liszt' AND (s.name LIKE 'Liszt/Wagner%' OR s.name LIKE '%Tristan & Isolde%' OR s.name LIKE '%from Parsifal%')
+  -- With arrangers and joint composers: "Bach arr. Ferruccio Busoni", "Schumann, Shostakovich". But not C.P.E. Bach, Offenbach or Josef Wagner
+  WHEN 'Bach'                            THEN regexp_matches(s.composer, '\bBach\b') AND s.composer NOT LIKE '%CPE%'
+  WHEN 'Beethoven'                       THEN regexp_matches(s.composer, '\bBeethoven\b')
+  WHEN 'Mahler'                          THEN regexp_matches(s.composer, '\bMahler\b')
+  WHEN 'Schubert'                        THEN regexp_matches(s.composer, '\bSchubert\b')
+  WHEN 'Schumann'                        THEN regexp_matches(s.composer, '\bSchumann\b')
+  WHEN 'Wagner'                          THEN s.composer = 'Wagner'
+  WHEN 'Messiaen'                        THEN s.composer = 'Messiaen'
+  WHEN 'Liszt, Schubert and Wagner transcriptions' THEN s.composer = 'Liszt' AND (s.name LIKE 'Liszt/Wagner%' OR s.name LIKE 'Liszt/Schubert%' OR s.name LIKE '%Tristan & Isolde%' OR s.name LIKE '%from Parsifal%')
+  WHEN 'Jazz, all'                       THEN s.genre ILIKE '%jazz%' OR a.name LIKE 'The Paris Concert%'  -- Oscar Peterson, without a genre
   WHEN 'Strauss, Ariadne auf Naxos'      THEN a.name = 'Strauss: Ariadne auf Naxos, Op.60'
   WHEN 'Strauss, Salome x2'              THEN a.name IN ('Strauss: Salome (Karajan)', 'Strauss, Salome (von Dohnányi)')
-  WHEN 'Messiaen, all'                   THEN s.composer = 'Messiaen'
-  WHEN 'Kreisleriana x3'                 THEN s.name LIKE 'Kreisleriana%'
   WHEN 'Verklärte Nacht x3'              THEN s.name LIKE 'Verklarte Nacht%'
   WHEN 'Elgar 3 sketches'                THEN a.name = 'Elgar: The sketches for Symphony No. 3'  -- the other copy is "Elgar, Sketches"
-  WHEN 'Nikolayeva plays Bach'           THEN a.name = 'Tatiana Nikolayeva Plays Bach Piano Music'
   WHEN 'Janáček, Pohádka'                THEN s.name LIKE 'Pohadka%'
-  WHEN 'Louis Armstrong'                 THEN a.name = 'Louis Armstrong'
-  WHEN 'Rattle, The Jazz Album'          THEN a.name = 'The Jazz Album'
-  WHEN 'Swingle Singers, Bach Hits Back' THEN a.name = 'Bach Hits Back'
   WHEN 'Beatles, 1962-1966'              THEN a.name = '1962-1966'
   WHEN 'Beatles, Revolver'               THEN a.name = 'Revolver'
   WHEN 'Sam Cooke'                       THEN a.name = 'The Best Of Sam Cooke'
