@@ -8,7 +8,7 @@ import json, sqlite3, sys
 LINKS = (("work", "wrk", "parent_id", "wrk", "id"), ("rec_work", "wrk", "work_id", "rec", "rec_id"),
          ("rec", "rec", "parent_id", "rec", "id"))
 # To sort by: an album goes by the first of these that it has, and any other track by the last.
-DEFAULT_SORT = (("artist", "composer"), ("released", "composed"))
+DEFAULT_SORT = (("album_artist", "composer"), ("released", "composed"))
 
 
 def walk(name, start, down=True, links=LINKS):

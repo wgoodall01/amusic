@@ -202,8 +202,8 @@ also holds for what's inside is a flag, `inheritable`, on every tag and every at
 
 | | inheritable: about the music inside | not: about this thing itself |
 |---|---|---|
-| attributes | composer, librettist, arranger, conductor, soloist, recorded, composed, released | artist, nickname, opus and catalog numbers, MusicBrainz ids |
-| tags | people, groups, genres, periods, instruments, live, christmas | types, keys, album, single, EP, compilation, needs review |
+| attributes | composer, librettist, arranger, conductor, soloist, vocalist, performer, recorded, composed, released | album artist, nickname, opus and catalog numbers, MusicBrainz ids |
+| tags | people, groups, genres, periods, instruments, variants, christmas | types, keys, album, single, EP, compilation, needs review |
 
 A new tag gets its flag from its kind: off for a type or a key, and on for the rest.
 
@@ -220,27 +220,49 @@ Of what is inherited:
 
 A work's tags go down to its parts in the same way: the composer is on the work.
 
-What is only about the album as a thing, such as its cover `artist` and `eid_mb_release`, goes on the album, and
+What is only about the album as a thing, such as its `_album_artist` and `eid_mb_release`, goes on the album, and
 isn't inherited. An album in a box doesn't get the box's.
 
-### The album's artist
+### The album artist
 
-`artist` is whoever the cover credits, even if that's the composer. Who plays is another question, so say both,
-although the answers are often the same.
+There's no attribute called *Artist*. `_album_artist` says whose record it is: whoever the cover credits, even if that's
+the composer. Who plays is another question, so say both, although the answers are often the same.
 
 - **Every album, single, EP and compilation gets one**, unless it's by various artists. Leaving it out is how we say
   that. There's no tag called *Various Artists*, and a label isn't an artist because it put the album together.
 - **A performance that isn't an album doesn't need one.**
-- **The albums by someone are those with them as `artist`.** Compilations that they only have a track on aren't
+- **The albums by someone are those with them as `_album_artist`.** Compilations that they only have a track on aren't
   among them, but they do appear on those. Tracks don't inherit it.
 - Where the artist and the performers are the same, a page says the name once. *(not built yet)*
 
-| | artist | who plays |
+| | album artist | who plays |
 |---|---|---|
 | *Revolver* | The Beatles | The Beatles |
-| *Salome* | Richard Strauss, Vienna Philharmonic, Dohnányi, Malfitano | the orchestra, Dohnányi, the whole cast |
+| *Salome* | Richard Strauss, Vienna Philharmonic, Dohnányi, Malfitano | conductor: Dohnányi; vocalists: the whole cast; performer: Vienna Philharmonic |
 | *The Best of Sam Cooke*, a compilation | Sam Cooke | Sam Cooke |
 | A label's compilation | | someone else on each track |
+
+### Who plays
+
+Four attributes say it, all of them inherited. Each takes a person or a group:
+
+- `_conductor`.
+- `_vocalist`: sings, out in front. The cast of an opera, and the singer of a song.
+- `_soloist`: plays out in front, without singing. It can be a group, such as a quartet that plays with an orchestra.
+- `_performer`: whoever else it's by. An orchestra, a choir, a band, a producer.
+
+### Pop
+
+In pop, people listen to a record, and the song comes second.
+
+- **Each release is a rec at the top**: the single, the album, the deluxe edition. Each song is a work at the top.
+- **All versions of a song play the same work**, on whichever records they are. So the page of the song shows every mix of
+  it. An arrangement of a classical piece is still a work of its own.
+- **A tag of the kind `variant`** says how a version differs from the usual: *live*, *remix*, *instrumental*, *radio edit*,
+  *extended*, *acoustic*, *cover*, *alternate take*. The app shows whatever variants there are, and knows none by name.
+- **A single with one song is a track at the top**, with an album artist. It isn't an album with a track in it. That's
+  inconsistent, and we can live with it.
+- **Two tracks can share an asset** only if their files are identical.
 
 ## 6. A performance is worked out, not stored
 
@@ -268,7 +290,7 @@ A track at the top is a performance by itself.
 ## 7. It doesn't matter whether it was sold
 
 A top-level rec is whatever belongs together: an album, a box set, a radio broadcast, or 80 songs
-by Louis Armstrong. If it is an album, tag it *album*, and say who its [`artist`](#the-albums-artist) is. `released`
+by Louis Armstrong. If it is an album, tag it *album*, and say who its [album artist](#the-album-artist) is. `released`
 and `eid_mb_release` are there for when they're known.
 
 This replaces the old rule that a release has to be something really released.
@@ -294,7 +316,7 @@ What can be tagged is now a work, a rec or a tag. An asset can't be: it only has
 | attribute | was on | now on |
 |---|---|---|
 | `_conductor`, `_soloist`, `_recorded` | rec | rec |
-| `_artist`, `_released`, `eid_mb_release` | release | rec |
+| `_artist`, now `_album_artist`, `_released`, `eid_mb_release` | release | rec |
 | `eid_mb_recording` | track | rec, but only makes sense on a track |
 
 In `attr.applies_to`, `track` and `release` become `rec`. `NodeKind` loses both. `attr` and `tag` both get
@@ -354,7 +376,7 @@ list of 14 songs. The list and page of releases go away. The page of a work offe
 
 ```yaml
 recordings:
-  R1: {name: Revolver, artist: The Beatles, groups: The Beatles, genre: rock, recorded: 1966, released: 1966, mb: 92,
+  R1: {name: Revolver, album_artist: The Beatles, performers: The Beatles, genre: rock, recorded: 1966, released: 1966, mb: 92,
        tracks: {S4: W4, S5: W5, S6: W6}}
   R2:
     name: Turangalîla-symphonie / Quatuor pour la fin du temps
@@ -368,8 +390,8 @@ recordings:
     name: The Firm
     released: 1993
     tracks:
-      S18: {plays: W18.1, recorded: 1993, artists: Dave Grusin}
-      S27: {plays: W20, recorded: 1993, artists: Jimmy Buffett}
+      S18: {plays: W18.1, recorded: 1993, soloists: Dave Grusin}
+      S27: {plays: W20, recorded: 1993, vocalists: Jimmy Buffett}
 ```
 
 By estimate, that's about a quarter of the text that *Revolver* takes now. We haven't measured what it does to the

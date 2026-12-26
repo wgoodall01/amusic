@@ -6,7 +6,7 @@ use crate::attr::{Attrs, NodeKind, RECORDED};
 use crate::context::{Ctx, Permission};
 use crate::db::LibReadTxn;
 use crate::error::{Error, Result};
-use crate::model::{LibraryId, RecId, Tag, TagId, Tagging, WorkId};
+use crate::model::{LibraryId, RecId, Tag, TagId, Tagging, VARIANT, WorkId};
 use crate::page::{PageRef, Paged};
 use crate::repo;
 use crate::repo::rec::{FileRow, RecRow};
@@ -85,6 +85,8 @@ pub struct WorkRec {
     pub id: RecId,
     /// Who performs it, and when, or else the name of the recording.
     pub name: String,
+    /// How all of it differs from the usual: live, remix, cover. Mostly empty.
+    pub variants: Vec<Tag>,
     /// The recording that has the tracks, and what that's part of, from the top down. Those without a
     /// name aren't here.
     pub path: Vec<RecRef>,
@@ -117,7 +119,7 @@ pub struct RecFilter {
     pub attr: Option<String>,
 }
 
-/// In alphabetical order, and then by the attributes that lists show, such as the artist. What's part of
+/// In alphabetical order, and then by the attributes that lists show, such as the album artist. What's part of
 /// something else is only found by its own name or tags.
 pub async fn search(
     library: LibraryId,
@@ -199,6 +201,7 @@ pub(super) async fn performances(
         WorkRec {
             id,
             name: recs.performance_name(&ids),
+            variants: recs.variants(&ids),
             path: recs.path(Some(id)),
             duration_ms: tracks.iter().map(|track| track.duration_ms).sum(),
             tracks,
@@ -415,6 +418,21 @@ impl Recs {
                 .map(|year| format!(", {year}")),
         );
         by
+    }
+
+    /// The variants that all of these tracks are.
+    fn variants(&self, tracks: &[RecId]) -> Vec<Tag> {
+        let mut all = tracks.iter().map(|id| {
+            let tags = self.said(*id).into_iter().filter(|t| t.attr.is_none());
+            let tags = tags.filter_map(|tagging| tagging.tag.as_ref());
+            tags.filter(|tag| tag.kind.as_deref() == Some(VARIANT))
+                .collect::<Vec<_>>()
+        });
+        let mut same = all.next().unwrap_or_default();
+        for tags in all {
+            same.retain(|tag| tags.iter().any(|other| other.id == tag.id));
+        }
+        same.into_iter().cloned().collect()
     }
 
     pub(super) fn name(&self, id: RecId) -> String {

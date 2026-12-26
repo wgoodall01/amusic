@@ -795,7 +795,7 @@ async fn with_music(ctx: &mut Ctx) -> LibraryId {
           ('wrk_4', NULL, NULL, 'Symphony No. 10', NULL), ('wrk_5', NULL, NULL, 'Largo', NULL);
         INSERT INTO tag VALUES ('tag_1', 'person', 'Antonín Dvořák', 'Dvořák, Antonín', 1, NULL),
           ('tag_2', 'type', 'symphony', NULL, 0, NULL), ('tag_3', 'genre', 'classical', NULL, 1, NULL),
-          ('tag_4', 'person', 'Bernard Zed', 'Zed, Bernard', 1, NULL), ('tag_5', NULL, 'live', NULL, 1, NULL);
+          ('tag_4', 'person', 'Bernard Zed', 'Zed, Bernard', 1, NULL), ('tag_5', 'variant', 'live', NULL, 1, NULL);
         INSERT INTO tag_implies VALUES ('tag_2', 'tag_3');
         INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES ('wrk_1', 'composer', 'tag_1', NULL, NULL),
           ('wrk_4', 'composer', 'tag_1', NULL, NULL), ('wrk_1', NULL, 'tag_2', NULL, NULL),
@@ -811,8 +811,8 @@ async fn with_music(ctx: &mut Ctx) -> LibraryId {
           ('rec_3', 0, 'wrk_2'), ('rec_4', 0, 'wrk_5');
         INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES
           ('rec_5', '_recorded', NULL, '1990', NULL), ('rec_5', '_conductor', 'tag_4', NULL, NULL),
-          ('rec_3', '_recorded', NULL, '1980-05', NULL), ('rec_3', NULL, 'tag_4', NULL, NULL),
-          ('rec_6', '_artist', 'tag_1', NULL, NULL), ('rec_6', '_released', NULL, '1991', NULL),
+          ('rec_3', '_recorded', NULL, '1980-05', NULL), ('rec_3', '_performer', 'tag_4', NULL, NULL),
+          ('rec_6', '_album_artist', 'tag_1', NULL, NULL), ('rec_6', '_released', NULL, '1991', NULL),
           ('rec_6', NULL, 'tag_5', NULL, NULL), ('rec_7', '_released', NULL, '1985', NULL);";
     let mut whole = String::new();
     for (n, piece) in sql.split('_').enumerate() {
@@ -975,7 +975,7 @@ async fn a_work_has_its_recs_and_which_track_plays_what() {
         INSERT INTO rec_work VALUES ('rec_#9', 0, 'wrk_#3'), ('rec_#9', 1, 'wrk_#2'),
           ('rec_#9', 2, 'wrk_#5'), ('rec_1#', 0, 'wrk_#5'), ('rec_2#', 0, 'wrk_#3');
         INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES
-          ('rec_2#', NULL, 'tag_#4', NULL, NULL);";
+          ('rec_2#', '_performer', 'tag_#4', NULL, NULL);";
     let sql = sql.replace('#', ZEROS);
     txn.call(move |conn| conn.execute_batch(&sql))
         .await
@@ -991,29 +991,34 @@ async fn a_work_has_its_recs_and_which_track_plays_what() {
                 format!("{}={}", track.title, works.join("+"))
             });
             let tracks = tracks.collect::<Vec<_>>().join(", ");
-            format!("{} {:?} [{tracks}]", rec.name, rec.duration_ms)
+            let variants: Vec<_> = rec.variants.iter().map(|tag| &*tag.name).collect();
+            let variants = variants.join(", ");
+            format!("{} {:?} [{tracks}] {variants}", rec.name, rec.duration_ms)
         });
         recs.collect::<Vec<_>>()
     };
     assert_eq!(
         show(1).await,
         [
-            "Bernard Zed, 1990 Some(3000) [I=3, II=2]",
-            "Both Some(110) [I-II=3+2, I again=3]",
-            "Bernard Zed, 1980 None [II=2]",
+            "Bernard Zed, 1990 Some(3000) [I=3, II=2] live",
+            "Both Some(110) [I-II=3+2, I again=3] ",
+            "Bernard Zed, 1980 None [II=2] ",
         ]
     );
     assert_eq!(
         show(3).await,
         [
-            "Bernard Zed, 1990 Some(1000) [I=3]",
-            "Both Some(110) [I-II=3, I again=3]",
+            "Bernard Zed, 1990 Some(1000) [I=3] live",
+            "Both Some(110) [I-II=3, I again=3] ",
         ]
     );
     // By the same person, but not all of it is
     assert_eq!(
         show(5).await,
-        ["Both Some(67) [I-II=5, Else=5]", "Nine Some(5) [Largo=5]"]
+        [
+            "Both Some(67) [I-II=5, Else=5] ",
+            "Nine Some(5) [Largo=5] live"
+        ]
     );
     assert!(show(4).await.is_empty());
 }
@@ -1034,7 +1039,7 @@ async fn recs_are_found_and_sorted() {
         ids.map(|id| id[id.len() - 1..].parse().unwrap())
             .collect::<Vec<u8>>()
     };
-    // By name, and then the one that has an artist
+    // By name, and then the one that has an album artist
     assert_eq!(find("", None, None).await, [3, 6, 7]);
     // By what's said of anything in it, and by what it plays
     assert_eq!(find("nine zed", None, None).await, [6]);
@@ -1154,7 +1159,11 @@ async fn tags_say_where_they_are_used() {
     let zed = ("Bernard Zed".to_string(), 2); // He conducts once
     assert_eq!(find("", Some("person"), None).await, [dvorak(3), zed]);
     assert_eq!(find("dvor", None, Some("composer")).await, [dvorak(2)]);
-    assert_eq!(find("", Some(""), None).await, [("live".to_string(), 1)]);
+    assert_eq!(
+        find("", Some("variant"), None).await,
+        [("live".to_string(), 1)]
+    );
+    assert_eq!(find("", Some(""), None).await, []);
     // There's a symphony, which is classical
     let classical = ("classical".to_string(), 1);
     assert_eq!(find("", Some("genre"), None).await, [classical]);

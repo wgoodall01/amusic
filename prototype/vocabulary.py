@@ -18,10 +18,13 @@ ATTRS = (
     ("catalog_no", "wrk", "text", None, 0, 0),          # RV 269, K. 387
     ("conductor", "rec", "tag", "person,group", 0, 1),
     ("soloist", "rec", "tag", "person,group", 0, 1),
+    ("vocalist", "rec", "tag", "person,group", 0, 1),
+    ("performer", "rec", "tag", "person,group", 0, 1),  # whoever else plays: an orchestra, a band, a producer
     ("recorded", "rec", "date", None, 1, 1),
-    ("artist", "rec", "tag", "person,group", 0, 0),     # whose album it is
+    ("album_artist", "rec", "tag", "person,group", 0, 0),     # whose album it is. None if it's by various artists
     ("released", "rec", "date", None, 1, 1),
     ("mbid", "wrk,rec,tag", "text", None, 1, 0),  # what it is in MusicBrainz: a work, release, recording or artist
+    ("mb_release", "rec", "text", None, 1, 0),  # for a single that is one track, whose mbid is the recording's
     ("born", "tag", "date", None, 1, 0),
 )
 
@@ -29,7 +32,7 @@ ATTRS = (
 CLASSICAL, SONG = ("genre", "classical"), ("type", "song")
 TAGS = {
     None: dict.fromkeys((
-        "major", "minor", "live", "alternate take", "commentary", "excerpt", "christmas", "traditional",
+        "major", "minor", "commentary", "excerpt", "christmas", "traditional",
         "album", "single", "EP", "compilation", "needs review"), ()),
     "genre": dict.fromkeys(("classical", "jazz", "pop", "rock"), ()),
     "period": {
@@ -51,6 +54,8 @@ TAGS = {
     "key": {f"{key} {mode}": [(None, mode)] for mode, keys in (
         ("major", "C G D A E B F-sharp C-sharp F B-flat E-flat A-flat D-flat G-flat C-flat"),
         ("minor", "A E B F-sharp C-sharp G-sharp D-sharp A-sharp D G C F B-flat E-flat A-flat")) for key in keys.split()},
+    # How a recording differs from the usual one of a work
+    "variant": dict.fromkeys(("live", "alternate take", "remix", "instrumental", "radio edit", "extended", "acoustic", "cover"), ()),
     "instrument": dict.fromkeys((
         "voice", "choir", "orchestra", "piano", "organ", "harpsichord", "violin", "viola", "cello", "double bass", "flute",
         "oboe", "clarinet", "bassoon", "horn", "trumpet", "trombone", "saxophone", "guitar", "harp", "drums"), ()),

@@ -71,8 +71,8 @@ CREATE TABLE asset_probe (
 -- Something to say about other things: symphony, E major, live, Gustav Mahler.
 CREATE TABLE tag (
   id        TEXT PRIMARY KEY CHECK (id GLOB 'tag_*'),
-  kind      TEXT CHECK (kind IN ('person', 'group', 'genre', 'type', 'period', 'key', 'instrument')),
-                                        -- what it is. NULL for all the rest: live, christmas
+  kind      TEXT CHECK (kind IN ('person', 'group', 'genre', 'type', 'period', 'key', 'instrument', 'variant')),
+                                        -- what it is. NULL for all the rest: christmas, album
   name      TEXT NOT NULL,
   sort_name TEXT,                       -- "Mahler, Gustav"
   inheritable INTEGER NOT NULL CHECK (inheritable IN (0, 1)),

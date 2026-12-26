@@ -188,7 +188,7 @@ def build(tracks=100_000, composers=500, artists=10_000):
         ("recorded", "rec", "date", None, 1, 1), ("released", "rec", "date", None, 1, 1), ("road trip", "rec", "number", None, 1, 0),
         ("conductor", "rec", "tag", "person,group", 0, 1), ("soloist", "rec", "tag", "person,group", 0, 1),
         ("engineer", "rec", "tag", "person", 1, 1),  # a closer one hides the one above
-        ("artist", "rec", "tag", "person,group", 0, 0)):
+        ("album_artist", "rec", "tag", "person,group", 0, 0)):
         attrs[name] = new_id("atr")
         db.execute("INSERT INTO attr(id, name, applies_to, kind, tag_kinds, single, inheritable) VALUES (?, ?, ?, ?, ?, ?, ?)",
                    (attrs[name], name, on, kind, tag_kinds, single, down))
@@ -250,7 +250,7 @@ def build(tracks=100_000, composers=500, artists=10_000):
         tagging(box or album, "released", value=date(year, year))
         tagging(album, None, tags["album"])
         if rnd.random() < 0.3:
-            tagging(album, "artist", often_first(act))
+            tagging(album, "album_artist", often_first(act))
         if rnd.random() < 0.3:
             tagging(album, "engineer", often_first(people))
         if shared:
@@ -291,7 +291,7 @@ def build(tracks=100_000, composers=500, artists=10_000):
         tagging(id, None, tags[kind])
         tagging(id, "released", value=date(year, year))
         if artist:
-            for attr in ("artist", None):
+            for attr in ("album_artist", None):
                 tagging(id, attr, artist)
             tagging(id, "recorded", value=str(year))
         for i, (song, by, asset) in enumerate(files):
@@ -354,7 +354,7 @@ def random_query(check, rnd, tracks):
 
     query = {"v": 1, "where": {"_op": "AND", "terms": [{"_op": "IN", "term": cond(rnd.choice(around))}] + [expr(2, inside) for _ in range(rnd.randint(0, 4))]}}
     if rnd.random() < 0.4:
-        attrs = ("artist", "released", "engineer", "soloist", "recorded", "composed", "opus_no", "road trip")
+        attrs = ("album_artist", "released", "engineer", "soloist", "recorded", "composed", "opus_no", "road trip")
         query["sort"] = [{"attr": check.ids[a], "desc": rnd.random() < 0.5} for a in rnd.sample(attrs, rnd.randint(1, 2))]
     return query
 
@@ -370,7 +370,7 @@ def examples(id):
     all_in = lambda *terms: both(*map(in_, terms))
     out = {
         "one composer": in_(tag("Composer 20", "composer")),
-        "one artist's albums": in_(tag("Artist 3", "artist"), tag("album")),
+        "one artist's albums": in_(tag("Artist 3", "album_artist"), tag("album")),
         "composer, minor, recorded after 1960, not live": both(
             in_(tag("Composer 5", "composer")), in_(tag("minor")), in_(attr("recorded", ">", "1960")), no(in_(tag("live")))),
         "artist, classical, studio": all_in(tag("Artist 40"), tag("classical"), tag("studio")),

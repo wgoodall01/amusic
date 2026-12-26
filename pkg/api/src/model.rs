@@ -245,7 +245,7 @@ pub struct Tag {
 }
 
 /// Every kind of tag there is.
-pub const TAG_KINDS: [&str; 7] = [
+pub const TAG_KINDS: [&str; 8] = [
     "person",
     "group",
     "genre",
@@ -253,7 +253,11 @@ pub const TAG_KINDS: [&str; 7] = [
     "period",
     "key",
     "instrument",
+    VARIANT,
 ];
+
+/// The kind of tag that says how a recording differs from the usual one of a work: live, remix, cover.
+pub const VARIANT: &str = "variant";
 
 /// Something said about a work, a rec, or anything else that takes tags. It has a tag or a value.
 #[derive(Debug, Clone, Serialize, ToSchema)]

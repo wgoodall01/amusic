@@ -15,6 +15,7 @@ const kinds = {
   period: "Periods",
   key: "Keys",
   instrument: "Instruments",
+  variant: "Variants",
   "": "Other",
   group: "Groups",
   person: "People",

@@ -53,6 +53,7 @@ test("a work leads to its parts and recordings", async ({ page }) => {
   await expect(recs.getByRole("radio")).toHaveCount(2);
   await expect(recs).toContainText("Solti, 1965Der Ring1:02:03 · 2 tracks");
   await expect(recs.getByRole("radio", { name: "Solti" })).toBeChecked();
+  await expect(recs).toContainText("Böhm, 1967live · Akt IIDer Ring4:02"); // Which version it is
   await recs.getByText("Böhm, 1967").click();
   await expect(recs).toContainText("4:02 · 1 track");
   await expect(parts.getByTestId("track")).toHaveText(["Akt II4:02"]);
@@ -123,7 +124,7 @@ test("recordings are listed, and lead to what is in them", async ({ page }) => {
   await expect(page).toHaveURL(`${L}/rec_ring`);
 
   await page.getByRole("main").getByRole("link", { name: "Richard Wagner" }).click();
-  await expect(page.getByRole("heading", { name: "Recordings as artist" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recordings as album artist" })).toBeVisible();
   await expect(page.getByRole("main").getByRole("link", { name: "Der Ring" })).toBeVisible();
 
   // A track has a page too
@@ -143,7 +144,12 @@ test("composers and tags lead to what has them", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Die Walküre" })).toBeVisible();
 
   await page.getByRole("link", { name: "Tags" }).click();
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Types", "Other", "People"]);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+    "Types",
+    "Variants",
+    "Other",
+    "People",
+  ]);
   await page.getByRole("searchbox").fill("oper");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Types"]);
 });
@@ -193,7 +199,7 @@ test("a page says what kind of thing it's about", async ({ page }) => {
     rec_ring: "Recording",
     rec_4: "Track",
     tag_wagner: "Person",
-    tag_live: "Tag",
+    tag_live: "Variant",
   };
   for (const [id, kind] of Object.entries(kinds)) {
     await page.goto(`${L}/${id}`);

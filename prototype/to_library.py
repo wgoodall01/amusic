@@ -50,7 +50,7 @@ def main(source, folder, name):
     new.executescript("BEGIN; PRAGMA defer_foreign_keys = ON;" + SCHEMA.read_text() + "PRAGMA user_version = 1;")
     new.execute("INSERT INTO library(id, name, created_at) VALUES (1, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))", (name,))
     # What goes in each table. The app makes its own attributes, and an mbid says there what it is the id of
-    source = dict.fromkeys(TABLES, "*") | {"tagging": """node_id, (SELECT CASE name WHEN 'composer' THEN name WHEN 'mbid' THEN
+    source = dict.fromkeys(TABLES, "*") | {"tagging": """node_id, (SELECT CASE name WHEN 'composer' THEN name WHEN 'mb_release' THEN 'eid_mb_release' WHEN 'mbid' THEN
         CASE substr(node_id, 1, 3) WHEN 'wrk' THEN 'eid_mb_work' WHEN 'tag' THEN 'eid_mb_artist'
         ELSE CASE WHEN EXISTS (SELECT 1 FROM rec WHERE id = node_id AND asset_id IS NOT NULL) THEN 'eid_mb_recording' ELSE 'eid_mb_release' END END
         ELSE '_' || name END FROM attr WHERE id = attr_id) AS attr, tag_id, value, note"""}

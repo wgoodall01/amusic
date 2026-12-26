@@ -7,13 +7,20 @@
     uv run prototype/merge_batches.py FOLDER OUT        FOLDER is what describe.py filled. Writes OUT.yaml and OUT.songs.jsonl
 
 Two recordings are one album if they have the same MusicBrainz release. Two works are the same if they have the same MusicBrainz entry, or the same name, composer and
-arranger. Two names are the same person if MusicBrainz credits one artist with both. What it can't tell,
-it prints: pairs of names that are a lot alike. Settle those in FOLDER/same.yaml, and run it again:
+arranger. Two names are the same person if MusicBrainz credits one artist with both.
+
+A song comes in many versions, and each may have been written down as a work of its own: "Bass Cannon", and "Bass
+Cannon (Zomboy Remix)". So for songs, a title counts without what only names a version. Two songs with one title are the same if
+a writer is the same, or if a writer isn't known and somebody performs both.
+
+What it can't tell, it prints: names that are a lot alike, and songs that have the same title. Settle those in
+FOLDER/same.yaml, and run it again:
 
     people: {Arnold Schoenberg: [Arnold Schönberg]}       the name to keep, and those that become it
     works: {02/W5: [07/W1]}                        likewise, by batch and number
+    different: [[Bill Evans, Gil Evans], [02/W5, 09/W3]]      not the same, so don't ask again
 """
-import json, sys
+import json, re, sys
 from collections import Counter
 from pathlib import Path
 
@@ -23,8 +30,8 @@ import batch_yaml
 from batch_yaml import NONE, UNKNOWN, many, nodes, order
 from mbids import DB, MusicBrainz, plain
 
-PEOPLE = {"works": ("composer", "arranger", "librettist"), "recordings": ("artist", "conductor", "soloists", "groups", "artists")}
-PLAYED = ("recorded", "conductor", "soloists", "groups", "artists", "genre")
+PEOPLE = {"works": ("composer", "arranger", "librettist"), "recordings": ("album_artist", "conductor", "soloists", "vocalists", "performers")}
+PLAYED = ("recorded", "conductor", "soloists", "vocalists", "performers", "variant", "genre")
 number = lambda thing: str(thing["mb"]) if str(thing.get("mb") or "").isdigit() else None
 
 
@@ -119,6 +126,39 @@ def fill(ours, theirs, at, say):
         ours["notes"] = theirs["notes"]
 
 
+VERSION = r"\b(?:re-?mix|mix|edit|version|live|instrumental|acoustic|extended|demo|remaster(?:ed)?|feat|ft|featuring|a cappella|take \d+)\b"
+
+
+def bare(title):
+    """The title of a song without what only names a version of it: Bass Cannon, for Bass Cannon (Zomboy Remix)."""
+    out = re.sub(rf"\s*[(\[][^()\[\]]*{VERSION}[^()\[\]]*[)\]]", "", title, flags=re.I)
+    out = re.sub(rf"\s+[-–—]\s+[^-–—]*{VERSION}[^-–—]*$|\s+(?:feat|ft)\..*$", "", out, flags=re.I)
+    return out.strip() or title
+
+
+def is_song(work):
+    return "song" in many(work.get("type")) and not work.get("parts") and not many(work.get("arranger"))
+
+
+def writers(work):
+    return {plain(str(n)) for n in many(work.get("composer")) if n != "traditional"}
+
+
+def performing(doc):
+    """{work: who performs it, on any track}, with whoever is said on what a track is in."""
+    out = {}
+
+    def walk(recs, above):
+        for thing in recs.values():
+            who = above | {plain(n) for f in PEOPLE["recordings"] for n in names_in(thing, f)}
+            for p in many(thing.get("plays")):
+                out.setdefault(p.split(".")[0], set()).update(who)
+            walk(thing.get("tracks") or {}, who)
+
+    walk(doc["recordings"], set())
+    return out
+
+
 def join(ours, a, theirs, b, played, say):
     """Fit work b into a. Returns {b's ids: a's ids}. played: the parts of b that songs play."""
     to = {b: a}
@@ -199,9 +239,15 @@ def merge(batches, settled=None, credited=None, say=print):
     rename(batches, keep)
     songs = [s for _, rows, _ in batches for s in rows]
     place = {s["song"]: f"S{i}" for i, s in enumerate(songs, 1)}
-    out = {"about": f"{len(batches)} batches: " + " ".join(str(d.get("about") or "") for _, _, d in batches), "works": {}, "recordings": {}, "skipped": {}}
+    out = {"about": f"{len(batches)} batches: " + " ".join(str(d.get("about") or "") for _, _, d in batches), "groups": [],
+           "works": {}, "recordings": {}, "skipped": {}}
+    out["groups"] = sorted({keep.get(n, n) for _, _, doc in batches for n in (" ".join(str(g).split()) for g in many(doc.get("groups")))})
     works, recs, skipped = out["works"], out["recordings"], out["skipped"]
     known, moved = {}, {}    # what identifies a work: its new id; (batch, id): new id
+    songs_by, by, told = {}, {}, {}    # a bare title: new ids; new id: who performs it; new id: what it was in the batches
+    acts = {name: performing(doc) for name, _, doc in batches}
+    apart = {frozenset(map(str, pair)) for pair in settled.get("different") or ()}
+    unsure = []
     first = {other: best for best, others in (settled.get("works") or {}).items() for other in many(others)}
     order_of = [(name, id, c) for name, _, doc in batches for id, c in doc["works"].items()]
     # The fullest account of a work goes first, and the others are fitted into it
@@ -212,6 +258,19 @@ def merge(batches, settled=None, credited=None, say=print):
         title = (plain(c["name"]), *sorted(plain(str(n)) for n in many(c.get("composer"))), "arranged by", *sorted(plain(str(n)) for n in many(c.get("arranger"))))
         keys = [("mb", number(c))] * bool(number(c)) + [title] * bool(many(c.get("composer")))
         hit = moved.get(tuple(first.get(f"{name}/{id}", "/").split("/"))) or next((known[k] for k in keys if k in known), None)
+        who, at = acts[name].get(id, set()), f"{name}/{id}"
+        same = songs_by.setdefault(plain(bare(c["name"])), []) if is_song(c) else []
+        if not hit:
+            for other in same:
+                if number(c) and number(works[other]) or any(frozenset((at, x)) in apart for x in told[other]):
+                    continue    # MusicBrainz tells them apart, or somebody did
+                ours, theirs = writers(works[other]), writers(c)
+                if ours & theirs or not (ours and theirs) and who & by[other]:
+                    hit = other
+                    works[hit]["name"] = min(works[hit]["name"], c["name"], key=len)
+                    break
+                if not (ours and theirs) or who & by[other]:
+                    unsure.append((other, at))
         if hit and number(c) and number(works[hit]) and number(c) != number(works[hit]) and f"{name}/{id}" not in first:
             hit = None     # of one name, but MusicBrainz tells them apart
         if hit:
@@ -221,9 +280,19 @@ def merge(batches, settled=None, credited=None, say=print):
             to = {id: new} | {p: new + p[len(id):] for p in c["parts"]}
             works[new] = {**c, "parts": {to[p]: v for p, v in c["parts"].items()}}
             hit = new
+        if is_song(c) and hit not in same:
+            same.append(hit)
+        by.setdefault(hit, set()).update(who)
+        told.setdefault(hit, []).append(at)
         for k in keys:
             known.setdefault(k, hit)
         moved |= {(name, a): b for a, b in to.items()}
+
+    for other, at in unsure:
+        new = moved[tuple(at.split("/"))]
+        if new != other:
+            say(f"the same song? {told[other][0]} / {at}: " + " / ".join(
+                f"{works[x]['name']}, by {', '.join(map(str, many(works[x].get('composer')))) or 'unknown'}, with {', '.join(sorted(by[x])) or 'nobody known'}" for x in (other, new)))
 
     def plays_now(name, id):
         """If another batch divides the work further, a track that played it whole plays all of its parts."""
@@ -274,7 +343,7 @@ def main(folder, out):
     out.with_suffix(".yaml").write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False, width=140))
     out.with_suffix(".songs.jsonl").write_text("".join(json.dumps(s, ensure_ascii=False) + "\n" for s in songs))
     print(*(f"renamed: {a} -> {b}" for a, b in sorted(renamed.items())), sep="\n")
-    apart = {frozenset(pair) for pair in settled.get("different", [])}
+    apart = {frozenset(map(str, pair)) for pair in settled.get("different") or ()}
     people = {n for section, fields in PEOPLE.items() for t in things(doc, section) for f in fields for n in names_in(t, f)}
     print(*(f"the same? {a} / {b}" for a, b in doubts(people) if frozenset((a, b)) not in apart), sep="\n")
     print(f"{before} works became {len(doc['works'])}, with {len(doc['recordings'])} recordings of {len(songs)} songs")

@@ -80,11 +80,13 @@ CREATE TABLE asset_probe (
 
 -- Tagging ------------------------------------------------------------------
 
--- Something to say about other things: symphony, E major, live, Gustav Mahler.
+-- Something to say about other things: symphony, E major, live, Gustav Mahler. A variant is a way in which
+-- a recording differs from the usual one of a work: live, remix, cover.
 CREATE TABLE tag (
   id        TEXT PRIMARY KEY CHECK (id GLOB 'tag_*'),
-  kind      TEXT CHECK (kind IN ('person', 'group', 'genre', 'type', 'period', 'key', 'instrument')),
-                                        -- what it is. NULL for all the rest: live, christmas
+  kind      TEXT CHECK (kind IN ('person', 'group', 'genre', 'type', 'period', 'key', 'instrument',
+                                          'variant')),
+                                        -- what it is. NULL for all the rest: christmas, album
   name      TEXT NOT NULL,
   sort_name TEXT,                       -- "Mahler, Gustav"
   inheritable INTEGER NOT NULL CHECK (inheritable IN (0, 1)),
@@ -136,8 +138,10 @@ INSERT INTO attr VALUES
   ('_catalog_no', 'Catalog number', 'text', '["work"]',    NULL, 0, 1, 0, NULL, NULL, NULL),
   ('_conductor',  'Conductor',      'tag',  '["rec"]',     '["person", "group"]', 0, 1, 1, NULL, NULL, NULL),
   ('_soloist',    'Soloist',        'tag',  '["rec"]',     '["person", "group"]', 0, 1, 1, NULL, NULL, NULL),
+  ('_vocalist',   'Vocalist',       'tag',  '["rec"]',     '["person", "group"]', 0, 1, 1, NULL, NULL, NULL),
+  ('_performer',  'Performer',      'tag',  '["rec"]',     '["person", "group"]', 0, 1, 1, NULL, NULL, NULL),
   ('_recorded',   'Recorded',       'date', '["rec"]',     NULL, 1, 0, 1, NULL, NULL, '{"format": "{}", "sort": 2}'),
-  ('_artist',     'Artist',         'tag',  '["rec"]',     '["person", "group"]', 0, 1, 0, NULL, NULL, '{"format": "{}", "sort": 0}'),
+  ('_album_artist', 'Album artist', 'tag',  '["rec"]',     '["person", "group"]', 0, 1, 0, NULL, NULL, '{"format": "{}", "sort": 0}'),
   ('_released',   'Released',       'date', '["rec"]',     NULL, 1, 0, 1, NULL, NULL, '{"format": "{}", "sort": 1}'),
   ('_born',       'Born',           'date', '["tag"]',     NULL, 1, 0, 0, NULL, NULL, NULL);
 

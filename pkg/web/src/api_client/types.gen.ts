@@ -1137,6 +1137,10 @@ export type WorkRec = {
      * In order.
      */
     tracks: Array<WorkTrack>;
+    /**
+     * How all of it differs from the usual: live, remix, cover. Mostly empty.
+     */
+    variants: Array<Tag>;
 };
 
 export type WorkRef = {

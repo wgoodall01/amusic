@@ -74,4 +74,5 @@ export const tagKinds = {
   period: "Periods",
   key: "Keys",
   instrument: "Instruments",
+  variant: "Variants",
 };

@@ -20,7 +20,7 @@ GOOD = {
     "tags": [{"kind": "person", "name": "Gustav Mahler", "sort_name": "Mahler, Gustav"}, {"kind": "group", "name": "Berlin Philharmonic"}],
     "works": [{"ref": "m5", "name": "Symphony No. 5", "tags": ["type:symphony", "period:late romantic"],
                "attrs": {"composer": "person:Gustav Mahler", "composed": "1902"}, "parts": [{"name": "Trauermarsch"}, {"name": "Sturm"}]}],
-    "recs": [{"name": "Mahler 5", "tags": [{"tag": "group:Berlin Philharmonic", "note": "a note"}], "attrs": {"recorded": "1973"},
+    "recs": [{"name": "Mahler 5", "attrs": {"recorded": "1973", "performer": {"value": "group:Berlin Philharmonic", "note": "a note"}},
               "parts": [TRACK(1, "m5/1"), TRACK(2, "m5/2"), TRACK(3)]}],
     "skip": [{"song": f"{4:016X}", "why": "Silence."}],
 }
@@ -59,7 +59,7 @@ class Import(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT path, c.name FROM rec t JOIN asset a ON a.id = asset_id LEFT JOIN rec_work ON rec_id = t.id LEFT JOIN work c ON c.id = work_id ORDER BY t.position").fetchall(),
                          [("1.m4a", "Trauermarsch"), ("2.m4a", "Sturm"), ("3.m4a", None)])
         self.assertEqual(self.db.execute("SELECT note FROM tagging WHERE note IS NOT NULL").fetchall(), [("a note",)])
-        self.assertIn("    note: group:Berlin Philharmonic: a note", batch.lines)
+        self.assertIn("    note: performer=group:Berlin Philharmonic: a note", batch.lines)
         self.assertEqual(self.db.execute("SELECT name FROM rec WHERE parent_id IS NULL").fetchall(), [("Mahler 5",)])
 
     def test_errors(self):
@@ -82,7 +82,7 @@ class Import(unittest.TestCase):
             ("Did you mean person:Gustav Mahler", lambda s: work(s)["attrs"].update(composer="person:Mahler")),
             ("no attribute", lambda s: work(s)["attrs"].update(movement=1)),
             ("does not apply", lambda s: work(s)["attrs"].update(recorded="1973")),
-            ("does not accept", lambda s: work(s)["attrs"].update(composer="live")),
+            ("does not accept", lambda s: work(s)["attrs"].update(composer="christmas")),
             ("wrong kind", lambda s: work(s)["attrs"].update(composed="1902-13")),
             ("single value", lambda s: work(s)["attrs"].update(composed=["1902", "1903"])),
             ("imply itself", lambda s: s["tags"].append({"name": "x", "implies": ["x"]})),
@@ -107,17 +107,18 @@ class Import(unittest.TestCase):
             ("no type", lambda s: work(s)["tags"].pop(0)),
             ("more than one key", lambda s: work(s)["tags"].extend(["key:C major", "key:D major"])),
             ("already has a work called", lambda s: s["works"].append(work(s) | {"ref": "again"})),
-            ("no performers", lambda s: rec(s).pop("tags")),
+            ("no performers", lambda s: rec(s)["attrs"].pop("performer")),
+            ("Is it a performer", lambda s: rec(s).update(tags=["group:Berlin Philharmonic"])),
             ("no recorded date", lambda s: rec(s).pop("attrs")),
             ("before Symphony No. 5 was composed", lambda s: rec(s)["attrs"].update(recorded="1899")),
-            ("Doesn't it belong on the work", lambda s: rec(s)["tags"].append("key:C major")),
-            ("no note to say why", lambda s: rec(s)["tags"].append("needs review")),
+            ("Doesn't it belong on the work", lambda s: rec(s).update(tags=["key:C major"])),
+            ("no note to say why", lambda s: rec(s).update(tags=["needs review"])),
             ("comes before it in", lambda s: (rec(s)["parts"][0].update(plays=["m5/2"]), rec(s)["parts"][1].update(plays=["m5/1"]))),
             ("comes before the previous track", lambda s: rec(s)["parts"].reverse()),
             ("again, after other tracks", lambda s: rec(s)["parts"].append(TRACK(4, "m5/2")) or s.pop("skip")),
             ("another date or conductor", lambda s: rec(s)["parts"][0].update(attrs={"recorded": "1974"})),
             ("said there", lambda s: rec(s)["parts"][0].update(attrs={"recorded": "1973"})),
-            ("Say it once", lambda s: [t.update(tags=["live"]) for t in rec(s)["parts"]]),
+            ("Say it once", lambda s: [t.update(tags=["variant:live"]) for t in rec(s)["parts"]]),
             ("no track plays 1 part", lambda s: rec(s)["parts"][1].update(plays=[])),
         ):
             with self.subTest(message):
@@ -161,13 +162,14 @@ class Import(unittest.TestCase):
         file, = (self.dir / "app").glob("lib_*.db")
         app = sqlite3.connect(file)
         self.addCleanup(app.close)
-        self.assertEqual(app.execute("SELECT attr FROM tagging WHERE attr IS NOT NULL ORDER BY 1").fetchall(), [("_composed",), ("_recorded",), ("composer",)])
+        self.assertEqual(app.execute("SELECT attr FROM tagging WHERE attr IS NOT NULL ORDER BY 1").fetchall(), [("_composed",), ("_performer",), ("_recorded",), ("composer",)])
 
 
 class Yaml(Import):
     """The same, written as an agent writes it."""
     TEXT = """
 about: A test.
+groups: [Berlin Philharmonic]
 works:
   W1:
     name: Symphony No. 5
@@ -185,7 +187,7 @@ recordings:
   R1:
     recorded: 1973-02
     conductor: Herbert von Karajan
-    groups: Berlin Philharmonic
+    performers: Berlin Philharmonic
     tracks: {S1: W1.1.1, S2: [W1.1.1, W1.1.2], S3: W1.1.2}
 skipped: {S4: Silence.}
 """
@@ -228,9 +230,9 @@ skipped: {S4: Silence.}
                 self.assertTrue(any(s == "error" and re.search(message, m) for s, _, m in self.convert(swap)[1]), self.convert(swap)[1])
 
     def test_a_cast_needs_no_roles(self):
-        spec, problems, _ = self.convert(("type: symphony", "type: opera"), ("    groups: Berlin", "    soloists: [Maria Callas, Tito Gobbi]\n    groups: Berlin"))
+        spec, problems, _ = self.convert(("type: symphony", "type: opera"), ("    performers: Berlin", "    vocalists: [Maria Callas, Tito Gobbi]\n    performers: Berlin"))
         self.assertEqual(problems, [])
-        self.assertEqual(spec["recs"][0]["attrs"]["soloist"], ["person:Maria Callas", "person:Tito Gobbi"])
+        self.assertEqual(spec["recs"][0]["attrs"]["vocalist"], ["person:Maria Callas", "person:Tito Gobbi"])
 
     def test_traditional(self):
         spec, problems, _ = self.convert(("composer: Gustav Mahler", "composer: traditional"), ("librettist: none", "librettist: traditional"))
@@ -250,16 +252,16 @@ skipped: {S4: Silence.}
     def test_guide(self):
         """The example in importing.md is right."""
         pages = {f"{i}.yaml": part.split("```")[0] for i, part in enumerate((HERE / "importing.md").read_text().split("```yaml\n")[1:])}
-        self.assertEqual(len(pages), 4)
+        self.assertEqual(len(pages), 5)
         # They are parts of one batch, with some works left out
         pages["9.yaml"] = "works:\n" + "".join(f"  {w}: {{name: {w}, composer: x, librettist: none, composed: 1900{parts}}}\n" for w, parts in (
-            ("W10", ", parts: {W10.1: a, W10.2: b}"), ("W11", ""), ("W12", ""), ("W13", ", parts: {W13.1: a, W13.2: b}"), ("W14", ", parts: {W14.1: a, W14.2: b}")))
-        songs = [{**SONGS[0], "song": f"{n:016X}"} for n in range(1, 21)]
+            ("W10", ", parts: {W10.1: a, W10.2: b}"), ("W11", ""), ("W12", ""), ("W13", ", parts: {W13.1: a, W13.2: b}"), ("W14", ", parts: {W14.1: a, W14.2: b}"), ("W15", "")))
+        songs = [{**SONGS[0], "song": f"{n:016X}"} for n in range(1, 23)]
         spec, problems, _ = batch_yaml.to_spec(pages, songs, {(kind, name) for kind, name in self.db.execute("SELECT kind, name FROM tag")})
-        self.assertEqual([m[:28] for _, _, m in problems], ["has an mb, but there is no M"] * 3 + ["5 songs are in no recording:", "9 of 10 say when these peopl"])
+        self.assertEqual([m[:28] for _, _, m in problems], ["has an mb, but there is no M"] * 3 + ["5 songs are in no recording:", "10 of 11 say when these peop"])
         self.assertEqual([r["name"] for r in spec["recs"]],
-                         ["Tosca", "How High the Moon", "How High the Moon", "Manhattan", "Blue Moon", "The Firm", "Turangalîla-symphonie / Quatuor pour la fin du temps"])
-        self.assertEqual([len(r.get("parts", ())) for r in spec["recs"]], [3, 0, 0, 0, 0, 4, 2])
+                         ["Tosca", "How High the Moon", "How High the Moon", "Manhattan", "Blue Moon", "The Firm", "Turangalîla-symphonie / Quatuor pour la fin du temps", "Lines in Wax"])
+        self.assertEqual([len(r.get("parts", ())) for r in spec["recs"]], [3, 0, 0, 0, 0, 4, 2, 2])
 
     def test_over_two_pages(self):
         """A recording goes on in the next file with its tracks, and nothing else."""
@@ -272,9 +274,26 @@ skipped: {S4: Silence.}
             self.assertIn("write only its `tracks`", problems("recordings: " + more)[1][0][2])
 
     def test_a_song_alone_is_a_track(self):
-        spec, *_ = self.convert(("S1: W1.1.1, S2: [W1.1.1, W1.1.2], S3: W1.1.2", "S1: {plays: W1.1.1, tags: live}"))
+        spec, *_ = self.convert(("S1: W1.1.1, S2: [W1.1.1, W1.1.2], S3: W1.1.2", "S1: {plays: W1.1.1, variant: live}"))
         rec, = spec["recs"]
-        self.assertEqual((rec["name"], rec["song"], "live" in rec["tags"], rec["attrs"]["recorded"]), ("Symphony No. 5: Trauermarsch", SONGS[0]["song"], True, "1973-02"))
+        self.assertEqual((rec["name"], rec["song"], "variant:live" in rec["tags"], rec["attrs"]["recorded"]), ("Symphony No. 5: Trauermarsch", SONGS[0]["song"], True, "1973-02"))
+
+    def test_a_single_is_a_track(self):
+        """With one song. It keeps what's said of a record. A record with one song that isn't a single has a track in it."""
+        swap = lambda tags: ("    tracks: {S1: W1.1.1, S2: [W1.1.1, W1.1.2], S3: W1.1.2}", f"    name: Sturm!\n    album_artist: Berlin Philharmonic\n    released: 1974\n    tags: {tags}\n    tracks: {{S1: W1.1.1}}")
+        rec, = self.convert(swap("single"))[0]["recs"]
+        self.assertEqual((rec["name"], rec["song"], rec["tags"]), ("Sturm!", SONGS[0]["song"], ["single"]))
+        self.assertEqual((rec["attrs"]["album_artist"], rec["attrs"]["released"]), ("group:Berlin Philharmonic", "1974"))
+        rec, = self.convert(swap("album"))[0]["recs"]
+        self.assertEqual(len(rec["parts"]), 1)
+
+    def test_groups(self):
+        """A name is a person's, unless `groups` has it, wherever it is."""
+        spec, *_ = self.convert(("    performers: Berlin Philharmonic", "    soloists: Emerson\n    performers: [Berlin Philharmonic, Flux Pavilion]"), ("groups: [", "groups: [Emerson, "))
+        self.assertEqual({k: spec["recs"][0]["attrs"][k] for k in ("soloist", "performer")},
+                         {"soloist": ["group:Emerson"], "performer": ["group:Berlin Philharmonic", "person:Flux Pavilion"]})
+        _, problems, _ = self.convert(("groups: [Berlin Philharmonic]\n", ""))
+        self.assertIn(("warning", "person Berlin Philharmonic", "sounds like a group. If it is one, add it to `groups`, at the top of the page"), problems)
 
     def test_musicbrainz(self):
         """mb becomes an MBID, on the work and on whoever is credited there under the same name."""

@@ -155,7 +155,9 @@ export function Facts({
 }) {
   const attrs = useAttrs();
   const byAttr = Map.groupBy(taggings, (tagging) => tagging.attr);
-  const plain = byAttr.get(null);
+  const { variants = [], plain = [] } = Object.groupBy(byAttr.get(null) ?? [], ({ tag }) =>
+    tag?.kind === "variant" ? "variants" : "plain"
+  );
   const said = [...attrs.values()].flatMap((attr) => {
     const all = byAttr.get(attr.slug);
     return all ? [{ attr, all }] : [];
@@ -164,7 +166,8 @@ export function Facts({
   const external = said.filter(({ attr }) => isExternal(attr));
   return (
     <>
-      {(facts.length > 0 || plain || Children.toArray(children).length > 0) && (
+      {(facts.length + variants.length + plain.length > 0 ||
+        Children.toArray(children).length > 0) && (
         <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-3">
           {facts.map(({ attr, all }) => (
             <Fact key={attr.slug} label={attr.name}>
@@ -174,7 +177,14 @@ export function Facts({
             </Fact>
           ))}
           {children}
-          {plain && (
+          {variants.length > 0 && (
+            <Fact label="Variant">
+              {variants.map((tagging, n) => (
+                <Said key={n} tagging={tagging} />
+              ))}
+            </Fact>
+          )}
+          {plain.length > 0 && (
             <Fact label="Tags">
               {plain.map((tagging, n) => (
                 <Said key={n} tagging={tagging} />

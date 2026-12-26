@@ -13,6 +13,7 @@ const tag = (id: string, kind: string | null, name: string, sort_name: string | 
 });
 const wagner = tag("wagner", "person", "Richard Wagner", "Wagner, Richard");
 const opera = tag("opera", "type", "opera");
+const live = tag("live", "variant", "live");
 const said = (attr: string | null, of: object | null, value: string | null = null) => ({
   attr,
   tag: of,
@@ -39,7 +40,7 @@ const aRec = (id: string, name: string, by: string, taggings: object[], path: ob
   duration_ms: 3_723_000,
 });
 const ring = aRec("ring", "Der Ring", "", [
-  said("_artist", wagner),
+  said("_album_artist", wagner),
   said("_released", null, "1967"),
 ]);
 const rec = aRec(
@@ -65,6 +66,7 @@ const tracks = [
 const played = (id: string, name: string, duration_ms: number, tracks: object[]) => ({
   id,
   name,
+  variants: [] as object[],
   path: rec.path,
   duration_ms,
   tracks,
@@ -93,7 +95,7 @@ const attrs = [
   attr("_nickname", "Nickname", "text"),
   attr("_catalog_no", "Catalog number", "text", { display_format: "Cat. {}" }),
   attr("_recorded", "Recorded", "date", listed(0)),
-  attr("_artist", "Artist", "tag", listed(0)),
+  attr("_album_artist", "Album artist", "tag", listed(0)),
   attr("_released", "Released", "date", listed(1, "Out in {}")),
 ];
 
@@ -144,9 +146,12 @@ export async function withMusic(page: Page) {
             { ...track("1", "Wes Herd", []), work_ids: ["wrk_scene"] },
             { ...track("2", "Kühlende", []), work_ids: ["wrk_scene"] },
           ]),
-          played("rec_part", "Böhm, 1967", 242_000, [
-            { ...track("4", "Akt II", []), work_ids: ["wrk_act2"] },
-          ]),
+          {
+            ...played("rec_part", "Böhm, 1967", 242_000, [
+              { ...track("4", "Akt II", []), work_ids: ["wrk_act2"] },
+            ]),
+            variants: [live],
+          },
         ],
       }),
       "/work/wrk_scene": () => ({ ...scene, notes: null, parts: [], recs: [] }),
@@ -176,7 +181,7 @@ export async function withMusic(page: Page) {
       }),
       "/tag/search": () => {
         const kind = url.searchParams.get("kind");
-        const all = has([wagner, opera, tag("live", null, "live")]);
+        const all = has([wagner, opera, live, tag("christmas", null, "christmas")]);
         const found = all.filter((t) => kind === null || (t.kind ?? "") === kind);
         const composers = url.searchParams.get("attr") === "composer";
         return list(
@@ -186,7 +191,7 @@ export async function withMusic(page: Page) {
         );
       },
       "/tag/tag_live": () => ({
-        ...tag("live", null, "live"),
+        ...live,
         taggings: [],
         implies: [],
         implied_by: [],
@@ -199,7 +204,7 @@ export async function withMusic(page: Page) {
         implied_by: [],
         uses: [
           { on: "work", attr: "composer", count: 1 },
-          { on: "rec", attr: "_artist", count: 1 },
+          { on: "rec", attr: "_album_artist", count: 1 },
         ],
       }),
     };

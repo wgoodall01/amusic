@@ -42,6 +42,17 @@ export function RecChoice(props: { work: string; recs: WorkRec[]; chosen: WorkRe
         <div key={rec.id} className="relative">
           <RadioCard value={rec.id}>
             <span className="block pr-12">{rec.name}</span>
+            {rec.variants.length > 0 && (
+              // A version of a song often has a title of its own
+              <span className="block pr-12 font-normal">
+                {[
+                  ...rec.variants.map((tag) => tag.name),
+                  rec.tracks.length === 1 && rec.tracks[0]!.title,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            )}
             {rec.path.length > 0 && rec.path.at(-1)!.name !== rec.name && (
               <span className="block truncate pr-12 font-normal text-muted-foreground">
                 {rec.path.at(-1)!.name}

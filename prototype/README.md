@@ -106,11 +106,11 @@ value. A node is a work, rec or tag.
 | Symphony No. 5 | composer | *Gustav Mahler* |
 | Symphony No. 5 | composed | 1902 |
 | Trauermarsch | | *C-sharp minor* |
-| Mahler: Symphony No. 5 | | *Chicago Symphony Orchestra* |
+| Mahler: Symphony No. 5 | performer | *Chicago Symphony Orchestra* |
 | Mahler: Symphony No. 5 | conductor | *Georg Solti* |
 | Mahler: Symphony No. 5 | recorded | 1970-03 |
 | 1989 (Deluxe) | | *album* |
-| 1989 (Deluxe) | artist | *Taylor Swift* |
+| 1989 (Deluxe) | album_artist | *Taylor Swift* |
 | 1989 (Deluxe) | released | 2014-10-27 |
 | *Gustav Mahler* | born | 1860-07-07 |
 
@@ -126,7 +126,8 @@ A **tag** (in italics) is what is said. Its **kind** says what the tag itself is
 | period | *baroque*, *classical*, *late romantic* |
 | key | *C-sharp minor* |
 | instrument | *piano*, *orchestra* |
-| none | everything else: *live*, *alternate take*, *commentary*, *christmas*, *traditional*, *minor* |
+| variant | how a recording differs from the usual one of a work: *live*, *remix*, *cover* |
+| none | everything else: *commentary*, *christmas*, *traditional*, *minor* |
 
 Names are unique within a kind, so *classical* can be both a genre and a period.
 
@@ -146,8 +147,7 @@ symphonies are not. Nothing but `tag_implies` carries over.
 
 An **attribute** says in what capacity a tag is said, or what a value means. Use one only
 where it adds something: the same person can be a composer or a conductor, but *baroque*
-can only be a period, so it needs none. Performers who are neither conductor nor soloist
-go on the rec without one.
+can only be a period, so it needs none.
 
 | attribute | on | value |
 |---|---|---|
@@ -156,9 +156,11 @@ go on the rec without one.
 | nickname | work | text: `Emperor Quartet` |
 | opus_no | work | text: `73`, `76/3` |
 | catalog_no | work | text: `RV 269`, `K. 387` |
-| conductor, soloist | rec | person or group |
+| conductor, vocalist | rec | person or group |
+| soloist | rec | person or group: out in front, but not singing |
+| performer | rec | person or group: whoever else it is by, such as an orchestra, a band or a producer |
 | recorded | rec | date |
-| artist | rec | person or group: whose names are on the cover |
+| album_artist | rec | person or group: whose record it is. None if it's by various artists |
 | released | rec | date |
 | born | tag | date |
 | mbid | work, rec, tag | text: its id in [MusicBrainz](#musicbrainz) |
@@ -182,8 +184,8 @@ isn't a compilation. So every tag and every attribute is `inheritable`, or not:
 
 | | inheritable: about the music inside | not: about this thing itself |
 |---|---|---|
-| attributes | composer, librettist, arranger, conductor, soloist, recorded, composed, released | artist, nickname, opus_no, catalog_no, mbid |
-| tags | people, groups, genres, periods, instruments, live, christmas | types, keys, major, minor, album, single, EP, compilation, needs review |
+| attributes | composer, librettist, arranger, conductor, soloist, vocalist, performer, recorded, composed, released | album_artist, nickname, opus_no, catalog_no, mbid |
+| tags | people, groups, genres, periods, instruments, variants, christmas | types, keys, major, minor, album, single, EP, compilation, needs review |
 
 - For a tag in an attribute, or a value, only the attribute's flag counts. If it isn't inheritable, what's inside gets
   nothing, not even the plain tag.
@@ -264,7 +266,8 @@ Copy-protected files can be hashed and probed, but not fingerprinted or played.
   called after what it plays.
 - A disc of highlights is tagged *excerpt*.
 - Commentary is a track that plays nothing, tagged *commentary*. A lecture on an opera doesn't play the opera.
-- `artist` is about the cover and isn't inherited, so say who plays as well.
+- `album_artist` is about the cover and isn't inherited, so say who plays as well.
+- Every version of a song, such as a remix, plays the same work, and has a tag that says which variant it is.
 - A work's `composer`, `composed` and period go on the whole work. If it took years, use the
   one it was finished in.
 - An arrangement is a work of its own, with an `arranger`. The organ and orchestral
@@ -429,7 +432,7 @@ sorted together, in one list:
 
 | | default sort | then always |
 |---|---|---|
-| **an album** | artist, released, or else as below | name, then position in it |
+| **an album** | album_artist, released, or else as below | name, then position in it |
 | **any other track** | composer, composed | work, the rec it is in, position in that |
 
 For a track, the value is the closest one: from the track up to the album, and then from the work it

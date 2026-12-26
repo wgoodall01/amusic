@@ -32,7 +32,7 @@ class Library(unittest.TestCase):
             ("composer", "wrk", "tag", "person,group", 0, 1), ("composed", "wrk", "date", None, 1, 1),
             ("catalog_no", "wrk", "text", None, 0, 0), ("home key", "wrk", "tag", "key", 1, 0),
             ("conductor", "rec", "tag", "person", 0, 1), ("recorded", "rec", "date", None, 1, 1),
-            ("artist", "rec", "tag", "person,group", 0, 0), ("released", "rec", "date", None, 1, 1),
+            ("album_artist", "rec", "tag", "person,group", 0, 0), ("released", "rec", "date", None, 1, 1),
             ("road trip", "rec", "number", None, 1, 0), ("born", "tag", "date", None, 1, 0)):
             self.add("atr", name, applies_to=on, kind=kind, tag_kinds=tag_kinds, single=single, inheritable=down)
 
@@ -59,7 +59,7 @@ class Library(unittest.TestCase):
             self.rec(name, recorded, *([song] for song in songs), files=files)
             self.tag(name, None, "album")
             self.tag(name, None, "Swift")
-            self.tag(name, "artist", "Swift")
+            self.tag(name, "album_artist", "Swift")
             self.tag(name, "released", value=released)
 
     def add(self, node, name, **columns):

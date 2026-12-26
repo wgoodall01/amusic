@@ -50,7 +50,7 @@ def alike(a, b, words=False):
 
 
 def parse(ref):
-    """person:Georg Solti is ("person", "Georg Solti"), and live is (None, "live")."""
+    """person:Georg Solti is ("person", "Georg Solti"), and christmas is (None, "christmas")."""
     kind, colon, name = ref.partition(":")
     return (kind, name.strip()) if colon and kind in KINDS else (None, ref)
 
@@ -313,6 +313,8 @@ class Batch:
         self.insert(at, "rec", id=id, parent_id=parent, position=position, name=r.get("name"), notes=r.get("notes"), asset_id=song and song["id"])
         tags, attrs = self.say(at, id, r)
         for tag in tags:
+            if tag[0] in WHO:
+                self.warn(at, f"{spell(tag)} is on a recording with no attribute. Is it a performer?")
             if tag[0] in ("type", "period", "key"):
                 self.warn(at, f"{spell(tag)} is on a recording. Doesn't it belong on the work?")
         own = {(None, t) for t in tags if t in self.goes_down} | {(a, v) for a, vs in attrs.items() if a in self.goes_down for v in vs}
@@ -386,7 +388,7 @@ class Batch:
         for tracks in performances.values():
             work, facts = tracks[0][2].root, [t.facts for _, t, _ in tracks]
             of = lambda attr: {frozenset(v for a, v in f if a == attr) for f in facts}
-            if not any(a in (None, "conductor", "soloist") and isinstance(v, tuple) and v[0] in WHO for f in facts for a, v in f):
+            if not any(a in ("conductor", "soloist", "vocalist", "performer") for f in facts for a, _ in f):
                 self.warn(at, f"the recording of {work.name} has no performers")
             dates = sorted({str(d) for some in of("recorded") for d in some})
             if not dates:

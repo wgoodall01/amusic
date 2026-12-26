@@ -64,6 +64,8 @@ are described like this:
 ```yaml
 about: Tosca highlights with Callas, and two recordings of How High the Moon.
 
+groups: [La Scala Orchestra]
+
 works:
   W1:
     name: Tosca
@@ -88,13 +90,13 @@ works:
 recordings:
   R1:
     name: Tosca
-    artist: [Maria Callas, Giuseppe Di Stefano, Tito Gobbi]
+    album_artist: [Maria Callas, Giuseppe Di Stefano, Tito Gobbi]
     released: 1953
     mb: 269455
     recorded: 1953
     conductor: Victor de Sabata
-    soloists: [Maria Callas, Giuseppe Di Stefano, Tito Gobbi]
-    groups: La Scala Orchestra
+    vocalists: [Maria Callas, Giuseppe Di Stefano, Tito Gobbi]
+    performers: La Scala Orchestra
     tags: excerpt
     notes:
       recorded: Originally 1997, corrected to 1953 on import
@@ -104,14 +106,15 @@ recordings:
       S3: W1.2
   R2:
     recorded: 1960
-    artists: Ella Fitzgerald
+    vocalists: Ella Fitzgerald
     genre: jazz
-    tags: live
+    variant: live
     tracks:
       S4: W2
   R3:
     recorded: 1951
-    artists: [Les Paul, Mary Ford]
+    soloists: Les Paul
+    vocalists: Mary Ford
     genre: pop
     notes:
       recorded: Originally 2003, corrected to 1951 on import
@@ -149,17 +152,18 @@ songs are recordings by themselves, without a name.
 | `tracks` | Which work, or which part of it, does each song play? A list, if it plays several. Name the smallest parts: a file with a whole symphony plays all of its movements. `none` for applause, talk and commentary. |
 | `recorded` | When did these people play this? The file's year may be that, or when a disc came out, or even when the piece was composed. |
 | `conductor` | Who conducted? |
-| `soloists` | In classical music, who is out in front? The pianist, a concerto's violinist, the singers. In an opera, that is its cast: their names are enough. The credit on a box set covers everything in the box, so not all of them need be in this one. |
-| `groups` | Which orchestra, choir, quartet or band? |
-| `artists` | In jazz and pop, who is it by, if a person? |
+| `vocalists` | Who sings, out in front? The singer of a song, the cast of an opera: their names are enough. The credit on a box set covers everything in the box, so not all of them need be in this one. |
+| `soloists` | Who plays out in front, without singing? The pianist, a concerto's violinist, a saxophonist who leads the band. It can be a group, such as a quartet that plays with an orchestra. |
+| `performers` | Who else is it by? The orchestra, choir, quartet or band, or a producer. Each person or group has only the closest of these four, or both of two that are true: Louis Armstrong sings and plays. |
+| `variant` | How does this differ from the usual recording of the work? *live*, *remix*, *instrumental*, *radio edit*, *extended*, *acoustic*, *cover*, *alternate take*. A list, if several are true. Leave it out if none is, as in most classical music. |
 | `genre` | *jazz*, *pop* or *rock*. |
 
-These can also be said of one track, or of a [part of the album](#albums). These are only for the album:
+These can also be said of one track, or of a [part of the album](#albums). These are only for the album, or for a single:
 
 | | |
 |---|---|
 | `name` | What is it called on the cover? |
-| `artist` | Whom does the cover credit? Always say, but leave it out if the album is by various artists. This is not about who plays, so say that too, even if it is the same. |
+| `album_artist` | Whose record is it? Whomever the cover credits, even if that is the composer. Always say, but leave it out if it is by various artists. This is not about who plays, so say that too, even if it is the same. |
 | `released` | When did it come out? |
 | `mb` | Which release is it in MusicBrainz? The number in a lookup, or `none`. |
 
@@ -186,7 +190,9 @@ within its own page.
 ```yaml
 shared:
   rh: &rh [Richard Rodgers]
-  ella: &ella {recorded: 1956, artists: Ella Fitzgerald, groups: Buddy Bregman Orchestra, genre: jazz}
+  ella: &ella {recorded: 1956, vocalists: Ella Fitzgerald, performers: Buddy Bregman Orchestra, genre: jazz}
+
+groups: [Buddy Bregman Orchestra]
 
 works:
   W8: {name: Manhattan, composer: *rh, librettist: Lorenz Hart, composed: 1925, type: song}
@@ -229,16 +235,18 @@ recordings:
     mb: none
     recorded: 1993
     tracks:
-      S13: {plays: W10.1, artists: Dave Grusin}
-      S14: {plays: W11, artists: Jimmy Buffett}
-      S15: {plays: W10.2, artists: Dave Grusin}
-      S16: {plays: W12, artists: Lyle Lovett, recorded: 1987}
+      S13: {plays: W10.1, soloists: Dave Grusin}
+      S14: {plays: W11, vocalists: Jimmy Buffett}
+      S15: {plays: W10.2, soloists: Dave Grusin}
+      S16: {plays: W12, vocalists: Lyle Lovett, recorded: 1987}
 ```
 
 If a run of tracks has its own performers, as when a disc has two symphonies by two orchestras, make it a **part** of the album,
 numbered like the parts of a work. A part has the same fields as a recording:
 
 ```yaml
+groups: [City of Birmingham Symphony Orchestra]
+
 recordings:
   R12:
     name: Turangalîla-symphonie / Quatuor pour la fin du temps
@@ -248,7 +256,7 @@ recordings:
       R12.1:
         recorded: 1986
         conductor: Simon Rattle
-        groups: City of Birmingham Symphony Orchestra
+        performers: City of Birmingham Symphony Orchestra
         tracks: {S17: W13.1, S18: W13.2}
       R12.2:
         recorded: unknown
@@ -262,14 +270,46 @@ the same recording, are taken for one performance. Discs, acts and works need no
 An album is often sold again and again: for `mb`, take the edition with the same tracks as ours, and the earliest of
 those if several do.
 
+## Pop, and whatever is like it
+
+In pop, rock and electronic music, people listen to a record, and seldom ask who else has recorded the song. The same two
+trees hold it:
+
+- **Each release is a recording**: the single, the album, the deluxe edition of the album. Say which it is under `tags`:
+  *album*, *single*, *EP* or *compilation*.
+- **Each song is a work**, of the type *song*, with words or without. It is there once, however many releases it is on. Their tracks all
+  play it.
+- **Every version of a song plays that one work**: the remix, the instrumental, the live recording and somebody else's cover.
+  What sets it apart is its `variant`. The name of the work is the name of the song, without *(Zomboy Remix)* or *feat. Example*.
+- **Whoever made a remix** is one of its `performers`, next to whoever it is a remix of.
+- A single with one song is a recording with one track, like any other.
+- If you don't know who wrote a song, its `composer` is `unknown`. Whoever performs it often did, but not always.
+
+```yaml
+recordings:
+  R13:
+    name: Lines in Wax
+    album_artist: Flux Pavilion
+    released: 2010
+    mb: none
+    recorded: 2010
+    performers: Flux Pavilion
+    tags: EP
+    tracks:
+      S21: W15
+      S22: {plays: W15, performers: Doctor P, variant: remix}
+```
+
 ## The rest
 
 - Discs of one set that have different years on them are still one recording.
-- `tags` say what sets something apart: *live*, *excerpt*, *alternate take*, *christmas*, *commentary*.
+- `tags` say what else sets something apart: *excerpt*, *christmas*, *commentary*.
   On a track: `S9: {plays: none, tags: commentary}`. A lecture about an opera does not play the opera.
   Add *needs review*, with a note under `notes`, if something important is in doubt.
 - Names of people and groups: the usual full name, in English for groups (*Berlin Philharmonic*),
   spelled right however the file spells it.
+- `groups`, at the top of a page, says which of the names on it are groups. All others are people:
+  `groups: [Berlin Philharmonic, The Beatles]`. Once is enough for all pages.
 - `skipped` is for a song that isn't worth having, with the reason: `S9: Four seconds of silence.`
 - Quote a name with a colon, a comma or `#` in it: `W1.1: "Act I: Prelude"`.
 

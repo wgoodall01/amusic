@@ -22,13 +22,13 @@
       "description": "A work's ref, then the position of a part, and of a part of that: salome, kreisleriana/3, walkuere/1/2. Or the id of a work already in the library."
     },
     "songId": {"type": "string", "pattern": "^[0-9A-F]{16}$"},
-    "tagRef": {"$ref": "#/$defs/text", "description": "kind:name, as in person:Georg Solti. Just the name if the tag has no kind: live."},
+    "tagRef": {"$ref": "#/$defs/text", "description": "kind:name, as in person:Georg Solti. Just the name if the tag has no kind: christmas."},
     "newTag": {
       "type": "object",
       "required": ["name"],
       "additionalProperties": false,
       "properties": {
-        "kind": {"enum": ["person", "group", "genre", "type", "period", "key", "instrument"]},
+        "kind": {"enum": ["person", "group", "genre", "type", "period", "key", "instrument", "variant"]},
         "name": {"$ref": "#/$defs/text"},
         "sort_name": {"$ref": "#/$defs/text"},
         "implies": {"type": "array", "items": {"$ref": "#/$defs/tagRef"}, "minItems": 1},

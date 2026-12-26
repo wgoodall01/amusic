@@ -11,7 +11,7 @@ from pathlib import Path
 
 import import_media
 from batch_yaml import many, nodes
-from merge_batches import merge, same_people, tidy
+from merge_batches import bare, merge, same_people, tidy
 
 HERE = Path(__file__).parent
 
@@ -102,15 +102,46 @@ class Merge(unittest.TestCase):
         self.assertEqual(doc["recordings"]["R1"]["tracks"], {"S1": ["W1.1"], "S2": ["W1.2.1", "W1.2.2"]})
         self.assertIn("now plays W1.2.1, W1.2.2", said[0])
 
+    def test_titles_without_a_version(self):
+        for title, song in (("Bass Cannon (Zomboy Remix)", "Bass Cannon"), ("Gold Dust (feat. X) [Extended Mix]", "Gold Dust"), ("Halo ft. Y", "Halo"),
+                            ("Stop - Radio Edit", "Stop"), ("Live and Let Die", "Live and Let Die"), ("(I Can't Get No) Satisfaction", "(I Can't Get No) Satisfaction")):
+            self.assertEqual(bare(title), song)
+
+    def songs(self, one, two, who=("Flux", "Flux"), **settled):
+        """How many works two songs become, one in each batch, and what is asked about them."""
+        made = [batch(name, {"W1": {"type": "song", **song}}, {"W1": ["W1"]}, rec={"performers": by}) for name, song, by in zip(("01", "02"), (one, two), who)]
+        doc, _, said = self.merge(*made, **settled)
+        return [c["name"] for c in doc["works"].values()], [s for s in said if s.startswith("the same song?")]
+
+    def test_versions_of_a_song(self):
+        song, remix = {"name": "Bass Cannon", "composer": "Joshua Steele"}, {"name": "Bass Cannon (Zomboy Remix)", "composer": ["Joshua Steele", "Zomboy"]}
+        unknown = {"name": "Bass Cannon", "composer": "unknown"}
+        one = ["Bass Cannon"]
+        self.assertEqual(self.songs(song, remix), (one, []))                 # they share a writer
+        self.assertEqual(self.songs(remix, song), (one, []))
+        self.assertEqual(self.songs(unknown, song), (one, []))               # or whoever performs both
+        self.assertEqual(self.songs(unknown, unknown), (one, []))
+        self.assertEqual(self.songs({**song, "mb": 1}, {**remix, "mb": 2})[0], [song["name"], remix["name"]])
+        self.assertEqual(self.songs(song | {"type": "symphony"}, remix)[0], [song["name"], remix["name"]])
+
+    def test_songs_that_only_share_a_title(self):
+        one, two, unknown = {"name": "Halo", "composer": "A"}, {"name": "Halo", "composer": "B"}, {"name": "Halo", "composer": "unknown"}
+        self.assertEqual(self.songs(one, two, ("X", "Y")), (["Halo"] * 2, []))      # other people wrote and play it
+        names, asked = self.songs(one, unknown, ("X", "Y"))                          # can't tell
+        self.assertEqual((names, asked), (["Halo"] * 2, ["the same song? 01/W1 / 02/W1: Halo, by A, with x / Halo, by unknown, with y"]))
+        self.assertEqual(self.songs(one, unknown, ("X", "Y"), works={"01/W1": ["02/W1"]}), (["Halo"], []))
+        self.assertEqual(self.songs(one, unknown, ("X", "Y"), different=[["01/W1", "02/W1"]]), (["Halo"] * 2, []))
+        self.assertEqual(self.songs(one, unknown, ("X", "X"), different=[["01/W1", "02/W1"]])[0], ["Halo"] * 2)
+
     def test_one_album_in_two_batches(self):
         def both(**other):
-            hits = {"name": "Hits", "mb": 5, "groups": "Us", "recorded": 1990}
+            hits = {"name": "Hits", "mb": 5, "performers": "Us", "recorded": 1990}
             return self.merge(batch("01", {"W1": {"name": "A"}}, {"W1": ["W1"]}, rec=dict(hits)),
                               batch("02", {"W1": {"name": "B"}}, {"W1": ["W1"]}, rec={**hits, **other}))[0]["recordings"]
-        self.assertEqual(both(), {"R1": {"tracks": {"S1": ["W1"], "S2": ["W2"]}, "name": "Hits", "mb": 5, "groups": ["Us"], "recorded": 1990}})
+        self.assertEqual(both(), {"R1": {"tracks": {"S1": ["W1"], "S2": ["W2"]}, "name": "Hits", "mb": 5, "performers": ["Us"], "recorded": 1990}})
         self.assertEqual(both(recorded=1991), {"R1": {"name": "Hits", "mb": 5, "tracks": {
-            "R1.1": {"recorded": 1990, "groups": ["Us"], "tracks": {"S1": ["W1"]}},
-            "R1.2": {"recorded": 1991, "groups": ["Us"], "tracks": {"S2": ["W2"]}}}}})
+            "R1.1": {"recorded": 1990, "performers": ["Us"], "tracks": {"S1": ["W1"]}},
+            "R1.2": {"recorded": 1991, "performers": ["Us"], "tracks": {"S2": ["W2"]}}}}})
 
 
 class Media(unittest.TestCase):

@@ -13,13 +13,14 @@ from mbids import plain
 
 WORK = {"name", "composer", "arranger", "librettist", "composed", "nickname", "opus_no", "catalog_no", "mb",
         "type", "genre", "period", "key", "instruments", "tags", "notes", "parts"}
-PLAYED = {"recorded", "conductor", "soloists", "groups", "artists", "genre", "tags", "notes"}
-ALBUM = {"name", "mb", "artist", "released"}    # about an album as a thing
+PLAYED = {"recorded", "conductor", "soloists", "vocalists", "performers", "variant", "genre", "tags", "notes"}
+ALBUM = {"name", "mb", "album_artist", "released"}    # about an album as a thing
 REC, TRACK = PLAYED | ALBUM | {"tracks"}, PLAYED | {"plays"}
 ASKED = {"composer": "who wrote the music", "librettist": "who wrote the words", "composed": "the year it was finished"}
 SAID = ("album", "artist", "album_artist", "composer", "year", "genre", "comments")
 UNKNOWN, NONE = "unknown", "none"
-TOP = {"about", "shared", "works", "recordings", "skipped"}
+GROUP = re.compile(r"^The |\b(orchest\w+|philharmoni\w+|symphony|choir|chorus|quartet|quintet|sextet|octet|trio|ensemble|band|singers|players)\b", re.I)
+TOP = {"about", "shared", "groups", "works", "recordings", "skipped"}
 
 
 class Loader(yaml.BaseLoader):
@@ -87,6 +88,9 @@ def read(texts):
             found.append(("error", name, f"has only these at the top: {', '.join(sorted(TOP))}"))
             continue
         for section, things in page.items():
+            if section == "groups":
+                doc["groups"] = doc.get("groups", []) + many(things)
+                continue
             if section in ("about", "shared") or not isinstance(things, dict):
                 doc.setdefault(section, things)
                 continue
@@ -115,7 +119,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
     ids = {f"S{i}": s["song"] for i, s in enumerate(songs, 1)}
     by_song = {f"S{i}": s for i, s in enumerate(songs, 1)}
     titles = {f"S{i}": s["name"] for i, s in enumerate(songs, 1)}
-    groups = {str(g) for _, r in nodes(recs) for g in many(r.get("groups"))}
+    groups = {" ".join(str(g).split()) for g in doc.get("groups") or ()}
     groups |= {name for kind, name in library_tags if kind == "group"}
     new = {}
 
@@ -123,13 +127,17 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
         name = " ".join(str(name).split())
         if kind == "person" and name in groups:
             kind = "group"
-        if kind is None and ":" in name and name.split(":")[0] in ("type", "genre", "period", "key", "instrument"):
+        if kind is None and ("variant", name) in library_tags:
+            kind = "variant"
+        if kind is None and ":" in name and name.split(":")[0] in ("type", "genre", "period", "key", "instrument", "variant"):
             kind, name = (x.strip() for x in name.split(":", 1))
         if (kind, name) not in library_tags and (kind, name) not in new:
             new[kind, name] = {"kind": kind, "name": name} if kind else {"name": name}
             if kind not in ("person", "group"):
                 near = ", ".join(sorted(n for k, n in library_tags if k == kind))
                 problems.append(("warning", f"{kind or 'tag'} {name}", f"is new. Is it worth browsing by, or is it one of these? {near}"))
+            if kind == "person" and GROUP.search(name):
+                problems.append(("warning", f"person {name}", "sounds like a group. If it is one, add it to `groups`, at the top of the page"))
             if kind == "person" and " " in name:
                 first, last = name.rsplit(" ", 1)
                 new[kind, name]["sort_name"] = f"{last}, {first}"
@@ -155,8 +163,8 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
                 if name == "composer":
                     tags = tags | {"traditional": None}
                     thing = thing | {"traditional": "traditional"}
-            if name in ("composer", "arranger", "librettist", "conductor", "artist"):
-                for v in values if name != "artist" else ():
+            if name in ("composer", "arranger", "librettist", "conductor", "album_artist"):
+                for v in values if name != "album_artist" else ():
                     if re.search(r", (?!Jr|Sr)|&|;|/| and ", str(v)):
                         bad(at_, f"{name}: \"{v}\" looks like several people. Write [One Person, Another Person]")
                 values = [tag("person", v, notes.get(name), "value") for v in values]
@@ -170,7 +178,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
         if rest:
             out["notes"] = rest
 
-    def identify(at, out, thing, kind, who):
+    def identify(at, out, thing, kind, who, attr="mbid"):
         """mb is an entry's number in the lookup. Store its MBID, after a look at whether it is the same thing."""
         number = thing.get("mb")
         if number in (None, "", NONE, UNKNOWN):
@@ -187,7 +195,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
             problems.append(("warning", at, f"is {out['name']}, but mb {number} is {names[0]}. Are they the same?"))
         elif kind == "work" and many(who) and credited and not {plain(str(w)) for w in many(who)} & credited:
             problems.append(("warning", at, f"{out['name']} is by {', '.join(map(str, many(who)))}, but mb {number} is a {names[0]} by someone else"))
-        out.setdefault("attrs", {})["mbid"] = gid
+        out.setdefault("attrs", {})[attr] = gid
 
     def work(at, thing):
         thing, notes = fields(at, {"name": thing} if isinstance(thing, str) else thing, WORK)
@@ -237,7 +245,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
         parts = thing.get("parts") if isinstance(thing, dict) else None
         for i, c in {id: thing, **(parts if isinstance(parts, dict) else {})}.items():
             names[i] = str(c.get("name") or i) if isinstance(c, dict) else str(c)
-    used, played, album = Counter(), {}, {}      # played: {(what it's in, work): [(when, soloists) of each track]}
+    used, played, album = Counter(), {}, {}      # played: {(what it's in, work): [(when, singers) of each track]}
 
     def title(played):
         """What a recording without a name is called: the works in it, or the one part of a work."""
@@ -253,18 +261,19 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
         return " / ".join(out)
 
     def performers(at, out, thing, notes, attrs):
-        common(at, out, thing, notes, ("conductor", "recorded", *attrs), {"genre": "genre", "groups": "group", "artists": "person", "tags": None})
-        soloists = {} if thing.get("soloists") in (None, UNKNOWN, NONE) else thing["soloists"]
-        soloists = soloists if isinstance(soloists, dict) else {s: None for s in many(soloists)}
-        if soloists:
-            out.setdefault("attrs", {})["soloist"] = [tag("person", s, role or None, "value") for s, role in soloists.items()]
+        common(at, out, thing, notes, ("conductor", "recorded", *attrs), {"genre": "genre", "variant": "variant", "tags": None})
+        for name in ("soloists", "vocalists", "performers"):
+            who = {} if thing.get(name) in (None, UNKNOWN, NONE) else thing[name]
+            who = who if isinstance(who, dict) else {w: None for w in many(who)}
+            if who:
+                out.setdefault("attrs", {})[name[:-1]] = [tag("person", w, role or None, "value") for w, role in who.items()]
 
     def track(s, thing, inside, above, extra=()):
         """above: what holds for all that it is in."""
         thing, notes = fields(s, thing if isinstance(thing, dict) else {"plays": thing}, TRACK | set(extra))
         used[s] += 1
         out, whole = {"song": ids[s], "plays": []}, []
-        performers(s, out, thing, notes, ())
+        performers(s, out, thing, notes, ("album_artist", "released") if extra else ())
         for c in many(thing.get("plays")):
             if c not in paths:
                 bad(s, f"plays {c}, which isn't in works")
@@ -275,8 +284,10 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
             out.setdefault("attrs", {})["mbid"] = found
         facts = above | {k: v for k, v in thing.items() if v not in (None, "")}
         for root in dict.fromkeys(c.split(".")[0] for c in whole):
-            played.setdefault((inside, root), []).append((facts.get("recorded"), facts.get("soloists")))
+            played.setdefault((inside, root), []).append((facts.get("recorded"), facts.get("vocalists")))
         return out, whole
+
+    no_entry = lambda name: f"{name} doesn't say which MusicBrainz release it is. Give `mb`: the number from a lookup, or `{NONE}` if there is no entry"
 
     def rec(id, thing, at, above, top=True):
         """Returns (it as import_batch.py takes it, the works it plays)."""
@@ -287,14 +298,21 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
             bad(id, "`tracks` says what each song plays, such as `S1: W1.2`")
             return None, []
         (first, only), *others = tracks.items()
-        if top and not others and first in ids and not ALBUM & set(thing):    # a song that belongs to nothing is a track by itself
+        single = "single" in many(thing.get("tags"))
+        if top and not others and first in ids and (single or not ALBUM & set(thing)):    # a song that belongs to nothing is a track by itself
             only = only if isinstance(only, dict) else {"plays": only}
             if not set(only) & set(thing):
-                out, whole = track(first, {k: v for k, v in thing.items() if k != "tracks"} | only, id, {})
-                out["name"] = title(whole) or titles[first]
+                out, whole = track(first, {k: v for k, v in thing.items() if k != "tracks"} | only, id, {}, ALBUM)
+                out["name"] = thing.get("name") or title(whole) or titles[first]
+                if single:
+                    if thing.get("name"):
+                        album[first] = id
+                    if musicbrainz and not thing.get("mb"):
+                        bad(id, no_entry(out["name"]))
+                    identify(id, out, thing, "release", None, "mb_release")
                 return out, whole
         out, whole = {"parts": []}, []
-        performers(id, out, thing, notes, ("artist", "released"))
+        performers(id, out, thing, notes, ("album_artist", "released"))
         facts, parts = above | {k: v for k, v in thing.items() if v not in (None, "")}, 0
         for key, inner in tracks.items():
             inside = f"{at}.parts[{len(out['parts'])}]"
@@ -321,7 +339,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
             bad(id, "needs a name, such as that of the album")
             return None, whole
         if top and musicbrainz and thing.get("name") and not thing.get("mb"):
-            bad(id, f"{name} doesn't say which MusicBrainz release it is. Give `mb`: the number from a lookup, or `{NONE}` if there is no entry")
+            bad(id, no_entry(name))
         if name:
             identify(id, out, thing, "release", None)
         return (out if out["parts"] else None), whole
@@ -353,7 +371,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
     is_a = lambda root: works[root].get("type") if isinstance(works[root], dict) else None
     known = lambda values: next((v for v in values if v not in (None, UNKNOWN)), UNKNOWN)
     asked.append(("recorded", "when these people played it", [(at, names[c], known(w for w, _ in said)) for (at, c), said in played.items()]))
-    asked.append(("soloists", "who sings in it", [(at, names[c], known(str(s) if s else None for _, s in said)) for (at, c), said in played.items() if is_a(c) == "opera"]))
+    asked.append(("vocalists", "who sings in it", [(at, names[c], known(str(s) if s else None for _, s in said)) for (at, c), said in played.items() if is_a(c) == "opera"]))
     on = {}
     for s in used:
         if s in by_song:
