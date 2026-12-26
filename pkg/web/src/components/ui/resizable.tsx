@@ -32,7 +32,7 @@ function ResizableHandle({
       {...props}
     >
       {withHandle && (
-        <div className="sticky top-[calc(50dvh-1.5rem)] z-10 h-12 w-1 shrink-0 self-start rounded-full bg-muted-foreground/40 group-data-[separator=active]:bg-primary" />
+        <div className="z-10 h-12 w-1 shrink-0 rounded-full bg-muted-foreground/40 group-data-[separator=active]:bg-primary" />
       )}
     </ResizablePrimitive.Separator>
   );

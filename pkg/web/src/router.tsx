@@ -5,7 +5,12 @@ import { useMemo, type ReactNode } from "react";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
-  return createRouter({ routeTree, scrollRestoration: true, Wrap: Queries });
+  return createRouter({
+    routeTree,
+    scrollRestoration: true,
+    scrollToTopSelectors: ["[data-scroll-restoration-id=page]"],
+    Wrap: Queries,
+  });
 }
 
 /** An answer from the API won't change, so only try again without one. */

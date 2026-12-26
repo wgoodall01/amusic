@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Problem } from "@/form";
+import { small } from "@/player";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import {
   keepPreviousData,
@@ -92,9 +93,11 @@ export function Results<T>({
   const more = onScroll && hasNextPage && !isFetching;
   useEffect(() => {
     if (!more || !end.current) return;
+    // What scrolls: on a small screen, it's the window
+    const root = small() ? null : end.current.closest("[data-scroll-restoration-id]");
     const observer = new IntersectionObserver(
       ([entry]) => entry?.isIntersecting && void fetchNextPage(),
-      { rootMargin: "800px" }
+      { root, rootMargin: "800px" }
     );
     observer.observe(end.current);
     return () => observer.disconnect();

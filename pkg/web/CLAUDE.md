@@ -72,7 +72,8 @@ static files. There is no server rendering and no server code, so don't use TanS
 - A page about one thing says what it is under its name: give `Page` a `kind`. A kind always has the same
   icon, from `src/kind.ts`. Order: its name, what it is, what it's part of.
 - The player is down the right of every page, with a divider to resize it. Below `lg` there's no room, so it's
-  a page itself, at `/player`. The window scrolls the page, and the player scrolls by itself.
+  a page itself, at `/player`. From `lg` up, the page and
+  the player each scroll by themselves, and the window never does. Below it, the window scrolls.
 - What a play button queues depends on the page: all of the work, recording, release or composer that it's
   about, from what was tapped. "Play next" and "Play last" add only the thing itself.
 - Don't depend on hovering.

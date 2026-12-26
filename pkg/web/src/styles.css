@@ -127,6 +127,7 @@
   }
   html {
     @apply font-sans;
+    @apply lg:overscroll-none; /* Only what's inside it scrolls */
     font-synthesis: none; /* No fake bold where a component asks for more than the 400 of Ysabeau */
   }
   h1,

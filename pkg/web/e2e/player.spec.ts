@@ -257,12 +257,25 @@ test("the panel can be made wider, and long names fit in it", async ({ page }) =
   await page.reload();
   await expect.poll(width).toBe(452);
 
-  // It stays where it is when the page scrolls
+  // The page and the player scroll by themselves
   await page.setViewportSize({ width: 1366, height: 400 });
-  await page.evaluate(() => window.scrollTo(0, 200));
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-  expect((await panel(page).boundingBox())!.y).toBe(0);
-  await expect(page.getByRole("separator").locator("div")).toBeInViewport();
+  const top = (test: string) =>
+    page.locator(test).evaluate((el) => [Math.round(el.scrollTop), window.scrollY]);
+  const main = "[data-scroll-restoration-id=page]";
+  await page.mouse.move(1200, 200);
+  for (let n = 0; n < 5; n++) await page.mouse.wheel(0, 500);
+  await expect.poll(async () => (await top("aside"))[0]).toBeGreaterThan(0);
+  expect(await top(main)).toEqual([0, 0]);
+  await page.mouse.move(500, 200);
+  await page.mouse.wheel(0, 100);
+  await expect.poll(() => top(main)).toEqual([100, 0]);
+
+  // Another page starts at its top, and Back returns to the same place
+  await panel(page).getByRole("link", { name: "Solti, 1965" }).click();
+  await expect(page).toHaveURL(`${L}/rec_solti`);
+  await expect.poll(() => top(main)).toEqual([0, 0]);
+  await page.goBack();
+  await expect.poll(() => top(main)).toEqual([100, 0]);
 
   await panel(page).getByRole("button", { name: long }).first().click();
   await expect(panel(page).getByRole("radio")).toHaveCount(2);

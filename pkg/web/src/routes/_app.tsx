@@ -13,7 +13,7 @@ function App() {
   if (!useToken()) return <ToLogin />;
   return (
     <PlayerProvider>
-      <div className="flex max-md:min-h-dvh max-md:flex-col-reverse">
+      <div className="flex max-md:min-h-dvh max-md:flex-col-reverse lg:h-dvh">
         <Sidebar />
         <BesidePlayer>
           <div className="pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)]">

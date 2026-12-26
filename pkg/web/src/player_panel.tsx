@@ -61,10 +61,10 @@ function useChange() {
   };
 }
 
-// The page scrolls as a whole, and pinching zooms it, which these would prevent
+// These would prevent zooming by pinching, and on a small screen, scrolling the window
 const loose = { style: { overflow: "visible" }, className: "touch-auto!" };
 
-/** The page, with the player down its right. Where there's no room for both, it's a page itself. */
+/** The page, with the player down its right, where each scrolls by itself. Where there's no room for both, it's a page itself. */
 export function BesidePlayer({ children }: { children: ReactNode }) {
   const { allowed, open, setOpen } = usePlayer();
   const shown = !useSmall() && allowed && open;
@@ -72,11 +72,13 @@ export function BesidePlayer({ children }: { children: ReactNode }) {
   return (
     <ResizablePanelGroup
       {...loose}
-      className="relative h-auto! min-w-0 flex-1 touch-auto!"
+      className="relative min-w-0 max-lg:h-auto! flex-1 touch-auto!"
       resizeTargetMinimumSize={{ coarse: 36, fine: 12 }}
     >
       <ResizablePanel id="page" minSize="24rem" {...loose}>
-        {children}
+        <div data-scroll-restoration-id="page" className="lg:h-dvh lg:overflow-y-auto">
+          {children}
+        </div>
       </ResizablePanel>
       {shown && (
         <>
@@ -98,7 +100,7 @@ export function BesidePlayer({ children }: { children: ReactNode }) {
           >
             <PlayerPanel
               close={() => setOpen(false)}
-              className="sticky top-0 h-dvh rounded-l-2xl border-y-12 border-transparent bg-sidebar bg-clip-padding text-sidebar-foreground"
+              className="h-dvh overscroll-contain rounded-l-2xl border-y-12 border-transparent bg-sidebar bg-clip-padding text-sidebar-foreground"
             />
           </ResizablePanel>
         </>
