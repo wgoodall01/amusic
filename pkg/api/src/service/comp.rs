@@ -184,6 +184,18 @@ impl Comps {
             .collect()
     }
 
+    /// Those that aren't in any of the others, in the order of lists.
+    pub(super) fn outermost(&self, ids: &[CompId]) -> Vec<CompId> {
+        let inside = |id: &CompId| {
+            let path = self.path(*id);
+            let above = path.iter().rev().skip(1);
+            above.into_iter().any(|comp| ids.contains(&comp.id))
+        };
+        let mut found: Vec<_> = ids.iter().copied().filter(|id| !inside(id)).collect();
+        found.sort_by_cached_key(|id| self.sort_key(*id));
+        found
+    }
+
     pub(super) fn info(&self, id: CompId) -> CompInfo {
         let mut above = self.path(id);
         above.pop();

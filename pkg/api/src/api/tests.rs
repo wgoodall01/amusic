@@ -142,9 +142,9 @@ async fn health_checks_the_folders() {
 
     let dir = tempfile::tempdir().unwrap();
     let env = Env {
-        listen: ([127, 0, 0, 1], 0).into(),
         app_dir: dir.path().into(),
         media_dir: "/nowhere".into(),
+        ..server.app.env.clone()
     };
     let app = App::new(env).await.unwrap();
     let router = http_server::build_server(app.clone());

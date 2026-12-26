@@ -4,6 +4,29 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type Action = {
+    kind: 'play';
+} | {
+    kind: 'pause';
+} | {
+    kind: 'stop';
+} | {
+    kind: 'next';
+} | {
+    kind: 'previous';
+} | {
+    kind: 'seek';
+    position_ms: number;
+} | {
+    index: number;
+    kind: 'jump';
+};
+
+/**
+ * An `Action`, without the details.
+ */
+export type ActionKind = 'play' | 'pause' | 'stop' | 'next' | 'previous' | 'seek' | 'jump';
+
 export type ApiKeyId = string;
 
 /**
@@ -549,6 +572,101 @@ export type Permission = {
     write: boolean;
 };
 
+export type PlayOn = {
+    library_id: LibraryId;
+    start_at?: null | StartAt;
+    what: Playable;
+    when?: When;
+};
+
+export type PlayState = 'playing' | 'paused' | 'stopped' | 'loading';
+
+/**
+ * Something to play, all of it.
+ */
+export type Playable = {
+    kind: 'track';
+    track_id: TrackId;
+} | {
+    kind: 'rec';
+    rec_id: RecId;
+} | {
+    kind: 'release';
+    release_id: ReleaseId;
+} | {
+    comp_id: CompId;
+    kind: 'comp';
+    rec_id?: null | RecId;
+} | {
+    kind: 'composer';
+    tag_id: TagId;
+};
+
+/**
+ * Something that a player has. It may come from another app.
+ */
+export type PlayerEntry = {
+    album: string | null;
+    artist: string | null;
+    duration_ms: number | null;
+    title: string | null;
+    track: null | PlayerTrack;
+};
+
+/**
+ * The kind of player and its own id, such as `sonos_RINCON_000000000000`.
+ */
+export type PlayerId = string;
+
+export type PlayerInfo = {
+    /**
+     * Whether it can play together with others of its kind.
+     */
+    can_group: boolean;
+    grouped_to: null | PlayerId;
+    id: PlayerId;
+    muted: boolean;
+    /**
+     * Mostly the room it's in.
+     */
+    name: string;
+    status: null | PlayerStatus;
+    /**
+     * From 0 to 100. Null if it doesn't answer.
+     */
+    volume: number | null;
+};
+
+export type PlayerStatus = {
+    /**
+     * What it can do now.
+     */
+    can: Array<ActionKind>;
+    current: null | PlayerEntry;
+    /**
+     * Of all the players in its group.
+     */
+    group_volume: number | null;
+    /**
+     * Where that is in the queue, from 0. Null if it isn't from the queue.
+     */
+    index: number | null;
+    position_ms: number | null;
+    source: Source;
+    state: PlayState;
+};
+
+export type PlayerTrack = {
+    /**
+     * What it plays.
+     */
+    comps: Array<CompPath>;
+    id: TrackId;
+    library_id: LibraryId;
+    rec_id: RecId;
+    rec_name: string;
+};
+
 export type PrincipalKind = 'user' | 'api_key';
 
 export type RecDetail = RecInfo & {
@@ -659,6 +777,10 @@ export type SetPassword = {
     end_sessions: boolean;
     password: string;
 };
+
+export type Source = 'queue' | 'tv' | 'other' | 'nothing';
+
+export type StartAt = TrackId | RecId | CompId;
 
 export type Tag = {
     id: TagId;
@@ -788,6 +910,22 @@ export type UpdateMe = {
     name?: string | null;
 };
 
+/**
+ * What's absent stays the same.
+ */
+export type UpdatePlayer = {
+    /**
+     * Of its whole group, which it has to lead. Keeps the differences between the players.
+     */
+    group_volume?: number | null;
+    grouped_to?: null | PlayerId;
+    muted?: boolean | null;
+    /**
+     * From 0 to 100.
+     */
+    volume?: number | null;
+};
+
 export type UpdateUser = {
     /**
      * Disabling a user logs them out everywhere, and cancels their link.
@@ -823,6 +961,8 @@ export type UserState = 'invited' | 'active' | 'disabled';
 export type Version = {
     version: string;
 };
+
+export type When = 'now' | 'next' | 'last';
 
 export type FirstTimeSetupData = {
     body: FirstTimeSetup;
@@ -2078,6 +2218,128 @@ export type GetMediaResponses = {
 };
 
 export type GetMediaResponse = GetMediaResponses[keyof GetMediaResponses];
+
+export type ListPlayersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/players';
+};
+
+export type ListPlayersErrors = {
+    default: ErrorResponse;
+};
+
+export type ListPlayersError = ListPlayersErrors[keyof ListPlayersErrors];
+
+export type ListPlayersResponses = {
+    200: Array<PlayerInfo>;
+};
+
+export type ListPlayersResponse = ListPlayersResponses[keyof ListPlayersResponses];
+
+export type RefreshPlayersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/players/refresh';
+};
+
+export type RefreshPlayersErrors = {
+    default: ErrorResponse;
+};
+
+export type RefreshPlayersError = RefreshPlayersErrors[keyof RefreshPlayersErrors];
+
+export type RefreshPlayersResponses = {
+    200: Array<PlayerInfo>;
+};
+
+export type RefreshPlayersResponse = RefreshPlayersResponses[keyof RefreshPlayersResponses];
+
+export type UpdatePlayerData = {
+    body: UpdatePlayer;
+    path: {
+        player_id: PlayerId;
+    };
+    query?: never;
+    url: '/api/v1/players/{player_id}';
+};
+
+export type UpdatePlayerErrors = {
+    default: ErrorResponse;
+};
+
+export type UpdatePlayerError = UpdatePlayerErrors[keyof UpdatePlayerErrors];
+
+export type UpdatePlayerResponses = {
+    204: void;
+};
+
+export type UpdatePlayerResponse = UpdatePlayerResponses[keyof UpdatePlayerResponses];
+
+export type ControlPlayerData = {
+    body: Action;
+    path: {
+        player_id: PlayerId;
+    };
+    query?: never;
+    url: '/api/v1/players/{player_id}/control';
+};
+
+export type ControlPlayerErrors = {
+    default: ErrorResponse;
+};
+
+export type ControlPlayerError = ControlPlayerErrors[keyof ControlPlayerErrors];
+
+export type ControlPlayerResponses = {
+    204: void;
+};
+
+export type ControlPlayerResponse = ControlPlayerResponses[keyof ControlPlayerResponses];
+
+export type PlayData = {
+    body: PlayOn;
+    path: {
+        player_id: PlayerId;
+    };
+    query?: never;
+    url: '/api/v1/players/{player_id}/play';
+};
+
+export type PlayErrors = {
+    default: ErrorResponse;
+};
+
+export type PlayError = PlayErrors[keyof PlayErrors];
+
+export type PlayResponses = {
+    204: void;
+};
+
+export type PlayResponse = PlayResponses[keyof PlayResponses];
+
+export type GetPlayerQueueData = {
+    body?: never;
+    path: {
+        player_id: PlayerId;
+    };
+    query?: never;
+    url: '/api/v1/players/{player_id}/queue';
+};
+
+export type GetPlayerQueueErrors = {
+    default: ErrorResponse;
+};
+
+export type GetPlayerQueueError = GetPlayerQueueErrors[keyof GetPlayerQueueErrors];
+
+export type GetPlayerQueueResponses = {
+    200: Array<PlayerEntry>;
+};
+
+export type GetPlayerQueueResponse = GetPlayerQueueResponses[keyof GetPlayerQueueResponses];
 
 export type GetVersionData = {
     body?: never;

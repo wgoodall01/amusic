@@ -6,6 +6,7 @@ use super::library::{
     self, CreateLibrary, ForkLibrary, LibraryInfo, ReplaceLibrary, UpdateLibrary,
 };
 use super::password_reset;
+use super::player::{self, UpdatePlayer};
 use super::rec::{self, RecFilter};
 use super::release::{self, ReleaseFilter};
 use super::session;
@@ -19,9 +20,12 @@ use crate::error::Error;
 use crate::libraries::LibraryProblem;
 use crate::model::{ApiKeyId, CompId, LibraryId, PermissionSet, SessionId, TagId, Tagging, UserId};
 use crate::page::PageRef;
+use crate::player::Action;
 use crate::repo;
 use crate::repo::tagging::{self, NewTagging};
+use crate::sonos::fake::House;
 use derepo::sqlite::rusqlite::types::Value;
+use serde_json::json;
 
 const NONE: PermissionSet = PermissionSet {
     admin: false,
@@ -1194,4 +1198,142 @@ async fn a_new_library_looks_for_its_music() {
     let txn = ctx.read_app().await.unwrap();
     let known = repo::server_library::get(library, &txn).await.unwrap();
     assert!(known.is_none());
+}
+
+#[tokio::test]
+async fn players_play_what_you_choose() {
+    let house = House::new(&["Den", "Porch"]).await;
+    let (app, dir) = App::test_with(Some(house.host())).await;
+    let mut ctx = Ctx::test(&app);
+    assert_eq!(player::list(&ctx).await.unwrap().len(), 0);
+    let players = player::refresh(&ctx).await.unwrap();
+    let names: Vec<_> = players.iter().map(|player| player.name.as_str()).collect();
+    assert_eq!(names, ["Den", "Porch"]);
+    let den = players[0].id.clone();
+
+    let library = with_music(&mut ctx).await;
+    let (txn, _) = ctx.write_library(library).await.unwrap();
+    let sql = "UPDATE track SET path = path || '.m4a'";
+    txn.call(move |conn| conn.execute_batch(sql)).await.unwrap();
+    txn.commit().await.unwrap();
+    let play = async |what: serde_json::Value, ctx: &Ctx| {
+        let mut body = json!({"library_id": library});
+        let all = body.as_object_mut().unwrap();
+        all.extend(what.as_object().unwrap().clone());
+        player::play(&den, serde_json::from_value(body).unwrap(), ctx).await
+    };
+    let id = |kind: &str, n: u8| format!("{kind}_{ZEROS}{n}");
+    let rec = |n| json!({"kind": "rec", "rec_id": id("rec", n)});
+    let refused = play(json!({"what": rec(1)}), &ctx).await;
+    assert!(matches!(refused, Err(Error::NoMusicFolder)));
+    let folder = UpdateLibrary {
+        media_dir: Some(dir.path().to_str().map(String::from)),
+        ..UpdateLibrary::default()
+    };
+    library::update(library, folder, &mut ctx).await.unwrap();
+
+    // The titles in the queue, with what's playing in brackets
+    let shows = async |ctx: &Ctx| {
+        let status = player::list(ctx).await.unwrap().remove(0).status.unwrap();
+        let queue = player::queue(&den, ctx).await.unwrap();
+        let show = |(n, entry): (usize, &player::PlayerEntry)| {
+            let track = entry.track.as_ref().unwrap();
+            let title = format!("{} {}", track.rec_name, entry.title.as_ref().unwrap());
+            if status.index == Some(n) {
+                format!("[{title}]")
+            } else {
+                title
+            }
+        };
+        Vec::from_iter(queue.iter().enumerate().map(show)).join(", ")
+    };
+    let comp = |n| json!({"kind": "comp", "comp_id": id("cmp", n)});
+    let cases = [
+        (json!({"what": rec(1)}), "[Zed, 1990 I], Zed, 1990 II"),
+        (
+            json!({"what": rec(1), "start_at": id("trk", 2)}),
+            "Zed, 1990 I, [Zed, 1990 II]",
+        ),
+        // The longest recording, from one part
+        (
+            json!({"what": comp(1), "start_at": id("cmp", 2)}),
+            "Zed, 1990 I, [Zed, 1990 II]",
+        ),
+        (
+            json!({"what": {"kind": "comp", "comp_id": id("cmp", 1), "rec_id": id("rec", 2)}}),
+            "[Zed, 1980 II]",
+        ),
+        // Only one part
+        (json!({"what": comp(2)}), "[Zed, 1990 II]"),
+        (
+            json!({"what": {"kind": "release", "release_id": id("rel", 1)}, "start_at": id("rec", 1)}),
+            "Somebody Largo, [Zed, 1990 I], Zed, 1990 II",
+        ),
+        // One of the two works has no recording
+        (
+            json!({"what": {"kind": "composer", "tag_id": id("tag", 1)}, "start_at": id("cmp", 1)}),
+            "[Zed, 1990 I], Zed, 1990 II",
+        ),
+        (
+            json!({"what": {"kind": "track", "track_id": id("trk", 4)}, "when": "next"}),
+            "[Zed, 1990 I], Somebody Largo, Zed, 1990 II",
+        ),
+        (
+            json!({"what": rec(2), "when": "last"}),
+            "[Zed, 1990 I], Somebody Largo, Zed, 1990 II, Zed, 1980 II",
+        ),
+    ];
+    for (what, expected) in cases {
+        play(what.clone(), &ctx).await.unwrap();
+        assert_eq!(shows(&ctx).await, expected, "{what}");
+    }
+
+    // The speaker is told what people want to read
+    let queue = player::queue(&den, &ctx).await.unwrap();
+    assert_eq!(queue[0].artist.as_deref(), Some("Zed, 1990"));
+    assert_eq!(queue[0].album.as_deref(), Some("Symphony No. 9"));
+    let comps = &queue[0].track.as_ref().unwrap().comps;
+    assert_eq!(
+        (&*comps[0].name, &*comps[0].path[0].name),
+        ("Adagio", "Symphony No. 9")
+    );
+
+    // What can't be played changes nothing
+    house.log();
+    let nothing = [
+        json!({"what": comp(4)}),
+        json!({"what": rec(9)}),
+        json!({"what": rec(1), "start_at": id("trk", 4)}),
+    ];
+    for what in nothing {
+        let refused = play(what.clone(), &ctx).await;
+        assert!(matches!(refused, Err(Error::Invalid(_))), "{what}");
+    }
+    let loud = UpdatePlayer {
+        volume: Some(101),
+        ..UpdatePlayer::default()
+    };
+    assert!(player::update(&den, loud, &ctx).await.is_err());
+    assert_eq!(house.log(), [""; 0]);
+
+    // Somebody who may only play controls it, but doesn't see what's in the library
+    let only = |play, read| {
+        let permission = PermissionSet {
+            admin: false,
+            read,
+            write: false,
+            play,
+        };
+        Ctx::test_as(&app, Principal::User(UserId::new()), permission)
+    };
+    let can_play = only(true, false);
+    player::control(&den, Action::Pause, &can_play)
+        .await
+        .unwrap();
+    let queue = player::queue(&den, &can_play).await.unwrap();
+    assert!(queue[0].title.is_some() && queue[0].track.is_none());
+    let refused = play(json!({"what": rec(1)}), &can_play).await;
+    assert!(matches!(refused, Err(Error::Forbidden(Permission::Read))));
+    let refused = player::list(&only(false, true)).await;
+    assert!(matches!(refused, Err(Error::Forbidden(Permission::Play))));
 }

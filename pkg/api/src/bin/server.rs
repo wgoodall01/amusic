@@ -2,6 +2,7 @@ use anyhow::{Context, Result};
 use api::app::App;
 use api::env::Env;
 use api::http_server;
+use api::service::player;
 use api::service::user::needs_first_time_setup;
 use std::io::IsTerminal;
 use std::net::SocketAddr;
@@ -26,6 +27,8 @@ async fn main() -> Result<()> {
     let listener = TcpListener::bind(env.listen)
         .await
         .with_context(|| format!("Failed to listen on {}", env.listen))?;
+    let looking = app.clone();
+    tokio::spawn(async move { player::keep_looking(&looking).await });
     tracing::info!("listening on http://{}", listener.local_addr()?);
 
     axum::serve(

@@ -4,13 +4,16 @@ use crate::env::Env;
 use crate::error::Result;
 use crate::libraries::Libraries;
 use crate::model::LibraryId;
+use crate::player::Players;
+use crate::sonos::Sonos;
 use crate::{repo, service};
 use std::sync::Arc;
 
-/// What lasts as long as the server does: its environment and its databases.
+/// What lasts as long as the server does: its environment, its databases, and the players it found.
 pub struct App {
     pub env: Env,
     pub libraries: Arc<Libraries>,
+    pub players: Players,
     app_db: AppDb,
 }
 
@@ -19,7 +22,9 @@ impl App {
     pub async fn new(env: Env) -> anyhow::Result<Arc<Self>> {
         let app_db = AppDb::open(env.app_dir.join("amusic.db")).await?;
         let libraries = Libraries::open(env.app_dir.join("library")).await?;
+        let players = Players::new(vec![Box::new(Sonos::new(&env)?)]);
         let app = Self {
+            players,
             env,
             libraries,
             app_db,
@@ -72,11 +77,21 @@ impl App {
     /// With no data. The folder goes away with the second value.
     #[cfg(test)]
     pub async fn test() -> (Arc<Self>, tempfile::TempDir) {
+        Self::test_with(None).await
+    }
+
+    /// With a speaker at this address.
+    #[cfg(test)]
+    pub async fn test_with(sonos_host: Option<String>) -> (Arc<Self>, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
         let env = Env {
             listen: ([127, 0, 0, 1], 0).into(),
             app_dir: dir.path().into(),
             media_dir: dir.path().into(),
+            public_port: Some(8080),
+            media_url: None,
+            sonos_host,
+            sonos_discovery: false,
         };
         (Self::new(env).await.unwrap(), dir)
     }

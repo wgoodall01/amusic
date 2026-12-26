@@ -4,6 +4,9 @@
 export APP_DIR ?= $(CURDIR)/_data/app
 export MEDIA_DIR ?= $(CURDIR)/_data/media
 
+# Where speakers get their music from: the web app's port, on this computer
+export PUBLIC_PORT ?= 3000
+
 # Who can open the web app. For other devices on the network too: make dev HOST=::
 HOST ?= localhost
 

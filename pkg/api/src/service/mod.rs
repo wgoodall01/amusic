@@ -16,6 +16,7 @@ pub mod config;
 pub mod library;
 pub mod media;
 pub mod password_reset;
+pub mod player;
 pub mod rec;
 pub mod release;
 pub mod session;

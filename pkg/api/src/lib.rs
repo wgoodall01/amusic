@@ -12,6 +12,8 @@ pub mod media_file;
 pub mod model;
 pub mod page;
 pub mod password;
+pub mod player;
 pub mod repo;
 pub mod service;
+pub mod sonos;
 pub mod text;

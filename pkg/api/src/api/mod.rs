@@ -20,6 +20,7 @@ pub mod error;
 pub mod library;
 pub mod me;
 pub mod media;
+pub mod player;
 pub mod rec;
 pub mod release;
 pub mod system;
@@ -68,6 +69,12 @@ pub fn router() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(library::search))
         .routes(routes!(library::get))
         .routes(routes!(media::get))
+        .routes(routes!(player::list))
+        .routes(routes!(player::refresh))
+        .routes(routes!(player::update))
+        .routes(routes!(player::queue))
+        .routes(routes!(player::play))
+        .routes(routes!(player::control))
         .routes(routes!(attr::config))
         .routes(routes!(attr::create))
         .routes(routes!(attr::get, attr::update, attr::delete))

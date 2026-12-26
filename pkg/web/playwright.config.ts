@@ -28,6 +28,7 @@ export default defineConfig({
             LISTEN: new URL(api).host,
             APP_DIR: `${data}/app`,
             MEDIA_DIR: `${data}/media`,
+            SONOS_DISCOVERY: "false",
           },
           url: `${api}/api/v1/version`,
           timeout: 300_000,

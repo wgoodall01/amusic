@@ -27,6 +27,12 @@ utoipa-swagger-ui = { version = "9", features = ["axum", "vendored"] }
 uuid = { version = "1", features = ["v7", "serde"] }
 deunicode = "1.6.2"
 unicode-normalization = "0.1.26"
+reqwest = { version = "0.13", default-features = false }
+roxmltree = "0.21.3"
+async-trait = "0.1.92"
+if-addrs = "0.16.0"
+socket2 = "0.6.7"
+futures-util = "0.3.34"
 
 [dev-dependencies]
 http-body-util = "0.1"

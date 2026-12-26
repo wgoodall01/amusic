@@ -42,6 +42,17 @@ pub enum Error {
     #[error("There's a user already. Log in instead")]
     AlreadySetUp,
 
+    #[error("The player doesn't answer")]
+    PlayerGone,
+    #[error("The player can't do that now")]
+    PlayerRefused,
+    #[error("The player is in another group now. Choose where to play again")]
+    NotLeader,
+    #[error("The player is on something without a queue, such as a TV")]
+    PlayerHasNoQueue,
+    #[error("Set the library's music folder first")]
+    NoMusicFolder,
+
     /// Something broke. The causes are only for the log: they can name files and queries.
     #[error(transparent)]
     Internal(#[from] anyhow::Error),

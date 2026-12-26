@@ -48,7 +48,11 @@ impl From<Error> for ApiError {
             | Error::EmailTaken
             | Error::UserDisabled
             | Error::LastAdmin
-            | Error::AlreadySetUp => StatusCode::CONFLICT,
+            | Error::AlreadySetUp
+            | Error::NotLeader
+            | Error::PlayerHasNoQueue
+            | Error::NoMusicFolder => StatusCode::CONFLICT,
+            Error::PlayerGone | Error::PlayerRefused => StatusCode::BAD_GATEWAY,
             Error::Internal(error) => {
                 tracing::error!(error = format!("{error:#}"), "request failed");
                 return Self::new(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error");

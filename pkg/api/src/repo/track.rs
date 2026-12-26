@@ -1,4 +1,4 @@
-use super::id;
+use super::{id, json_ids};
 use crate::context::Ctx;
 use crate::db::LibReadTxn;
 use crate::error::Result;
@@ -8,6 +8,7 @@ use derepo::sqlite::rusqlite::{OptionalExtension, Params, Statement};
 pub struct TrackRow {
     pub id: TrackId,
     pub rec_id: RecId,
+    pub path: String,
     pub title: String,
     pub duration_ms: Option<i64>,
     pub comps: Vec<CompId>,
@@ -34,11 +35,26 @@ pub async fn first_paths(limit: u32, txn: &LibReadTxn) -> Result<Vec<String>> {
     Ok(found.await?)
 }
 
+/// These, in no order.
+pub async fn some(ids: &[TrackId], txn: &LibReadTxn, _ctx: &Ctx) -> Result<Vec<TrackRow>> {
+    let ids = json_ids(ids);
+    let found = txn.call(move |conn| {
+        let mut query = conn.prepare_cached(
+            "SELECT t.id, t.rec_id, t.path, t.title, t.duration_ms,
+               (SELECT group_concat(comp_id, ' ' ORDER BY position)
+                  FROM track_comp WHERE track_id = t.id) AS comps
+             FROM track t WHERE t.id IN (SELECT value FROM json_each(?))",
+        )?;
+        collect(&mut query, [ids])
+    });
+    Ok(found.await?)
+}
+
 /// In order.
 pub async fn of_rec(rec: RecId, txn: &LibReadTxn, _ctx: &Ctx) -> Result<Vec<TrackRow>> {
     let found = txn.call(move |conn| {
         let mut query = conn.prepare_cached(
-            "SELECT t.id, t.rec_id, t.title, t.duration_ms,
+            "SELECT t.id, t.rec_id, t.path, t.title, t.duration_ms,
                (SELECT group_concat(comp_id, ' ' ORDER BY position)
                   FROM track_comp WHERE track_id = t.id) AS comps
              FROM track t WHERE t.rec_id = ? ORDER BY t.position",
@@ -55,7 +71,7 @@ pub async fn playing(comp: CompId, txn: &LibReadTxn, _ctx: &Ctx) -> Result<Vec<T
         let mut query = conn.prepare_cached(concat!(
             "WITH RECURSIVE ",
             related_comps!(),
-            "SELECT t.id, t.rec_id, t.title, t.duration_ms,
+            "SELECT t.id, t.rec_id, t.path, t.title, t.duration_ms,
                group_concat(tc.comp_id, ' ' ORDER BY tc.position) AS comps
              FROM related CROSS JOIN track_comp tc ON tc.comp_id = related.id
              JOIN track t ON t.id = tc.track_id
@@ -73,6 +89,7 @@ fn collect(query: &mut Statement, params: impl Params) -> anyhow::Result<Vec<Tra
         anyhow::Ok(TrackRow {
             id: id(row, "id")?,
             rec_id: id(row, "rec_id")?,
+            path: row.get("path")?,
             title: row.get("title")?,
             duration_ms: row.get("duration_ms")?,
             comps: comps.map(|id| id.parse()).collect::<Result<_, _>>()?,

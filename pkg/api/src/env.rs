@@ -1,5 +1,6 @@
 use anyhow::{Context, Result};
-use serde::Deserialize;
+use serde::de::{DeserializeOwned, Error};
+use serde::{Deserialize, Deserializer};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
@@ -16,6 +17,32 @@ pub struct Env {
 
     /// The folder that holds the music. The server only reads it.
     pub media_dir: PathBuf,
+
+    /// The port that people open the app on, which speakers get their music from. Otherwise the one
+    /// in `LISTEN`.
+    #[serde(default, deserialize_with = "parsed")]
+    pub public_port: Option<u16>,
+
+    /// Where speakers get their music from, such as `http://192.0.2.10:8080`, if it isn't this
+    /// computer's own address and `PUBLIC_PORT`.
+    pub media_url: Option<String>,
+
+    /// The address of any one Sonos speaker, if looking for them doesn't work.
+    pub sonos_host: Option<String>,
+
+    /// Whether to look for Sonos speakers on the network.
+    #[serde(default = "yes", deserialize_with = "parsed")]
+    pub sonos_discovery: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// A variable is always text, even for a number.
+fn parsed<'de, T: DeserializeOwned, D: Deserializer<'de>>(from: D) -> Result<T, D::Error> {
+    let text = String::deserialize(from)?;
+    serde_json::from_str(&text).map_err(D::Error::custom)
 }
 
 fn default_listen() -> SocketAddr {
@@ -49,6 +76,10 @@ mod tests {
         let env = parse(&[("APP_DIR", "/a"), ("MEDIA_DIR", "/m"), ("HOME", "/")]).unwrap();
         assert_eq!(env.listen.to_string(), "127.0.0.1:8000");
         assert_eq!(env.app_dir, PathBuf::from("/a"));
+        assert!(env.sonos_discovery && env.public_port.is_none());
+        let more = [("PUBLIC_PORT", "3000"), ("SONOS_DISCOVERY", "false")];
+        let env = parse(&[&[("APP_DIR", "/a"), ("MEDIA_DIR", "/m")], &more[..]].concat()).unwrap();
+        assert!(!env.sonos_discovery && env.public_port == Some(3000));
         assert!(parse(&[("APP_DIR", "/a")]).is_err());
         assert!(parse(&[("APP_DIR", "/a"), ("MEDIA_DIR", "/m"), ("LISTEN", "nope")]).is_err());
     }

@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { completePasswordReset, createApiKey, createAttr, createLibrary, createPasswordReset, createSession, createUser, deleteApiKey, deleteAttr, deleteLibrary, deleteSession, deleteUser, endMySession, endMySessions, endUserSession, endUserSessions, firstTimeSetup, forkLibrary, getApiKey, getAttr, getAuthMetadata, getComp, getHealth, getLibrary, getLibraryConfig, getMe, getMedia, getPasswordReset, getRec, getRelease, getTag, getUser, getVersion, listConfig, listMySessions, listUserSessions, type Options, refreshLibraries, removeUserPassword, replaceLibrary, resetConfig, searchApiKeys, searchComps, searchLibraries, searchRecs, searchReleases, searchTags, searchUsers, setConfig, setMyPassword, setUserPassword, updateApiKey, updateAttr, updateLibrary, updateMe, updateUser } from '../sdk.gen';
-import type { CompletePasswordResetData, CompletePasswordResetError, CompletePasswordResetResponse, CreateApiKeyData, CreateApiKeyError, CreateApiKeyResponse, CreateAttrData, CreateAttrError, CreateAttrResponse, CreateLibraryData, CreateLibraryError, CreateLibraryResponse, CreatePasswordResetData, CreatePasswordResetError, CreatePasswordResetResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, CreateUserData, CreateUserError, CreateUserResponse, DeleteApiKeyData, DeleteApiKeyError, DeleteApiKeyResponse, DeleteAttrData, DeleteAttrError, DeleteAttrResponse, DeleteLibraryData, DeleteLibraryError, DeleteLibraryResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteUserData, DeleteUserError, DeleteUserResponse, EndMySessionData, EndMySessionError, EndMySessionResponse, EndMySessionsData, EndMySessionsError, EndMySessionsResponse, EndUserSessionData, EndUserSessionError, EndUserSessionResponse, EndUserSessionsData, EndUserSessionsError, EndUserSessionsResponse, FirstTimeSetupData, FirstTimeSetupError, FirstTimeSetupResponse, ForkLibraryData, ForkLibraryError, ForkLibraryResponse, GetApiKeyData, GetApiKeyError, GetApiKeyResponse, GetAttrData, GetAttrError, GetAttrResponse, GetAuthMetadataData, GetAuthMetadataError, GetAuthMetadataResponse, GetCompData, GetCompError, GetCompResponse, GetHealthData, GetHealthError, GetHealthResponse, GetLibraryConfigData, GetLibraryConfigError, GetLibraryConfigResponse, GetLibraryData, GetLibraryError, GetLibraryResponse, GetMeData, GetMediaData, GetMediaError, GetMediaResponse, GetMeError, GetMeResponse, GetPasswordResetData, GetPasswordResetError, GetPasswordResetResponse, GetRecData, GetRecError, GetRecResponse, GetReleaseData, GetReleaseError, GetReleaseResponse, GetTagData, GetTagError, GetTagResponse, GetUserData, GetUserError, GetUserResponse, GetVersionData, GetVersionResponse, ListConfigData, ListConfigError, ListConfigResponse, ListMySessionsData, ListMySessionsError, ListMySessionsResponse, ListUserSessionsData, ListUserSessionsError, ListUserSessionsResponse, RefreshLibrariesData, RefreshLibrariesError, RefreshLibrariesResponse, RemoveUserPasswordData, RemoveUserPasswordError, RemoveUserPasswordResponse, ReplaceLibraryData, ReplaceLibraryError, ReplaceLibraryResponse, ResetConfigData, ResetConfigError, ResetConfigResponse, SearchApiKeysData, SearchApiKeysError, SearchApiKeysResponse, SearchCompsData, SearchCompsError, SearchCompsResponse, SearchLibrariesData, SearchLibrariesError, SearchLibrariesResponse, SearchRecsData, SearchRecsError, SearchRecsResponse, SearchReleasesData, SearchReleasesError, SearchReleasesResponse, SearchTagsData, SearchTagsError, SearchTagsResponse, SearchUsersData, SearchUsersError, SearchUsersResponse, SetConfigData, SetConfigError, SetConfigResponse, SetMyPasswordData, SetMyPasswordError, SetMyPasswordResponse, SetUserPasswordData, SetUserPasswordError, SetUserPasswordResponse, UpdateApiKeyData, UpdateApiKeyError, UpdateApiKeyResponse, UpdateAttrData, UpdateAttrError, UpdateAttrResponse, UpdateLibraryData, UpdateLibraryError, UpdateLibraryResponse, UpdateMeData, UpdateMeError, UpdateMeResponse, UpdateUserData, UpdateUserError, UpdateUserResponse } from '../types.gen';
+import { completePasswordReset, controlPlayer, createApiKey, createAttr, createLibrary, createPasswordReset, createSession, createUser, deleteApiKey, deleteAttr, deleteLibrary, deleteSession, deleteUser, endMySession, endMySessions, endUserSession, endUserSessions, firstTimeSetup, forkLibrary, getApiKey, getAttr, getAuthMetadata, getComp, getHealth, getLibrary, getLibraryConfig, getMe, getMedia, getPasswordReset, getPlayerQueue, getRec, getRelease, getTag, getUser, getVersion, listConfig, listMySessions, listPlayers, listUserSessions, type Options, play, refreshLibraries, refreshPlayers, removeUserPassword, replaceLibrary, resetConfig, searchApiKeys, searchComps, searchLibraries, searchRecs, searchReleases, searchTags, searchUsers, setConfig, setMyPassword, setUserPassword, updateApiKey, updateAttr, updateLibrary, updateMe, updatePlayer, updateUser } from '../sdk.gen';
+import type { CompletePasswordResetData, CompletePasswordResetError, CompletePasswordResetResponse, ControlPlayerData, ControlPlayerError, ControlPlayerResponse, CreateApiKeyData, CreateApiKeyError, CreateApiKeyResponse, CreateAttrData, CreateAttrError, CreateAttrResponse, CreateLibraryData, CreateLibraryError, CreateLibraryResponse, CreatePasswordResetData, CreatePasswordResetError, CreatePasswordResetResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, CreateUserData, CreateUserError, CreateUserResponse, DeleteApiKeyData, DeleteApiKeyError, DeleteApiKeyResponse, DeleteAttrData, DeleteAttrError, DeleteAttrResponse, DeleteLibraryData, DeleteLibraryError, DeleteLibraryResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteUserData, DeleteUserError, DeleteUserResponse, EndMySessionData, EndMySessionError, EndMySessionResponse, EndMySessionsData, EndMySessionsError, EndMySessionsResponse, EndUserSessionData, EndUserSessionError, EndUserSessionResponse, EndUserSessionsData, EndUserSessionsError, EndUserSessionsResponse, FirstTimeSetupData, FirstTimeSetupError, FirstTimeSetupResponse, ForkLibraryData, ForkLibraryError, ForkLibraryResponse, GetApiKeyData, GetApiKeyError, GetApiKeyResponse, GetAttrData, GetAttrError, GetAttrResponse, GetAuthMetadataData, GetAuthMetadataError, GetAuthMetadataResponse, GetCompData, GetCompError, GetCompResponse, GetHealthData, GetHealthError, GetHealthResponse, GetLibraryConfigData, GetLibraryConfigError, GetLibraryConfigResponse, GetLibraryData, GetLibraryError, GetLibraryResponse, GetMeData, GetMediaData, GetMediaError, GetMediaResponse, GetMeError, GetMeResponse, GetPasswordResetData, GetPasswordResetError, GetPasswordResetResponse, GetPlayerQueueData, GetPlayerQueueError, GetPlayerQueueResponse, GetRecData, GetRecError, GetRecResponse, GetReleaseData, GetReleaseError, GetReleaseResponse, GetTagData, GetTagError, GetTagResponse, GetUserData, GetUserError, GetUserResponse, GetVersionData, GetVersionResponse, ListConfigData, ListConfigError, ListConfigResponse, ListMySessionsData, ListMySessionsError, ListMySessionsResponse, ListPlayersData, ListPlayersError, ListPlayersResponse, ListUserSessionsData, ListUserSessionsError, ListUserSessionsResponse, PlayData, PlayError, PlayResponse, RefreshLibrariesData, RefreshLibrariesError, RefreshLibrariesResponse, RefreshPlayersData, RefreshPlayersError, RefreshPlayersResponse, RemoveUserPasswordData, RemoveUserPasswordError, RemoveUserPasswordResponse, ReplaceLibraryData, ReplaceLibraryError, ReplaceLibraryResponse, ResetConfigData, ResetConfigError, ResetConfigResponse, SearchApiKeysData, SearchApiKeysError, SearchApiKeysResponse, SearchCompsData, SearchCompsError, SearchCompsResponse, SearchLibrariesData, SearchLibrariesError, SearchLibrariesResponse, SearchRecsData, SearchRecsError, SearchRecsResponse, SearchReleasesData, SearchReleasesError, SearchReleasesResponse, SearchTagsData, SearchTagsError, SearchTagsResponse, SearchUsersData, SearchUsersError, SearchUsersResponse, SetConfigData, SetConfigError, SetConfigResponse, SetMyPasswordData, SetMyPasswordError, SetMyPasswordResponse, SetUserPasswordData, SetUserPasswordError, SetUserPasswordResponse, UpdateApiKeyData, UpdateApiKeyError, UpdateApiKeyResponse, UpdateAttrData, UpdateAttrError, UpdateAttrResponse, UpdateLibraryData, UpdateLibraryError, UpdateLibraryResponse, UpdateMeData, UpdateMeError, UpdateMeResponse, UpdatePlayerData, UpdatePlayerError, UpdatePlayerResponse, UpdateUserData, UpdateUserError, UpdateUserResponse } from '../types.gen';
 
 /**
  * Creates the first user, an admin, and logs them in
@@ -1229,6 +1229,113 @@ export const queryGetMedia = (options: Options<GetMediaData>) => queryOptions<Ge
         return data;
     },
     queryKey: getMediaQueryKey(options)
+});
+
+export const listPlayersQueryKey = (options?: Options<ListPlayersData>) => createQueryKey('listPlayers', options);
+
+/**
+ * Lists the speakers and such that can play music, and what they're doing
+ *
+ * All of them, by name: a house doesn't have that many. The server looks for them when it starts, and
+ * every ten minutes.
+ */
+export const queryListPlayers = (options?: Options<ListPlayersData>) => queryOptions<ListPlayersResponse, ListPlayersError, ListPlayersResponse, ReturnType<typeof listPlayersQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listPlayers({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listPlayersQueryKey(options)
+});
+
+/**
+ * Looks for players on the network, and lists them. Takes a few seconds
+ */
+export const mutationRefreshPlayers = (options?: Partial<Options<RefreshPlayersData>>): UseMutationOptions<RefreshPlayersResponse, RefreshPlayersError, Options<RefreshPlayersData>> => {
+    const mutationOptions: UseMutationOptions<RefreshPlayersResponse, RefreshPlayersError, Options<RefreshPlayersData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await refreshPlayers({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Changes a player's volume or its group. What's absent stays the same
+ */
+export const mutationUpdatePlayer = (options?: Partial<Options<UpdatePlayerData>>): UseMutationOptions<UpdatePlayerResponse, UpdatePlayerError, Options<UpdatePlayerData>> => {
+    const mutationOptions: UseMutationOptions<UpdatePlayerResponse, UpdatePlayerError, Options<UpdatePlayerData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updatePlayer({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Pauses, skips, and so on. The player has to lead its group
+ */
+export const mutationControlPlayer = (options?: Partial<Options<ControlPlayerData>>): UseMutationOptions<ControlPlayerResponse, ControlPlayerError, Options<ControlPlayerData>> => {
+    const mutationOptions: UseMutationOptions<ControlPlayerResponse, ControlPlayerError, Options<ControlPlayerData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await controlPlayer({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Plays something from a library, or adds it to the queue. The player has to lead its group
+ */
+export const mutationPlay = (options?: Partial<Options<PlayData>>): UseMutationOptions<PlayResponse, PlayError, Options<PlayData>> => {
+    const mutationOptions: UseMutationOptions<PlayResponse, PlayError, Options<PlayData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await play({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getPlayerQueueQueryKey = (options: Options<GetPlayerQueueData>) => createQueryKey('getPlayerQueue', options);
+
+/**
+ * Gets all of a player's queue. The player has to lead its group, if it's in one
+ */
+export const queryGetPlayerQueue = (options: Options<GetPlayerQueueData>) => queryOptions<GetPlayerQueueResponse, GetPlayerQueueError, GetPlayerQueueResponse, ReturnType<typeof getPlayerQueueQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getPlayerQueue({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getPlayerQueueQueryKey(options)
 });
 
 export const getVersionQueryKey = (options?: Options<GetVersionData>) => createQueryKey('getVersion', options);
