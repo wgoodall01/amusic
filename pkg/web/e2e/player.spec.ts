@@ -202,7 +202,7 @@ test("the volume doesn't jump back while the speaker catches up", async ({ page 
   const [x, y] = [thumb.x + thumb.width / 2, thumb.y + thumb.height / 2];
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x + 60, y, { steps: 6 });
+  await page.mouse.move(x + 60, y, { steps: 60 });
   await page.mouse.up();
   const wanted = Number(await slider.inputValue());
   expect(wanted).toBeGreaterThan(30);
@@ -215,6 +215,8 @@ test("the volume doesn't jump back while the speaker catches up", async ({ page 
     return [...values];
   });
   await expect.poll(() => told.at(-1)).toEqual(["sonos_den", "update", { volume: wanted }]);
+  // Not one for each step
+  expect(told.length).toBeLessThan(15);
   // It answers with the old volume at first
   await page.waitForTimeout(1500);
   players[0]!.volume = wanted;

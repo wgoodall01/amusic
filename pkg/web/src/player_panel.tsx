@@ -493,7 +493,8 @@ function Room(props: {
   );
 }
 
-/** Changes while it's dragged, but only sends one value at a time, and at last the final one. */
+/** Changes while it's dragged, but sends one value at a time, at least 50 ms apart, and at last the
+ * final one. */
 function Loudness(props: {
   label: string;
   volume: number;
@@ -509,6 +510,8 @@ function Loudness(props: {
     if (sending.current) return;
     sending.current = true;
     while (wanted.current !== undefined) {
+      // Skips what it's only dragged past
+      await new Promise((done) => setTimeout(done, 50));
       const next: number = wanted.current;
       wanted.current = undefined;
       await change(next);
