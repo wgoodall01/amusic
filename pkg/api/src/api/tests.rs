@@ -1,12 +1,15 @@
 use crate::app::App;
 use crate::env::Env;
 use crate::http_server;
+use crate::sonos::fake::House;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use std::sync::Arc;
+use std::time::Duration;
+use tokio::time::timeout;
 use tower::ServiceExt;
 
 const PASSWORD: &str = "correct horse";
@@ -1090,4 +1093,75 @@ async fn players_get_music_without_a_login() {
     let reset = server.ok("PATCH", &manage, &admin, reset).await;
     assert_eq!(reset["media_dir"], Value::Null);
     assert_eq!(get("GET", id, file, None).await.0.status, 404);
+}
+
+#[tokio::test]
+async fn says_what_players_do_as_it_happens() {
+    let (server, admin) = Server::with_admin().await;
+    let house = House::new(&["Den"]).await;
+    let host = json!({"value": house.host()});
+    server
+        .ok(
+            "PUT",
+            "/admin/config/media_player.sonos.bootstrap_host",
+            &admin,
+            host,
+        )
+        .await;
+    let running = server.app.clone();
+    let running = tokio::spawn(async move { running.run().await });
+
+    let (_, reader) = server
+        .add_user(&admin, "reader", [false, true, false, false])
+        .await;
+    server
+        .fails(403, "GET", "/players/changes", &reader, Value::Null)
+        .await;
+    server
+        .fails(403, "GET", "/admin/media-players", &reader, Value::Null)
+        .await;
+    let request = Request::builder()
+        .uri(url("/players/changes"))
+        .header("authorization", format!("Bearer {admin}"))
+        .body(Body::empty())
+        .unwrap();
+    let response = server.router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.headers()["content-type"], "text/event-stream");
+    let mut body = response.into_body();
+    let mut heard = String::new();
+    let mut until = async |what: &str| {
+        let more = async {
+            while !heard.contains(what) {
+                let frame = body.frame().await.expect("it ended").unwrap();
+                heard += std::str::from_utf8(&frame.into_data().unwrap()).unwrap();
+            }
+        };
+        timeout(Duration::from_secs(5), more).await.expect(what);
+        std::mem::take(&mut heard)
+    };
+    until(r#""kind":"players","players":[{"id":"sonos_RINCON_0","name":"Den""#).await;
+    let volume = json!({"volume": 33});
+    server
+        .ok("PATCH", "/players/sonos_RINCON_0", &admin, volume)
+        .await;
+    let news = until(r#""volume":33"#).await;
+    assert!(news.contains(r#""kind":"player","player":{"#), "{news}");
+
+    let kinds = server
+        .ok("GET", "/admin/media-players", &admin, Value::Null)
+        .await;
+    assert_eq!(
+        (&kinds[0]["name"], &kinds[0]["state"]),
+        (&json!("Sonos"), &json!("running"))
+    );
+    assert_eq!(kinds[0]["players"][0]["name"], "Den");
+    server
+        .ok("POST", "/admin/media-players/restart", &admin, Value::Null)
+        .await;
+
+    // Nobody has to hang up first
+    server.app.shutdown.cancel();
+    let end = async { while body.frame().await.is_some() {} };
+    timeout(Duration::from_secs(5), end).await.unwrap();
+    running.await.unwrap();
 }

@@ -33,8 +33,10 @@ async-trait = "0.1.92"
 if-addrs = "0.16.0"
 socket2 = "0.6.7"
 futures-util = "0.3.34"
+tokio-util = "0.7.20"
 
 [dev-dependencies]
 http-body-util = "0.1"
 tempfile = "3"
+tokio = { version = "1", features = ["test-util"] }
 tower = { version = "0.5", features = ["util"] }

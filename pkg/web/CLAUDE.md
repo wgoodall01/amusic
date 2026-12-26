@@ -21,6 +21,7 @@ static files. There is no server rendering and no server code, so don't use TanS
 | `src/music.tsx`                   | Rows, badges, facts and links for what's in a library.                |
 | `src/parts.tsx`                   | A work's recordings, and its parts with the tracks of the chosen one. |
 | `src/player.tsx`                  | `usePlayer`, playing something, and the Play buttons and menus.       |
+| `src/player_stream.ts`            | What the players are doing, which the server says as it happens.      |
 | `src/player_panel.tsx`            | The player: what's on, its controls and queue, and the bar on phones. |
 | `src/track.tsx`                   | A track that plays when it's tapped.                                  |
 | `src/kind.ts`                     | The kinds of things in a library, with their names and icons.         |
@@ -115,5 +116,5 @@ make e2e        # the browser tests
   project runs first and creates the user in `e2e/user.ts`, and `logIn(page)` logs in as them.
 - The same tests run against the container, so don't depend on the development server.
 - Find things by label, role or `data-testid`.
-- The tests' server never looks for speakers. `e2e/player.spec.ts` answers for it.
+- The tests' server never looks for speakers. `e2e/player.spec.ts` answers for it, with a stream of its own.
 - There are no unit tests. Test what a person would see.

@@ -1,13 +1,24 @@
 //! Players of music, such as speakers, whoever makes them. `sonos` is the only kind yet.
 //!
-//! A player keeps its own queue. So its buttons and other apps can change everything here at any
-//! time, and we always ask it rather than remember.
+//! A player keeps its own queue, and its buttons and other apps can change everything here at any
+//! time. So each kind has a `monitor`, which reports what its players do. `Players` keeps those
+//! running, and remembers the last they said, in `live`. That's the only copy: nothing else asks the
+//! players how they are, except a command that has to be sure.
 
-use crate::error::{Error, Result};
+mod live;
+mod players;
+#[cfg(test)]
+mod tests;
+
+use crate::error::Result;
 use async_trait::async_trait;
+pub use live::{Changes, Live, Seen};
+pub use players::{MonitorInfo, MonitorState, Players};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::str::FromStr;
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 use utoipa::ToSchema;
 
 /// The kind of player and its own id, such as `sonos_RINCON_000000000000`.
@@ -68,8 +79,12 @@ pub struct Player {
     /// The player whose music this one plays, which plays its own. None if this one plays its own,
     /// alone or as the leader of a group.
     pub grouped_to: Option<PlayerId>,
-    /// From 0 to 100. None if it doesn't answer, like a portable speaker that has gone to sleep.
-    pub volume: Option<u8>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Volume {
+    /// From 0 to 100.
+    pub level: u8,
     pub muted: bool,
 }
 
@@ -85,7 +100,18 @@ pub struct Status {
     pub position_ms: Option<i64>,
     /// What `control` accepts now.
     pub can: Vec<ActionKind>,
-    pub group_volume: Option<u8>,
+}
+
+/// What a monitor saw. It may report what hasn't changed: that wakes nobody.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    /// Every player of its kind that's on the network now. Any other is gone.
+    Players(Vec<Player>),
+    /// Of a leader, as is `GroupVolume` and `Queue`.
+    Status(PlayerId, Status),
+    Volume(PlayerId, Volume),
+    GroupVolume(PlayerId, u8),
+    Queue(PlayerId, Vec<QueueEntry>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -171,6 +197,8 @@ pub enum ActionKind {
 
 /// Every player of one kind.
 ///
+/// Commands return once the player has accepted them. What came of it, the monitor reports.
+///
 /// What's for a group goes to its leader. If that isn't one any more, it's `Error::NotLeader`, and
 /// nothing happens: otherwise there could be music in a room that nobody chose.
 #[async_trait]
@@ -178,15 +206,14 @@ pub trait MediaPlayer: Send + Sync {
     /// What the ids of its players begin with.
     fn kind(&self) -> &'static str;
 
-    /// Looks for players on the network, which takes a few seconds.
-    async fn discover(&self) -> Result<()>;
+    /// What people call it.
+    fn name(&self) -> &'static str;
 
-    /// The players found so far, as they are now.
-    async fn list(&self) -> Result<Vec<Player>>;
-
-    async fn status(&self, leader: &PlayerId) -> Result<Status>;
-
-    async fn queue(&self, leader: &PlayerId) -> Result<Vec<QueueEntry>>;
+    /// Finds the players, and reports what they do until `stop`. How it finds out is up to it. A
+    /// player that doesn't answer for about ten seconds is no longer on the network.
+    ///
+    /// Whoever runs this begins it again if it fails, or drops it if it takes too long to stop.
+    async fn monitor(&self, events: mpsc::Sender<Event>, stop: CancellationToken) -> Result<()>;
 
     /// Replaces the queue, and plays it from `start_at`.
     async fn play(&self, leader: &PlayerId, items: &[QueueItem], start_at: usize) -> Result<()>;
@@ -216,42 +243,4 @@ pub trait Grouping: Send + Sync {
 
     /// Leaves its group. If it led that, the others go on without it.
     async fn leave(&self, player: &PlayerId) -> Result<()>;
-}
-
-/// All the players that the server knows of.
-pub struct Players {
-    kinds: Vec<Box<dyn MediaPlayer>>,
-}
-
-impl Players {
-    /// Finds none yet, and doesn't touch the network.
-    pub fn new(kinds: Vec<Box<dyn MediaPlayer>>) -> Self {
-        Self { kinds }
-    }
-
-    /// Who to talk to about a player.
-    pub fn of(&self, id: &PlayerId) -> Result<&dyn MediaPlayer> {
-        let found = self
-            .kinds
-            .iter()
-            .find(|kind| id.of_kind(kind.kind()).is_some());
-        found.map(AsRef::as_ref).ok_or(Error::NotFound("player"))
-    }
-
-    pub async fn discover(&self) -> Result<()> {
-        for kind in &self.kinds {
-            kind.discover().await?;
-        }
-        Ok(())
-    }
-
-    /// By name.
-    pub async fn list(&self) -> Result<Vec<Player>> {
-        let mut all = Vec::new();
-        for kind in &self.kinds {
-            all.extend(kind.list().await?);
-        }
-        all.sort_by_cached_key(|player| (player.name.to_lowercase(), player.id.to_string()));
-        Ok(all)
-    }
 }

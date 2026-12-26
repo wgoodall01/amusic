@@ -1,9 +1,5 @@
 import type { Playable, PlayerInfo, PlayOn, StartAt, When } from "@/api_client";
-import {
-  mutationPlay,
-  queryGetPlayerQueue,
-  queryListPlayers,
-} from "@/api_client/@tanstack/react-query.gen";
+import { mutationPlay, queryGetPlayerQueue } from "@/api_client/@tanstack/react-query.gen";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,9 +25,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useLibrary } from "@/music";
+import { usePlayerStream, type LivePlayer } from "@/player_stream";
 import { usePermission } from "@/settings";
 import { DotsThreeIcon, PlayIcon, QueueIcon, RowsPlusBottomIcon } from "@phosphor-icons/react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, use, useState, useSyncExternalStore } from "react";
 
 // Which speaker plays the music, how to send it there, and the buttons for that. The panel that
@@ -42,12 +39,14 @@ type Request = Pick<PlayOn, "library_id" | "what" | "start_at" | "when">;
 type Player = {
   /** False if the user may not play music. Then there's nothing about it in the app. */
   allowed: boolean;
+  /** Whether we hear what the players do. If not, the rest is what it was before. */
+  connected: boolean;
   /** Every player, whether it leads a group or not. Undefined until we know. */
-  all?: PlayerInfo[];
+  all?: LivePlayer[];
   /** The one that this device controls: always a leader. */
-  chosen?: PlayerInfo;
-  /** When we heard this from the server, by this device's clock. */
-  heardAt: number;
+  chosen?: LivePlayer;
+  /** The name of the one that it would control, if that were on the network. */
+  missing?: string;
   choose: (id: string) => void;
   play: (request: Request) => void;
   /** Whether it's beside the page, if there's room. */
@@ -78,7 +77,7 @@ export const roomsOf = (leader: PlayerInfo, all: PlayerInfo[]) =>
 
 /** What a player is doing, in a few words. */
 export function doing({ status }: PlayerInfo) {
-  if (!status) return "Not answering";
+  if (!status) return "Connecting…";
   const { current, source, state } = status;
   if (source === "tv") return state === "playing" ? "Playing the TV" : "On the TV";
   if (!current) return "Nothing playing";
@@ -103,19 +102,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const allowed = usePermission()?.play ?? false;
   const queryClient = useQueryClient();
   const [id, setId] = useState(() => localStorage.getItem("player"));
+  const [name, setName] = useState(() => localStorage.getItem("playerName"));
   const [open, setOpenNow] = useState(() => localStorage.getItem("playerOpen") === "1");
-  const players = useQuery({ ...queryListPlayers(), enabled: allowed, refetchInterval: 2000 });
-  const all = players.data;
+  const { all, connected } = usePlayerStream(allowed);
   const found = all?.find((player) => player.id === id);
   // If it was grouped to another meanwhile, that's the one to control
   const chosen = found?.grouped_to ? all?.find((player) => player.id === found.grouped_to) : found;
 
   const [choosing, setChoosing] = useState<Request>();
   const [replacing, setReplacing] = useState<{ on: PlayerInfo; why: string; request: Request }>();
-  const send = useMutation({
-    ...mutationPlay(),
-    onSettled: () => queryClient.invalidateQueries({ predicate: isAboutPlayers }),
-  });
+  const send = useMutation(mutationPlay());
 
   function setOpen(open: boolean) {
     localStorage.setItem("playerOpen", open ? "1" : "0");
@@ -125,6 +121,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   function choose(id: string) {
     localStorage.setItem("player", id);
     setId(id);
+    const name = all?.find((player) => player.id === id)?.name ?? "";
+    localStorage.setItem("playerName", name);
+    setName(name);
   }
 
   function start(on: PlayerInfo, body: Request) {
@@ -154,9 +153,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const player: Player = {
     allowed,
+    connected,
     all,
     chosen,
-    heardAt: players.dataUpdatedAt,
+    missing: (all && id && !chosen && name) || undefined,
     choose,
     play: (request) => (chosen ? void playOn(chosen, request) : setChoosing(request)),
     open,
@@ -171,7 +171,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Play on</DialogTitle>
-              {leaders.length === 0 && <DialogDescription>No players found.</DialogDescription>}
+              {player.missing && (
+                <DialogDescription>{player.missing} isn’t on the network.</DialogDescription>
+              )}
+              {leaders.length === 0 && (
+                <DialogDescription>
+                  {connected ? "No players found." : "Connecting…"}
+                </DialogDescription>
+              )}
             </DialogHeader>
             <ul className="divide-y rounded-2xl border">
               {leaders.map((leader) => (
@@ -234,12 +241,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     </Context>
   );
 }
-
-/** Whether a query is about players, and not about a library. */
-export const isAboutPlayers = ({ queryKey }: { queryKey: readonly unknown[] }) => {
-  const id = (queryKey[0] as { _id?: string } | undefined)?._id;
-  return id === "listPlayers" || id === "getPlayerQueue";
-};
 
 export function PlayerSummary({ leader }: { leader: PlayerInfo }) {
   const { all } = usePlayer();

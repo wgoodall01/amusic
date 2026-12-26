@@ -21,7 +21,7 @@ mise install
 make dev                                     # http://localhost:3000, and the API's docs at /api/docs
 make dev MEDIA_DIR=/Volumes/Music/AJGiTunes  # with real music
 make dev HOST=::                             # for other devices on the network too
-make dev HOST=:: SONOS_HOST=192.168.1.20     # to play on speakers, see below
+make dev HOST=::     # to play on speakers, see below
 make lint test e2e                           # e2e is in a headless browser
 make e2e-docker                              # builds the container, and tests that
 ```
@@ -53,17 +53,17 @@ and arm64.
 
 ### Speakers
 
-The server looks for Sonos speakers when it starts, every 10 minutes, and when somebody presses "Look for
-players". They fetch the music from the server by themselves, so they have to be able to reach it.
+The server looks for Sonos speakers when it starts, and every 10 minutes. An admin sees what it found in
+Settings → Media Players, and can make it start over. The speakers fetch the music from the server by themselves, so they have to be able to reach it.
 
 `--network host` lets the server find them, and tells it the address to give them. Ports 8080 and 8000 have
-to be free. Without it, use `-p 8080:8080` and set these two:
+to be free. Without it, use `-p 8080:8080`, and:
 
-- `SONOS_HOST`: the IP address of any one speaker, which knows about the others.
-- `MEDIA_URL`: where speakers reach the server, such as `http://192.168.1.10:8080`.
+- Set `MEDIA_URL` to where speakers reach the server, such as `http://192.168.1.10:8080`.
+- In Settings → Media Players, enter the IP address of any one speaker, which knows about the others.
 
-On a Mac, the firewall hides the speakers from the server in development. Set `SONOS_HOST` there too, and
-`HOST=::` so that they can reach it.
+On a Mac, the firewall may hide the speakers from the server in development. Enter an address there too. Use
+`HOST=::` so that they can reach the server.
 
 Inside, [Caddy](Caddyfile) serves the web app and passes `/api` to the API server. If either of them
 stops, the container does too, and `--restart` starts it again. The container is unhealthy if it can't

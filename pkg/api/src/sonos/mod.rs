@@ -6,26 +6,30 @@
 mod discovery;
 #[cfg(test)]
 pub mod fake;
+mod monitor;
 mod soap;
 #[cfg(test)]
 mod tests;
 
+use crate::db::AppDb;
 use crate::env::Env;
 use crate::error::{Error, Result};
 use crate::player::{
-    Action, ActionKind, Grouping, MediaPlayer, Place, PlayState, Player, PlayerId, QueueEntry,
-    QueueItem, Source, Status,
+    Action, ActionKind, Event, Grouping, MediaPlayer, Place, PlayState, PlayerId, QueueEntry,
+    QueueItem, Source, Status, Volume,
 };
 use anyhow::Context;
 use async_trait::async_trait;
-use futures_util::future::join_all;
+use monitor::{Look, Poke};
 use roxmltree::Document;
 use soap::{Answer, Client, Service};
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::net::UdpSocket;
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 
 const KIND: &str = "sonos";
 const PORT: u16 = 1400;
@@ -43,8 +47,8 @@ pub struct Sonos {
     client: Client,
     /// Whether to look on the network.
     search: bool,
-    /// One speaker, for where looking doesn't work.
-    host: Option<SocketAddr>,
+    /// Has the address of one speaker, for where looking doesn't work.
+    settings: Arc<AppDb>,
     media_url: MediaUrl,
     /// Where the speakers are, the last we heard. The first is the one that said so.
     known: Mutex<Vec<SocketAddr>>,
@@ -52,6 +56,8 @@ pub struct Sonos {
     filling: tokio::sync::Mutex<()>,
     /// When we last changed the volume of a group, by its leader.
     dragged: Mutex<HashMap<String, Instant>>,
+    /// Tells the monitor that a command changed something.
+    poke: Poke,
 }
 
 /// Where speakers get the music from. They can't open `localhost`.
@@ -69,6 +75,15 @@ struct Speaker {
     address: SocketAddr,
 }
 
+/// Some of a queue.
+struct QueuePage {
+    entries: Vec<QueueEntry>,
+    /// How long all of it is.
+    total: usize,
+    /// Changes when the queue does.
+    version: Option<String>,
+}
+
 impl Speaker {
     fn is_leader(&self) -> bool {
         self.id == self.leader
@@ -77,32 +92,30 @@ impl Speaker {
 
 impl Sonos {
     /// Doesn't touch the network.
-    pub fn new(env: &Env) -> anyhow::Result<Self> {
-        let host = env.sonos_host.as_ref().map(|host| {
-            let with_port = host.parse().ok();
-            let without = || Some(SocketAddr::new(host.parse::<IpAddr>().ok()?, PORT));
-            with_port
-                .or_else(without)
-                .context("SONOS_HOST isn't an IP address")
-        });
+    pub fn new(env: &Env, settings: Arc<AppDb>) -> Self {
         let media_url = match &env.media_url {
             Some(url) => MediaUrl::Fixed(url.trim_end_matches('/').into()),
             None => MediaUrl::Port(env.public_port.unwrap_or(env.listen.port())),
         };
-        Ok(Self {
+        Self {
             client: Client::new(),
             search: env.sonos_discovery,
-            host: host.transpose()?,
+            settings,
             media_url,
             known: Mutex::default(),
             filling: tokio::sync::Mutex::default(),
             dragged: Mutex::default(),
-        })
+            poke: Poke::default(),
+        }
     }
 
     fn known(&self) -> Vec<SocketAddr> {
         let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         known.clone()
+    }
+
+    fn set_known(&self, known: Vec<SocketAddr>) {
+        *self.known.lock().unwrap_or_else(PoisonError::into_inner) = known;
     }
 
     /// Who is where, and in which group. Asks one speaker after another until one answers.
@@ -122,7 +135,7 @@ impl Sonos {
                 .with_context(|| format!("the groups, from {address}"))?;
             let mut known: Vec<_> = house.iter().map(|speaker| speaker.address).collect();
             known.sort_by_key(|other| other != address);
-            *self.known.lock().unwrap_or_else(PoisonError::into_inner) = known;
+            self.set_known(known);
             return Ok(house);
         }
         Err(Error::PlayerGone)
@@ -235,13 +248,7 @@ impl Sonos {
         Ok(())
     }
 
-    /// Some of the queue, and how long all of it is.
-    async fn queue_page(
-        &self,
-        leader: &Speaker,
-        from: usize,
-        limit: usize,
-    ) -> Result<(Vec<QueueEntry>, usize)> {
+    async fn queue_page(&self, leader: &Speaker, from: usize, limit: usize) -> Result<QueuePage> {
         let args = [
             ("ObjectID", "Q:0"),
             ("BrowseFlag", "BrowseDirectChildren"),
@@ -255,11 +262,14 @@ impl Sonos {
             .client
             .call(leader.address, service, "Browse", &args)
             .await?;
-        let page = soap::descriptions(answer.get("Result").unwrap_or_default());
-        Ok((page, answer.number("TotalMatches").unwrap_or(0)))
+        Ok(QueuePage {
+            entries: soap::descriptions(answer.get("Result").unwrap_or_default()),
+            total: answer.number("TotalMatches").unwrap_or(0),
+            version: answer.get("UpdateID").map(String::from),
+        })
     }
 
-    async fn volume(&self, speaker: &Speaker) -> Result<(u8, bool)> {
+    async fn volume(&self, speaker: &Speaker) -> Result<Volume> {
         let get = async |action| {
             let args = [("Channel", "Master")];
             self.client
@@ -268,116 +278,27 @@ impl Sonos {
         };
         let (volume, mute) = tokio::try_join!(get("GetVolume"), get("GetMute"))?;
         let volume = volume.number("CurrentVolume").unwrap_or(0).min(100);
-        Ok((volume as u8, mute.get("CurrentMute") == Some("1")))
-    }
-
-    /// Whether the speaker should first remember how loud each room is, relative to the others.
-    /// Only as a drag begins: otherwise, dragging to 0 and back would make them all the same.
-    fn begins_drag(&self, leader: &Speaker) -> bool {
-        let mut dragged = self.dragged.lock().unwrap_or_else(PoisonError::into_inner);
-        let last = dragged.insert(leader.id.clone(), Instant::now());
-        last.is_none_or(|last| last.elapsed() > DRAG)
-    }
-
-    /// The rooms compare differently now, so the next change of a group's volume is a new drag.
-    fn end_drags(&self) {
-        let mut dragged = self.dragged.lock().unwrap_or_else(PoisonError::into_inner);
-        dragged.clear();
-    }
-}
-
-impl MediaUrl {
-    async fn to(&self, speaker: SocketAddr) -> Result<String> {
-        match self {
-            Self::Fixed(url) => Ok(url.clone()),
-            Self::Port(port) => {
-                // Sends nothing, but finds out which of our addresses would
-                let socket = UdpSocket::bind(("0.0.0.0", 0)).await?;
-                socket.connect(speaker).await?;
-                let ip = socket.local_addr()?.ip();
-                Ok(format!("http://{ip}:{port}"))
-            }
-        }
-    }
-}
-
-fn parse_house(xml: &str) -> anyhow::Result<Vec<Speaker>> {
-    let document = Document::parse(xml)?;
-    let members = document.descendants().filter(|node| {
-        // The second speaker of a stereo pair is there too, but it isn't a room of its own
-        node.has_tag_name("ZoneGroupMember") && node.attribute("Invisible") != Some("1")
-    });
-    let speakers = members.filter_map(|member| {
-        Some(Speaker {
-            id: member.attribute("UUID")?.into(),
-            name: member.attribute("ZoneName")?.into(),
-            leader: member.parent()?.attribute("Coordinator")?.into(),
-            address: discovery::address(member.attribute("Location")?)?,
+        Ok(Volume {
+            level: volume as u8,
+            muted: mute.get("CurrentMute") == Some("1"),
         })
-    });
-    Ok(speakers.collect())
-}
-
-#[async_trait]
-impl MediaPlayer for Sonos {
-    fn kind(&self) -> &'static str {
-        KIND
     }
 
-    async fn discover(&self) -> Result<()> {
-        let mut ask: Vec<_> = if self.search {
-            discovery::search().await?.into_iter().collect()
-        } else {
-            Vec::new()
-        };
-        ask.extend(self.known());
-        ask.extend(self.host);
-        match self.house(&ask).await {
-            Ok(house) => tracing::info!("found {} Sonos speakers", house.len()),
-            Err(_) if self.search => tracing::warn!(
-                "found no Sonos speakers. If there are any, a firewall or a container's network may \
-                 keep their answers out: set SONOS_HOST to the address of one"
-            ),
-            Err(_) => {}
-        }
-        Ok(())
+    async fn group_volume(&self, leader: &Speaker) -> Result<u8> {
+        let service = Service::GroupRenderingControl;
+        let answer = self
+            .client
+            .call(leader.address, service, "GetGroupVolume", &[])
+            .await?;
+        Ok(answer.number("CurrentVolume").unwrap_or(0).min(100) as u8)
     }
 
-    async fn list(&self) -> Result<Vec<Player>> {
-        let known = self.known();
-        if known.is_empty() {
-            return Ok(Vec::new());
-        }
-        let house = self.house(&known).await?;
-        let players = house.iter().map(async |speaker| {
-            let volume = self.volume(speaker).await.ok();
-            Player {
-                id: PlayerId::new(KIND, &speaker.id),
-                name: speaker.name.clone(),
-                grouped_to: (!speaker.is_leader()).then(|| PlayerId::new(KIND, &speaker.leader)),
-                volume: volume.map(|(volume, _)| volume),
-                muted: volume.is_some_and(|(_, muted)| muted),
-            }
-        });
-        Ok(join_all(players).await)
-    }
-
-    async fn status(&self, leader: &PlayerId) -> Result<Status> {
-        let leader = self.leader(leader).await?;
-        let group_volume = async {
-            let service = Service::GroupRenderingControl;
-            let answer = self
-                .client
-                .call(leader.address, service, "GetGroupVolume", &[])
-                .await;
-            Ok(answer.ok())
-        };
-        let (transport, position, media, actions, volume) = tokio::try_join!(
-            self.transport(&leader, "GetTransportInfo", &[]),
-            self.transport(&leader, "GetPositionInfo", &[]),
-            self.transport(&leader, "GetMediaInfo", &[]),
-            self.transport(&leader, "GetCurrentTransportActions", &[]),
-            group_volume,
+    async fn status(&self, leader: &Speaker) -> Result<Status> {
+        let (transport, position, media, actions) = tokio::try_join!(
+            self.transport(leader, "GetTransportInfo", &[]),
+            self.transport(leader, "GetPositionInfo", &[]),
+            self.transport(leader, "GetMediaInfo", &[]),
+            self.transport(leader, "GetCurrentTransportActions", &[]),
         )?;
         let source = match media.get("CurrentURI") {
             Some(uri) if uri.starts_with(QUEUE) => Source::Queue,
@@ -420,41 +341,105 @@ impl MediaPlayer for Sonos {
             current,
             position_ms: position.get("RelTime").and_then(soap::parse_time),
             can: can.split(',').filter_map(action_kind).collect(),
-            group_volume: volume
-                .and_then(|volume| volume.number("CurrentVolume"))
-                .map(|volume| volume.min(100) as u8),
         })
     }
 
-    async fn queue(&self, leader: &PlayerId) -> Result<Vec<QueueEntry>> {
-        let leader = self.leader(leader).await?;
+    async fn queue(&self, leader: &Speaker) -> Result<Vec<QueueEntry>> {
         let mut all = Vec::new();
         loop {
-            let (page, total) = self.queue_page(&leader, all.len(), PAGE).await?;
-            let done = page.is_empty();
-            all.extend(page);
-            if done || all.len() >= total {
+            let page = self.queue_page(leader, all.len(), PAGE).await?;
+            let done = page.entries.is_empty();
+            all.extend(page.entries);
+            if done || all.len() >= page.total {
                 return Ok(all);
             }
         }
     }
 
+    /// Whether the speaker should first remember how loud each room is, relative to the others.
+    /// Only as a drag begins: otherwise, dragging to 0 and back would make them all the same.
+    fn begins_drag(&self, leader: &Speaker) -> bool {
+        let mut dragged = self.dragged.lock().unwrap_or_else(PoisonError::into_inner);
+        let last = dragged.insert(leader.id.clone(), Instant::now());
+        last.is_none_or(|last| last.elapsed() > DRAG)
+    }
+
+    /// The rooms compare differently now, so the next change of a group's volume is a new drag.
+    fn end_drags(&self) {
+        let mut dragged = self.dragged.lock().unwrap_or_else(PoisonError::into_inner);
+        dragged.clear();
+    }
+}
+
+impl MediaUrl {
+    async fn to(&self, speaker: SocketAddr) -> Result<String> {
+        match self {
+            Self::Fixed(url) => Ok(url.clone()),
+            Self::Port(port) => {
+                // Sends nothing, but finds out which of our addresses would
+                let socket = UdpSocket::bind(("0.0.0.0", 0)).await?;
+                socket.connect(speaker).await?;
+                let ip = socket.local_addr()?.ip();
+                Ok(format!("http://{ip}:{port}"))
+            }
+        }
+    }
+}
+
+/// Of a speaker, with or without its port.
+pub fn parse_address(address: &str) -> Option<SocketAddr> {
+    let with_port = address.parse().ok();
+    with_port.or_else(|| Some(SocketAddr::new(address.parse::<IpAddr>().ok()?, PORT)))
+}
+
+fn parse_house(xml: &str) -> anyhow::Result<Vec<Speaker>> {
+    let document = Document::parse(xml)?;
+    let members = document.descendants().filter(|node| {
+        // The second speaker of a stereo pair is there too, but it isn't a room of its own
+        node.has_tag_name("ZoneGroupMember") && node.attribute("Invisible") != Some("1")
+    });
+    let speakers = members.filter_map(|member| {
+        Some(Speaker {
+            id: member.attribute("UUID")?.into(),
+            name: member.attribute("ZoneName")?.into(),
+            leader: member.parent()?.attribute("Coordinator")?.into(),
+            address: discovery::address(member.attribute("Location")?)?,
+        })
+    });
+    Ok(speakers.collect())
+}
+
+#[async_trait]
+impl MediaPlayer for Sonos {
+    fn kind(&self) -> &'static str {
+        KIND
+    }
+
+    fn name(&self) -> &'static str {
+        "Sonos"
+    }
+
+    async fn monitor(&self, events: mpsc::Sender<Event>, stop: CancellationToken) -> Result<()> {
+        monitor::run(self, &events, &stop).await
+    }
+
     async fn play(&self, leader: &PlayerId, items: &[QueueItem], start_at: usize) -> Result<()> {
+        let _poke = self.poke.after(Look::Everything);
         let _filling = self.filling.lock().await;
         let leader = self.leader(leader).await?;
         self.replace_queue(&leader, items, start_at).await
     }
 
     async fn enqueue(&self, leader: &PlayerId, items: &[QueueItem], place: Place) -> Result<()> {
+        let _poke = self.poke.after(Look::Everything);
         let _filling = self.filling.lock().await;
-        let status = self.status(leader).await?;
         let leader = self.leader(leader).await?;
+        let status = self.status(&leader).await?;
         let playing = matches!(status.state, PlayState::Playing | PlayState::Loading);
         if playing && status.source != Source::Queue {
             return Err(Error::PlayerHasNoQueue);
         }
-        let (_, length) = self.queue_page(&leader, 0, 1).await?;
-        if length == 0 {
+        if self.queue_page(&leader, 0, 1).await?.total == 0 {
             return self.replace_queue(&leader, items, 0).await;
         }
         for (n, batch) in items.chunks(BATCH).enumerate() {
@@ -469,6 +454,7 @@ impl MediaPlayer for Sonos {
     }
 
     async fn control(&self, leader: &PlayerId, action: Action) -> Result<()> {
+        let _poke = self.poke.after(Look::Everything);
         let leader = self.leader(leader).await?;
         let simple = match action {
             Action::Play => return self.start(&leader).await,
@@ -493,6 +479,7 @@ impl MediaPlayer for Sonos {
     }
 
     async fn set_group_volume(&self, leader: &PlayerId, volume: u8) -> Result<()> {
+        let _poke = self.poke.after(Look::Volumes);
         let leader = self.leader(leader).await?;
         let service = Service::GroupRenderingControl;
         if self.begins_drag(&leader) {
@@ -508,6 +495,7 @@ impl MediaPlayer for Sonos {
     }
 
     async fn set_volume(&self, player: &PlayerId, volume: u8) -> Result<()> {
+        let _poke = self.poke.after(Look::Volumes);
         let speaker = self.speaker(player).await?;
         let args = [
             ("Channel", "Master"),
@@ -522,6 +510,7 @@ impl MediaPlayer for Sonos {
     }
 
     async fn set_muted(&self, player: &PlayerId, muted: bool) -> Result<()> {
+        let _poke = self.poke.after(Look::Volumes);
         let speaker = self.speaker(player).await?;
         let muted = if muted { "1" } else { "0" };
         let args = [("Channel", "Master"), ("DesiredMute", muted)];
@@ -540,6 +529,7 @@ impl MediaPlayer for Sonos {
 #[async_trait]
 impl Grouping for Sonos {
     async fn join(&self, player: &PlayerId, leader: &PlayerId) -> Result<()> {
+        let _poke = self.poke.after(Look::Everything);
         let (speaker, leader) = tokio::try_join!(self.speaker(player), self.speaker(leader))?;
         if !leader.is_leader() {
             return Err(Error::NotLeader);
@@ -557,6 +547,7 @@ impl Grouping for Sonos {
     }
 
     async fn leave(&self, player: &PlayerId) -> Result<()> {
+        let _poke = self.poke.after(Look::Everything);
         let speaker = self.speaker(player).await?;
         self.transport(&speaker, "BecomeCoordinatorOfStandaloneGroup", &[])
             .await?;

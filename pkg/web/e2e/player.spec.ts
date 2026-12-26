@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createServer, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { L, withMusic } from "./music";
 
 // The server for these tests never looks for speakers, so this is what it would say
@@ -45,17 +47,59 @@ const tv = { source: "tv", state: "playing", title: null };
 const other = { source: "queue", state: "paused", title: "Yesterday" };
 const herd = { source: "queue", state: "playing", title: "Wes Herd", ours: true };
 
+/** Says what the players do, whenever a test changes them. A mocked response can't go on like that. */
+async function stream(players: ReturnType<typeof speaker>[]) {
+  const listeners = new Set<ServerResponse>();
+  let up = true;
+  const say = (to: ServerResponse, change: object) =>
+    to.write(`data: ${JSON.stringify(change)}\n\n`);
+  const server = createServer((_, response) => {
+    if (!up) return void response.writeHead(502).end();
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    say(response, { kind: "players", players });
+    listeners.add(response);
+    response.on("close", () => listeners.delete(response));
+  });
+  await new Promise<void>((done) => server.listen(0, "localhost", done));
+  let last = JSON.stringify(players);
+  const timer = setInterval(() => {
+    const now = JSON.stringify(players);
+    if (now !== last) for (const to of listeners) say(to, { kind: "players", players });
+    last = now;
+  }, 50);
+  const connect = (yes: boolean) => {
+    up = yes;
+    if (!up) server.closeAllConnections();
+  };
+  return {
+    url: `http://localhost:${(server.address() as AddressInfo).port}/`,
+    connect,
+    close() {
+      clearInterval(timer);
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
+
+let streams: Awaited<ReturnType<typeof stream>>[] = [];
+test.afterEach(() => {
+  for (const one of streams) one.close();
+  streams = [];
+});
+
 /** Returns what the players were told: which one, what to do, and the details. */
 async function withPlayers(page: Page, players: ReturnType<typeof speaker>[]) {
   const told: unknown[][] = [];
-  await page.route("**/api/v1/players**", (route) => {
+  const changes = await stream(players);
+  streams.push(changes);
+  await page.route("**/api/v1/players/**", (route) => {
     const request = route.request();
     const [id, verb] = new URL(request.url()).pathname.split("/players/")[1]?.split("/") ?? [];
+    if (id === "changes") return route.continue({ url: changes.url });
     if (request.method() === "GET") {
       const current = players.find((player) => player.id === id)?.status?.current;
-      return route.fulfill({
-        json: verb === "queue" ? (current ? [current, current] : []) : players,
-      });
+      return route.fulfill({ json: current ? [current, current] : [] });
     }
     told.push([id, verb ?? "update", request.postDataJSON()]);
     return route.fulfill({ status: 204 });
@@ -349,4 +393,78 @@ test("a phone has a small player that opens", async ({ page }) => {
   await small.click();
   await panel(page).getByRole("button", { name: "Close the player" }).click();
   await expect(page).toHaveURL(`${L}/rec_solti`);
+});
+
+test("the player waits for the server, and for a speaker that's away", async ({ page }) => {
+  const den = speaker("den", "Den", herd);
+  const players = [den, speaker("hall", "Hall")];
+  await withPlayers(page, players);
+  await page.goto(`${L}/work`);
+  await page.getByRole("button", { name: "Player" }).click();
+  await panel(page).getByRole("radio", { name: "Den" }).click();
+  const pause = panel(page).getByRole("button", { name: "Pause" });
+  await expect(pause).toBeEnabled();
+
+  streams[0]!.connect(false);
+  await expect(panel(page).getByRole("status")).toHaveText("Connecting…");
+  await expect(panel(page).locator("[inert]")).toContainText("Wes Herd");
+  streams[0]!.connect(true);
+  await expect(panel(page).getByRole("status")).toBeHidden();
+  await expect(pause).toBeEnabled();
+
+  players.shift();
+  await expect(panel(page)).toContainText("Den isn’t on the network.");
+  await page.reload();
+  await expect(panel(page)).toContainText("Den isn’t on the network.");
+  players.unshift(den);
+  await expect(panel(page).getByTestId("current")).toContainText("Wes Herd");
+});
+
+test("an admin sees how the server follows the speakers", async ({ page }) => {
+  const den = speaker("den", "Den", herd);
+  const kind = {
+    kind: "sonos",
+    name: "Sonos",
+    state: "waiting",
+    since: "2026-12-25T10:00:00Z",
+    error: "The player doesn't answer",
+    next_try_at: "2026-12-25T10:01:00Z" as string | null,
+    players: [den, speaker("hall", "Hall", undefined, "sonos_den")],
+  };
+  let restarts = 0;
+  await withPlayers(page, [den]);
+  await page.route("**/api/v1/admin/media-players**", (route) => route.fulfill({ json: [kind] }));
+  await page.route("**/api/v1/admin/media-players/restart", (route) => {
+    restarts++;
+    Object.assign(kind, { state: "running", error: null, next_try_at: null });
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/settings");
+  await page.getByRole("link", { name: "Media Players" }).click();
+  const main = page.getByRole("main");
+  await expect(main).toContainText("Failed since");
+  await expect(main).toContainText("The player doesn't answer");
+  await expect(main.getByRole("row", { name: "Den" }).first()).toContainText(
+    "Playing Wes Herd1:00"
+  );
+  await expect(main.getByRole("row", { name: "Hall" })).toContainText("Grouped to Den");
+  await main.getByRole("button", { name: "Restart All" }).click();
+  await expect(main).toContainText("Running since");
+  expect(restarts).toBe(1);
+
+  // This is the real setting
+  const host = main.getByLabel("Speaker address");
+  await host.fill("kitchen");
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(main.getByRole("alert")).toContainText("IP address");
+  await host.fill("192.0.2.7");
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(main.getByRole("alert")).toBeHidden();
+  await page.reload();
+  await expect(host).toHaveValue("192.0.2.7");
+  await host.fill("");
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(main.getByRole("button", { name: "Save" })).toBeEnabled();
+  await page.reload();
+  await expect(host).toHaveValue("");
 });

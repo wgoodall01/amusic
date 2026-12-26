@@ -1,6 +1,6 @@
 //! Settings, for admins. What there is, and which values are valid, is in `config.rs`.
 
-use crate::config::{SETTINGS, Setting, SettingInfo};
+use crate::config::{SETTINGS, Setting, SettingInfo, SonosBootstrapHost};
 use crate::context::{Ctx, Permission};
 use crate::db::AppWriteTxn;
 use crate::error::{Error, Result};
@@ -90,6 +90,7 @@ pub async fn set(id: String, input: SetConfig, ctx: &mut Ctx) -> Result<ConfigEn
     let (txn, ctx) = ctx.write_app().await?;
     repo::config::save(&row, &txn, ctx).await?;
     txn.commit().await?;
+    changed(setting.id, ctx);
     Ok(ConfigEntry::new(setting, Some(row.value)))
 }
 
@@ -98,7 +99,16 @@ pub async fn reset(id: String, ctx: &mut Ctx) -> Result<()> {
     ctx.require_permission(&[Permission::Admin]).await?;
     let (txn, ctx) = ctx.write_app().await?;
     repo::config::delete(&id, &txn, ctx).await?;
-    txn.commit().await
+    txn.commit().await?;
+    changed(&id, ctx);
+    Ok(())
+}
+
+/// Most settings are read each time. This is for what only reads them as it begins.
+fn changed(id: &str, ctx: &Ctx) {
+    if id == SonosBootstrapHost::ID {
+        ctx.app().players.restart();
+    }
 }
 
 /// For a setting that has a place of its own in the app.

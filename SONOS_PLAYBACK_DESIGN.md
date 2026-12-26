@@ -89,7 +89,7 @@ Take a snapshot only when a drag begins. Otherwise, dragging to 0 and back makes
 1. Send an `M-SEARCH` for `ZonePlayer:1` to `239.255.255.250:1900` over UDP, three times, and collect
    replies for about 3 seconds. Each has the speaker's address in `LOCATION`.
 2. Send `GetZoneGroupState` to any that answered. Its `Location` attributes have every speaker's address.
-3. If SSDP finds nothing, try the speakers that we already knew, then `SONOS_HOST`, an optional setting
+3. If SSDP finds nothing, try the speakers that we already knew, then `media_player.sonos.bootstrap_host`, an optional setting
    with the address of any one speaker.
 
 Only the first step needs multicast. Replace the list after each successful search. If a search fails,
@@ -214,13 +214,13 @@ Caddy and Vite both pass `/api` on. Check that ranges survive each of them.
 - Allow the terminal app in System Settings → Privacy & Security → Local Network. Without it, anything
   but Apple's own tools gets "No route to host". iTerm is allowed already.
 - Run `make dev HOST=:: MEDIA_DIR=/Volumes/Music/AJGiTunes`, or speakers can't reach port 3000.
-- The macOS firewall drops the speakers' answers to our server, so it finds none. Set `SONOS_HOST`.
+- The macOS firewall drops the speakers' answers to our server, so it finds none. Set `media_player.sonos.bootstrap_host`.
 
 **The container**
 
 - `docker run -p` puts it on Docker's own network, which multicast doesn't normally reach. The simplest
   fix is `--network host`. Then ports 8080 and 8000 have to be free on the NAS.
-- The other way is `-p 8080:8080` with both `SONOS_HOST` and `MEDIA_URL`, because the container only sees
+- The other way is `-p 8080:8080` with both that setting and `MEDIA_URL`, because the container only sees
   its own address.
 - The README's `-p 127.0.0.1:8080:8080` can't work for this: speakers couldn't fetch anything. So it uses
   `--network host`.

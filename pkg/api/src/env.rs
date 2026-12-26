@@ -27,10 +27,7 @@ pub struct Env {
     /// computer's own address and `PUBLIC_PORT`.
     pub media_url: Option<String>,
 
-    /// The address of any one Sonos speaker, if looking for them doesn't work.
-    pub sonos_host: Option<String>,
-
-    /// Whether to look for Sonos speakers on the network.
+    /// Whether to look for Sonos speakers on the network. Tests don't.
     #[serde(default = "yes", deserialize_with = "parsed")]
     pub sonos_discovery: bool,
 }

@@ -4,11 +4,15 @@
 //! To add one, write a type that only accepts good values, implement `Setting`, and list it in
 //! `SETTINGS`. Read it with `App::setting`.
 
+use crate::db::AppReadTxn;
+use crate::error::Result as AppResult;
 use crate::model::LibraryId;
+use crate::{repo, sonos};
 use chrono::TimeDelta;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::net::SocketAddr;
 
 /// A type of its own for each setting. Its default is what an unset one has, and what fails to
 /// deserialize can't be saved.
@@ -20,9 +24,18 @@ pub trait Setting: Default + Serialize + DeserializeOwned {
 
 pub const SETTINGS: &[SettingInfo] = &[
     SettingInfo::of::<FavoriteLibrary>(),
+    SettingInfo::of::<SonosBootstrapHost>(),
     SettingInfo::of::<PasswordResetExpiry>(),
     SettingInfo::of::<SessionExpiry>(),
 ];
+
+/// It's the default if there's a value that isn't valid: saving one is impossible, but it may be from
+/// an older version, or changed by hand.
+pub async fn read<T: Setting>(txn: &AppReadTxn) -> AppResult<T> {
+    let row = repo::config::get(T::ID, txn).await?;
+    let value = row.and_then(|row| serde_json::from_value(row.value).ok());
+    Ok(value.unwrap_or_default())
+}
 
 /// A setting, without its type.
 pub struct SettingInfo {
@@ -61,6 +74,36 @@ impl Setting for FavoriteLibrary {
     const ID: &'static str = "library.favorite";
     const NAME: &'static str = "Favorite library";
     const DESCRIPTION: &'static str = "The id of the library that opens first.";
+}
+
+/// One speaker, which knows of all the others.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(try_from = "Option<String>")]
+pub struct SonosBootstrapHost(Option<String>);
+
+impl SonosBootstrapHost {
+    pub fn address(&self) -> Option<SocketAddr> {
+        sonos::parse_address(self.0.as_deref()?)
+    }
+}
+
+impl TryFrom<Option<String>> for SonosBootstrapHost {
+    type Error = &'static str;
+
+    fn try_from(host: Option<String>) -> Result<Self, Self::Error> {
+        let host = Self(host);
+        if host.0.is_some() && host.address().is_none() {
+            return Err("it has to be an IP address, such as 192.168.1.20");
+        }
+        Ok(host)
+    }
+}
+
+impl Setting for SonosBootstrapHost {
+    const ID: &'static str = "media_player.sonos.bootstrap_host";
+    const NAME: &'static str = "Speaker address";
+    const DESCRIPTION: &'static str =
+        "The IP address of any one Sonos speaker, if amusic can't find them by itself.";
 }
 
 const MINUTE: i64 = 60 * 1000;
@@ -143,6 +186,12 @@ mod tests {
         assert_eq!(check(&json!(3_600_000)), Ok(()));
         assert!(check(&json!(1)).unwrap_err().contains("5 minutes"));
         assert!(check(&json!("soon")).unwrap_err().contains("invalid type"));
+        let check = SettingInfo::find("media_player.sonos.bootstrap_host")
+            .unwrap()
+            .check;
+        assert_eq!(check(&json!("192.0.2.7")), Ok(()));
+        assert_eq!(check(&json!("192.0.2.7:1500")), Ok(()));
+        assert!(check(&json!("kitchen")).unwrap_err().contains("IP address"));
         assert!((SettingInfo::find("library.favorite").unwrap().check)(&json!("x")).is_err());
     }
 }

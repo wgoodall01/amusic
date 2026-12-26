@@ -1,4 +1,4 @@
-use crate::config::{Setting, SettingInfo};
+use crate::config::{self, Setting, SettingInfo};
 use crate::db::{AppDb, AppReadTxn, AppWriteTxn, LibReadTxn};
 use crate::env::Env;
 use crate::error::Result;
@@ -8,23 +8,32 @@ use crate::player::Players;
 use crate::sonos::Sonos;
 use crate::{repo, service};
 use std::sync::Arc;
+use std::time::Duration;
+use tokio_util::sync::CancellationToken;
+
+/// How long anything may take to end once the server shuts down. Docker kills it after 10 seconds.
+pub const GRACE: Duration = Duration::from_secs(8);
 
 /// What lasts as long as the server does: its environment, its databases, and the players it found.
 pub struct App {
     pub env: Env,
     pub libraries: Arc<Libraries>,
     pub players: Players,
-    app_db: AppDb,
+    /// Cancelled when the server shuts down. Whatever would go on by itself has to end then, within
+    /// `GRACE`.
+    pub shutdown: CancellationToken,
+    app_db: Arc<AppDb>,
 }
 
 impl App {
     /// Opens the databases, and creates `amusic.db` the first time.
     pub async fn new(env: Env) -> anyhow::Result<Arc<Self>> {
-        let app_db = AppDb::open(env.app_dir.join("amusic.db")).await?;
+        let app_db = Arc::new(AppDb::open(env.app_dir.join("amusic.db")).await?);
         let libraries = Libraries::open(env.app_dir.join("library")).await?;
-        let players = Players::new(vec![Box::new(Sonos::new(&env)?)]);
+        let players = Players::new(vec![Box::new(Sonos::new(&env, app_db.clone()))]);
         let app = Self {
             players,
+            shutdown: CancellationToken::new(),
             env,
             libraries,
             app_db,
@@ -50,12 +59,14 @@ impl App {
         self.libraries.get(id)?.read().await
     }
 
-    /// A setting, such as `config::SessionExpiry`. It's the default if there's a value that isn't
-    /// valid: saving one is impossible, but it may be from an older version, or changed by hand.
+    /// A setting, such as `config::SessionExpiry`.
     pub async fn setting<T: Setting>(&self, txn: &AppReadTxn) -> Result<T> {
-        let row = repo::config::get(T::ID, txn).await?;
-        let value = row.and_then(|row| serde_json::from_value(row.value).ok());
-        Ok(value.unwrap_or_default())
+        config::read(txn).await
+    }
+
+    /// Follows the players until the server shuts down.
+    pub async fn run(&self) {
+        self.players.run(&self.shutdown, GRACE).await;
     }
 
     /// Only once, as the server starts, and not on every request that reads one.
@@ -74,15 +85,9 @@ impl App {
         Ok(())
     }
 
-    /// With no data. The folder goes away with the second value.
+    /// With no data, and nothing running. The folder goes away with the second value.
     #[cfg(test)]
     pub async fn test() -> (Arc<Self>, tempfile::TempDir) {
-        Self::test_with(None).await
-    }
-
-    /// With a speaker at this address.
-    #[cfg(test)]
-    pub async fn test_with(sonos_host: Option<String>) -> (Arc<Self>, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
         let env = Env {
             listen: ([127, 0, 0, 1], 0).into(),
@@ -90,9 +95,27 @@ impl App {
             media_dir: dir.path().into(),
             public_port: Some(8080),
             media_url: None,
-            sonos_host,
             sonos_discovery: false,
         };
         (Self::new(env).await.unwrap(), dir)
+    }
+
+    /// Follows these speakers, and has found them.
+    #[cfg(test)]
+    pub async fn test_with(house: &crate::sonos::fake::House) -> (Arc<Self>, tempfile::TempDir) {
+        let (app, dir) = Self::test().await;
+        let mut ctx = crate::context::Ctx::test(&app);
+        let value = serde_json::json!(house.host());
+        let host = service::config::SetConfig { value };
+        let id = config::SonosBootstrapHost::ID.into();
+        service::config::set(id, host, &mut ctx).await.unwrap();
+        let running = app.clone();
+        tokio::spawn(async move { running.run().await });
+        let everyone = house.inside().speakers.len();
+        let mut seen = crate::player::Seen::default();
+        while app.players.list().len() < everyone {
+            app.players.changes(&mut seen).await;
+        }
+        (app, dir)
     }
 }

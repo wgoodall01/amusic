@@ -1,13 +1,13 @@
 use anyhow::{Context, Result};
-use api::app::App;
+use api::app::{App, GRACE};
 use api::env::Env;
 use api::http_server;
-use api::service::player;
 use api::service::user::needs_first_time_setup;
 use std::io::IsTerminal;
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
+use tokio::time::sleep;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -27,21 +27,36 @@ async fn main() -> Result<()> {
     let listener = TcpListener::bind(env.listen)
         .await
         .with_context(|| format!("Failed to listen on {}", env.listen))?;
-    let looking = app.clone();
-    tokio::spawn(async move { player::keep_looking(&looking).await });
+    let running = app.clone();
+    let running = tokio::spawn(async move { running.run().await });
     tracing::info!("listening on http://{}", listener.local_addr()?);
 
-    axum::serve(
-        listener,
-        http_server::build_server(app).into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(async move {
-        tokio::select! {
-            _ = terminate.recv() => {}
-            _ = tokio::signal::ctrl_c() => {}
+    let shutdown = app.shutdown.clone();
+    tokio::spawn({
+        let shutdown = shutdown.clone();
+        async move {
+            tokio::select! {
+                _ = terminate.recv() => {}
+                _ = tokio::signal::ctrl_c() => {}
+            }
+            tracing::info!("shutting down");
+            shutdown.cancel();
         }
-        tracing::info!("shutting down");
-    })
-    .await?;
+    });
+    let service = http_server::build_server(app);
+    let service = service.into_make_service_with_connect_info::<SocketAddr>();
+    let serving = axum::serve(listener, service)
+        .with_graceful_shutdown(shutdown.clone().cancelled_owned())
+        .into_future();
+    let too_late = async {
+        shutdown.cancelled().await;
+        sleep(GRACE).await;
+    };
+    tokio::select! {
+        served = serving => served?,
+        // Such as somebody who's still getting a long file
+        () = too_late => tracing::warn!("some requests didn't end in time"),
+    }
+    running.await?;
     Ok(())
 }

@@ -4,6 +4,7 @@ use super::{QUEUE, soap};
 use axum::Router;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::net::TcpListener;
@@ -23,6 +24,10 @@ pub struct Fake {
     /// From 1.
     pub track: usize,
     pub time: String,
+    /// Changes with the queue.
+    pub version: usize,
+    /// Doesn't answer, like one that's asleep.
+    pub silent: bool,
 }
 
 #[derive(Clone)]
@@ -34,6 +39,8 @@ pub struct Inside {
     pub log: Vec<String>,
     /// Fails the action with this name.
     pub broken: Option<&'static str>,
+    /// How often each action was asked for, also those that change nothing.
+    pub asked: HashMap<String, usize>,
 }
 
 impl House {
@@ -43,6 +50,7 @@ impl House {
             speakers: Vec::new(),
             log: Vec::new(),
             broken: None,
+            asked: HashMap::new(),
         })));
         for (n, name) in names.iter().enumerate() {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -90,7 +98,11 @@ async fn answer(
         .next()
         .unwrap()
         .to_string();
+    if house.inside().speakers[n].silent {
+        std::future::pending::<()>().await;
+    }
     let mut inside = house.inside();
+    *inside.asked.entry(action.clone()).or_default() += 1;
     let done = if inside.broken == Some(&action) {
         None
     } else {
@@ -169,6 +181,7 @@ impl Inside {
             }
             "RemoveAllTracksFromQueue" => {
                 me.queue.clear();
+                me.version += 1;
                 me.track = 0;
                 me.state = "STOPPED";
             }
@@ -188,6 +201,7 @@ impl Inside {
                     at => at - 1,
                 };
                 me.queue.splice(at..at, new);
+                me.version += 1;
             }
             "SetPlayMode" | "SnapshotGroupVolume" => {}
             "Play" => me.state = "PLAYING",
@@ -232,6 +246,7 @@ impl Inside {
                 let items: String = items.collect();
                 let about = "<DIDL-Lite xmlns:dc=\"dc\" xmlns:upnp=\"upnp\">";
                 answer.push(("Result", format!("{about}{items}</DIDL-Lite>")));
+                answer.push(("UpdateID", me.version.to_string()));
                 answer.push(("TotalMatches", me.queue.len().to_string()));
             }
             _ => return None,

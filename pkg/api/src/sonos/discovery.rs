@@ -1,7 +1,7 @@
 //! Finding speakers, by asking everyone on the network at once. That's SSDP, over multicast.
 
 use anyhow::Result;
-use futures_util::future::join_all;
+use futures_util::stream::{FuturesUnordered, StreamExt};
 use socket2::SockRef;
 use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -16,8 +16,10 @@ const QUESTION: &str = "M-SEARCH * HTTP/1.1\r\n\
     MX: 1\r\n\
     ST: urn:schemas-upnp-org:device:ZonePlayer:1\r\n\r\n";
 const WAIT: Duration = Duration::from_secs(3);
+/// Once one has answered, which knows the others, how long to wait for another that may be closer.
+const WAIT_MORE: Duration = Duration::from_millis(200);
 
-/// The speakers that answer. Any one of them knows all the others.
+/// Some of the speakers. Any one of them knows all the others.
 pub async fn search() -> Result<HashSet<SocketAddr>> {
     // With a VPN or several networks, the default one may be wrong, so ask on each
     let addresses = if_addrs::get_if_addrs()?;
@@ -25,13 +27,19 @@ pub async fn search() -> Result<HashSet<SocketAddr>> {
         IpAddr::V4(ip) if !ip.is_loopback() => Some(ip),
         _ => None,
     });
-    let answers = join_all(networks.map(async |ip| {
+    let searches = networks.map(async |ip| {
         search_on(ip).await.unwrap_or_else(|error| {
             tracing::debug!(%ip, %error, "can't look for speakers on this network");
             HashSet::new()
         })
-    }));
-    Ok(answers.await.into_iter().flatten().collect())
+    });
+    let mut searches: FuturesUnordered<_> = searches.collect();
+    while let Some(found) = searches.next().await {
+        if !found.is_empty() {
+            return Ok(found);
+        }
+    }
+    Ok(HashSet::new())
 }
 
 async fn search_on(ip: Ipv4Addr) -> Result<HashSet<SocketAddr>> {
@@ -40,12 +48,15 @@ async fn search_on(ip: Ipv4Addr) -> Result<HashSet<SocketAddr>> {
     for _ in 0..3 {
         socket.send_to(QUESTION.as_bytes(), EVERYONE).await?;
     }
-    let end = Instant::now() + WAIT;
+    let mut end = Instant::now() + WAIT;
     let mut found = HashSet::new();
     let mut answer = [0; 2048];
     while let Ok(received) = timeout_at(end, socket.recv_from(&mut answer)).await {
         let (length, _) = received?;
-        found.extend(location(&String::from_utf8_lossy(&answer[..length])));
+        if let Some(address) = location(&String::from_utf8_lossy(&answer[..length])) {
+            found.insert(address);
+            end = end.min(Instant::now() + WAIT_MORE);
+        }
     }
     Ok(found)
 }

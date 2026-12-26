@@ -27,6 +27,7 @@ use utoipa_swagger_ui::SwaggerUi;
         (name = "Setting", description = "How the server behaves"),
         (name = "Library", description = "Collections of music, each in a file of its own"),
         (name = "Media", description = "The music itself, for players"),
+        (name = "Player", description = "Speakers and such, which play the music"),
     ),
     modifiers(&BearerAuth),
     security(("bearer" = [])),

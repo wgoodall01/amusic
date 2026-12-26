@@ -117,12 +117,19 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 
 ## Players
 
-- A player keeps its own queue, and other apps change it. So store nothing about it: ask.
+- A player keeps its own queue, and other apps change it. So nothing about it is in our databases.
+- Each kind of player has a `monitor`, the only thing that reads from players. It finds them, and reports what
+  they do as `Event`s. How it finds out is up to it. `Players` runs the monitors, begins them again when they
+  fail, and keeps the last of what they said in memory, in `player/live.rs`. Services read that.
+- A command changes a player and returns. It doesn't change what's in memory: the monitor sees what came of it.
+- `GET /players/changes` tells the web app what's different, as server-sent events. Each thing has a version, a
+  `u16` that wraps around soon after the start. Compare two with `!=`, never with `<`.
+- Whatever would run on by itself has to end when `App::shutdown` is cancelled, within `app::GRACE`.
 - `grouped_to` names the player that leads a group, and is `None` for one that leads or is alone. Only a leader
   takes commands. Refuse one to a member, and never pass it on: music must not start in a room that nobody chose.
 - Check everything that will be played before touching the player. A replaced queue can't be brought back.
 - Only `sonos/` knows about Sonos. Another kind of player implements `MediaPlayer`, and `Grouping` if it can.
-- `bin/server.rs` starts looking for players, not `App::new`, so tests never touch the network.
+- `App::run` follows the players, not `App::new`, so tests never touch the network.
 - **Never play on a real speaker, or change one, without asking the person whose it is.** Other people live with
   them. What we know about Sonos is in [`SONOS_PLAYBACK_DESIGN.md`](../../SONOS_PLAYBACK_DESIGN.md).
 

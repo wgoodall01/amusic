@@ -1,7 +1,6 @@
 //! Playing a library's music on speakers and such, which keep the queue. We only make it.
 
 use super::comp::Comps;
-use crate::app::App;
 use crate::attr::COMPOSER;
 use crate::context::{Ctx, Permission};
 use crate::db::LibReadTxn;
@@ -9,19 +8,16 @@ use crate::error::{Error, Result};
 use crate::media_file;
 use crate::model::{CompId, LibraryId, RecId, ReleaseId, TagId, TrackId};
 use crate::player::{
-    Action, ActionKind, Place, PlayState, Player, PlayerId, QueueEntry, QueueItem, Source, Status,
+    Action, ActionKind, Live, MonitorInfo, MonitorState, Place, PlayState, PlayerId, QueueEntry,
+    QueueItem, Seen, Source, Status,
 };
 use crate::repo;
 use crate::repo::track::TrackRow;
 use crate::service::comp::{CompPath, CompRef};
-use futures_util::future::join_all;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::time::Duration;
 use utoipa::ToSchema;
-
-/// How often to look for new players.
-const LOOK_AGAIN: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PlayerInfo {
@@ -32,13 +28,13 @@ pub struct PlayerInfo {
     /// its own, alone or as the leader of a group.
     #[schema(required)]
     pub grouped_to: Option<PlayerId>,
-    /// From 0 to 100. Null if it doesn't answer.
+    /// From 0 to 100. Null if it hasn't said yet.
     #[schema(required)]
     pub volume: Option<u8>,
     pub muted: bool,
     /// Whether it can play together with others of its kind.
     pub can_group: bool,
-    /// What it's doing. Null for one that's grouped to another, and one that doesn't answer.
+    /// What it's doing. Null for one that's grouped to another, and one that hasn't said yet.
     #[schema(required)]
     pub status: Option<PlayerStatus>,
 }
@@ -86,6 +82,35 @@ pub struct PlayerTrack {
     pub rec_name: String,
     /// What it plays.
     pub comps: Vec<CompPath>,
+}
+
+/// Something that changed.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PlayerChange {
+    /// These are all the players now, by name.
+    Players { players: Vec<PlayerInfo> },
+    /// This is how one of them is now.
+    Player { player: Box<PlayerInfo> },
+    /// It has another queue, which isn't in here.
+    Queue { player_id: PlayerId },
+}
+
+/// Players of one kind, and how the server follows them.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MediaPlayerInfo {
+    #[schema(example = "sonos")]
+    pub kind: String,
+    pub name: String,
+    pub state: MonitorState,
+    /// When that began.
+    pub since: DateTime<Utc>,
+    /// Why following them last failed. It may work again by now.
+    #[schema(required)]
+    pub error: Option<String>,
+    #[schema(required)]
+    pub next_try_at: Option<DateTime<Utc>>,
+    pub players: Vec<PlayerInfo>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -157,35 +182,68 @@ pub struct UpdatePlayer {
     pub grouped_to: Option<Option<PlayerId>>,
 }
 
-/// Weird: the server does this as it runs. Never returns.
-pub async fn keep_looking(app: &App) {
-    loop {
-        if let Err(error) = app.players.discover().await {
-            tracing::warn!(%error, "couldn't look for players");
-        }
-        tokio::time::sleep(LOOK_AGAIN).await;
-    }
-}
-
-/// The players found so far, by name.
+/// The players on the network, by name.
 pub async fn list(ctx: &Ctx) -> Result<Vec<PlayerInfo>> {
     ctx.require_permission(&[Permission::Play]).await?;
-    let players = ctx.app().players.list().await?;
-    let infos = join_all(players.into_iter().map(|player| info(player, ctx)));
-    infos.await.into_iter().collect()
+    infos(ctx.app().players.list(), ctx).await
 }
 
-/// Looks for players on the network, which takes a few seconds.
-pub async fn refresh(ctx: &Ctx) -> Result<Vec<PlayerInfo>> {
+/// Waits for something that `seen` hasn't seen. The first time, that's everything.
+pub async fn changes(seen: &mut Seen, ctx: &Ctx) -> Result<Vec<PlayerChange>> {
     ctx.require_permission(&[Permission::Play]).await?;
-    ctx.app().players.discover().await?;
-    list(ctx).await
+    let changes = ctx.app().players.changes(seen).await;
+    let mut all = Vec::new();
+    if let Some(list) = changes.list {
+        let players = infos(list, ctx).await?;
+        all.push(PlayerChange::Players { players });
+    }
+    let players = infos(changes.players, ctx).await?;
+    all.extend(players.into_iter().map(|player| PlayerChange::Player {
+        player: Box::new(player),
+    }));
+    let queues = changes.queues.into_iter();
+    all.extend(queues.map(|player_id| PlayerChange::Queue { player_id }));
+    Ok(all)
+}
+
+/// Every kind of player.
+pub async fn kinds(ctx: &Ctx) -> Result<Vec<MediaPlayerInfo>> {
+    ctx.require_permission(&[Permission::Admin]).await?;
+    let mut all = Vec::new();
+    for monitor in ctx.app().players.monitors() {
+        let MonitorInfo {
+            kind,
+            name,
+            state,
+            since,
+            error,
+            next_try_at,
+            players,
+        } = monitor;
+        all.push(MediaPlayerInfo {
+            kind: kind.into(),
+            name: name.into(),
+            state,
+            since,
+            error,
+            next_try_at,
+            players: infos(players, ctx).await?,
+        });
+    }
+    Ok(all)
+}
+
+/// Looks for all the players again, from the beginning.
+pub async fn restart(ctx: &Ctx) -> Result<()> {
+    ctx.require_permission(&[Permission::Admin]).await?;
+    ctx.app().players.restart();
+    Ok(())
 }
 
 pub async fn queue(id: &PlayerId, ctx: &Ctx) -> Result<Vec<PlayerEntry>> {
     ctx.require_permission(&[Permission::Play]).await?;
-    let queue = ctx.app().players.of(id)?.queue(id).await?;
-    entries(queue, ctx).await
+    let queue = ctx.app().players.queue(id)?;
+    entries(queue.to_vec(), ctx).await
 }
 
 pub async fn play(id: &PlayerId, play: PlayOn, ctx: &Ctx) -> Result<()> {
@@ -232,29 +290,28 @@ pub async fn update(id: &PlayerId, update: UpdatePlayer, ctx: &Ctx) -> Result<()
     Ok(())
 }
 
-async fn info(player: Player, ctx: &Ctx) -> Result<PlayerInfo> {
-    let kind = ctx.app().players.of(&player.id)?;
-    let status = match player.grouped_to {
-        // It may have gone to sleep, or joined another a moment ago
-        None => kind.status(&player.id).await.ok(),
-        Some(_) => None,
-    };
-    let status = match status {
-        Some(status) => Some(status_info(status, ctx).await?),
-        None => None,
-    };
-    Ok(PlayerInfo {
-        id: player.id,
-        name: player.name,
-        grouped_to: player.grouped_to,
-        volume: player.volume,
-        muted: player.muted,
-        can_group: kind.grouping().is_some(),
-        status,
-    })
+async fn infos(players: Vec<Live>, ctx: &Ctx) -> Result<Vec<PlayerInfo>> {
+    let mut infos = Vec::new();
+    for live in players {
+        let status = match live.status() {
+            Some(status) => Some(status_info(status, live.group_volume, ctx).await?),
+            None => None,
+        };
+        let player = live.player;
+        infos.push(PlayerInfo {
+            can_group: ctx.app().players.of(&player.id)?.grouping().is_some(),
+            id: player.id,
+            name: player.name,
+            grouped_to: player.grouped_to,
+            volume: live.volume.map(|volume| volume.level),
+            muted: live.volume.is_some_and(|volume| volume.muted),
+            status,
+        });
+    }
+    Ok(infos)
 }
 
-async fn status_info(status: Status, ctx: &Ctx) -> Result<PlayerStatus> {
+async fn status_info(status: Status, group_volume: Option<u8>, ctx: &Ctx) -> Result<PlayerStatus> {
     Ok(PlayerStatus {
         state: status.state,
         source: status.source,
@@ -264,7 +321,7 @@ async fn status_info(status: Status, ctx: &Ctx) -> Result<PlayerStatus> {
         index: status.index,
         position_ms: status.position_ms,
         can: status.can,
-        group_volume: status.group_volume,
+        group_volume,
     })
 }
 

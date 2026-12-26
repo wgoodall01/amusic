@@ -1,20 +1,54 @@
 use super::fake::House;
 use super::*;
+use crate::app::App;
+use crate::player::{Live, Seen};
+use tokio::time::timeout;
 
-async fn sonos(house: &House) -> Sonos {
-    let env = Env {
-        listen: ([127, 0, 0, 1], 8000).into(),
-        app_dir: "/".into(),
-        media_dir: "/".into(),
-        public_port: Some(3000),
-        media_url: None,
-        sonos_host: Some(house.host()),
-        sonos_discovery: false,
-    };
-    let sonos = Sonos::new(&env).unwrap();
-    sonos.discover().await.unwrap();
+/// A server that follows these speakers, whose commands go through `of`.
+struct Server {
+    app: Arc<App>,
+    _dir: tempfile::TempDir,
+}
+
+async fn server(house: &House) -> Server {
+    let (app, _dir) = App::test_with(house).await;
     house.log();
-    sonos
+    Server { app, _dir }
+}
+
+impl Server {
+    fn sonos(&self) -> &dyn MediaPlayer {
+        self.app.players.of(&id(0)).unwrap()
+    }
+
+    /// Waits until this is so.
+    async fn until(&self, what: impl Fn(&[Live]) -> bool) -> Vec<Live> {
+        let mut seen = Seen::default();
+        let wait = async {
+            loop {
+                self.app.players.changes(&mut seen).await;
+                let mut all = self.app.players.list();
+                all.sort_by_key(|live| live.player.id.to_string());
+                if what(&all) {
+                    return all;
+                }
+            }
+        };
+        let found = timeout(Duration::from_secs(10), wait).await;
+        found.unwrap_or_else(|_| panic!("{:#?}", self.app.players.list()))
+    }
+
+    async fn until_queue(&self, expected: Vec<usize>) {
+        self.until(|_| {
+            let queue = self.app.players.queue(&id(0)).unwrap();
+            let number = |entry: &QueueEntry| {
+                let title = entry.title.as_ref().unwrap();
+                title.split('.').next().unwrap().parse::<usize>().unwrap()
+            };
+            queue.iter().map(number).eq(expected.iter().copied())
+        })
+        .await;
+    }
 }
 
 fn id(n: usize) -> PlayerId {
@@ -33,19 +67,11 @@ fn items(count: usize) -> Vec<QueueItem> {
     (0..count).map(item).collect()
 }
 
-async fn titles(sonos: &Sonos) -> Vec<usize> {
-    let queue = sonos.queue(&id(0)).await.unwrap();
-    let number = |entry: &QueueEntry| {
-        let title = entry.title.as_ref().unwrap();
-        title.split('.').next().unwrap().parse().unwrap()
-    };
-    queue.iter().map(number).collect()
-}
-
 #[tokio::test]
 async fn plays_from_anywhere_in_a_long_queue() {
     let house = House::new(&["Den"]).await;
-    let sonos = sonos(&house).await;
+    let server = server(&house).await;
+    let sonos = server.sonos();
     sonos.play(&id(0), &items(120), 20).await.unwrap();
     let log = house.log();
     let start = [
@@ -59,26 +85,30 @@ async fn plays_from_anywhere_in_a_long_queue() {
         "Den: AddMultipleURIsToQueue 16",
     ];
     assert_eq!(log[..8], start);
-    assert_eq!(titles(&sonos).await, Vec::from_iter(0..120));
+    server.until_queue(Vec::from_iter(0..120)).await;
 
-    let status = sonos.status(&id(0)).await.unwrap();
+    let live = server
+        .until(|all| all[0].status().is_some_and(|s| s.index == Some(20)))
+        .await;
+    let status = live[0].status().unwrap();
     assert_eq!(status.state, PlayState::Playing);
     assert_eq!((status.source, status.index), (Source::Queue, Some(20)));
     let current = status.current.unwrap();
-    assert_eq!(current.url, "http://127.0.0.1:3000/20.m4a");
+    assert_eq!(current.url, "http://127.0.0.1:8080/20.m4a");
     assert_eq!(current.title.unwrap(), "20. \"Weia!\" & <Waga>");
     assert_eq!(current.artist.unwrap(), "Böhm’s");
     assert_eq!(current.duration_ms, Some(60_000));
     assert!(status.can.contains(&ActionKind::Seek));
     assert!(!status.can.contains(&ActionKind::Previous));
-    let queue = sonos.queue(&id(0)).await.unwrap();
+    let queue = server.app.players.queue(&id(0)).unwrap();
     assert_eq!(queue[5].duration_ms, Some(3_723_000));
 }
 
 #[tokio::test]
 async fn adds_next_and_last() {
     let house = House::new(&["Den"]).await;
-    let sonos = sonos(&house).await;
+    let server = server(&house).await;
+    let sonos = server.sonos();
     // There's nothing yet, so it plays
     sonos.enqueue(&id(0), &items(3), Place::Last).await.unwrap();
     assert!(house.log().contains(&"Den: Play".into()));
@@ -88,14 +118,15 @@ async fn adds_next_and_last() {
     let more: Vec<_> = items(60).split_off(10);
     sonos.enqueue(&id(0), &more, Place::Next).await.unwrap();
     let expected = [0, 1].into_iter().chain(10..60).chain([2]);
-    assert_eq!(titles(&sonos).await, Vec::from_iter(expected));
+    server.until_queue(expected.collect()).await;
     sonos.enqueue(&id(0), &items(1), Place::Last).await.unwrap();
-    assert_eq!(titles(&sonos).await.last(), Some(&0));
+    let expected = [0, 1].into_iter().chain(10..60).chain([2, 0]);
+    server.until_queue(expected.collect()).await;
     assert!(!house.log().contains(&"Den: Play".into()));
 
     house.inside().speakers[0].uri = "x-sonos-htastream:x:spdif".into();
-    let status = sonos.status(&id(0)).await.unwrap();
-    assert_eq!((status.source, status.index), (Source::Tv, None));
+    let is_tv = |status: Status| (status.source, status.index) == (Source::Tv, None);
+    server.until(|all| all[0].status().is_some_and(is_tv)).await;
     let refused = sonos.enqueue(&id(0), &items(1), Place::Next).await;
     assert!(matches!(refused, Err(Error::PlayerHasNoQueue)));
 }
@@ -103,7 +134,8 @@ async fn adds_next_and_last() {
 #[tokio::test]
 async fn half_a_queue_doesnt_play() {
     let house = House::new(&["Den"]).await;
-    let sonos = sonos(&house).await;
+    let server = server(&house).await;
+    let sonos = server.sonos();
     house.inside().broken = Some("AddMultipleURIsToQueue");
     let refused = sonos.play(&id(0), &items(3), 0).await;
     assert!(matches!(refused, Err(Error::PlayerRefused)));
@@ -113,16 +145,21 @@ async fn half_a_queue_doesnt_play() {
 #[tokio::test]
 async fn groups_have_one_leader() {
     let house = House::new(&["Den", "Porch", "Attic"]).await;
-    let sonos = sonos(&house).await;
-    let groups = async || {
-        let all = sonos.list().await.unwrap();
-        Vec::from_iter(all.into_iter().map(|player| player.grouped_to))
+    let server = server(&house).await;
+    let sonos = server.sonos();
+    let groups = async |expected: [Option<PlayerId>; 3]| {
+        let is = |all: &[Live]| all.iter().map(|live| &live.player.grouped_to).eq(&expected);
+        server.until(is).await
     };
-    assert_eq!(groups().await, [None, None, None]);
+    groups([None, None, None]).await;
     sonos.play(&id(0), &items(2), 0).await.unwrap();
-    sonos.join(&id(1), &id(0)).await.unwrap();
-    sonos.join(&id(2), &id(0)).await.unwrap();
-    assert_eq!(groups().await, [None, Some(id(0)), Some(id(0))]);
+    let grouping = sonos.grouping().unwrap();
+    grouping.join(&id(1), &id(0)).await.unwrap();
+    grouping.join(&id(2), &id(0)).await.unwrap();
+    let all = groups([None, Some(id(0)), Some(id(0))]).await;
+    assert!(all[1].status().is_none());
+    let refused = server.app.players.queue(&id(1));
+    assert!(matches!(refused, Err(Error::NotLeader)));
     house.log();
 
     // Nothing is passed on to the leader, or to a member's own queue
@@ -131,7 +168,7 @@ async fn groups_have_one_leader() {
         sonos.enqueue(&id(1), &items(1), Place::Last).await,
         sonos.control(&id(1), Action::Pause).await,
         sonos.set_group_volume(&id(1), 5).await,
-        sonos.join(&id(0), &id(1)).await,
+        grouping.join(&id(0), &id(1)).await,
     ];
     let all_refused = to_member
         .iter()
@@ -150,18 +187,63 @@ async fn groups_have_one_leader() {
         "Porch: SetVolume 7",
     ];
     assert_eq!(house.log(), expected);
-    let volumes = sonos.list().await.unwrap();
-    let volumes: Vec<_> = volumes.iter().map(|player| player.volume).collect();
-    assert_eq!(volumes, [Some(6), Some(7), Some(6)]);
+    let expected = [6, 7, 6];
+    let is = |all: &[Live]| {
+        all.iter()
+            .map(|live| live.volume.unwrap().level)
+            .eq(expected)
+    };
+    server.until(is).await;
     // They're different now
     sonos.set_group_volume(&id(0), 8).await.unwrap();
     assert_eq!(house.log()[0], "Den: SnapshotGroupVolume");
 
     // Without its leader, the music goes on in the other rooms
-    sonos.leave(&id(0)).await.unwrap();
-    assert_eq!(groups().await, [None, None, Some(id(1))]);
-    let status = sonos.status(&id(1)).await.unwrap();
-    assert_eq!(status.state, PlayState::Playing);
+    grouping.leave(&id(0)).await.unwrap();
+    groups([None, None, Some(id(1))]).await;
+    let plays = |status: Status| status.state == PlayState::Playing;
+    server.until(|all| all[1].status().is_some_and(plays)).await;
+}
+
+#[tokio::test]
+async fn sees_what_others_do() {
+    let house = House::new(&["Den", "Porch"]).await;
+    let server = server(&house).await;
+    server.sonos().play(&id(0), &items(150), 0).await.unwrap();
+    server.until_queue(Vec::from_iter(0..150)).await;
+    // Somebody turns it down at the speaker
+    house.inside().asked.clear();
+    house.inside().speakers[1].volume = 3;
+    let quiet = Some(Volume {
+        level: 3,
+        muted: false,
+    });
+    server.until(|all| all[1].volume == quiet).await;
+    // The queue is the same, so nobody read all of it again
+    while house.inside().asked.get("Browse").is_none_or(|n| *n < 4) {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let inside = house.inside();
+    assert!(inside.asked["Browse"] <= inside.asked["GetPositionInfo"]);
+}
+
+#[tokio::test]
+async fn a_sleeping_speaker_leaves_and_comes_back() {
+    let house = House::new(&["Den", "Move"]).await;
+    let server = server(&house).await;
+    house.inside().speakers[1].silent = true;
+    let began = Instant::now();
+    let wait = Duration::from_secs(20);
+    let gone = async {
+        while server.app.players.list().len() == 2 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    timeout(wait, gone).await.unwrap();
+    assert!(began.elapsed() >= Duration::from_secs(9));
+    assert_eq!(server.app.players.list()[0].player.name, "Den");
+    house.inside().speakers[1].silent = false;
+    server.until(|all| all.len() == 2).await;
 }
 
 #[test]

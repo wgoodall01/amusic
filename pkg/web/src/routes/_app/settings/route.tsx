@@ -20,6 +20,7 @@ function ServerSettings() {
         <>
           <Tab link={linkOptions({ to: "/settings/user" })}>Users</Tab>
           <Tab link={linkOptions({ to: "/settings/api-key" })}>API Keys</Tab>
+          <Tab link={linkOptions({ to: "/settings/media-player" })}>Media Players</Tab>
           <Tab link={linkOptions({ to: "/settings/server" })}>Server</Tab>
           <DropdownMenu>
             <DropdownMenuTrigger

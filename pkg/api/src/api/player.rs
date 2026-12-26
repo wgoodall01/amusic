@@ -1,14 +1,27 @@
 use super::error::{ApiResult, Body, ErrorResponse, PathId};
+use crate::app::App;
 use crate::context::Ctx;
-use crate::player::{Action, PlayerId};
-use crate::service::player::{self, PlayOn, PlayerEntry, PlayerInfo, UpdatePlayer};
+use crate::error::Result;
+use crate::player::{Action, PlayerId, Seen};
+use crate::service::player::{
+    self, MediaPlayerInfo, PlayOn, PlayerChange, PlayerEntry, PlayerInfo, UpdatePlayer,
+};
 use axum::Json;
+use axum::extract::{Request, State};
 use axum::http::StatusCode;
+use axum::http::request::Parts;
+use axum::response::sse::{self, KeepAlive, Sse};
+use futures_util::stream::{self, Stream, StreamExt};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::time::{Instant, timeout_at};
+
+/// How often to check that whoever listens is still allowed to. It also keeps their session alive.
+const CHECK_LOGIN: Duration = Duration::from_secs(60);
 
 /// Lists the speakers and such that can play music, and what they're doing
 ///
-/// All of them, by name: a house doesn't have that many. The server looks for them when it starts, and
-/// every ten minutes.
+/// All that are on the network now, by name: a house doesn't have that many.
 #[utoipa::path(
     get,
     path = "/players",
@@ -20,16 +33,90 @@ pub async fn list(ctx: Ctx) -> ApiResult<Json<Vec<PlayerInfo>>> {
     Ok(Json(player::list(&ctx).await?))
 }
 
-/// Looks for players on the network, and lists them. Takes a few seconds
+/// Says what the players are doing, and then whatever changes, until the server shuts down
+///
+/// Server-sent events, each with a `PlayerChange` as its data. It begins with all the players, so after
+/// losing the connection, open another and forget what was before.
+#[utoipa::path(
+    get,
+    path = "/players/changes",
+    tag = "Player",
+    operation_id = "watchPlayers",
+    responses(
+        (status = 200, content_type = "text/event-stream", body = PlayerChange),
+        (status = "default", body = ErrorResponse),
+    )
+)]
+pub async fn changes(
+    State(app): State<Arc<App>>,
+    request: Request,
+) -> ApiResult<Sse<impl Stream<Item = Result<sse::Event, axum::Error>>>> {
+    let (request, _) = request.into_parts();
+    let mut listener = Listener {
+        ctx: Ctx::from_request(app.clone(), &request).await?,
+        check_at: Instant::now() + CHECK_LOGIN,
+        seen: Seen::default(),
+        request,
+        app,
+    };
+    // While a refusal can still be an ordinary response
+    let first = listener.next().await?;
+    let rest = stream::unfold(listener, async |mut listener| {
+        let shutdown = listener.app.shutdown.clone();
+        let next = shutdown.run_until_cancelled(listener.next()).await?;
+        // They have to log in again, and find that out when they reconnect
+        Some((next.ok()?, listener))
+    });
+    let changes = stream::once(async { first }).chain(rest);
+    let events = changes.flat_map(stream::iter);
+    let events = events.map(|change| sse::Event::default().json_data(change));
+    Ok(Sse::new(events).keep_alive(KeepAlive::default()))
+}
+
+struct Listener {
+    app: Arc<App>,
+    request: Parts,
+    ctx: Ctx,
+    check_at: Instant,
+    seen: Seen,
+}
+
+impl Listener {
+    async fn next(&mut self) -> Result<Vec<PlayerChange>> {
+        loop {
+            let changes = player::changes(&mut self.seen, &self.ctx);
+            if let Ok(changes) = timeout_at(self.check_at, changes).await {
+                return changes;
+            }
+            self.ctx = Ctx::from_request(self.app.clone(), &self.request).await?;
+            self.check_at = Instant::now() + CHECK_LOGIN;
+        }
+    }
+}
+
+/// Lists the kinds of player, and how the server follows each
+#[utoipa::path(
+    get,
+    path = "/media-players",
+    tag = "Player",
+    operation_id = "listMediaPlayers",
+    responses((status = 200, body = Vec<MediaPlayerInfo>), (status = "default", body = ErrorResponse))
+)]
+pub async fn kinds(ctx: Ctx) -> ApiResult<Json<Vec<MediaPlayerInfo>>> {
+    Ok(Json(player::kinds(&ctx).await?))
+}
+
+/// Looks for every player again, from the beginning
 #[utoipa::path(
     post,
-    path = "/players/refresh",
+    path = "/media-players/restart",
     tag = "Player",
-    operation_id = "refreshPlayers",
-    responses((status = 200, body = Vec<PlayerInfo>), (status = "default", body = ErrorResponse))
+    operation_id = "restartMediaPlayers",
+    responses((status = 204), (status = "default", body = ErrorResponse))
 )]
-pub async fn refresh(ctx: Ctx) -> ApiResult<Json<Vec<PlayerInfo>>> {
-    Ok(Json(player::refresh(&ctx).await?))
+pub async fn restart(ctx: Ctx) -> ApiResult<StatusCode> {
+    player::restart(&ctx).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Gets all of a player's queue. The player has to lead its group, if it's in one

@@ -20,7 +20,7 @@ use crate::error::Error;
 use crate::libraries::LibraryProblem;
 use crate::model::{ApiKeyId, CompId, LibraryId, PermissionSet, SessionId, TagId, Tagging, UserId};
 use crate::page::PageRef;
-use crate::player::Action;
+use crate::player::{Action, Seen};
 use crate::repo;
 use crate::repo::tagging::{self, NewTagging};
 use crate::sonos::fake::House;
@@ -1203,10 +1203,9 @@ async fn a_new_library_looks_for_its_music() {
 #[tokio::test]
 async fn players_play_what_you_choose() {
     let house = House::new(&["Den", "Porch"]).await;
-    let (app, dir) = App::test_with(Some(house.host())).await;
+    let (app, dir) = App::test_with(&house).await;
     let mut ctx = Ctx::test(&app);
-    assert_eq!(player::list(&ctx).await.unwrap().len(), 0);
-    let players = player::refresh(&ctx).await.unwrap();
+    let players = player::list(&ctx).await.unwrap();
     let names: Vec<_> = players.iter().map(|player| player.name.as_str()).collect();
     assert_eq!(names, ["Den", "Porch"]);
     let den = players[0].id.clone();
@@ -1234,12 +1233,13 @@ async fn players_play_what_you_choose() {
 
     // The titles in the queue, with what's playing in brackets
     let shows = async |ctx: &Ctx| {
-        let status = player::list(ctx).await.unwrap().remove(0).status.unwrap();
+        let status = player::list(ctx).await.unwrap().remove(0).status;
+        let index = status.and_then(|status| status.index);
         let queue = player::queue(&den, ctx).await.unwrap();
         let show = |(n, entry): (usize, &player::PlayerEntry)| {
             let track = entry.track.as_ref().unwrap();
             let title = format!("{} {}", track.rec_name, entry.title.as_ref().unwrap());
-            if status.index == Some(n) {
+            if index == Some(n) {
                 format!("[{title}]")
             } else {
                 title
@@ -1285,7 +1285,13 @@ async fn players_play_what_you_choose() {
     ];
     for (what, expected) in cases {
         play(what.clone(), &ctx).await.unwrap();
-        assert_eq!(shows(&ctx).await, expected, "{what}");
+        let mut seen = Seen::default();
+        let shown = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while shows(&ctx).await != expected {
+                player::changes(&mut seen, &ctx).await.unwrap();
+            }
+        });
+        assert!(shown.await.is_ok(), "{what}: {}", shows(&ctx).await);
     }
 
     // The speaker is told what people want to read

@@ -373,6 +373,27 @@ export type Me = {
     permission: Permission;
 };
 
+/**
+ * Players of one kind, and how the server follows them.
+ */
+export type MediaPlayerInfo = {
+    /**
+     * Why following them last failed. It may work again by now.
+     */
+    error: string | null;
+    kind: string;
+    name: string;
+    next_try_at: string | null;
+    players: Array<PlayerInfo>;
+    /**
+     * When that began.
+     */
+    since: string;
+    state: MonitorState;
+};
+
+export type MonitorState = 'running' | 'waiting' | 'stopped';
+
 export type NewPasswordReset = {
     /**
      * The link is `/reset?code=` and this, on the web app. The API doesn't show it again.
@@ -603,6 +624,20 @@ export type Playable = {
 };
 
 /**
+ * Something that changed.
+ */
+export type PlayerChange = {
+    kind: 'players';
+    players: Array<PlayerInfo>;
+} | {
+    kind: 'player';
+    player: PlayerInfo;
+} | {
+    kind: 'queue';
+    player_id: PlayerId;
+};
+
+/**
  * Something that a player has. It may come from another app.
  */
 export type PlayerEntry = {
@@ -632,7 +667,7 @@ export type PlayerInfo = {
     name: string;
     status: null | PlayerStatus;
     /**
-     * From 0 to 100. Null if it doesn't answer.
+     * From 0 to 100. Null if it hasn't said yet.
      */
     volume: number | null;
 };
@@ -1379,6 +1414,44 @@ export type ReplaceLibraryResponses = {
 };
 
 export type ReplaceLibraryResponse = ReplaceLibraryResponses[keyof ReplaceLibraryResponses];
+
+export type ListMediaPlayersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/media-players';
+};
+
+export type ListMediaPlayersErrors = {
+    default: ErrorResponse;
+};
+
+export type ListMediaPlayersError = ListMediaPlayersErrors[keyof ListMediaPlayersErrors];
+
+export type ListMediaPlayersResponses = {
+    200: Array<MediaPlayerInfo>;
+};
+
+export type ListMediaPlayersResponse = ListMediaPlayersResponses[keyof ListMediaPlayersResponses];
+
+export type RestartMediaPlayersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/media-players/restart';
+};
+
+export type RestartMediaPlayersErrors = {
+    default: ErrorResponse;
+};
+
+export type RestartMediaPlayersError = RestartMediaPlayersErrors[keyof RestartMediaPlayersErrors];
+
+export type RestartMediaPlayersResponses = {
+    204: void;
+};
+
+export type RestartMediaPlayersResponse = RestartMediaPlayersResponses[keyof RestartMediaPlayersResponses];
 
 export type CreateUserData = {
     body: CreateUser;
@@ -2238,24 +2311,24 @@ export type ListPlayersResponses = {
 
 export type ListPlayersResponse = ListPlayersResponses[keyof ListPlayersResponses];
 
-export type RefreshPlayersData = {
+export type WatchPlayersData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/v1/players/refresh';
+    url: '/api/v1/players/changes';
 };
 
-export type RefreshPlayersErrors = {
+export type WatchPlayersErrors = {
     default: ErrorResponse;
 };
 
-export type RefreshPlayersError = RefreshPlayersErrors[keyof RefreshPlayersErrors];
+export type WatchPlayersError = WatchPlayersErrors[keyof WatchPlayersErrors];
 
-export type RefreshPlayersResponses = {
-    200: Array<PlayerInfo>;
+export type WatchPlayersResponses = {
+    200: PlayerChange;
 };
 
-export type RefreshPlayersResponse = RefreshPlayersResponses[keyof RefreshPlayersResponses];
+export type WatchPlayersResponse = WatchPlayersResponses[keyof WatchPlayersResponses];
 
 export type UpdatePlayerData = {
     body: UpdatePlayer;
