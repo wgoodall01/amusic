@@ -282,12 +282,12 @@ export function PlayAll({ what }: ToPlay) {
   if (!play) return null;
   return (
     <div className="flex shrink-0 items-center gap-1">
-      <Button size="lg" onClick={() => play({ what })}>
-        <PlayIcon weight="fill" data-icon="inline-start" /> Play
-      </Button>
       <MoreMenu name="playing this">
         <AddItems what={what} />
       </MoreMenu>
+      <Button size="lg" onClick={() => play({ what })}>
+        <PlayIcon weight="fill" data-icon="inline-start" /> Play
+      </Button>
     </div>
   );
 }
