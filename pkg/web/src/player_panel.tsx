@@ -122,7 +122,7 @@ export function BesidePlayer({ children }: { children: ReactNode }) {
           >
             <PlayerPanel
               close={() => setOpen(false)}
-              className="h-dvh overscroll-contain rounded-l-2xl border-y-12 border-transparent bg-sidebar bg-clip-padding text-sidebar-foreground"
+              className="h-dvh overscroll-contain bg-sidebar text-sidebar-foreground"
             />
           </ResizablePanel>
         </>

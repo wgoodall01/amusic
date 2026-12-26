@@ -88,11 +88,11 @@ function useCurrentLibrary() {
 export function Sidebar() {
   const library = useCurrentLibrary();
   return (
-    <div className="sticky z-10 shrink-0 max-md:bottom-0 md:top-0 md:h-dvh md:py-3">
+    <div className="sticky z-10 shrink-0 max-md:bottom-0 md:top-0 md:h-dvh">
       <MiniPlayer />
       <nav
         aria-label="Main"
-        className="flex bg-sidebar text-sidebar-foreground max-md:px-1 max-md:pt-1 max-md:pb-[max(0.25rem,env(safe-area-inset-bottom))] md:h-full md:w-[calc(6rem+env(safe-area-inset-left))] md:flex-col md:gap-1 md:overflow-y-auto md:rounded-r-2xl md:py-3 md:pr-2 md:pl-[calc(0.5rem+env(safe-area-inset-left))]"
+        className="flex bg-sidebar text-sidebar-foreground max-md:px-1 max-md:pt-1 max-md:pb-[max(0.25rem,env(safe-area-inset-bottom))] md:h-full md:w-[calc(6rem+env(safe-area-inset-left))] md:flex-col md:gap-1 md:overflow-y-auto md:pt-[max(0.75rem,env(safe-area-inset-top))] md:pb-[max(0.75rem,env(safe-area-inset-bottom))] md:pr-2 md:pl-[calc(0.5rem+env(safe-area-inset-left))]"
       >
         {library && inLibrary(library).map((place) => <Item key={place.label} {...place} />)}
         <div className="grow max-md:hidden" />
