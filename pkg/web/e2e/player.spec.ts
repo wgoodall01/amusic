@@ -341,6 +341,26 @@ test("the rooms of a group and the group itself move together", async ({ page })
   expect(await places).toBeGreaterThan(4);
 });
 
+test("the bar without a handle can be dragged to another place in the track", async ({ page }) => {
+  const told = await withPlayers(page, [speaker("den", "Den", { ...herd, state: "paused" })]);
+  await page.goto(`${L}/cmp_work`);
+  await page.getByRole("button", { name: "Player" }).click();
+  await panel(page).getByRole("radio").first().click();
+  const slider = panel(page).getByRole("slider", { name: "Position" });
+  await expect(slider).toHaveValue("60000");
+  const bar = (await panel(page).locator("[data-slot=slider]").first().boundingBox())!;
+  const y = bar.y + bar.height / 2;
+  await page.mouse.move(bar.x + bar.width / 4, y);
+  await page.mouse.down();
+  await page.mouse.move(bar.x + bar.width / 2, y, { steps: 5 });
+  expect(told).toEqual([]);
+  await page.mouse.up();
+  await expect.poll(() => told.length).toBe(1);
+  const { kind, position_ms } = told[0]![2] as { kind: string; position_ms: number };
+  expect(kind).toBe("seek");
+  expect(Math.abs(position_ms - 121_000)).toBeLessThan(2000);
+});
+
 test("the panel can be made wider, and long names fit in it", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 1024 });
   const long = "Donaudampfschifffahrtsgesellschaft".repeat(4);

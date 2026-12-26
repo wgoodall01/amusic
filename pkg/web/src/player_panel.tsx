@@ -262,9 +262,18 @@ function Now({ on }: { on: LivePlayer }) {
           {status.source === "tv" ? "Playing the TV" : "Nothing playing"}
         </p>
       )}
-      <Position on={on} seek={(position_ms) => control(on.id, { kind: "seek", position_ms })} />
-      <Transport on={on} control={(action) => void control(on.id, action)} />
-      <Volume on={on} />
+      <div className="space-y-2">
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <Position
+              on={on}
+              seek={(position_ms) => control(on.id, { kind: "seek", position_ms })}
+            />
+          </div>
+          <Transport on={on} control={(action) => void control(on.id, action)} />
+        </div>
+        <Volume on={on} />
+      </div>
       <Problem error={error} />
       <Queue on={on} jump={(index) => void control(on.id, { kind: "jump", index })} />
     </>
@@ -356,9 +365,11 @@ function Position({ on, seek }: { on: LivePlayer; seek: (ms: number) => Promise<
   const length = on.status?.current?.duration_ms;
   if (!length) return null;
   return (
-    <div className="space-y-1">
+    // The bar is level with the buttons beside it, and the times hang below
+    <div className="relative">
       <Slider
         aria-label="Position"
+        handle={false}
         value={shown}
         max={length}
         step={1000}
@@ -369,7 +380,7 @@ function Position({ on, seek }: { on: LivePlayer; seek: (ms: number) => Promise<
           void seek(Math.round(Number(value))).then(() => sent(Number(value)));
         }}
       />
-      <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
+      <div className="pointer-events-none absolute inset-x-0 top-6.5 flex justify-between text-xs text-muted-foreground tabular-nums">
         <span>{duration(shown)}</span>
         <span>{duration(length)}</span>
       </div>
@@ -384,20 +395,20 @@ function Transport({ on, control }: { on: LivePlayer; control: (action: Action) 
   // Near its beginning, it goes to the one before
   const restart = can.includes("seek") && (position > 3000 || !can.includes("previous"));
   return (
-    <div className="flex items-center justify-center gap-3">
+    <div className="-mr-2 flex shrink-0 items-center gap-1">
       <Button
         variant="ghost"
-        className="size-12"
+        className="size-11"
         aria-label="Previous"
         disabled={!restart && !can.includes("previous")}
         onClick={() => control(restart ? { kind: "seek", position_ms: 0 } : { kind: "previous" })}
       >
         <SkipBackIcon weight="fill" className="size-6" />
       </Button>
-      <PlayPause on={on} control={control} className="size-14 rounded-full" />
+      <PlayPause on={on} control={control} className="size-11 rounded-full" />
       <Button
         variant="ghost"
-        className="size-12"
+        className="size-11"
         aria-label="Next"
         disabled={!can.includes("next") || (!playing && !on.status?.current)}
         onClick={() => control({ kind: "next" })}
