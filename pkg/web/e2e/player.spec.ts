@@ -807,3 +807,28 @@ test("whoever may not use the speakers can still listen on this device", async (
   await expect(list.getByRole("button")).toHaveCount(1);
   await expect(panel(page)).not.toContainText("No other players");
 });
+
+test("the queue fades where there's more of it", async ({ page }) => {
+  await withPlayers(page, [speaker("den", "Den", herd)]);
+  let count = 40;
+  const long = (n: number) => ({ ...entry(herd), title: `Track ${n + 1}`, track: null });
+  await page.route("**/api/v1/player/*/queue", (route) =>
+    route.fulfill({ json: Array.from({ length: count }, (_, n) => long(n)) })
+  );
+  await page.addInitScript(() => {
+    localStorage.setItem("player", "sonos_den");
+    localStorage.setItem("playerOpen", "1");
+  });
+  await page.goto(`${L}/rec_solti`);
+  const box = panel(page).locator("[data-fade]");
+  const scroll = (top: number) => box.evaluate((it, to) => void (it.scrollTop = to), top);
+  await expect(box).toHaveAttribute("data-fade", "bottom");
+  await scroll(200);
+  await expect(box).toHaveAttribute("data-fade", "top bottom");
+  await scroll(99_999);
+  await expect(box).toHaveAttribute("data-fade", "top");
+  count = 2;
+  await page.reload();
+  await expect(panel(page).getByRole("list", { name: "Queue" })).toBeVisible();
+  await expect(box).toHaveAttribute("data-fade", "");
+});

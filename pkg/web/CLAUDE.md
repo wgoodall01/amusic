@@ -67,6 +67,8 @@ static files. There is no server rendering and no server code, so don't use TanS
   Checkboxes and radio dots are shadcn's own size.
 - To choose one of a few things, use `RadioCard` from `src/form.tsx`, never a bare radio button. All of
   the card can be tapped. A checkbox has no card: use `CheckField`.
+- Where something scrolls inside a page, use `ScrollFade` from `src/components/scroll_fade.tsx`, so that nothing
+  looks cut off at the edges.
 - Divide a page with `Sections` and `Section` from `src/page.tsx`, not with cards.
 - Render what's in a dialog only while it's open: `{open && <InviteDialog />}`. Otherwise it's there from
   the start, runs its effects, and still has what was typed or shown last time.

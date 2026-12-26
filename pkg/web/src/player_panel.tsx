@@ -1,3 +1,4 @@
+import { ScrollFade } from "@/components/scroll_fade";
 import { Checkbox } from "@base-ui/react/checkbox";
 import type {
   Action,
@@ -791,7 +792,7 @@ function Queue({ on, jump }: { on: PlayerInfo; jump: (index: number) => void }) 
     enabled: !isHere,
   });
   const queue = isHere ? ours : theirs;
-  const list = useRef<HTMLOListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const current = useRef<HTMLLIElement>(null);
   const known = queue.length > 0;
   useEffect(() => {
@@ -805,29 +806,31 @@ function Queue({ on, jump }: { on: PlayerInfo; jump: (index: number) => void }) 
         Queue
         <span className="ml-2 font-sans text-sm text-muted-foreground">{queue.length}</span>
       </h2>
-      <ol ref={list} aria-label="Queue" className="relative -mx-2 min-h-0 flex-1 overflow-y-auto">
-        {queue.map((entry, n) => (
-          <li key={n} ref={n === index ? current : undefined}>
-            <button
-              aria-current={n === index || undefined}
-              className="flex w-full items-baseline gap-3 rounded-lg px-2 py-2 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:bg-sidebar-accent active:bg-sidebar-accent aria-current:font-medium aria-current:text-primary"
-              onClick={() => jump(n)}
-            >
-              <span className="min-w-0 flex-1">
-                <span className="line-clamp-2">{entry.title ?? "Something without a name"}</span>
-                {isNew(queue, n) && (
-                  <span className="block truncate font-normal text-muted-foreground">
-                    {entry.track?.rec_name ?? entry.artist}
-                  </span>
-                )}
-              </span>
-              <span className="font-normal text-muted-foreground tabular-nums">
-                {duration(entry.duration_ms)}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ol>
+      <ScrollFade ref={list} axis="y" className="-mx-2 min-h-0 flex-1">
+        <ol aria-label="Queue">
+          {queue.map((entry, n) => (
+            <li key={n} ref={n === index ? current : undefined}>
+              <button
+                aria-current={n === index || undefined}
+                className="flex w-full items-baseline gap-3 rounded-lg px-2 py-2 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:bg-sidebar-accent active:bg-sidebar-accent aria-current:font-medium aria-current:text-primary"
+                onClick={() => jump(n)}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2">{entry.title ?? "Something without a name"}</span>
+                  {isNew(queue, n) && (
+                    <span className="block truncate font-normal text-muted-foreground">
+                      {entry.track?.rec_name ?? entry.artist}
+                    </span>
+                  )}
+                </span>
+                <span className="font-normal text-muted-foreground tabular-nums">
+                  {duration(entry.duration_ms)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </ScrollFade>
     </section>
   );
 }

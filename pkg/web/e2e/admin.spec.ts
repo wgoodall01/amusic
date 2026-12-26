@@ -202,3 +202,22 @@ test("an admin changes advanced settings", async ({ page }) => {
   await page.getByRole("button", { name: `Reset ${id}` }).click();
   await expect(entry).toContainText("172800000");
 });
+
+test("the tabs scroll sideways on a phone", async ({ page }) => {
+  await openSettings(page);
+  const tabs = page.getByRole("navigation", { name: "Server Settings" });
+  const box = tabs.locator("[data-fade]");
+  await expect(box).toHaveAttribute("data-fade", "");
+  await page.setViewportSize({ width: 340, height: 700 });
+  await expect(box).toHaveAttribute("data-fade", "right");
+  const heights = await tabs
+    .getByRole("link")
+    .evaluateAll((all) => all.map((it) => it.scrollHeight));
+  expect(new Set(heights).size).toBe(1);
+  // The current one is in view, wherever you come from
+  await page.goto("/settings/server");
+  await expect(tabs.getByRole("link", { name: "Server", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(box).toHaveAttribute("data-fade", /left/);
+});

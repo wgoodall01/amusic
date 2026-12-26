@@ -118,6 +118,55 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* How much of each edge shows, for `ScrollFade`. A browser can only animate a variable that has a type. */
+@property --edge-top {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --edge-bottom {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --edge-left {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --edge-right {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+@utility scroll-fade {
+  --fade: 2rem;
+  mask-image:
+    linear-gradient(to bottom, rgb(0 0 0 / var(--edge-top)), #000 var(--fade)),
+    linear-gradient(to top, rgb(0 0 0 / var(--edge-bottom)), #000 var(--fade)),
+    linear-gradient(to right, rgb(0 0 0 / var(--edge-left)), #000 var(--fade)),
+    linear-gradient(to left, rgb(0 0 0 / var(--edge-right)), #000 var(--fade));
+  mask-composite: intersect;
+  transition:
+    --edge-top 100ms,
+    --edge-bottom 100ms,
+    --edge-left 100ms,
+    --edge-right 100ms;
+  &[data-fade~="top"] {
+    --edge-top: 0;
+  }
+  &[data-fade~="bottom"] {
+    --edge-bottom: 0;
+  }
+  &[data-fade~="left"] {
+    --edge-left: 0;
+  }
+  &[data-fade~="right"] {
+    --edge-right: 0;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
