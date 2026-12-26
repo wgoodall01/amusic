@@ -55,12 +55,6 @@ export function Home({ close }: { close?: () => void }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-2">
-        <Tile icon={UserIcon} label="Profile" link={{ to: "/profile" }} close={close} />
-        {permission?.admin && (
-          <Tile icon={GearIcon} label="Server Settings" link={{ to: "/settings" }} close={close} />
-        )}
-      </div>
       <section className="space-y-2">
         <h2 className="px-2 font-sans text-base font-medium">Libraries</h2>
         <Problem error={libraries.error} />
@@ -82,15 +76,21 @@ export function Home({ close }: { close?: () => void }) {
         {permission?.admin && (
           <button
             onClick={() => setCreating(true)}
-            className="flex w-full items-center gap-3 rounded-xl p-2 text-left text-base outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="flex h-9 w-full items-center gap-3 rounded-xl px-2 text-left text-sm text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
           >
-            <span className="grid size-11 place-items-center">
-              <PlusIcon className="size-6" />
+            <span className="grid w-11 place-items-center">
+              <PlusIcon className="size-4" />
             </span>
             New Library
           </button>
         )}
       </section>
+      <div>
+        <Row icon={UserIcon} label="Profile" link={{ to: "/profile" }} close={close} />
+        {permission?.admin && (
+          <Row icon={GearIcon} label="Server Settings" link={{ to: "/settings" }} close={close} />
+        )}
+      </div>
       <Dialog open={creating} onOpenChange={setCreating}>
         {creating && <CreateDialog close={() => setCreating(false)} />}
       </Dialog>
@@ -98,18 +98,18 @@ export function Home({ close }: { close?: () => void }) {
   );
 }
 
-function Tile(props: { icon: Icon; label: string; link: LinkProps; close?: () => void }) {
+function Row(props: { icon: Icon; label: string; link: LinkProps; close?: () => void }) {
   const { icon: Icon, label, link, close } = props;
   return (
     <Link
       {...link}
       onClick={close}
-      className="group flex w-20 flex-col items-center gap-1.5 rounded-xl py-2 text-center text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="group flex items-center gap-3 rounded-xl p-2 text-base outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <span
-        className={`${well} size-14 group-data-[status=active]:bg-primary group-data-[status=active]:text-primary-foreground`}
+        className={`${well} size-11 group-data-[status=active]:bg-primary group-data-[status=active]:text-primary-foreground`}
       >
-        <Icon className="size-7" />
+        <Icon className="size-6" />
       </span>
       {label}
     </Link>
