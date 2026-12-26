@@ -32,6 +32,7 @@ static files. There is no server rendering and no server code, so don't use TanS
 | `src/router.tsx`                  | Sets up the router, and a query cache for each login.                 |
 | `src/api_client/`                 | Generated from the API's OpenAPI spec. Never edit it.                 |
 | `src/routeTree.gen.ts`            | Generated from `src/routes`. Never edit it.                           |
+| `public/`                         | The manifest, and the icons, which `make assets` makes.               |
 | `e2e/`                            | Tests in a headless browser.                                          |
 
 ## Conventions

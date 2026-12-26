@@ -49,6 +49,22 @@ test("an address that isn't a file opens the web app", async ({ page }) => {
   await expect(page.getByText("There is no such page.")).toBeVisible();
 });
 
+test("a Home Screen gets the app's name and icon", async ({ page, request }) => {
+  await page.goto("/login");
+  const link = (rel: string) => page.locator(`link[rel="${rel}"]`).getAttribute("href");
+  await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute(
+    "content",
+    "amusic"
+  );
+  const manifest = await (await request.get((await link("manifest"))!)).json();
+  expect(manifest).toMatchObject({ name: "amusic", display: "standalone" });
+  const pngs = manifest.icons.map(({ src }: { src: string }) => src);
+  for (const png of [await link("apple-touch-icon"), ...pngs])
+    expect((await request.get(png)).headers()["content-type"], png).toBe("image/png");
+  const svg = await request.get((await link("icon"))!);
+  expect(svg.headers()["content-type"]).toBe("image/svg+xml");
+});
+
 test("an unknown API address is a JSON 404, not the web app", async ({ request }) => {
   for (const path of ["/api", "/api/nope", "/api/v1/nope"]) {
     const response = await request.get(path);

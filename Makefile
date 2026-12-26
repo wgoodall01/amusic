@@ -24,6 +24,11 @@ codegen: node_modules
 	cargo run --quiet --bin gen_openapi_spec > target/openapi.json
 	cd pkg/web && bun run codegen
 
+# The logo's variants and the web app's icons. They're committed, so only a change to assets/logo.svg needs this.
+.PHONY: assets
+assets: node_modules
+	bun assets/generate.ts
+
 # Both servers, with the web app on http://localhost:3000
 .PHONY: dev
 dev:

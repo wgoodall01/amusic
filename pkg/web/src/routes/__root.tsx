@@ -9,8 +9,21 @@ export const Route = createRootRoute({
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: "amusic" },
+      // On a Home Screen, it opens without the browser around it
+      { name: "apple-mobile-web-app-title", content: "amusic" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      // Dark text on the page's own white. "black-translucent" would have white text on it.
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
+      { name: "theme-color", content: "#ffffff" },
+      { name: "format-detection", content: "telephone=no" }, // Opus numbers aren't phone numbers
     ],
-    links: [{ rel: "stylesheet", href: styles }],
+    links: [
+      { rel: "stylesheet", href: styles },
+      { rel: "manifest", href: "/manifest.json" },
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "apple-touch-icon", href: "/icon-180.png", sizes: "180x180" },
+    ],
   }),
   shellComponent: Shell,
   component: Outlet,
