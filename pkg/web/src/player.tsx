@@ -10,7 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { PlayerIcon } from "@/player_icon";
+import { PlayerWell } from "@/player_icon";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupSeparator } from "@/components/ui/button-group";
 import {
@@ -340,12 +340,7 @@ export function PlayerSummary({ leader }: { leader: PlayerInfo }) {
   const { all, chosen } = usePlayer();
   return (
     <span className="flex min-w-0 items-center gap-3">
-      <span
-        data-chosen={leader.id === chosen?.id || undefined}
-        className="shrink-0 rounded-xl bg-foreground/5 p-2 data-chosen:bg-primary data-chosen:text-primary-foreground"
-      >
-        <PlayerIcon of={leader} className="size-6" />
-      </span>
+      <PlayerWell of={leader} chosen={leader.id === chosen?.id} />
       <span className="block min-w-0">
         <span className="block font-medium">{roomsOf(leader, all ?? [])}</span>
         <span className="block truncate text-sm font-normal text-muted-foreground">

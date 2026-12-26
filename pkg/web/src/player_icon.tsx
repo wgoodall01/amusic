@@ -58,3 +58,15 @@ export function PlayerIcon({ of, className }: { of?: PlayerInfo; className?: str
       return <SpeakerHifiIcon className={className} />;
   }
 }
+
+/** The icon in a box, which is colored in for the one that's `chosen`. */
+export function PlayerWell({ of, chosen }: { of: PlayerInfo; chosen?: boolean }) {
+  return (
+    <span
+      data-chosen={chosen || undefined}
+      className="shrink-0 rounded-xl bg-foreground/5 p-2 data-chosen:bg-primary data-chosen:text-primary-foreground"
+    >
+      <PlayerIcon of={of} className="size-6" />
+    </span>
+  );
+}

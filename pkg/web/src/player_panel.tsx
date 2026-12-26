@@ -1,3 +1,4 @@
+import { Checkbox } from "@base-ui/react/checkbox";
 import type {
   Action,
   PlayerEntry,
@@ -35,16 +36,18 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/compone
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Spinner } from "@/components/ui/spinner";
 import { Slider } from "@/components/ui/slider";
-import { CheckField, Problem } from "@/form";
+import { Problem } from "@/form";
 import { kinds } from "@/kind";
 import { duration, pageOf } from "@/music";
 import { doing, isPlaying, MoreMenu, PlayerSummary, roomsOf, usePlayer, useSmall } from "@/player";
-import { PlayerIcon, SpeakerGroupIcon } from "@/player_icon";
+import { PlayerIcon, SpeakerGroupIcon, PlayerWell } from "@/player_icon";
 import type { LivePlayer } from "@/player_stream";
 import { usePermission } from "@/settings";
 import {
   CaretDownIcon,
   CaretUpIcon,
+  CheckCircleIcon,
+  CircleIcon,
   PauseIcon,
   PlayIcon,
   RewindIcon,
@@ -457,6 +460,9 @@ function Member(props: { player: PlayerInfo; on: PlayerInfo; others: string[] })
     return () => clearTimeout(giveUp);
   }, [wanted]);
 
+  const busy = wanted !== undefined;
+  const checked = wanted ?? joined;
+
   async function change(join: boolean) {
     setWanted(join);
     // The leader can leave too. Its music goes on in the other rooms, and so do we
@@ -465,20 +471,28 @@ function Member(props: { player: PlayerInfo; on: PlayerInfo; others: string[] })
   }
 
   return (
-    <>
-      <CheckField
+    <div>
+      <Checkbox.Root
+        className="flex w-full cursor-default items-center gap-3 rounded-xl text-left text-base font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 data-disabled:opacity-50"
         disabled={player.volume === null || (leads && others.length === 0)}
-        busy={wanted !== undefined}
-        checked={wanted ?? joined}
+        readOnly={busy}
+        aria-busy={busy}
+        checked={checked}
         onCheckedChange={(join) => {
           if (join && isPlaying(player)) setAsking(true);
           else void change(join);
         }}
       >
-        <span className="flex gap-2">
-          <PlayerIcon of={player} className="size-5 shrink-0" /> {player.name}
-        </span>
-      </CheckField>
+        <PlayerWell of={player} />
+        <span className="min-w-0 flex-1 leading-snug wrap-anywhere">{player.name}</span>
+        {busy ? (
+          <Spinner aria-hidden className="size-6 shrink-0 text-primary" />
+        ) : checked ? (
+          <CheckCircleIcon weight="fill" className="size-6 shrink-0 text-primary" />
+        ) : (
+          <CircleIcon className="size-6 shrink-0 text-muted-foreground" />
+        )}
+      </Checkbox.Root>
       <Problem error={error} />
       <AlertDialog open={asking} onOpenChange={setAsking}>
         <AlertDialogContent>
@@ -501,7 +515,7 @@ function Member(props: { player: PlayerInfo; on: PlayerInfo; others: string[] })
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </>
+    </div>
   );
 }
 
