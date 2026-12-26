@@ -5,7 +5,7 @@ const TEAL = "#007595"; // --primary in pkg/web/src/styles.css
 const LIGHT = "#ecfeff"; // --primary-foreground
 
 const assets = import.meta.dir;
-const web = `${assets}/../pkg/web/public`; // What the web app serves
+const generated = `${assets}/generated`; // pkg/web/public has links to what the web app serves
 
 const logo = await Bun.file(`${assets}/logo.svg`).text();
 const inside = logo.replace(/<svg[^>]*>|<\/svg>/g, "").trim();
@@ -27,19 +27,19 @@ const svgs = {
   "app-icon-dark": icon(LIGHT, TEAL),
 };
 for (const [name, svg] of Object.entries(svgs))
-  await Bun.write(`${assets}/generated/${name}.svg`, svg);
+  await Bun.write(`${generated}/${name}.svg`, svg);
 
 // A tab may be light or dark
 const style = `<style>
     :root { color: ${TEAL} }
     @media (prefers-color-scheme: dark) { :root { color: ${LIGHT} } }
   </style>`;
-await Bun.write(`${web}/favicon.svg`, colored("currentColor").replace(/<svg[^>]*>/, `$&\n  ${style}`));
+await Bun.write(`${generated}/favicon.svg`, colored("currentColor").replace(/<svg[^>]*>/, `$&\n  ${style}`));
 
 const browser = await chromium.launch();
 for (const size of [180, 192, 512]) {
   const page = await browser.newPage({ viewport: { width: size, height: size } });
   await page.setContent(`<style>body { margin: 0 } svg { display: block }</style>${svgs["app-icon"]}`);
-  await page.screenshot({ path: `${web}/icon-${size}.png` });
+  await page.screenshot({ path: `${generated}/app-icon-${size}.png` });
 }
 await browser.close();

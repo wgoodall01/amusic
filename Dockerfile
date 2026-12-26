@@ -6,6 +6,8 @@ COPY package.json bun.lock ./
 COPY pkg/web/package.json pkg/web/
 RUN bun install --frozen-lockfile
 COPY pkg/web pkg/web
+# Its public folder has links to these
+COPY assets assets
 RUN cd pkg/web && bun run build
 
 # The API server and the init: static binaries, because Alpine's Rust links musl statically.

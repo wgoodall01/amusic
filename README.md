@@ -1,5 +1,10 @@
 # amusic
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/generated/logo-on-dark.svg">
+  <img src="assets/generated/logo-on-light.svg" alt="The amusic logo" width="128">
+</picture>
+
 A music library built around works and recordings, not albums. The design of the metadata and
 the queries, with Python prototypes of both, is in [`prototype`](prototype/README.md). The app
 shows a library, and plays it on Sonos speakers.

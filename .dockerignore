@@ -6,6 +6,7 @@
 !Cargo.lock
 !Caddyfile
 !pkg
+!assets
 **/node_modules
 **/dist
 **/test-results

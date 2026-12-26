@@ -11,7 +11,7 @@ home server. [README.md](README.md) says how to run it, and how logins and data 
   that proved it. Read this before changing works, recordings, tags or queries.
 
 `assets/logo.svg` is the logo, in black. `make assets` makes everything else from it: the variants in
-`assets/generated`, and the web app's icons. Never edit those by hand.
+`assets/generated`, never edited by hand. `pkg/web/public` has links to the ones that the web app serves.
 
 `data` is scratch space, and `_data` is what `make dev` uses. Both hold somebody's real library. They're
 not in git: never commit anything from them, and ask before deleting any of it.
