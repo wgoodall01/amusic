@@ -7,22 +7,22 @@ from pathlib import Path
 
 ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
-# name, applies to, kind, kinds of tag it takes, single
+# name, applies to, kind, kinds of tag it takes, single, inheritable
 ATTRS = (
-    ("composer", "wrk", "tag", "person,group", 0),
-    ("arranger", "wrk", "tag", "person,group", 0),
-    ("librettist", "wrk", "tag", "person,group", 0),   # whoever wrote the words
-    ("composed", "wrk", "date", None, 1),
-    ("nickname", "wrk", "text", None, 0),            # Emperor Quartet
-    ("opus_no", "wrk", "text", None, 0),             # 73, 76/3
-    ("catalog_no", "wrk", "text", None, 0),          # RV 269, K. 387
-    ("conductor", "rec", "tag", "person,group", 0),
-    ("soloist", "rec", "tag", "person,group", 0),
-    ("recorded", "rec", "date", None, 1),
-    ("artist", "rel", "tag", "person,group", 0),     # whose album it is
-    ("released", "rel", "date", None, 1),
-    ("mbid", "wrk,trk,rel,tag", "text", None, 1),    # what it is in MusicBrainz: a work, recording, release or artist
-    ("born", "tag", "date", None, 1),
+    ("composer", "wrk", "tag", "person,group", 0, 1),
+    ("arranger", "wrk", "tag", "person,group", 0, 1),
+    ("librettist", "wrk", "tag", "person,group", 0, 1),   # whoever wrote the words
+    ("composed", "wrk", "date", None, 1, 1),
+    ("nickname", "wrk", "text", None, 0, 0),            # Emperor Quartet
+    ("opus_no", "wrk", "text", None, 0, 0),             # 73, 76/3
+    ("catalog_no", "wrk", "text", None, 0, 0),          # RV 269, K. 387
+    ("conductor", "rec", "tag", "person,group", 0, 1),
+    ("soloist", "rec", "tag", "person,group", 0, 1),
+    ("recorded", "rec", "date", None, 1, 1),
+    ("artist", "rec", "tag", "person,group", 0, 0),     # whose album it is
+    ("released", "rec", "date", None, 1, 1),
+    ("mbid", "wrk,rec,tag", "text", None, 1, 0),  # what it is in MusicBrainz: a work, release, recording or artist
+    ("born", "tag", "date", None, 1, 0),
 )
 
 # kind: {name: what it implies}. An implied tag comes earlier, as (kind, name).
@@ -56,6 +56,13 @@ TAGS = {
         "oboe", "clarinet", "bassoon", "horn", "trumpet", "trombone", "saxophone", "guitar", "harp", "drums"), ()),
 }
 
+# Says something about the thing itself, not about the music inside it. The rest is inherited.
+NOT_INHERITED = {"major", "minor", "album", "single", "EP", "compilation", "needs review"}
+
+
+def inheritable(kind, name):
+    return int(kind not in ("type", "key") and not (kind is None and name in NOT_INHERITED))
+
 
 def base62(n):
     out = ""
@@ -72,14 +79,14 @@ def new_id(kind):
 def load(db):
     """Add them all. Returns the id of each: attrs by name, tags by (kind, name)."""
     ids = {}
-    for name, applies_to, kind, tag_kinds, single in ATTRS:
+    for name, applies_to, kind, tag_kinds, single, down in ATTRS:
         ids[name] = new_id("atr")
-        db.execute("INSERT INTO attr(id, name, applies_to, kind, tag_kinds, single) VALUES (?, ?, ?, ?, ?, ?)",
-                   (ids[name], name, applies_to, kind, tag_kinds, single))
+        db.execute("INSERT INTO attr(id, name, applies_to, kind, tag_kinds, single, inheritable) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   (ids[name], name, applies_to, kind, tag_kinds, single, down))
     for kind, tags in TAGS.items():
         for name, implies in tags.items():
             ids[kind, name] = new_id("tag")
-            db.execute("INSERT INTO tag(id, kind, name) VALUES (?, ?, ?)", (ids[kind, name], kind, name))
+            db.execute("INSERT INTO tag(id, kind, name, inheritable) VALUES (?, ?, ?, ?)", (ids[kind, name], kind, name, inheritable(kind, name)))
             db.executemany("INSERT INTO tag_implies VALUES (?, ?)", [(ids[kind, name], ids[x]) for x in implies])
     return ids
 

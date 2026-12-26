@@ -41,6 +41,11 @@ export function RecChoice(props: { work: string; recs: WorkRec[]; chosen: WorkRe
         <div key={rec.id} className="relative">
           <RadioCard value={rec.id}>
             <span className="block pr-12">{rec.name}</span>
+            {rec.path.length > 0 && rec.path.at(-1)!.name !== rec.name && (
+              <span className="block truncate pr-12 font-normal text-muted-foreground">
+                {rec.path.at(-1)!.name}
+              </span>
+            )}
             <span className="block pr-12 font-normal text-muted-foreground tabular-nums">
               {rec.duration_ms !== null && `${duration(rec.duration_ms)} · `}
               {rec.tracks.length} {rec.tracks.length === 1 ? "track" : "tracks"}
@@ -183,7 +188,7 @@ function PartLine(props: { part: Part; before?: number; missing: boolean; rec?: 
 }
 
 /** With `rec`, that recording is chosen there. */
-function OpenItem({ id, rec }: { id: string; rec?: string }) {
+export function OpenItem({ id, rec }: { id: string; rec?: string }) {
   const linkTo = useLinkTo();
   return (
     <DropdownMenuItem render={<Link {...linkTo(id)} state={{ rec }} />}>

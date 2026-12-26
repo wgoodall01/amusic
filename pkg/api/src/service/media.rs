@@ -5,7 +5,7 @@ use crate::app::App;
 use crate::config::TranscodeCacheSize;
 use crate::error::{Error, Result};
 use crate::media_file;
-use crate::model::{LibraryId, TrackId};
+use crate::model::{LibraryId, RecId};
 use crate::repo;
 use crate::transcode::{Format, Source, Transcoded};
 use std::path::PathBuf;
@@ -29,7 +29,7 @@ pub enum Media {
 /// that the caller can take a transcoded file while it's being made.
 pub async fn find(
     library: LibraryId,
-    track: TrackId,
+    track: RecId,
     name: &str,
     growing: bool,
     app: &App,
@@ -47,7 +47,9 @@ pub async fn find(
             Error::NotFound(_) | Error::BadLibrary(_) => missing(),
             other => other,
         })?;
-        repo::track::file(track, &txn).await?.ok_or_else(missing)?
+        repo::asset::of_track(track, &txn)
+            .await?
+            .ok_or_else(missing)?
     };
     let (_, mime) = media_file::format(&path).ok_or_else(missing)?;
     let (path, cache_size) = {

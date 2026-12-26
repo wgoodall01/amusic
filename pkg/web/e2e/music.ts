@@ -8,6 +8,7 @@ const tag = (id: string, kind: string | null, name: string, sort_name: string | 
   kind,
   name,
   sort_name,
+  inheritable: true,
   notes: null,
 });
 const wagner = tag("wagner", "person", "Richard Wagner", "Wagner, Richard");
@@ -28,28 +29,43 @@ const aWork = (id: string, name: string, path: object[] = []) => ({
 const work = aWork("work", "Die Walküre");
 const act = aWork("act", "Akt I", [{ id: work.id, name: work.name }]);
 const scene = aWork("scene", "Szene 1", [...act.path, { id: act.id, name: act.name }]);
-const rec = {
-  id: "rec_solti",
-  name: "Solti, 1965",
-  works: [work],
-  taggings: [said("_recorded", null, "1965")],
+const aRec = (id: string, name: string, by: string, taggings: object[], path: object[] = []) => ({
+  id: `rec_${id}`,
+  name,
+  by,
+  path,
+  taggings,
+  title: null as string | null,
   duration_ms: 3_723_000,
-};
-const ring = {
-  id: "rel_ring",
-  name: "Der Ring",
-  taggings: [said("_artist", wagner), said("_released", null, "1967")],
-};
-const track = (id: string, title: string, works: object[]) => ({
-  id: `trk_${id}`,
+});
+const ring = aRec("ring", "Der Ring", "", [
+  said("_artist", wagner),
+  said("_released", null, "1967"),
+]);
+const rec = aRec(
+  "solti",
+  "Die Walküre",
+  "Solti, 1965",
+  [said("_recorded", null, "1965")],
+  [{ id: ring.id, name: ring.name }]
+);
+const track = (id: string, title: string, works: { name: string }[], by = rec.by) => ({
+  ...aRec(id, works[0]?.name ?? title, by, []),
   title,
   duration_ms: 242_000,
   works,
+  parts: [],
 });
+const tracks = [
+  track("1", "Wes Herd", [scene]),
+  track("2", "Kühlende", [scene]),
+  track("3", "Applause", []),
+];
 
 const played = (id: string, name: string, duration_ms: number, tracks: object[]) => ({
   id,
   name,
+  path: rec.path,
   duration_ms,
   tracks,
 });
@@ -62,6 +78,7 @@ const attr = (slug: string, name: string, kind: string, more: object = {}) => ({
   tag_kinds: null,
   single: false,
   searchable: false,
+  inheritable: true,
   display_format: null,
   url_format: null,
   list_format: null,
@@ -133,22 +150,29 @@ export async function withMusic(page: Page) {
         ],
       }),
       "/work/wrk_scene": () => ({ ...scene, notes: null, parts: [], recs: [] }),
-      "/rec/search": () => list([rec]),
+      "/rec/search": () => list(has(q ? [ring, rec] : [ring])),
       "/rec/rec_solti": () => ({
         ...rec,
         notes: null,
-        releases: [{ id: ring.id, name: ring.name, notes: null }],
-        tracks: [
-          track("1", "Wes Herd", [scene]),
-          track("2", "Kühlende", [scene]),
-          track("3", "Applause", []),
-        ],
+        inherited: [said("_released", null, "1967")],
+        works: [work],
+        parts: tracks,
       }),
-      "/release/search": () => list(has([ring])),
-      "/release/rel_ring": () => ({
+      "/rec/rec_ring": () => ({
         ...ring,
         notes: null,
-        recs: [rec],
+        inherited: [],
+        works: [work, aWork("last", "Parsifal")],
+        parts: [
+          { ...rec, works: [work], parts: tracks },
+          track("4", "Vorspiel", [aWork("last", "Parsifal")], "Knappertsbusch, 1951"),
+        ],
+      }),
+      "/rec/rec_4": () => ({
+        ...track("4", "Vorspiel", [aWork("last", "Parsifal")], "Knappertsbusch, 1951"),
+        path: rec.path,
+        notes: null,
+        inherited: [],
       }),
       "/tag/search": () => {
         const kind = url.searchParams.get("kind");
@@ -175,7 +199,7 @@ export async function withMusic(page: Page) {
         implied_by: [],
         uses: [
           { on: "work", attr: "composer", count: 1 },
-          { on: "release", attr: "_artist", count: 1 },
+          { on: "rec", attr: "_artist", count: 1 },
         ],
       }),
     };

@@ -70,8 +70,8 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   a row. There are no triggers.
 - A rule that a constraint can't hold belongs in the table's repo, in a `validate` that every create and update
   there calls. So nobody else can store something that breaks it.
-- `tagging.node_id` has no foreign key, since it can be of any kind. Whatever deletes a work, recording,
-  track, release or tag must delete what's said about it, with `tagging::delete_with` or the like.
+- `tagging.node_id` has no foreign key, since it can be of any kind. Whatever deletes a work, recording
+  or tag must delete what's said about it and about all that's in it, with `tagging::delete_with` or the like.
 - Ids are derepo's, with a tag for the kind of thing: `usr_...`, `api_...`.
 - Use derepo for simple reads and writes, and plain SQL through `txn.call` when a join is better.
 - To change a schema, add a file to its folder in `migrations/` and to the list in `db.rs`. Never edit one that has
@@ -86,9 +86,9 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - What's said about something is a tagging, of an attribute by its slug, or of a plain tag. The built-in
   attributes are in `attr.rs`, and a library's own are in its `attr` table, with a slug that begins with `_`.
   Only build one in if code depends on it. Ids elsewhere are all `eid_*`, such as `eid_mb_work`.
-- A track's path is in Unicode NFC, from its library's music folder. The disk may spell it another way, so only
+- An asset's path is in Unicode NFC, from its library's music folder. The disk may spell it another way, so only
   open one with `media_file::find`, which also keeps it in
-  the media root. `ServerLibrary::path_from_root` puts the library's folder before the track's path.
+  the media root. `ServerLibrary::path_from_root` puts the library's folder before the asset's path.
 - A slug, and the kind of value, never change. The API returns values as they are, and the web app formats them
   with `GET /library/{library_id}/config`. Only search uses `display_format` here.
 - `admin` implies the other permissions, and a constraint makes sure. So only check for `admin`.
@@ -107,8 +107,12 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   `Ctx` says. Don't make one endpoint do both: add one to each, on top of the same `pub(super)` step.
 - Lists have pages with a cursor, never an offset. Use `PageRef` and `Paged`. They're newest first, but
   what's in a library is in alphabetical order, through `PageRef::sorted` and `text::sort_key`.
-- `getWork` has all the parts, at any depth, and all the recordings with their tracks, without pages. No
-  work has more than a few hundred.
+- `getWork` has all the parts, at any depth, and all the performances with their tracks, without pages. No
+  work has more than a few hundred. `getRec` has everything in a recording in the same way.
+- A **track** is a `rec` with an asset, which is its file. A **performance** of a work is all the tracks with the
+  same parent that play some of it. It isn't stored: `service/rec.rs` works it out.
+- What's said of an album holds for its tracks if the attribute, or the plain tag, is `inheritable`. That's never
+  stored either. `Recs::said` has it, and answers keep it apart in `inherited`.
 - What refers to a work has its whole `path`, so that nobody has to ask for its parents.
 - `Works::all` reads every work, which only a text search needs. Otherwise use `Works::some`.
 - A field that says which variant something is, is called `kind`, not `type`.

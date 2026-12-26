@@ -9,8 +9,7 @@
     "about": {"$ref": "#/$defs/text", "description": "For the reviewer: what this is, and anything doubtful."},
     "tags": {"type": "array", "items": {"$ref": "#/$defs/newTag"}, "description": "Tags to add to the vocabulary."},
     "works": {"type": "array", "items": {"$ref": "#/$defs/work"}},
-    "recs": {"type": "array", "items": {"$ref": "#/$defs/rec"}},
-    "releases": {"type": "array", "items": {"$ref": "#/$defs/release"}},
+    "recs": {"type": "array", "items": {"$ref": "#/$defs/rec", "required": ["name"]}},
     "skip": {"type": "array", "items": {"$ref": "#/$defs/skip"}, "description": "Songs left out on purpose."}
   },
   "$defs": {
@@ -22,7 +21,6 @@
       "pattern": "^([a-z0-9][a-z0-9-]*(/[1-9][0-9]*)*|wrk_[0-9A-Za-z]{16})$",
       "description": "A work's ref, then the position of a part, and of a part of that: salome, kreisleriana/3, walkuere/1/2. Or the id of a work already in the library."
     },
-    "recRef": {"type": "string", "pattern": "^([a-z0-9][a-z0-9-]*|rec_[0-9A-Za-z]{16})$"},
     "songId": {"type": "string", "pattern": "^[0-9A-F]{16}$"},
     "tagRef": {"$ref": "#/$defs/text", "description": "kind:name, as in person:Georg Solti. Just the name if the tag has no kind: live."},
     "newTag": {
@@ -99,39 +97,20 @@
     },
     "rec": {
       "type": "object",
-      "required": ["name", "tracks"],
+      "description": "An album, a set, a part of one, or a track. A track has a song, and all others have parts.",
       "additionalProperties": false,
       "properties": {
-        "ref": {"$ref": "#/$defs/ref", "description": "Only needed if a release lists it."},
-        "name": {"$ref": "#/$defs/text"},
+        "name": {"$ref": "#/$defs/text", "description": "Only needed at the top."},
         "notes": {"$ref": "#/$defs/prose"},
         "tags": {"$ref": "#/$defs/tags"},
         "attrs": {"$ref": "#/$defs/attrs"},
-        "tracks": {"type": "array", "items": {"$ref": "#/$defs/track"}, "minItems": 1}
-      }
-    },
-    "track": {
-      "type": "object",
-      "required": ["song", "plays"],
-      "additionalProperties": false,
-      "properties": {
         "song": {"$ref": "#/$defs/songId"},
         "plays": {"type": "array", "items": {"$ref": "#/$defs/workRef"}, "description": "The works it plays, in order. Empty for applause."},
-        "tags": {"$ref": "#/$defs/tags"},
-        "attrs": {"$ref": "#/$defs/attrs"}
-      }
-    },
-    "release": {
-      "type": "object",
-      "required": ["name", "recs"],
-      "additionalProperties": false,
-      "properties": {
-        "name": {"$ref": "#/$defs/text"},
-        "notes": {"$ref": "#/$defs/prose"},
-        "tags": {"$ref": "#/$defs/tags"},
-        "attrs": {"$ref": "#/$defs/attrs"},
-        "recs": {"type": "array", "items": {"$ref": "#/$defs/recRef"}, "minItems": 1}
-      }
+        "parts": {"type": "array", "items": {"$ref": "#/$defs/rec"}, "minItems": 1}
+      },
+      "if": {"required": ["song"]},
+      "then": {"required": ["plays"], "not": {"required": ["parts"]}},
+      "else": {"required": ["parts"], "not": {"required": ["plays"]}}
     },
     "skip": {
       "type": "object",

@@ -1,4 +1,4 @@
-import type { AttrInfo, WorkInfo, WorkRef, RecInfo, ReleaseInfo, Tag, Tagging } from "@/api_client";
+import type { AttrInfo, WorkInfo, WorkRef, RecInfo, RecRef, Tag, Tagging } from "@/api_client";
 import { isExternal, urlOf, useAttrs, useListed, Value } from "@/attrs";
 import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { Badge } from "@/components/ui/badge";
@@ -33,11 +33,6 @@ export function pageOf(library_id: string, id: string): LinkProps {
       return linkOptions({ to: "/lib_{$library}/wrk_{$work}", params: { library, work: rest } });
     case "rec":
       return linkOptions({ to: "/lib_{$library}/rec_{$rec}", params: { library, rec: rest } });
-    case "rel":
-      return linkOptions({
-        to: "/lib_{$library}/rel_{$release}",
-        params: { library, release: rest },
-      });
     case "tag":
       return linkOptions({ to: "/lib_{$library}/tag_{$tag}", params: { library, tag: rest } });
     default:
@@ -111,28 +106,17 @@ export function WorkRow(props: { work: WorkInfo; by?: string; menu?: ReactNode }
   );
 }
 
-export function RecRow(props: { rec: RecInfo; before?: ReactNode; by?: string; menu?: ReactNode }) {
-  const { rec, before, by, menu } = props;
+export function RecRow({ rec, by }: { rec: RecInfo; by?: string }) {
   const listed = useListed();
-  const works = rec.works.map((work) => names([...work.path, work], " › ")).join(", ");
-  // Its name often has the year already
-  const more = listed(rec.taggings, by).filter((text) => !rec.name.includes(text));
+  // Who performs it, and when, is in both
+  const more = listed(rec.taggings, by).filter((text) => !rec.by.includes(text));
   return (
     <Row
       to={rec.id}
-      before={before}
-      title={works || rec.name}
-      detail={[...(works ? [rec.name] : []), ...more].join(" · ")}
+      title={rec.name}
+      detail={[rec.by, ...more, names(rec.path, " › ")].filter(Boolean).join(" · ")}
       after={duration(rec.duration_ms)}
-      menu={menu}
     />
-  );
-}
-
-export function ReleaseRow({ release, by }: { release: ReleaseInfo; by?: string }) {
-  const listed = useListed();
-  return (
-    <Row to={release.id} title={release.name} detail={listed(release.taggings, by).join(" · ")} />
   );
 }
 
@@ -147,7 +131,7 @@ export function TagBadge({ tag, children }: { tag: Tag; children?: ReactNode }) 
 }
 
 /** What something is part of, from the whole work down. With `rec`, that recording is chosen there. */
-export function Path({ path, rec }: { path: WorkRef[]; rec?: string }) {
+export function Path({ path, rec }: { path: (WorkRef | RecRef)[]; rec?: string }) {
   const linkTo = useLinkTo();
   return (
     <Breadcrumb>

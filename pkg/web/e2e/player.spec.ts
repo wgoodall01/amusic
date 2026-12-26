@@ -15,9 +15,10 @@ const entry = ({ title, ours }: Status) => ({
   track: ours
     ? {
         library_id: L.slice(1),
-        id: "trk_1",
+        id: "rec_1",
         rec_id: "rec_solti",
         rec_name: "Solti, 1965",
+        path: [{ id: "rec_solti", name: "Der Ring" }],
         works: [{ id: "wrk_act", name: "Akt I", path: [{ id: "wrk_work", name: "Die Walküre" }] }],
       }
     : null,
@@ -143,7 +144,7 @@ test("music plays on a speaker that you choose once", async ({ page }) => {
   await expect.poll(() => told.length).toBe(3);
   const part = { ...whole, work_id: "wrk_scene" };
   expect(told.map(([, , body]) => body)).toEqual([
-    { library_id, what: whole, when: "now", start_at: "trk_2" },
+    { library_id, what: whole, when: "now", start_at: "rec_2" },
     { library_id, what: whole, when: "now", start_at: "wrk_scene" },
     { library_id, what: part, when: "next" },
   ]);
@@ -157,9 +158,9 @@ test("music plays on a speaker that you choose once", async ({ page }) => {
   await expect.poll(() => told.length).toBe(1);
   expect(told[0]![2]).toEqual({ library_id, what: whole, when: "now", shuffle: true });
 
-  // Recordings, releases and composers play as a whole too
+  // Recordings and composers play as a whole too
   told.length = 0;
-  for (const place of ["rec_solti", "rel_ring", "tag_wagner"]) {
+  for (const place of ["rec_solti", "rec_ring", "tag_wagner"]) {
     await page.goto(`${L}/${place}`);
     await play(page).click();
     await expect.poll(() => told.length).toBe(1);
@@ -437,17 +438,20 @@ test("a menu leads to what's playing, if it's from a library", async ({ page }) 
     note: null,
   });
   let artists = [person("solti", "Georg Solti"), person("live", "Birgit Nilsson")];
-  await page.route(`**${L}/rec/rec_solti`, (route) =>
+  await page.route(`**${L}/rec/rec_1`, (route) =>
     route.fulfill({
       json: {
-        id: "rec_solti",
-        name: "Solti, 1965",
-        works: [],
-        taggings: artists,
+        id: "rec_1",
+        name: "Szene 1",
+        by: "Solti, 1965",
+        path: [],
+        taggings: artists.slice(1),
+        inherited: artists.slice(0, 1),
+        title: "Wes Herd",
         duration_ms: 1,
         notes: null,
-        releases: [],
-        tracks: [],
+        works: [],
+        parts: [],
       },
     })
   );
@@ -697,7 +701,7 @@ async function withFiles(page: Page) {
   });
   const track = (n: number) => {
     const { track, ...rest } = entry({ ...herd, title: `Track ${n}` });
-    return { ...rest, duration_ms: 3000, track: { ...track, id: `trk_${n}` } };
+    return { ...rest, duration_ms: 3000, track: { ...track, id: `rec_${n}` } };
   };
   const wanted: unknown[] = [];
   await page.route("**/api/v1/tracks-to-play", (route) => {
@@ -722,7 +726,7 @@ test("music plays on this device, one track after another", async ({ page }) => 
   await expect(current).toContainText("Track 1");
   await expect(pause).toBeEnabled();
   // The next one is ready before this one ends
-  const file = (n: number) => `${L.slice(1)}/trk_${n}/transcode.ogg`;
+  const file = (n: number) => `${L.slice(1)}/rec_${n}/transcode.ogg`;
   await expect.poll(() => asked).toContain(file(2));
   await expect(current).toContainText("Track 1");
   await expect(current).toContainText("Track 2");

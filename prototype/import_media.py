@@ -43,8 +43,8 @@ def main(library, media, again=False):
     db = sqlite3.connect(library)
     db.execute("PRAGMA foreign_keys = ON")
     todo, missing = {}, []
-    for id, path, mtime, seen in db.execute("""SELECT id, path, mtime, blake3 IS NOT NULL AND EXISTS (SELECT 1 FROM track_probe WHERE track_id = track.id)
-            FROM track ORDER BY path""").fetchall():
+    for id, path, mtime, seen in db.execute("""SELECT id, path, mtime, blake3 IS NOT NULL AND EXISTS (SELECT 1 FROM asset_probe WHERE asset_id = asset.id)
+            FROM asset ORDER BY path""").fetchall():
         if not (file := find(media, path)):
             missing.append(path)
         elif again or not seen or file.stat().st_mtime_ns != mtime:
@@ -58,10 +58,10 @@ def main(library, media, again=False):
                 continue
             blob = lambda k: bytes.fromhex(found[k]) if found[k] else None
             with db:
-                db.execute("""UPDATE track SET mtime = ?, blake3 = ?, audio_blake3 = ?, chromaprint = ?, cddb_id = ?, itunes_store_id = ?, isrc = ?,
+                db.execute("""UPDATE asset SET mtime = ?, blake3 = ?, audio_blake3 = ?, chromaprint = ?, cddb_id = ?, itunes_store_id = ?, isrc = ?,
                     duration_ms = coalesce(?, duration_ms) WHERE id = ?""", (found["mtime"], blob("blake3"), blob("audio_blake3"), found["chromaprint"],
                     found["cddb_id"], found["itunes_store_id"], found["isrc"], found["duration_ms"], id))
-                db.execute("INSERT OR REPLACE INTO track_probe(track_id, probe) VALUES (?, jsonb(?))", (id, json.dumps(found["probe"], ensure_ascii=False)))
+                db.execute("INSERT OR REPLACE INTO asset_probe(asset_id, probe) VALUES (?, jsonb(?))", (id, json.dumps(found["probe"], ensure_ascii=False)))
     print(*(f"not found: {p}" for p in missing), *(f"failed: {f}" for f in failed), sep="\n", end="\n" if missing or failed else "")
     print(f"{len(todo) - len(failed)} files read, {len(missing)} not found, {len(failed)} failed")
     return not missing and not failed

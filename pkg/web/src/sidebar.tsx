@@ -56,9 +56,9 @@ const inLibrary = (library: string): Place[] => {
       link: linkOptions({ to: "/lib_{$library}/work", params }),
     },
     {
-      icon: kinds.release.icon,
-      label: "Releases",
-      link: linkOptions({ to: "/lib_{$library}/release", params }),
+      icon: kinds.rec.icon,
+      label: "Recordings",
+      link: linkOptions({ to: "/lib_{$library}/rec", params }),
     },
     {
       icon: kinds.tag.icon,

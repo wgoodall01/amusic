@@ -1,22 +1,22 @@
 # One tree of recordings: unifying `release` and `rec`
 
-Status: designed on 2026-12-26, not built.
+Status: built on 2026-12-26. This is why it is as it is. [`prototype/README.md`](prototype/README.md) has the design
+as it is now.
 
-Today a library has works, recordings, releases and tracks. This makes it two trees and the files:
+A library had works, recordings, releases and tracks. Now it is two trees and the files:
 
 - **`work`**: what was written. A tree, as it is now.
-- **`rec`**: what was recorded. Now a tree too. Its leaves are **tracks**, and its top level is an album, a
+- **`rec`**: what was recorded. A tree too. Its leaves are **tracks**, and its top level is an album, a
   set, or whatever else belongs together.
-- **`asset`**: a media file. This is today's `track` table, renamed.
+- **`asset`**: a media file. This was the `track` table.
 
-Each track says which leaves of the `work` tree it plays. `release` and `release_rec` go away.
+Each track says which leaves of the `work` tree it plays. `release` and `release_rec` are gone.
 
-The model and the direction of `rec.asset_id` are decided. What follows from them but hasn't been discussed is
-marked *(proposed)*.
+What was built without having been discussed is marked *(proposed)*.
 
 # Why
 
-A `rec` is now one performance of one work, made of tracks, and a `release` is a list of `rec`s. That fits a
+A `rec` was one performance of one work, made of tracks, and a `release` was a list of `rec`s. That fits a
 symphony. It doesn't fit an album of songs, or a disc with two orchestras on it.
 
 In the library of 919 tracks that we design against:
@@ -27,7 +27,7 @@ In the library of 919 tracks that we design against:
 - **Album order gets lost.** A release lists whole recs, so recs can't interleave. *The Firm* alternates Dave
   Grusin's score with songs by others. We play his eight tracks, and then the five songs.
 - **Sharing goes unused.** A rec can be on several releases, which is the main reason to keep the two apart.
-  None is on more than one.
+  None is on more than one. A song can be, in two recordings: *Eleanor Rigby* is on *Revolver* and on *1962–1966*.
 - **Half of the recs have no release.** 139 of 278, because a release had to be something really sold. So the
   same kind of thing is stored in two ways.
 - **An agent has to describe three things.** In what the agents wrote for this library, recordings and albums
@@ -289,8 +289,8 @@ So a test on a node has to see what the node inherits from above it in its own t
   biggest recs of which every track matches.
 - One `IN` still doesn't mix a work's tags with a rec's. "Solti" and "symphony" are two `IN`s, as now.
 
-This is the riskiest part. Try it in `prototype/query.py`, with `bench.py` for 100,000 tracks, before building
-anything on it.
+It works in `prototype/query.py`. With 100,000 tracks, `bench.py` finds what most queries ask for in under 0.1 s. The
+broadest are slower than before: everything classical takes 3 s, where it took 0.9 s.
 
 **Order:** a rec plays from top to bottom, depth first, by `position`. The rest of the sorting stays as it is, with
 performances in place of recs.
@@ -298,7 +298,8 @@ performances in place of recs.
 # Keeping it true
 
 A row's own constraints are in the schema. These need more than one row, so they belong in `validate` in the
-repos, since there are no triggers:
+repos, since there are no triggers. The app can't change recs or the parts of works yet. So of these, only the last
+is there, and the others are due with the first endpoint that does:
 
 | | |
 |---|---|
@@ -352,7 +353,7 @@ design in `prototype/README.md`, and the tests of all these.
 
 # Converting a library
 
-Nothing is deployed, so this can be a script that runs once on a copy of each file. *(proposed)*
+Nothing was deployed, so a script did this once, on a copy of each file, and isn't kept:
 
 1. Each track becomes an asset, and a rec that points to it. Both keep the random part of its id: `trk_X` becomes
    `ast_X` and `rec_X`.
@@ -371,9 +372,6 @@ Nothing is deployed, so this can be a script that runs once on a copy of each fi
 Then check: as many assets as there were tracks, every track but commentary plays what it did, and every track has the performers
 and the date that it had before.
 
-In order: try search in the prototype, then the schema and conversion, the importer, the API and player, and the
-web app.
-
 # What we decided against
 
 - **A tree of releases over a separate table of tracks.** Nearly this design. But parts and tracks would need one
@@ -391,4 +389,6 @@ web app.
 
 - **Unifying `artist` and performers.** An album's `artist` often repeats who is tagged on it: *Revolver* says *The
   Beatles* twice. Should `artist` be only for when the cover says something else?
+- **The same audio twice.** Playing everything by the Beatles plays *Eleanor Rigby* twice, once for each album. Shuffling
+  or a broad search could skip repeats of the same file, or of the same `audio_blake3`. Playing an album shouldn't.
 - **A track without a file.** Ours are sometimes missing from an album. By rule 1, such a track can't be stored.

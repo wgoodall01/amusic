@@ -7,9 +7,9 @@ from pathlib import Path
 
 from bench import Check, build, random_query
 from query import App
-from vocabulary import load, new_id
+from vocabulary import inheritable, load, new_id
 
-TABLES = {"wrk": "work", "rec": "rec", "trk": "track", "rel": "release", "tag": "tag", "atr": "attr"}
+TABLES = {"wrk": "work", "rec": "rec", "tag": "tag", "atr": "attr"}
 
 
 class Library(unittest.TestCase):
@@ -25,16 +25,16 @@ class Library(unittest.TestCase):
             ["genre", "classical"], ["type", "symphony", "classical"], ["type", "choral symphony", "symphony"],
             [None, "minor"], ["key", "C-sharp minor", "minor"], [None, "live"], [None, "album"], [None, "compilation"],
             [None, "austrian"], ["person", "Mahler"], ["person", "Swift"], ["person", "Solti"], ["group", "Chicago"]):
-            self.add("tag", name, kind=kind)
+            self.add("tag", name, kind=kind, inheritable=inheritable(kind, name))
             for tag in implies:
                 self.implies(name, tag)
-        for name, on, kind, tag_kinds, single in (
-            ("composer", "wrk", "tag", "person,group", 0), ("composed", "wrk", "date", None, 1),
-            ("catalog_no", "wrk", "text", None, 0), ("home key", "wrk", "tag", "key", 1),
-            ("conductor", "rec", "tag", "person", 0), ("recorded", "rec", "date", None, 1),
-            ("artist", "rel", "tag", "person,group", 0), ("released", "rel", "date", None, 1),
-            ("road trip", "rec,trk", "number", None, 1), ("born", "tag", "date", None, 1)):
-            self.add("atr", name, applies_to=on, kind=kind, tag_kinds=tag_kinds, single=single)
+        for name, on, kind, tag_kinds, single, down in (
+            ("composer", "wrk", "tag", "person,group", 0, 1), ("composed", "wrk", "date", None, 1, 1),
+            ("catalog_no", "wrk", "text", None, 0, 0), ("home key", "wrk", "tag", "key", 1, 0),
+            ("conductor", "rec", "tag", "person", 0, 1), ("recorded", "rec", "date", None, 1, 1),
+            ("artist", "rec", "tag", "person,group", 0, 0), ("released", "rec", "date", None, 1, 1),
+            ("road trip", "rec", "number", None, 1, 0), ("born", "tag", "date", None, 1, 0)):
+            self.add("atr", name, applies_to=on, kind=kind, tag_kinds=tag_kinds, single=single, inheritable=down)
 
         # Mahler 5: a studio rec with applause at the end, and a live one.
         self.add("wrk", "M5")
@@ -44,44 +44,44 @@ class Library(unittest.TestCase):
         self.tag("M5", None, "symphony")
         self.tag("M5", "composed", value="1902")
         self.tag("Trauermarsch", None, "C-sharp minor")
-        self.rec("Solti", "1970-03", ["Trauermarsch"], ["Sturm"], [], name="M5 Solti")
+        self.rec("M5 Solti", "1970-03", ["Trauermarsch"], ["Sturm"], [])
         self.tag("M5 Solti", "conductor", "Solti")
-        self.rec("live", "1960-05", ["Trauermarsch", "Sturm"], name="M5 live")  # one file
+        self.rec("M5 live", "1960-05", ["Trauermarsch", "Sturm"])  # one file
         self.tag("M5 live", None, "live")
 
-        # Two editions of 1989 share recs. Taylor's Version is a new rec of the same song.
+        # Two editions of 1989 share files. Taylor's Version is a new recording of the same song.
         for song in ("Welcome", "Blank Space", "Wonderland"):
             self.add("wrk", song)
-            self.rec("Swift", "2014", [song], name=song + " 2014")
-        self.rec("Swift", "2023", ["Blank Space"], name="Blank Space TV")
-        for name, date, *recs in (
-            ("1989", "2014-10-27", "Welcome 2014", "Blank Space 2014"),
-            ("1989 Deluxe", "2014-12", "Welcome 2014", "Blank Space 2014", "Wonderland 2014"),
-            ("1989 TV", "2023", "Blank Space TV")):
-            self.release(name, "album", date, *recs)
+        for name, recorded, released, songs, files in (
+            ("1989", "2014", "2014-10-27", ("Welcome", "Blank Space"), "1989"),
+            ("1989 Deluxe", "2014", "2014-12", ("Welcome", "Blank Space", "Wonderland"), "1989"),
+            ("1989 TV", "2023", "2023", ("Blank Space",), "1989 TV")):
+            self.rec(name, recorded, *([song] for song in songs), files=files)
+            self.tag(name, None, "album")
+            self.tag(name, None, "Swift")
             self.tag(name, "artist", "Swift")
+            self.tag(name, "released", value=released)
 
     def add(self, node, name, **columns):
+        if node == "tag":
+            columns = {"inheritable": 1} | columns
         columns = {"id": new_id(node), "name": name} | columns
         self.id[name] = columns["id"]
         self.db.execute(f"INSERT INTO {TABLES[node]}({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})", [*columns.values()])
 
-    def rec(self, who, date, *files, name):
-        self.add("rec", name)
-        self.tag(name, "recorded", value=date)
-        for i, works in enumerate(files):
-            id = new_id("trk")
-            self.id[f"{name}/{i}"] = id
-            self.db.execute("INSERT INTO track(id, rec_id, position, path, mtime, blake3, title) VALUES (?, ?, ?, ?, 0, ?, '')", (id, self.id[name], i, f"{name}/{i}", bytes(32)))
+    def rec(self, name, date, *tracks, files=None, **columns):
+        self.add("rec", name, **columns)
+        if date:
+            self.tag(name, "recorded", value=date)
+        for i, works in enumerate(tracks):
+            path = f"{files or name}/{i}"
+            if not (asset := self.db.execute("SELECT id FROM asset WHERE path = ?", (path,)).fetchone()):
+                asset = new_id("ast"),
+                self.db.execute("INSERT INTO asset(id, path, mtime, blake3, title) VALUES (?, ?, 0, ?, '')", (*asset, path, bytes(32)))
+            self.id[f"{name}/{i}"] = id = new_id("rec")
+            self.db.execute("INSERT INTO rec(id, parent_id, position, asset_id) VALUES (?, ?, ?, ?)", (id, self.id[name], i, *asset))
             for j, work in enumerate(works):
-                self.db.execute("INSERT INTO track_work VALUES (?, ?, ?)", (id, j, self.id[work]))
-
-    def release(self, name, kind, date, *recs):
-        self.add("rel", name)
-        self.tag(name, None, kind)
-        self.tag(name, "released", value=date)
-        for i, rec in enumerate(recs):
-            self.db.execute("INSERT INTO release_rec VALUES (?, ?, ?)", (self.id[name], i, self.id[rec]))
+                self.db.execute("INSERT INTO rec_work VALUES (?, ?, ?)", (id, j, self.id[work]))
 
     def implies(self, tag, implied):
         self.db.execute("INSERT INTO tag_implies VALUES (?, ?)", (self.id[tag], self.id[implied]))
@@ -168,36 +168,45 @@ class Schema(Library):
         self.tag("unused", "born", value="1900")
         self.db.execute("DELETE FROM tag WHERE id = ?", (self.id["unused"],))
         self.assertFalse(self.db.execute("SELECT 1 FROM tagging WHERE node_id = ?", (self.id["unused"],)).fetchall())
-        self.db.execute("DELETE FROM release WHERE id = ?", (self.id["1989"],))
-        self.db.execute("DELETE FROM rec WHERE id = ?", (self.id["Blank Space 2014"],))
         count = lambda table: self.db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-        self.assertEqual((count("release"), count("release_rec"), count("rec")), (2, 3, 5))
+        recs, assets = count("rec"), count("asset")
+        with self.assertRaises(sqlite3.IntegrityError):  # a track still plays it
+            self.db.execute("DELETE FROM asset WHERE path = '1989/0'")
+        self.db.execute("DELETE FROM rec WHERE id = ?", (self.id["M5 live"],))
+        self.assertEqual((count("rec"), count("asset")), (recs - 2, assets))  # files stay
+        self.assertFalse(self.db.execute("SELECT 1 FROM tagging WHERE node_id IN (?, ?)", (self.id["M5 live"], self.id["M5 live/0"])).fetchall())
         with self.assertRaises(sqlite3.IntegrityError):  # tracks still play it
             self.db.execute("DELETE FROM work WHERE id = ?", (self.id["M5"],))
-        self.db.execute("DELETE FROM track_work")
-        for table in ("rec", "release", "work"):
+        for table in ("rec", "work"):
             self.db.execute(f"DELETE FROM {table}")
-        self.assertEqual(count("track"), 0)
+        self.assertEqual((count("rec_work"), count("asset")), (0, assets))
         self.assertEqual(self.db.execute("SELECT count(*) FROM tagging WHERE node_id NOT GLOB 'tag_*'").fetchone()[0], 0)
+
+    def test_recs(self):
+        album = self.id["1989"]
+        for why, columns in (("no name at the top", {}), ("no position", {"parent_id": album}), ("a position at the top", {"name": "x", "position": 1}),
+                             ("the same position", {"parent_id": album, "position": 0}), ("no such file", {"name": "x", "asset_id": "ast_gone"})):
+            with self.subTest(why), self.assertRaises(sqlite3.IntegrityError):
+                self.add("rec", columns.pop("name", None), **columns)
+        self.add("rec", None, parent_id=album, position=9)
 
     def test_files(self):
         add = lambda path, blake3: self.db.execute(
-            "INSERT INTO track(id, rec_id, position, path, mtime, blake3, title) VALUES (?, ?, 99, ?, 0, ?, '')",
-            (new_id("trk"), self.id["M5 live"], path, blake3))
+            "INSERT INTO asset(id, path, mtime, blake3, title) VALUES (?, ?, 0, ?, '')", (new_id("ast"), path, blake3))
         for path, blake3 in (("/a.m4a", bytes(32)), ("", bytes(32)), ("a.m4a", bytes(31)), ("M5 live/0", bytes(32))):
             with self.subTest(path=path, blake3=blake3), self.assertRaises(sqlite3.IntegrityError):
                 add(path, blake3)
         add("a.m4a", bytes(32))  # two copies of a file are fine
-        self.db.execute("UPDATE track SET blake3 = NULL")  # not hashed yet
-        track = self.id["M5 live/0"]
-        probe = lambda sql: self.db.execute(f"INSERT INTO track_probe(track_id, probe) VALUES (?, {sql})", (track,))
+        self.db.execute("UPDATE asset SET blake3 = NULL")  # not hashed yet
+        asset, = self.db.execute("SELECT id FROM asset WHERE path = 'a.m4a'").fetchone()
+        probe = lambda sql: self.db.execute(f"INSERT INTO asset_probe(asset_id, probe) VALUES (?, {sql})", (asset,))
         for bad in ("'{}'", "x'00ff'", "NULL"):  # text isn't JSONB
             with self.subTest(probe=bad), self.assertRaises(sqlite3.IntegrityError):
                 probe(bad)
         probe("""jsonb('{"streams": [{"codec_name": "alac"}]}')""")
-        self.assertEqual(self.db.execute("SELECT probe ->> '$.streams[0].codec_name' FROM track_probe").fetchall(), [("alac",)])
-        self.db.execute("DELETE FROM track WHERE id = ?", (track,))
-        self.assertFalse(self.db.execute("SELECT 1 FROM track_probe").fetchall())
+        self.assertEqual(self.db.execute("SELECT probe ->> '$.streams[0].codec_name' FROM asset_probe").fetchall(), [("alac",)])
+        self.db.execute("DELETE FROM asset WHERE id = ?", (asset,))
+        self.assertFalse(self.db.execute("SELECT 1 FROM asset_probe").fetchall())
 
     def test_playlists_are_json(self):
         self.db.execute("INSERT INTO playlist VALUES ('ply_1', 'x', '{}')")
@@ -231,48 +240,71 @@ class Queries(Library):
         self.assertEqual(sorted(found), sorted(check.search(query)))
         self.assertEqual(rows, check.flatten(found, sort))
         if tracks is not None:
-            self.assertEqual([name[row[3]] for row in rows], tracks)
+            self.assertEqual([name[row[2]] for row in rows], tracks)
 
     def test_the_biggest_match_is_found(self):
         mahler = IN(self.TAG("Mahler"))
         self.finds(mahler, ["M5"], ["M5 Solti/0", "M5 Solti/1", "M5 live/0"])
         self.finds(AND(mahler, IN(self.TAG("minor"))), ["Trauermarsch"], ["M5 Solti/0", "M5 live/0"])
-        self.finds(AND(mahler, NOT(IN(self.TAG("live")))), ["M5 Solti/0", "M5 Solti/1"])
+        self.finds(AND(mahler, NOT(IN(self.TAG("live")))), ["M5 Solti/0", "M5 Solti/1"])  # not the applause
+        self.finds(AND(mahler, IN(self.TAG("live"))), ["M5 live"], ["M5 live/0"])
         self.finds(IN(self.TAG("classical")), ["M5"])  # implied by symphony
         self.finds(IN(self.TAG("Solti")), ["M5 Solti"], ["M5 Solti/0", "M5 Solti/1", "M5 Solti/2"])
         self.finds(OR(), [], [])
 
-    def test_releases_play_in_full(self):
-        swift, first, deluxe = self.TAG("Swift"), ["Welcome 2014/0", "Blank Space 2014/0"], ["Wonderland 2014/0"]
-        self.finds(IN(swift), ["1989", "1989 Deluxe", "1989 TV"], first + first + deluxe + ["Blank Space TV/0"])
-        self.finds(IN(swift), ["1989", "1989 Deluxe", "1989 TV"], ["Blank Space TV/0"] + first + deluxe + first,
-                   sort=[{"attr": self.id["released"], "desc": True}])
-        self.finds(IN(self.NODE("Blank Space")), ["Blank Space"], ["Blank Space 2014/0", "Blank Space TV/0"])
+    def test_albums_play_in_full(self):
+        swift, first = self.TAG("Swift"), ["1989/0", "1989/1"]
+        deluxe, tv = [f"1989 Deluxe/{i}" for i in range(3)], ["1989 TV/0"]
+        self.finds(IN(swift), ["1989", "1989 Deluxe", "1989 TV"], first + deluxe + tv)
+        self.finds(IN(swift), ["1989", "1989 Deluxe", "1989 TV"], tv + deluxe + first, sort=[{"attr": self.id["released"], "desc": True}])
+        self.finds(IN(self.NODE("Blank Space")), ["Blank Space"], ["1989/1", "1989 Deluxe/1", "1989 TV/0"])
+
+    def test_one_in_is_one_node_with_what_it_inherits(self):
+        # The conductor is on the album, and the date on a part.
+        self.add("rec", "Set")
+        self.tag("Set", "conductor", "Solti")
+        self.tag("Set", None, "compilation")
+        self.rec("Set A", "1985", ["Trauermarsch"], ["Sturm"], parent_id=self.id["Set"], position=0)
+        self.rec("Set B", "1990", ["Sturm"], parent_id=self.id["Set"], position=1)
+        solti, late, some = self.TAG("Solti", "conductor"), self.ATTR("recorded", "=", "1985"), self.TAG("compilation")
+        self.finds(IN(solti, late), ["Set A"], ["Set A/0", "Set A/1"])
+        self.finds(IN(some, late), ["Set A"])  # on a compilation, and from 1985
+        self.finds(IN(solti, NOT(late), some), ["Set B"])
+        self.finds(IN(self.TAG("symphony"), solti), [])  # a work isn't conducted
+        self.finds(AND(IN(self.TAG("symphony")), IN(solti)), ["Set", "M5 Solti/0", "M5 Solti/1"])
+        self.finds(IN(self.TAG("symphony"), self.TAG("minor")), [])  # a symphony with a movement in minor
+        self.tag("M5", None, "live")
+        self.finds(IN(self.TAG("minor"), self.TAG("live"), self.TAG("Mahler")), ["Trauermarsch"])
+
+    def test_the_closest_date_counts(self):
+        self.tag("1989 Deluxe/2", "recorded", value="2013")
+        self.finds(IN(self.ATTR("recorded", "=", "2014")), ["1989", "1989 Deluxe/0", "1989 Deluxe/1"])
+        self.finds(IN(self.ATTR("recorded", "=", "2013")), ["1989 Deluxe/2"])
+        self.finds(IN({"_op": "HAS", "attr": self.id["recorded"]}, self.TAG("album")), ["1989", "1989 Deluxe", "1989 TV"])
 
     def test_where_not_goes(self):
-        self.release("Hits", "compilation", "2020", "Welcome 2014")
+        self.add("wrk", "Ours")
+        self.rec("Hits", "2014", ["Welcome"], ["Ours"])
+        self.tag("Hits", None, "compilation")
+        self.tag("Hits/0", None, "Swift")
         swift, hits = self.TAG("Swift"), self.TAG("compilation")
-        self.finds(IN(swift, NOT(hits)), ["1989", "1989 Deluxe", "1989 TV"])
-        self.finds(AND(IN(swift), NOT(IN(hits))), ["1989 TV", "Blank Space 2014", "Wonderland 2014"])
-
-    def test_one_in_is_one_container(self):
-        a, b = self.TAG("album"), self.ATTR("recorded", "=", "2023")
-        self.finds(IN(a, b), [])
-        self.finds(AND(IN(a), IN(b)), ["Blank Space TV"])
+        self.finds(AND(IN(swift), NOT(IN(hits))), ["1989", "1989 Deluxe", "1989 TV"])
+        # The track itself isn't tagged compilation, and that isn't inherited.
+        self.finds(IN(swift, NOT(hits)), ["1989", "1989 Deluxe", "1989 TV", "Hits/0"])
 
     def test_part_of_a_date_is_a_period(self):
         for cmp, value, recs in (
             ("=", "1970", ["M5 Solti"]), ("=", "1970-03", ["M5 Solti"]), ("=", "1970-04", []), ("<=", "1960", ["M5 live"]),
-            ("<", "1960-05", []), (">=", "2023", ["Blank Space TV"]), (">", "2014", ["Blank Space TV"]), (">", "2023", [])):
+            ("<", "1960-05", []), (">=", "2023", ["1989 TV"]), (">", "2014", ["1989 TV"]), (">", "2023", [])):
             with self.subTest(cmp=cmp, value=value):
                 self.finds(IN(self.ATTR("recorded", cmp, value)), recs)
 
     def test_handmade_playlist(self):
-        for node, n in (("Blank Space TV", 1), ("M5 Solti/1", 2), ("Welcome 2014", 3)):
+        for node, n in (("1989 TV", 1), ("M5 Solti/1", 2), ("1989/0", 3)):
             self.tag(node, "road trip", value=n)
         attr = self.id["road trip"]
-        self.finds(IN({"_op": "HAS", "attr": attr}), ["Blank Space TV", "M5 Solti/1", "Welcome 2014"],
-                   ["Blank Space TV/0", "M5 Solti/1", "Welcome 2014/0"], sort=[{"attr": attr}])
+        self.finds(IN({"_op": "HAS", "attr": attr}), ["1989 TV", "M5 Solti/1", "1989/0"],
+                   ["1989 TV/0", "M5 Solti/1", "1989/0"], sort=[{"attr": attr}])
 
     def test_refused(self):
         live = self.TAG("live")
@@ -294,7 +326,7 @@ class Queries(Library):
         for t in check.track:
             if rnd.random() < 0.2 and not any(a == attr for a, _, _ in check.taggings.get(t, ())):
                 db.execute("INSERT INTO tagging(node_id, attr_id, value) VALUES (?, ?, ?)", (t, attr, rnd.randint(1, 50)))
-        check, tracks = Check(db), list(check.track)
+        check, tracks = Check(db), check.track
         for _ in range(200):
             query = random_query(check, rnd, tracks)
             found = app.search(query)

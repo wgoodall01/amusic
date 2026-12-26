@@ -18,7 +18,7 @@ import jsonschema
 
 import batch_yaml
 from mbids import DB as MUSICBRAINZ, MusicBrainz, plain
-from vocabulary import new_id
+from vocabulary import inheritable, new_id
 
 HERE = Path(__file__).parent
 SCHEMA = json.loads((HERE / "batch.schema.json").read_text())
@@ -68,6 +68,12 @@ class Work:
         return [self] + [c for p in self.parts for c in p.all()]
 
 
+class Made:
+    """A rec that was just added. A fact is (attribute or None, tag or value)."""
+    def __init__(self, at, own, facts, song=None, plays=()):
+        self.at, self.own, self.facts, self.song, self.plays = at, own, facts, song, plays
+
+
 class Batch:
     """Does the import on db, and leaves it to the caller to commit or not."""
 
@@ -76,12 +82,15 @@ class Batch:
         self.found, self.lines = [], []     # diagnostics, and the preview
         self.tags = {(kind, name): id for id, kind, name in db.execute("SELECT id, kind, name FROM tag")}
         self.attrs = {name: (id, kind) for id, name, kind in db.execute("SELECT id, name, kind FROM attr")}
+        self.single = {name for name, in db.execute("SELECT name FROM attr WHERE single")}
+        self.goes_down = {name for name, in db.execute("SELECT name FROM attr WHERE inheritable")}
+        self.goes_down |= {(kind, name) for kind, name in db.execute("SELECT kind, name FROM tag WHERE inheritable")}
         self.implied = defaultdict(set)
         names = {id: tag for tag, id in self.tags.items()}
         for a, b in db.execute("SELECT tag_id, implies_id FROM tag_implies"):
             self.implied[names[a]].add(names[b])
         self.old_tags, self.used, self.new_tags = set(self.tags), set(), {}
-        self.works, self.recs, self.count = {}, {}, Counter()
+        self.works, self.count = {}, Counter()
 
     def error(self, at, message):
         self.found.append(("error", at, message))
@@ -109,9 +118,9 @@ class Batch:
         for i, work in enumerate(spec.get("works", [])):
             self.add_root(f"works[{i}]", work)
         for i, rec in enumerate(spec["recs"]):
-            self.add_rec(f"recs[{i}]", rec)
-        for i, release in enumerate(spec.get("releases", [])):
-            self.add_release(f"releases[{i}]", release)
+            made = self.add_rec(f"recs[{i}]", rec)
+            if made and made.song:
+                self.check_tracks(made.at, [made])
         self.check_songs(spec)
         for tag, at in self.new_tags.items():
             if tag not in self.used:
@@ -164,7 +173,10 @@ class Batch:
             if tag[0] == "person" and " " in tag[1] and "sort_name" not in t:
                 self.warn(at, f"{spell(tag)} has no sort_name, like \"Mahler, Gustav\"")
             self.tags[tag], self.new_tags[tag] = new_id("tag"), at
-            self.insert(at, "tag", id=self.tags[tag], kind=tag[0], name=tag[1], sort_name=t.get("sort_name"), notes=t.get("notes"))
+            down = inheritable(*tag)
+            if down:
+                self.goes_down.add(tag)
+            self.insert(at, "tag", id=self.tags[tag], kind=tag[0], name=tag[1], sort_name=t.get("sort_name"), inheritable=down, notes=t.get("notes"))
         for i, t in enumerate(tags):
             at, tag = f"tags[{i}]", (t.get("kind"), t["name"])
             if self.new_tags.get(tag) != at:
@@ -265,7 +277,7 @@ class Batch:
         work.tags, work.attrs = self.say(at, work.id, c)
         for tag in work.tags:
             if tag[0] in WHO:
-                self.warn(at, f"{spell(tag)} is on a work with no attribute. Is it the composer, or does it belong on a rec?")
+                self.warn(at, f"{spell(tag)} is on a work with no attribute. Is it the composer, or does it belong on a recording?")
         self.show(depth, f"{position}. {work.name}" if parent else f"{c['ref']}: {work.name}", work.tags, work.attrs, c)
         for i, p in enumerate(c.get("parts", []), 1):
             work.parts.append(self.add_work(f"{at}.parts[{i - 1}]", p, work.id, i, depth + 1))
@@ -289,90 +301,101 @@ class Batch:
 
     # Recs -------------------------------------------------------------
 
-    def add_rec(self, at, r):
+    def add_rec(self, at, r, parent=None, position=None, depth=0, above=frozenset()):
+        """Add it with everything in it. above: the facts that hold for all that it is in."""
+        song, plays = None, []
+        if "song" in r:
+            if not (song := self.add_asset(at, r["song"])):
+                return
+            plays = [c for j, ref in enumerate(r["plays"]) if (c := self.work(f"{at}.plays[{j}]", ref))]
         id = new_id("rec")
-        self.count["recs"] += 1
-        self.insert(at, "rec", id=id, name=r["name"], notes=r.get("notes"))
+        self.count["tracks" if song else "parts of recordings" if parent else "recordings"] += 1
+        self.insert(at, "rec", id=id, parent_id=parent, position=position, name=r.get("name"), notes=r.get("notes"), asset_id=song and song["id"])
         tags, attrs = self.say(at, id, r)
-        if r.get("ref"):
-            if r["ref"] in self.recs:
-                self.error(at, f"the ref {r['ref']} is used twice")
-            self.recs[r["ref"]] = id
-        self.show(0, f"rec {r['name']}", tags, attrs, r)
-        who = {t for t in tags if t[0] in WHO}.union(*(attrs.get(a, ()) for a in ("conductor", "soloist")))
-        if not who:
-            self.warn(at, f"{r['name']} has no performers")
-        if not attrs.get("recorded"):
-            self.warn(at, f"{r['name']} has no recorded date")
         for tag in tags:
             if tag[0] in ("type", "period", "key"):
-                self.warn(at, f"{spell(tag)} is on a rec. Doesn't it belong on the work?")
-        works, last, last_song = {}, None, None
-        for i, t in enumerate(r["tracks"]):
-            where = f"{at}.tracks[{i}]"
-            if not (song := self.add_track(where, id, i, t)):
-                continue
-            plays = [c for j, ref in enumerate(t["plays"]) if (c := self.work(f"{where}.plays[{j}]", ref))]
-            for j, work in enumerate(plays):
-                self.insert(f"{where}.plays[{j}]", "track_work", track_id=song["id"], position=j, work_id=work.id)
-                work.played, works[work.root.id] = True, work.root
-                if work.parts:
-                    self.warn(where, f"plays {work.name}, which has parts. List the parts it plays instead")
-                if last and last.root is work.root and work.order < last.order:
-                    self.warn(where, f"plays {work.name} after {last.name}, but it comes before it in {work.root.name}")
-                last = work
-            if not plays and not t["plays"]:
-                self.warn(where, f"\"{song['name']}\" plays nothing. That is right for applause or talk, and nothing else")
-            place = song.get("album"), (song.get("disc", 0), song.get("track", 0))
-            if last_song and last_song[0] != place[0]:
-                self.warn(where, f"\"{song['name']}\" is from another album than the track before it. Is it the same performance?")
-            elif last_song and place[1] < last_song[1]:
-                self.warn(where, f"\"{song['name']}\" comes before the previous track on its album")
-            last_song = place
-            self.show(1, f"{i + 1}. \"{song['name']}\" → {' + '.join(c.name for c in plays) or 'nothing'}")
-        if len(works) > 1:
-            self.warn(at, f"plays {len(works)} works: {', '.join(w.name for w in works.values())}. One rec is one work, unless they were played as one")
-        for work in works.values():
-            composed = [d for d in work.attrs.get("composed", ()) if isinstance(d, str)]
-            if composed and attrs.get("recorded") and str(attrs["recorded"][0])[:4] < composed[0][:4]:
-                self.warn(at, f"recorded {attrs['recorded'][0]}, before {work.name} was composed in {composed[0]}")
-            for (name,) in self.db.execute("""WITH RECURSIVE part(id) AS (SELECT ? UNION SELECT c.id FROM part JOIN work c ON c.parent_id = part.id)
-                    SELECT DISTINCT r.name FROM part JOIN track_work tc ON tc.work_id = part.id JOIN track t ON t.id = tc.track_id
-                    JOIN rec r ON r.id = t.rec_id WHERE r.id <> ?""", (work.id, id)).fetchall():
-                if plain(name) == plain(r["name"]):
-                    self.warn(at, f"there is another rec of {work.name} called {name}. If they are two performances, name them apart")
+                self.warn(at, f"{spell(tag)} is on a recording. Doesn't it belong on the work?")
+        own = {(None, t) for t in tags if t in self.goes_down} | {(a, v) for a, vs in attrs.items() if a in self.goes_down for v in vs}
+        for fact in sorted(own & above, key=str):
+            self.warn(at, f"{self.fact(fact)} is true of all that this is in, and said there. Leave it out here")
+        facts = {f for f in above if f[0] not in self.single or f[0] not in attrs} | own
+        if song:
+            self.show(depth, f"\"{song['name']}\" → {' + '.join(c.name for c in plays) or 'nothing'}", tags, attrs, r)
+            self.add_plays(at, id, plays)
+            if not r["plays"] and (None, "commentary") not in facts:
+                self.warn(at, f"\"{song['name']}\" plays nothing. That is right for applause, talk and commentary, and nothing else")
+            return Made(at, own, facts, song, plays)
+        self.show(depth, f"recording {r['name']}" if r.get("name") else "part", tags, attrs, r)
+        made = [self.add_rec(f"{at}.parts[{i}]", p, id, i, depth + 1, facts) for i, p in enumerate(r["parts"])]
+        self.check_tracks(at, made)
+        if len(made) > 1 and all(made):
+            for fact in sorted(set.intersection(*(m.own for m in made)), key=str):
+                self.warn(at, f"{self.fact(fact)} is said of everything in this. Say it once, of the whole")
+        return Made(at, own, facts)
 
-    def add_track(self, at, rec, position, t):
-        if not (song := self.songs.get(t["song"])):
-            return self.error(at, f"no song {t['song']} in this batch")
+    def fact(self, fact):
+        attr, v = fact
+        v = spell(v) if isinstance(v, tuple) else v
+        return f"{attr} {v}" if attr else v
+
+    def add_asset(self, at, ref):
+        if not (song := self.songs.get(ref)):
+            return self.error(at, f"no song {ref} in this batch")
         if "id" in song:
-            return self.error(at, f"the song {t['song']} is used twice")
-        path = self.media / song["path"]
+            return self.error(at, f"the song {ref} is used twice")
+        song["id"], path = None, self.media / song["path"]
         if not path.exists():
-            self.error(at, f"no file {path}")
-        elif self.db.execute("SELECT 1 FROM track WHERE path = ?", (song["path"],)).fetchone():
-            self.error(at, f"\"{song['name']}\" is already in the library")
-        else:
-            song["id"] = new_id("trk")
-            self.count["tracks"] += 1
-            self.insert(at, "track", id=song["id"], rec_id=rec, position=position, path=song["path"], mtime=path.stat().st_mtime_ns,
-                        title=song["name"], duration_ms=song.get("ms"))
-            self.say(at, song["id"], t)
-            return song
-        song["id"] = None
+            return self.error(at, f"no file {path}")
+        if self.db.execute("SELECT 1 FROM asset WHERE path = ?", (song["path"],)).fetchone():
+            return self.error(at, f"\"{song['name']}\" is already in the library")
+        song["id"] = new_id("ast")
+        self.insert(at, "asset", id=song["id"], path=song["path"], mtime=path.stat().st_mtime_ns, title=song["name"], duration_ms=song.get("ms"))
+        return song
 
-    def add_release(self, at, r):
-        id = new_id("rel")
-        self.count["releases"] += 1
-        self.insert(at, "release", id=id, name=r["name"], notes=r.get("notes"))
-        tags, attrs = self.say(at, id, r)
-        self.show(0, f"release {r['name']} ({len(r['recs'])} recs)", tags, attrs, r)
-        for i, ref in enumerate(r["recs"]):
-            rec = ref if ref.startswith("rec_") else self.recs.get(ref)
-            if not rec:
-                self.error(f"{at}.recs[{i}]", f"no rec with the ref {ref} in this file")
+    def add_plays(self, at, id, plays):
+        for j, work in enumerate(plays):
+            if self.db.execute("SELECT 1 FROM work WHERE parent_id = ?", (work.id,)).fetchone():
+                self.error(at, f"plays {work.name}, which has parts. List the parts it plays instead, all of them if it plays the whole")
             else:
-                self.insert(f"{at}.recs[{i}]", "release_rec", release_id=id, position=i, rec_id=rec)
+                self.insert(f"{at}.plays[{j}]", "rec_work", rec_id=id, position=j, work_id=work.id)
+            work.played = True
+
+    def check_tracks(self, at, made):
+        """What looks odd about the tracks right under one rec. Those that play one work are one performance."""
+        performances, last = {}, None
+        for i, track in enumerate(made):
+            if not track or not track.song:
+                last = None
+                continue
+            song = track.song
+            place = song.get("album"), (song.get("disc", 0), song.get("track", 0))
+            if last and last[0] != place[0]:
+                self.warn(track.at, f"\"{song['name']}\" is from another album than the track before it. Do they belong together?")
+            elif last and place[1] < last[1]:
+                self.warn(track.at, f"\"{song['name']}\" comes before the previous track on its album")
+            last = place
+            for work in track.plays:
+                before = performances.setdefault(work.root.id, [])
+                if before:
+                    j, _, other = before[-1]
+                    if work.order < other.order:
+                        self.warn(track.at, f"plays {work.name} after {other.name}, but it comes before it in {work.root.name}. If this is another performance, give each a part of its own")
+                    elif work is other and i > j + 1:
+                        self.warn(track.at, f"plays {work.name} again, after other tracks. If this is another performance, give each a part of its own")
+                before.append((i, track, work))
+        for tracks in performances.values():
+            work, facts = tracks[0][2].root, [t.facts for _, t, _ in tracks]
+            of = lambda attr: {frozenset(v for a, v in f if a == attr) for f in facts}
+            if not any(a in (None, "conductor", "soloist") and isinstance(v, tuple) and v[0] in WHO for f in facts for a, v in f):
+                self.warn(at, f"the recording of {work.name} has no performers")
+            dates = sorted({str(d) for some in of("recorded") for d in some})
+            if not dates:
+                self.warn(at, f"the recording of {work.name} has no recorded date")
+            if len(of("recorded")) > 1 or len(of("conductor")) > 1:
+                self.warn(at, f"some tracks of {work.name} have another date or conductor. If those are two performances, give each a part of its own")
+            composed = [d for d in work.attrs.get("composed", ()) if isinstance(d, str)]
+            if composed and dates and dates[0][:4] < composed[0][:4]:
+                self.warn(at, f"recorded {dates[0]}, before {work.name} was composed in {composed[0]}")
 
     def check_songs(self, spec):
         """Every song is on one track, or skipped for a reason."""

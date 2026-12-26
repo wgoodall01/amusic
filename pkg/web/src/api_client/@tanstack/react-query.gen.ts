@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { completePasswordReset, controlPlayer, createApiKey, createAttr, createLibrary, createPasswordReset, createSession, createUser, deleteApiKey, deleteAttr, deleteLibrary, deleteSession, deleteUser, endMySession, endMySessions, endUserSession, endUserSessions, firstTimeSetup, forkLibrary, getApiKey, getAttr, getAuthMetadata, getFfmpeg, getHealth, getLibrary, getLibraryConfig, getMe, getMedia, getPasswordReset, getPlayerQueue, getRec, getRelease, getServer, getTag, getUser, getVersion, getWork, listConfig, listMediaPlayers, listMySessions, listPlayers, listTracksToPlay, listUserSessions, type Options, play, refreshLibraries, removeUserPassword, replaceLibrary, resetConfig, restartMediaPlayers, searchApiKeys, searchLibraries, searchRecs, searchReleases, searchTags, searchUsers, searchWorks, setConfig, setMyPassword, setUserPassword, updateApiKey, updateAttr, updateLibrary, updateMe, updatePlayer, updateUser } from '../sdk.gen';
-import type { CompletePasswordResetData, CompletePasswordResetError, CompletePasswordResetResponse, ControlPlayerData, ControlPlayerError, ControlPlayerResponse, CreateApiKeyData, CreateApiKeyError, CreateApiKeyResponse, CreateAttrData, CreateAttrError, CreateAttrResponse, CreateLibraryData, CreateLibraryError, CreateLibraryResponse, CreatePasswordResetData, CreatePasswordResetError, CreatePasswordResetResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, CreateUserData, CreateUserError, CreateUserResponse, DeleteApiKeyData, DeleteApiKeyError, DeleteApiKeyResponse, DeleteAttrData, DeleteAttrError, DeleteAttrResponse, DeleteLibraryData, DeleteLibraryError, DeleteLibraryResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteUserData, DeleteUserError, DeleteUserResponse, EndMySessionData, EndMySessionError, EndMySessionResponse, EndMySessionsData, EndMySessionsError, EndMySessionsResponse, EndUserSessionData, EndUserSessionError, EndUserSessionResponse, EndUserSessionsData, EndUserSessionsError, EndUserSessionsResponse, FirstTimeSetupData, FirstTimeSetupError, FirstTimeSetupResponse, ForkLibraryData, ForkLibraryError, ForkLibraryResponse, GetApiKeyData, GetApiKeyError, GetApiKeyResponse, GetAttrData, GetAttrError, GetAttrResponse, GetAuthMetadataData, GetAuthMetadataError, GetAuthMetadataResponse, GetFfmpegData, GetFfmpegError, GetFfmpegResponse, GetHealthData, GetHealthError, GetHealthResponse, GetLibraryConfigData, GetLibraryConfigError, GetLibraryConfigResponse, GetLibraryData, GetLibraryError, GetLibraryResponse, GetMeData, GetMediaData, GetMediaError, GetMediaResponse, GetMeError, GetMeResponse, GetPasswordResetData, GetPasswordResetError, GetPasswordResetResponse, GetPlayerQueueData, GetPlayerQueueError, GetPlayerQueueResponse, GetRecData, GetRecError, GetRecResponse, GetReleaseData, GetReleaseError, GetReleaseResponse, GetServerData, GetServerError, GetServerResponse, GetTagData, GetTagError, GetTagResponse, GetUserData, GetUserError, GetUserResponse, GetVersionData, GetVersionResponse, GetWorkData, GetWorkError, GetWorkResponse, ListConfigData, ListConfigError, ListConfigResponse, ListMediaPlayersData, ListMediaPlayersError, ListMediaPlayersResponse, ListMySessionsData, ListMySessionsError, ListMySessionsResponse, ListPlayersData, ListPlayersError, ListPlayersResponse, ListTracksToPlayData, ListTracksToPlayError, ListTracksToPlayResponse, ListUserSessionsData, ListUserSessionsError, ListUserSessionsResponse, PlayData, PlayError, PlayResponse, RefreshLibrariesData, RefreshLibrariesError, RefreshLibrariesResponse, RemoveUserPasswordData, RemoveUserPasswordError, RemoveUserPasswordResponse, ReplaceLibraryData, ReplaceLibraryError, ReplaceLibraryResponse, ResetConfigData, ResetConfigError, ResetConfigResponse, RestartMediaPlayersData, RestartMediaPlayersError, RestartMediaPlayersResponse, SearchApiKeysData, SearchApiKeysError, SearchApiKeysResponse, SearchLibrariesData, SearchLibrariesError, SearchLibrariesResponse, SearchRecsData, SearchRecsError, SearchRecsResponse, SearchReleasesData, SearchReleasesError, SearchReleasesResponse, SearchTagsData, SearchTagsError, SearchTagsResponse, SearchUsersData, SearchUsersError, SearchUsersResponse, SearchWorksData, SearchWorksError, SearchWorksResponse, SetConfigData, SetConfigError, SetConfigResponse, SetMyPasswordData, SetMyPasswordError, SetMyPasswordResponse, SetUserPasswordData, SetUserPasswordError, SetUserPasswordResponse, UpdateApiKeyData, UpdateApiKeyError, UpdateApiKeyResponse, UpdateAttrData, UpdateAttrError, UpdateAttrResponse, UpdateLibraryData, UpdateLibraryError, UpdateLibraryResponse, UpdateMeData, UpdateMeError, UpdateMeResponse, UpdatePlayerData, UpdatePlayerError, UpdatePlayerResponse, UpdateUserData, UpdateUserError, UpdateUserResponse } from '../types.gen';
+import { completePasswordReset, controlPlayer, createApiKey, createAttr, createLibrary, createPasswordReset, createSession, createUser, deleteApiKey, deleteAttr, deleteLibrary, deleteSession, deleteUser, endMySession, endMySessions, endUserSession, endUserSessions, firstTimeSetup, forkLibrary, getApiKey, getAttr, getAuthMetadata, getFfmpeg, getHealth, getLibrary, getLibraryConfig, getMe, getMedia, getPasswordReset, getPlayerQueue, getRec, getServer, getTag, getUser, getVersion, getWork, listConfig, listMediaPlayers, listMySessions, listPlayers, listTracksToPlay, listUserSessions, type Options, play, refreshLibraries, removeUserPassword, replaceLibrary, resetConfig, restartMediaPlayers, searchApiKeys, searchLibraries, searchRecs, searchTags, searchUsers, searchWorks, setConfig, setMyPassword, setUserPassword, updateApiKey, updateAttr, updateLibrary, updateMe, updatePlayer, updateUser } from '../sdk.gen';
+import type { CompletePasswordResetData, CompletePasswordResetError, CompletePasswordResetResponse, ControlPlayerData, ControlPlayerError, ControlPlayerResponse, CreateApiKeyData, CreateApiKeyError, CreateApiKeyResponse, CreateAttrData, CreateAttrError, CreateAttrResponse, CreateLibraryData, CreateLibraryError, CreateLibraryResponse, CreatePasswordResetData, CreatePasswordResetError, CreatePasswordResetResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, CreateUserData, CreateUserError, CreateUserResponse, DeleteApiKeyData, DeleteApiKeyError, DeleteApiKeyResponse, DeleteAttrData, DeleteAttrError, DeleteAttrResponse, DeleteLibraryData, DeleteLibraryError, DeleteLibraryResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteUserData, DeleteUserError, DeleteUserResponse, EndMySessionData, EndMySessionError, EndMySessionResponse, EndMySessionsData, EndMySessionsError, EndMySessionsResponse, EndUserSessionData, EndUserSessionError, EndUserSessionResponse, EndUserSessionsData, EndUserSessionsError, EndUserSessionsResponse, FirstTimeSetupData, FirstTimeSetupError, FirstTimeSetupResponse, ForkLibraryData, ForkLibraryError, ForkLibraryResponse, GetApiKeyData, GetApiKeyError, GetApiKeyResponse, GetAttrData, GetAttrError, GetAttrResponse, GetAuthMetadataData, GetAuthMetadataError, GetAuthMetadataResponse, GetFfmpegData, GetFfmpegError, GetFfmpegResponse, GetHealthData, GetHealthError, GetHealthResponse, GetLibraryConfigData, GetLibraryConfigError, GetLibraryConfigResponse, GetLibraryData, GetLibraryError, GetLibraryResponse, GetMeData, GetMediaData, GetMediaError, GetMediaResponse, GetMeError, GetMeResponse, GetPasswordResetData, GetPasswordResetError, GetPasswordResetResponse, GetPlayerQueueData, GetPlayerQueueError, GetPlayerQueueResponse, GetRecData, GetRecError, GetRecResponse, GetServerData, GetServerError, GetServerResponse, GetTagData, GetTagError, GetTagResponse, GetUserData, GetUserError, GetUserResponse, GetVersionData, GetVersionResponse, GetWorkData, GetWorkError, GetWorkResponse, ListConfigData, ListConfigError, ListConfigResponse, ListMediaPlayersData, ListMediaPlayersError, ListMediaPlayersResponse, ListMySessionsData, ListMySessionsError, ListMySessionsResponse, ListPlayersData, ListPlayersError, ListPlayersResponse, ListTracksToPlayData, ListTracksToPlayError, ListTracksToPlayResponse, ListUserSessionsData, ListUserSessionsError, ListUserSessionsResponse, PlayData, PlayError, PlayResponse, RefreshLibrariesData, RefreshLibrariesError, RefreshLibrariesResponse, RemoveUserPasswordData, RemoveUserPasswordError, RemoveUserPasswordResponse, ReplaceLibraryData, ReplaceLibraryError, ReplaceLibraryResponse, ResetConfigData, ResetConfigError, ResetConfigResponse, RestartMediaPlayersData, RestartMediaPlayersError, RestartMediaPlayersResponse, SearchApiKeysData, SearchApiKeysError, SearchApiKeysResponse, SearchLibrariesData, SearchLibrariesError, SearchLibrariesResponse, SearchRecsData, SearchRecsError, SearchRecsResponse, SearchTagsData, SearchTagsError, SearchTagsResponse, SearchUsersData, SearchUsersError, SearchUsersResponse, SearchWorksData, SearchWorksError, SearchWorksResponse, SetConfigData, SetConfigError, SetConfigResponse, SetMyPasswordData, SetMyPasswordError, SetMyPasswordResponse, SetUserPasswordData, SetUserPasswordError, SetUserPasswordResponse, UpdateApiKeyData, UpdateApiKeyError, UpdateApiKeyResponse, UpdateAttrData, UpdateAttrError, UpdateAttrResponse, UpdateLibraryData, UpdateLibraryError, UpdateLibraryResponse, UpdateMeData, UpdateMeError, UpdateMeResponse, UpdatePlayerData, UpdatePlayerError, UpdatePlayerResponse, UpdateUserData, UpdateUserError, UpdateUserResponse } from '../types.gen';
 
 /**
  * Creates the first user, an admin, and logs them in
@@ -916,7 +916,8 @@ export const queryGetLibraryConfig = (options: Options<GetLibraryConfigData>) =>
 export const searchRecsQueryKey = (options: Options<SearchRecsData>) => createQueryKey('searchRecs', options);
 
 /**
- * Finds recordings in a library, in alphabetical order by what they play, and then by date
+ * Finds recordings in a library, such as albums, in alphabetical order. Parts and tracks have to match by
+ * their own name or tags
  */
 export const querySearchRecs = (options: Options<SearchRecsData>) => queryOptions<SearchRecsResponse, SearchRecsError, SearchRecsResponse, ReturnType<typeof searchRecsQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -934,7 +935,8 @@ export const querySearchRecs = (options: Options<SearchRecsData>) => queryOption
 export const searchRecsInfiniteQueryKey = (options: Options<SearchRecsData>): QueryKey<Options<SearchRecsData>> => createQueryKey('searchRecs', options, true);
 
 /**
- * Finds recordings in a library, in alphabetical order by what they play, and then by date
+ * Finds recordings in a library, such as albums, in alphabetical order. Parts and tracks have to match by
+ * their own name or tags
  */
 export const searchRecsInfiniteOptions = (options: Options<SearchRecsData>) => {
     const opts = infiniteQueryOptions<SearchRecsResponse, SearchRecsError, InfiniteData<SearchRecsResponse>, QueryKey<Options<SearchRecsData>>, string | Pick<QueryKey<Options<SearchRecsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
@@ -964,7 +966,7 @@ export const searchRecsInfiniteOptions = (options: Options<SearchRecsData>) => {
 export const getRecQueryKey = (options: Options<GetRecData>) => createQueryKey('getRec', options);
 
 /**
- * Gets a recording
+ * Gets a recording, with all its parts and tracks
  */
 export const queryGetRec = (options: Options<GetRecData>) => queryOptions<GetRecResponse, GetRecError, GetRecResponse, ReturnType<typeof getRecQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -977,72 +979,6 @@ export const queryGetRec = (options: Options<GetRecData>) => queryOptions<GetRec
         return data;
     },
     queryKey: getRecQueryKey(options)
-});
-
-export const searchReleasesQueryKey = (options: Options<SearchReleasesData>) => createQueryKey('searchReleases', options);
-
-/**
- * Finds releases in a library, in alphabetical order
- */
-export const querySearchReleases = (options: Options<SearchReleasesData>) => queryOptions<SearchReleasesResponse, SearchReleasesError, SearchReleasesResponse, ReturnType<typeof searchReleasesQueryKey>>({
-    queryFn: async ({ queryKey, signal }) => {
-        const { data } = await searchReleases({
-            ...options,
-            ...queryKey[0],
-            signal,
-            throwOnError: true
-        });
-        return data;
-    },
-    queryKey: searchReleasesQueryKey(options)
-});
-
-export const searchReleasesInfiniteQueryKey = (options: Options<SearchReleasesData>): QueryKey<Options<SearchReleasesData>> => createQueryKey('searchReleases', options, true);
-
-/**
- * Finds releases in a library, in alphabetical order
- */
-export const searchReleasesInfiniteOptions = (options: Options<SearchReleasesData>) => {
-    const opts = infiniteQueryOptions<SearchReleasesResponse, SearchReleasesError, InfiniteData<SearchReleasesResponse>, QueryKey<Options<SearchReleasesData>>, string | Pick<QueryKey<Options<SearchReleasesData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
-    // @ts-ignore
-    {
-        queryFn: async ({ pageParam, queryKey, signal }) => {
-            // @ts-ignore
-            const page: Pick<QueryKey<Options<SearchReleasesData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
-                query: {
-                    cursor: pageParam
-                }
-            };
-            const params = createInfiniteParams(queryKey, page);
-            const { data } = await searchReleases({
-                ...options,
-                ...params,
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: searchReleasesInfiniteQueryKey(options)
-    });
-    return opts as Omit<typeof opts, 'initialData'>;
-};
-
-export const getReleaseQueryKey = (options: Options<GetReleaseData>) => createQueryKey('getRelease', options);
-
-/**
- * Gets a release
- */
-export const queryGetRelease = (options: Options<GetReleaseData>) => queryOptions<GetReleaseResponse, GetReleaseError, GetReleaseResponse, ReturnType<typeof getReleaseQueryKey>>({
-    queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getRelease({
-            ...options,
-            ...queryKey[0],
-            signal,
-            throwOnError: true
-        });
-        return data;
-    },
-    queryKey: getReleaseQueryKey(options)
 });
 
 export const searchTagsQueryKey = (options: Options<SearchTagsData>) => createQueryKey('searchTags', options);
@@ -1286,7 +1222,7 @@ export const getMediaQueryKey = (options: Options<GetMediaData>) => createQueryK
 /**
  * Gets a track's file
  *
- * Players can't log in, so this is for anyone who knows the ids. It takes range requests. The name is
+ * A track is a recording with a file. Players can't log in, so this is for anyone who knows the ids. It takes range requests. The name is
  * one of:
  *
  * - `original`, for the file as it is. It can end in any extension, for players that go by that.

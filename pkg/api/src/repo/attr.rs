@@ -35,6 +35,7 @@ fn from_row(row: &Row) -> anyhow::Result<Attr> {
         tag_kinds: json(row, "tag_kinds")?,
         single: row.get("single")?,
         searchable: row.get("searchable")?,
+        inheritable: row.get("inheritable")?,
         display_format: row.get("display_format")?,
         url_format: row.get("url_format")?,
         list_format: json(row, "list_format")?,
@@ -128,17 +129,19 @@ pub async fn save(attr: &Attr, txn: &LibWriteTxn<'_>, ctx: &Ctx) -> Result<()> {
         to_json(attr.tag_kinds.as_ref())?,
         attr.single,
         attr.searchable,
+        attr.inheritable,
         attr.display_format.clone(),
         attr.url_format.clone(),
         to_json(attr.list_format.as_ref())?,
     );
     let sql = "INSERT INTO attr (slug, name, kind, applies_to, tag_kinds, single, searchable,
-                                 display_format, url_format, list_format)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                 inheritable, display_format, url_format, list_format)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT (slug) DO UPDATE SET
                  name = excluded.name, applies_to = excluded.applies_to,
                  tag_kinds = excluded.tag_kinds, single = excluded.single,
-                 searchable = excluded.searchable, display_format = excluded.display_format,
+                 searchable = excluded.searchable, inheritable = excluded.inheritable,
+                 display_format = excluded.display_format,
                  url_format = excluded.url_format, list_format = excluded.list_format";
     txn.call(move |conn| conn.execute(sql, params)).await?;
     Ok(())

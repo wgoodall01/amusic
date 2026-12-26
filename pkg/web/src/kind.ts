@@ -1,5 +1,4 @@
 import {
-  MicrophoneIcon,
   MusicNoteIcon,
   MusicNotesIcon,
   TagIcon,
@@ -17,9 +16,8 @@ export type Kind = { icon: Icon; label: string };
 export const kinds = {
   work: { icon: MusicNotesIcon, label: "Work" },
   part: { icon: MusicNoteIcon, label: "Work part" },
-  rec: { icon: MicrophoneIcon, label: "Recording" },
+  rec: { icon: VinylRecordIcon, label: "Recording" },
   track: { icon: WaveformIcon, label: "Track" },
-  release: { icon: VinylRecordIcon, label: "Release" },
   tag: { icon: TagIcon, label: "Tag" },
   user: { icon: UserIcon, label: "User" },
 } satisfies Record<string, Kind>;

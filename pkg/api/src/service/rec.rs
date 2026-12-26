@@ -1,28 +1,43 @@
-//! Recordings: one performance each, made of tracks.
+//! Recordings: albums, sets, parts of those, and single tracks. They're a tree, as works are. A track is
+//! one with a file.
 
-use super::work::{WorkInfo, WorkPath, Works};
-use crate::attr::NodeKind;
+use super::work::{WorkPath, Works};
+use crate::attr::{Attrs, NodeKind, RECORDED};
 use crate::context::{Ctx, Permission};
 use crate::db::LibReadTxn;
 use crate::error::{Error, Result};
-use crate::model::{LibraryId, RecId, Release, TagId, Tagging, TrackId, WorkId};
+use crate::model::{LibraryId, RecId, Tag, TagId, Tagging, WorkId};
 use crate::page::{PageRef, Paged};
 use crate::repo;
-use crate::repo::rec::RecRow;
+use crate::repo::rec::{FileRow, RecRow};
+use crate::repo::tagging::Taggings;
 use crate::text::{Query, sort_key};
 use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use utoipa::ToSchema;
 
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct RecRef {
+    pub id: RecId,
+    pub name: String,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct RecInfo {
     pub id: RecId,
-    /// Mostly who performs it, and when.
+    /// If it has none of its own, it's called after what it plays.
     pub name: String,
-    /// What it plays. If that's several parts of one work, the smallest part that has them all.
-    pub works: Vec<WorkInfo>,
+    /// Who performs all of it, and when: "Georg Solti / Chicago Symphony Orchestra, 1970". Empty if
+    /// that isn't known, or isn't the same for all of it.
+    pub by: String,
+    /// What it's part of, from the top down, without those that have no name.
+    pub path: Vec<RecRef>,
+    /// What's said about it. What's said about what it's part of isn't repeated here.
     pub taggings: Vec<Tagging>,
+    /// For a track: its title, as its file has it. Null for all others.
+    #[schema(required)]
+    pub title: Option<String>,
     #[schema(required)]
     pub duration_ms: Option<i64>,
 }
@@ -31,46 +46,63 @@ pub struct RecInfo {
 pub struct RecDetail {
     #[serde(flatten)]
     pub info: RecInfo,
+    /// What's said about the things it's part of, and is true of it too.
+    pub inherited: Vec<Tagging>,
     #[schema(required)]
     pub notes: Option<String>,
-    /// In order.
-    pub tracks: Vec<TrackInfo>,
-    /// The albums and such that it's on.
-    pub releases: Vec<Release>,
+    /// What it plays. If that's several parts of one work, the smallest part that has them all.
+    pub works: Vec<WorkPath>,
+    /// Its parts and tracks, in order. Empty for a track.
+    pub parts: Vec<RecPart>,
 }
 
+/// A track, or a part with more in it.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct TrackInfo {
-    pub id: TrackId,
-    /// As its file has it. `works` is more reliable.
-    pub title: String,
+pub struct RecPart {
+    pub id: RecId,
+    /// If it has none of its own, it's called after what it plays.
+    pub name: String,
+    /// Who performs all of it, and when. Empty if that isn't known, or isn't the same for all of it.
+    pub by: String,
+    /// What's said about it, but not about what it's part of.
+    pub taggings: Vec<Tagging>,
+    /// For a track: its title, as its file has it. Null for all others.
+    #[schema(required)]
+    pub title: Option<String>,
     #[schema(required)]
     pub duration_ms: Option<i64>,
-    /// What it plays. Mostly one, but none for applause.
+    /// What it plays. None for applause.
     pub works: Vec<WorkPath>,
+    /// Its own parts and tracks, in order.
+    #[schema(no_recursion)]
+    pub parts: Vec<RecPart>,
 }
 
-/// As much of a recording as has to do with one work.
+/// A performance of a work: all the tracks with the same parent that play some of it.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct WorkRec {
+    /// Of the recording that has the tracks. A track that's part of nothing is its own.
     pub id: RecId,
+    /// Who performs it, and when, or else the name of the recording.
     pub name: String,
+    /// The recording that has the tracks, and what that's part of, from the top down. Those without a
+    /// name aren't here.
+    pub path: Vec<RecRef>,
     /// How long these tracks are.
     #[schema(required)]
     pub duration_ms: Option<i64>,
-    /// In order, without those that only play something else.
+    /// In order.
     pub tracks: Vec<WorkTrack>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct WorkTrack {
-    pub id: TrackId,
+    pub id: RecId,
     /// As its file has it.
     pub title: String,
     #[schema(required)]
     pub duration_ms: Option<i64>,
-    /// Which parts of the work it plays. If it plays all of it, or something that it's part of,
-    /// the work itself.
+    /// Which parts of the work it plays. If the work has no parts, the work itself.
     pub work_ids: Vec<WorkId>,
 }
 
@@ -83,11 +115,10 @@ pub struct RecFilter {
     pub tag_id: Option<TagId>,
     /// ...with this attr. Empty for tags without one.
     pub attr: Option<String>,
-    /// Plays this, some of it, or something that it's part of.
-    pub work_id: Option<WorkId>,
 }
 
-/// By what they play, in the order of works, and then by the attributes that lists show, such as the date.
+/// In alphabetical order, and then by the attributes that lists show, such as the artist. What's part of
+/// something else is only found by its own name or tags.
 pub async fn search(
     library: LibraryId,
     filter: RecFilter,
@@ -96,64 +127,24 @@ pub async fn search(
 ) -> Result<Paged<RecInfo>> {
     ctx.require_permission(&[Permission::Read]).await?;
     let txn = ctx.read_library(library).await?;
-    let mut only: Option<Vec<RecId>> = None;
-    if let Some(tag) = filter.tag_id {
-        only = Some(repo::tagging::nodes("rec", tag, filter.attr, &txn, ctx).await?);
-    }
-    if let Some(work) = filter.work_id {
-        let playing = repo::rec::playing(work, &txn, ctx).await?;
-        only = Some(match only {
-            Some(tagged) => {
-                let playing: HashSet<_> = playing.into_iter().collect();
-                tagged
-                    .into_iter()
-                    .filter(|id| playing.contains(id))
-                    .collect()
-            }
-            None => playing,
-        });
-    }
-    let recs = repo::rec::list(only.as_deref(), &txn, ctx).await?;
-    let played: Vec<_> = recs.iter().flat_map(|rec| &rec.works).copied().collect();
-    let works = match &only {
-        Some(_) => Works::some(&played, &txn, ctx).await?,
-        None => Works::all(&txn, ctx).await?,
-    };
-    let taggings = match &only {
-        Some(only) => repo::tagging::of(only, &txn, ctx).await?,
-        None => repo::tagging::of_all("rec", &txn, ctx).await?,
-    };
-    let taggings = |rec: &RecRow| taggings.get(&rec.id).map_or(&[][..], |all| all);
-
-    let attrs = repo::attr::all(&txn, ctx).await?;
-    let q = Query::new(&filter.q);
-    let mut found = Vec::new();
-    for rec in recs {
-        let plays = works.common(&rec.works);
-        if !q.is_empty() {
-            let mut text = vec![rec.name.clone(), attrs.text(taggings(&rec))];
-            text.extend(plays.iter().map(|work| works.text(*work)));
-            if !q.all_in(&text.join(" ")) {
-                continue;
-            }
+    let (recs, tagged) = match filter.tag_id {
+        Some(tag) => {
+            let tagged = repo::tagging::nodes("rec", tag, filter.attr, &txn, ctx).await?;
+            let recs = Recs::whole(&tagged, &txn, ctx).await?;
+            (recs, Some(HashSet::<RecId>::from_iter(tagged)))
         }
-        found.push((rec, plays));
-    }
-    let page = page.sorted(found, |(rec, plays)| {
-        // A part is with its work, so that they're in order by date
-        let work = plays
-            .first()
-            .and_then(|work| works.path(*work).first().map(|w| w.id));
-        let work = work.map_or("~".into(), |work| works.sort_key(work));
-        let shown = attrs.sort_key(NodeKind::Rec, taggings(rec));
-        format!("{work}\n{shown}{}\t{}", sort_key(&rec.name), rec.id)
-    })?;
-    let records = page.records.into_iter().map(|(rec, plays)| {
-        let taggings = taggings(&rec);
-        info(rec, &plays, &works, taggings)
+        None => (Recs::all(&txn, ctx).await?, None),
+    };
+    let q = Query::new(&filter.q);
+    let found = recs.by_id.values().filter(|rec| match &tagged {
+        Some(tagged) => tagged.contains(&rec.id) && q.all_in(&recs.text(rec.id)),
+        None if rec.parent_id.is_none() => q.all_in(&recs.text(rec.id)),
+        None => !q.is_empty() && q.any_in(&recs.name(rec.id)) && q.all_in(&recs.text(rec.id)),
     });
+    let found = found.map(|rec| rec.id).collect();
+    let page = page.sorted(found, |id| recs.sort_key(*id))?;
     Ok(Paged {
-        records: records.collect(),
+        records: page.records.iter().map(|id| recs.info(*id)).collect(),
         next_cursor: page.next_cursor,
     })
 }
@@ -161,110 +152,353 @@ pub async fn search(
 pub async fn get(library: LibraryId, id: RecId, ctx: &Ctx) -> Result<RecDetail> {
     ctx.require_permission(&[Permission::Read]).await?;
     let txn = ctx.read_library(library).await?;
-    let rec = repo::rec::get(id, &txn, ctx).await?;
-    let rec = rec.ok_or(Error::NotFound("recording"))?;
-    let mut taggings = repo::tagging::of(&[id], &txn, ctx).await?;
-    let taggings = taggings.remove(&id).unwrap_or_default();
-    let tracks = repo::track::of_rec(id, &txn, ctx).await?;
-    let plays: Vec<_> = tracks
-        .iter()
-        .flat_map(|track| &track.works)
-        .copied()
-        .collect();
-    let works = Works::some(&plays, &txn, ctx).await?;
-    let plays = works.common(&plays);
+    let recs = Recs::whole(&[id], &txn, ctx).await?;
+    let rec = recs.by_id.get(&id).ok_or(Error::NotFound("recording"))?;
+    let own = recs.taggings.get(&id).map_or(0, Vec::len);
+    let works = recs.works.common(&recs.plays(id));
     Ok(RecDetail {
-        info: RecInfo {
-            id,
-            name: rec.name,
-            works: plays.iter().map(|work| works.info(*work)).collect(),
-            taggings,
-            duration_ms: tracks.iter().map(|track| track.duration_ms).sum(),
-        },
-        notes: rec.notes,
-        releases: repo::release::of_rec(id, &txn, ctx).await?,
-        tracks: tracks
-            .into_iter()
-            .map(|track| TrackInfo {
-                id: track.id,
-                title: track.title,
-                duration_ms: track.duration_ms,
-                works: track
-                    .works
-                    .iter()
-                    .map(|work| works.info_path(*work))
-                    .collect(),
-            })
-            .collect(),
+        info: recs.info(id),
+        inherited: recs.said(id).into_iter().skip(own).cloned().collect(),
+        notes: rec.notes.clone(),
+        works: works.iter().map(|id| recs.works.info_path(*id)).collect(),
+        parts: recs.parts(id),
     })
 }
 
-/// The recordings of a work, with the longest first. `with_parts` has its id and those of all its parts.
-pub(super) async fn of_work(
-    work: WorkId,
-    with_parts: &[WorkId],
-    txn: &LibReadTxn,
-    ctx: &Ctx,
-) -> Result<Vec<WorkRec>> {
-    let with_parts: HashSet<_> = with_parts.iter().collect();
-    let mut tracks: HashMap<RecId, Vec<WorkTrack>> = HashMap::new();
-    for track in repo::track::playing(work, txn, ctx).await? {
-        let mut work_ids = Vec::new();
-        for id in track.works {
-            let id = if with_parts.contains(&id) { id } else { work };
-            if !work_ids.contains(&id) {
-                work_ids.push(id);
-            }
-        }
-        tracks.entry(track.rec_id).or_default().push(WorkTrack {
-            id: track.id,
-            title: track.title,
-            duration_ms: track.duration_ms,
+/// The performances of a work, with the longest first.
+pub(super) async fn of_work(work: WorkId, txn: &LibReadTxn, ctx: &Ctx) -> Result<Vec<WorkRec>> {
+    let playing = repo::rec::playing(work, txn, ctx).await?;
+    let ids: Vec<_> = playing.iter().map(|(id, _)| *id).collect();
+    let recs = Recs::some(&ids, txn, ctx).await?;
+    let mut performances: HashMap<RecId, Vec<(Option<i64>, WorkTrack)>> = HashMap::new();
+    for (id, work_ids) in playing {
+        let track = &recs.by_id[&id];
+        let Some(file) = &track.file else { continue };
+        let tracks = performances.entry(recs.performance(id)).or_default();
+        let info = WorkTrack {
+            id,
+            title: file.title.clone(),
+            duration_ms: file.duration_ms,
             work_ids,
-        });
+        };
+        tracks.push((track.position, info));
     }
-    let ids: Vec<_> = tracks.keys().copied().collect();
-    let recs = repo::rec::list(Some(&ids), txn, ctx).await?;
-    let recs = recs.into_iter().map(|rec| {
-        let tracks = tracks.remove(&rec.id).unwrap_or_default();
+    let performances = performances.into_iter().map(|(id, mut tracks)| {
+        tracks.sort_by_key(|(position, _)| *position);
+        let tracks: Vec<_> = tracks.into_iter().map(|(_, track)| track).collect();
+        let ids: Vec<_> = tracks.iter().map(|track| track.id).collect();
         WorkRec {
-            id: rec.id,
-            name: rec.name,
+            id,
+            name: recs.performance_name(&ids),
+            path: recs.path(Some(id)),
             duration_ms: tracks.iter().map(|track| track.duration_ms).sum(),
             tracks,
         }
     });
-    let mut recs: Vec<_> = recs.collect();
-    recs.sort_by_cached_key(|rec| {
+    let mut performances: Vec<_> = performances.collect();
+    performances.sort_by_cached_key(|rec| {
         let id = rec.id.to_string();
         (Reverse(rec.duration_ms), sort_key(&rec.name), id)
     });
-    Ok(recs)
+    Ok(performances)
 }
 
-/// These, in the same order.
-pub(super) async fn infos(ids: &[RecId], txn: &LibReadTxn, ctx: &Ctx) -> Result<Vec<RecInfo>> {
-    let recs = repo::rec::list(Some(ids), txn, ctx).await?;
-    let played: Vec<_> = recs.iter().flat_map(|rec| &rec.works).copied().collect();
-    let works = Works::some(&played, txn, ctx).await?;
-    let taggings = repo::tagging::of(ids, txn, ctx).await?;
-    let mut infos: HashMap<_, _> = recs
-        .into_iter()
-        .map(|rec| {
-            let taggings = taggings.get(&rec.id).map_or(&[][..], |all| all);
-            let plays = works.common(&rec.works);
-            (rec.id, info(rec, &plays, &works, taggings))
+/// Recordings, what's said about them, and what they play.
+pub(super) struct Recs {
+    by_id: HashMap<RecId, RecRow>,
+    /// In order.
+    inside: HashMap<RecId, Vec<RecId>>,
+    taggings: Taggings<RecId>,
+    pub(super) works: Works,
+    attrs: Attrs,
+}
+
+/// How many performers a name has at most.
+const MOST: usize = 3;
+
+impl Recs {
+    async fn all(txn: &LibReadTxn, ctx: &Ctx) -> Result<Self> {
+        let recs = repo::rec::all(txn, ctx).await?;
+        let taggings = repo::tagging::of_all("rec", txn, ctx).await?;
+        let works = Works::all(txn, ctx).await?;
+        Self::new(recs, taggings, works, txn, ctx).await
+    }
+
+    /// These, and all that they're part of, but not what else is in there.
+    pub(super) async fn some(ids: &[RecId], txn: &LibReadTxn, ctx: &Ctx) -> Result<Self> {
+        let recs = repo::rec::with_ancestors(ids, txn, ctx).await?;
+        Self::of(recs, txn, ctx).await
+    }
+
+    /// Everything in the whole recordings that these are, or are part of.
+    pub(super) async fn whole(ids: &[RecId], txn: &LibReadTxn, ctx: &Ctx) -> Result<Self> {
+        let recs = repo::rec::whole(ids, txn, ctx).await?;
+        Self::of(recs, txn, ctx).await
+    }
+
+    async fn of(recs: Vec<RecRow>, txn: &LibReadTxn, ctx: &Ctx) -> Result<Self> {
+        let ids: Vec<_> = recs.iter().map(|rec| rec.id).collect();
+        let taggings = repo::tagging::of(&ids, txn, ctx).await?;
+        let played: Vec<_> = recs.iter().flat_map(|rec| &rec.works).copied().collect();
+        let works = Works::some(&played, txn, ctx).await?;
+        Self::new(recs, taggings, works, txn, ctx).await
+    }
+
+    async fn new(
+        mut recs: Vec<RecRow>,
+        taggings: Taggings<RecId>,
+        works: Works,
+        txn: &LibReadTxn,
+        ctx: &Ctx,
+    ) -> Result<Self> {
+        recs.sort_by_key(|rec| rec.position);
+        let mut inside: HashMap<_, Vec<_>> = HashMap::new();
+        for rec in &recs {
+            if let Some(parent) = rec.parent_id {
+                inside.entry(parent).or_default().push(rec.id);
+            }
+        }
+        Ok(Self {
+            by_id: recs.into_iter().map(|rec| (rec.id, rec)).collect(),
+            inside,
+            taggings,
+            works,
+            attrs: repo::attr::all(txn, ctx).await?,
         })
-        .collect();
-    Ok(ids.iter().filter_map(|id| infos.remove(id)).collect())
-}
+    }
 
-fn info(rec: RecRow, plays: &[WorkId], works: &Works, taggings: &[Tagging]) -> RecInfo {
-    RecInfo {
-        id: rec.id,
-        name: rec.name,
-        works: plays.iter().map(|work| works.info(*work)).collect(),
-        taggings: taggings.to_vec(),
-        duration_ms: rec.duration_ms,
+    pub(super) fn get(&self, id: RecId) -> Option<&RecRow> {
+        self.by_id.get(&id)
+    }
+
+    /// If it's a track.
+    pub(super) fn file(&self, id: RecId) -> Option<&FileRow> {
+        self.get(id)?.file.as_ref()
+    }
+
+    /// From this one up to the top.
+    fn up(&self, id: RecId) -> impl Iterator<Item = &RecRow> {
+        std::iter::successors(self.get(id), |rec| self.get(rec.parent_id?))
+    }
+
+    /// Those with a name, from the top down to this one.
+    pub(super) fn path(&self, id: Option<RecId>) -> Vec<RecRef> {
+        let named = id.into_iter().flat_map(|id| self.up(id)).filter_map(|rec| {
+            let name = rec.name.clone()?;
+            Some(RecRef { id: rec.id, name })
+        });
+        let mut path: Vec<_> = named.collect();
+        path.reverse();
+        path
+    }
+
+    /// Whether it's this one, or anywhere in it.
+    pub(super) fn is_in(&self, id: RecId, other: RecId) -> bool {
+        self.up(id).any(|rec| rec.id == other)
+    }
+
+    /// All the tracks in it, in order. Only itself, if it is one.
+    pub(super) fn tracks(&self, id: RecId) -> Vec<RecId> {
+        if self.file(id).is_some() {
+            return vec![id];
+        }
+        let inside = self.inside.get(&id).into_iter().flatten();
+        inside.flat_map(|id| self.tracks(*id)).collect()
+    }
+
+    /// The recording that a track's performance is in. A track that's part of nothing is its own.
+    pub(super) fn performance(&self, track: RecId) -> RecId {
+        let parent = self.get(track).and_then(|rec| rec.parent_id);
+        parent.unwrap_or(track)
+    }
+
+    /// Who plays all of these tracks, or else the closest name above the first.
+    pub(super) fn performance_name(&self, tracks: &[RecId]) -> String {
+        let by = self.by(tracks);
+        if !by.is_empty() {
+            return by;
+        }
+        let above = tracks.first().map(|id| self.path(Some(*id)));
+        let closest = above.and_then(|mut path| path.pop());
+        closest.map(|rec| rec.name).unwrap_or_default()
+    }
+
+    /// What all the tracks in it play.
+    fn plays(&self, id: RecId) -> Vec<WorkId> {
+        let tracks = self.tracks(id);
+        let works = tracks.iter().flat_map(|id| &self.by_id[id].works);
+        works.copied().collect()
+    }
+
+    /// Everything that's true of it: first what's said about it, and then what it inherits, from the
+    /// closest thing up. Of an attribute with a single value, only the closest counts.
+    fn said(&self, id: RecId) -> Vec<&Tagging> {
+        let mut said: Vec<&Tagging> = Vec::new();
+        for (n, rec) in self.up(id).enumerate() {
+            let below = said.len();
+            for tagging in self.taggings.get(&rec.id).into_iter().flatten() {
+                let attr = tagging.attr.as_deref();
+                let single = attr
+                    .and_then(|slug| self.attrs.get(slug))
+                    .is_some_and(|a| a.single);
+                let known = said[..below].iter().any(|other| {
+                    let same = other.tag.as_ref().map(|tag| tag.id)
+                        == tagging.tag.as_ref().map(|tag| tag.id)
+                        && other.value == tagging.value;
+                    other.attr == tagging.attr && (single || same)
+                });
+                if n == 0 || !known && self.attrs.inherits(tagging) {
+                    said.push(tagging);
+                }
+            }
+        }
+        said
+    }
+
+    /// Who performs all of these tracks, and when, as far as it's the same for all of them.
+    fn by(&self, tracks: &[RecId]) -> String {
+        let mut all = tracks.iter().map(|id| {
+            let mut said = self.said(*id);
+            said.retain(|tagging| self.attrs.inherits(tagging));
+            said
+        });
+        let Some(mut same) = all.next() else {
+            return String::new();
+        };
+        same.sort_by_key(|tagging| self.attrs.position(tagging.attr.as_deref()));
+        let mut people: Vec<&Tag> = Vec::new();
+        for tag in same.iter().filter_map(|tagging| tagging.tag.as_ref()) {
+            let performs = matches!(tag.kind.as_deref(), Some("person" | "group"));
+            if performs && !people.iter().any(|other| other.id == tag.id) {
+                people.push(tag);
+            }
+        }
+        let recorded = |said: &[&Tagging]| {
+            let date = said.iter().find(|t| t.attr.as_deref() == Some(RECORDED));
+            date.and_then(|t| t.value.as_ref()?.get(..4).map(String::from))
+        };
+        let mut year = recorded(&same);
+        for said in all {
+            people.retain(|tag| {
+                let tags = said.iter().filter_map(|tagging| tagging.tag.as_ref());
+                tags.into_iter().any(|other| other.id == tag.id)
+            });
+            year = year.filter(|year| recorded(&said).as_ref() == Some(year));
+        }
+        let names: Vec<_> = people.iter().map(|tag| tag.name.as_str()).collect();
+        let mut by = names[..names.len().min(MOST)].join(" / ");
+        if names.len() > MOST {
+            by += " and others";
+        }
+        by.extend(
+            year.filter(|_| !names.is_empty())
+                .map(|year| format!(", {year}")),
+        );
+        by
+    }
+
+    fn name(&self, id: RecId) -> String {
+        let Some(rec) = self.get(id) else {
+            return String::new();
+        };
+        if let Some(name) = &rec.name {
+            return name.clone();
+        }
+        let works = self.works.common(&self.plays(id));
+        let works: Vec<_> = works
+            .iter()
+            .map(|id| self.works.info_path(*id).name)
+            .collect();
+        if !works.is_empty() {
+            return works.join(" / ");
+        }
+        let file = self.tracks(id).first().and_then(|id| self.file(*id));
+        file.map(|file| file.title.clone()).unwrap_or_default()
+    }
+
+    fn duration_ms(&self, id: RecId) -> Option<i64> {
+        let tracks = self.tracks(id);
+        let known = tracks.iter().map(|id| self.file(*id)?.duration_ms);
+        known.sum()
+    }
+
+    fn info(&self, id: RecId) -> RecInfo {
+        RecInfo {
+            id,
+            name: self.name(id),
+            by: self.by(&self.tracks(id)),
+            path: self.path(self.get(id).and_then(|rec| rec.parent_id)),
+            taggings: self.taggings.get(&id).cloned().unwrap_or_default(),
+            title: self.file(id).map(|file| file.title.clone()),
+            duration_ms: self.duration_ms(id),
+        }
+    }
+
+    fn parts(&self, id: RecId) -> Vec<RecPart> {
+        let inside = self.inside.get(&id).into_iter().flatten();
+        let part = |id: &RecId| {
+            let works = self.works.common(&self.plays(*id));
+            let works = match self.file(*id) {
+                Some(_) => &self.by_id[id].works,
+                None => &works,
+            };
+            RecPart {
+                id: *id,
+                name: self.name(*id),
+                by: self.by(&self.tracks(*id)),
+                taggings: self.taggings.get(id).cloned().unwrap_or_default(),
+                title: self.file(*id).map(|file| file.title.clone()),
+                duration_ms: self.duration_ms(*id),
+                works: works.iter().map(|id| self.works.info_path(*id)).collect(),
+                parts: self.parts(*id),
+            }
+        };
+        inside.map(part).collect()
+    }
+
+    /// What a search looks through: all that's true of it, what's said about anything in it, and what it
+    /// plays.
+    fn text(&self, id: RecId) -> String {
+        let mut text = vec![self.name(id)];
+        for rec in self.up(id).skip(1) {
+            text.extend(rec.name.clone());
+            text.push(
+                self.attrs
+                    .text(self.taggings.get(&rec.id).map_or(&[], |all| all)),
+            );
+        }
+        self.text_inside(id, &mut text);
+        let works = self.works.common(&self.plays(id));
+        text.extend(works.iter().map(|work| self.works.text(*work)));
+        text.join(" ")
+    }
+
+    fn text_inside(&self, id: RecId, text: &mut Vec<String>) {
+        if let Some(taggings) = self.taggings.get(&id) {
+            text.push(self.attrs.text(taggings));
+        }
+        for inside in self.inside.get(&id).into_iter().flatten() {
+            text.extend(self.by_id[inside].name.clone());
+            self.text_inside(*inside, text);
+        }
+    }
+
+    /// By the top one, and place in it.
+    fn sort_key(&self, id: RecId) -> String {
+        let mut path: Vec<_> = self.up(id).collect();
+        path.reverse();
+        let mut key = String::new();
+        for rec in path {
+            match rec.position {
+                None => {
+                    let name = rec.name.as_deref().unwrap_or_default();
+                    let said = self.taggings.get(&rec.id).map_or(&[][..], |all| all);
+                    let shown = self.attrs.sort_key(NodeKind::Rec, said);
+                    key += &format!("{}\t{shown}{}", sort_key(name), rec.id);
+                }
+                Some(position) => key += &format!("\t{position:08}"),
+            }
+        }
+        key
     }
 }

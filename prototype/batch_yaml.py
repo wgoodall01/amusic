@@ -1,10 +1,11 @@
 """Batches as an agent writes them: YAML, with W1, W2 for works and R1, R2 for recordings.
 
 importing.md explains the format. to_spec() turns one into what import_batch.py takes. It works out
-all that follows from the rest: which tags are new, sort names, and what to call a recording.
+all that follows from the rest: which tags are new, sort names, and what to call a recording without a name.
 """
 import json, re
 from collections import Counter
+from os.path import commonprefix
 
 import yaml
 
@@ -12,12 +13,13 @@ from mbids import plain
 
 WORK = {"name", "composer", "arranger", "librettist", "composed", "nickname", "opus_no", "catalog_no", "mb",
         "type", "genre", "period", "key", "instruments", "tags", "notes", "parts"}
-REC = {"of", "recorded", "conductor", "soloists", "groups", "artists", "genre", "tags", "notes", "tracks"}
-ALBUM = {"name", "mb", "artist", "released", "tags", "notes", "recordings"}
+PLAYED = {"recorded", "conductor", "soloists", "groups", "artists", "genre", "tags", "notes"}
+ALBUM = {"name", "mb", "artist", "released"}    # about an album as a thing
+REC, TRACK = PLAYED | ALBUM | {"tracks"}, PLAYED | {"plays"}
 ASKED = {"composer": "who wrote the music", "librettist": "who wrote the words", "composed": "the year it was finished"}
 SAID = ("album", "artist", "album_artist", "composer", "year", "genre", "comments")
 UNKNOWN, NONE = "unknown", "none"
-TOP = {"about", "shared", "works", "recordings", "albums", "skipped"}
+TOP = {"about", "shared", "works", "recordings", "skipped"}
 
 
 class Loader(yaml.BaseLoader):
@@ -50,8 +52,30 @@ def order(id):
     return [int(n) for n in re.findall(r"\d+", id)]
 
 
+def nodes(recs):
+    """(id, fields) of every recording, part and track, if it has fields."""
+    for id, thing in recs.items():
+        if isinstance(thing, dict):
+            yield id, thing
+            if isinstance(thing.get("tracks"), dict):
+                yield from nodes(thing["tracks"])
+
+
+def go_on(rec, more):
+    """A recording with the tracks that a later file adds to it, or None if that says anything else."""
+    if not (isinstance(rec, dict) and isinstance(more, dict) and set(more) == {"tracks"} and isinstance(more["tracks"], dict)):
+        return None
+    tracks = dict(rec["tracks"]) if isinstance(rec.get("tracks"), dict) else {}
+    for id, thing in more["tracks"].items():
+        tracks[id] = go_on(tracks[id], thing) if id in tracks else thing
+        if tracks[id] is None:
+            return None
+    return {**rec, "tracks": tracks}
+
+
 def read(texts):
-    """{file: YAML} as one document. Numbers count through all the files, so W1 is in one of them."""
+    """{file: YAML} as one document. Numbers count through all the files, so W1 is in one of them. Only the
+    tracks of a recording can go on in the next."""
     doc, found = {}, []
     for name, text in texts.items():
         try:
@@ -68,7 +92,11 @@ def read(texts):
                 continue
             for id, thing in things.items():
                 if id in doc.setdefault(section, {}):
-                    found.append(("error", name, f"{id} is in another file already. Numbers go on from one file to the next"))
+                    if section == "recordings" and (whole := go_on(doc[section][id], thing)):
+                        doc[section][id] = whole
+                        continue
+                    found.append(("error", name, f"{id} is in another file already. Numbers go on from one file to the next"
+                                  + (". To go on with a recording, write only its `tracks`" if section == "recordings" else "")))
                 doc[section][id] = thing
     return doc, found
 
@@ -87,7 +115,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
     ids = {f"S{i}": s["song"] for i, s in enumerate(songs, 1)}
     by_song = {f"S{i}": s for i, s in enumerate(songs, 1)}
     titles = {f"S{i}": s["name"] for i, s in enumerate(songs, 1)}
-    groups = {str(g) for r in recs.values() if isinstance(r, dict) for g in many(r.get("groups"))}
+    groups = {str(g) for _, r in nodes(recs) for g in many(r.get("groups"))}
     groups |= {name for kind, name in library_tags if kind == "group"}
     new = {}
 
@@ -179,7 +207,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
         out["ref"] = id.lower()
         places[f"works[{len(spec['works'])}]"] = id
         spec["works"].append(out)
-        paths[id], nodes = id.lower(), {id: out}
+        paths[id], tree = id.lower(), {id: out}
         if not isinstance(thing, dict):
             continue
         for field, question in ASKED.items():
@@ -194,76 +222,121 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
             continue
         for part in sorted(parts, key=order):
             above, _, n = part.rpartition(".")
-            if above not in nodes or not n.isdigit():
+            if above not in tree or not n.isdigit():
                 bad(part, f"is not a part of anything in {id}")
                 continue
-            siblings = nodes[above].setdefault("parts", [])
+            siblings = tree[above].setdefault("parts", [])
             if int(n) != len(siblings) + 1:
                 bad(part, f"comes after {above}.{len(siblings)}, so it should be {above}.{len(siblings) + 1}" if siblings else f"should be {above}.1")
-            nodes[part] = work(part, parts[part])
-            siblings.append(nodes[part])
+            tree[part] = work(part, parts[part])
+            siblings.append(tree[part])
             paths[part] = f"{paths[above]}/{len(siblings)}"
 
-    refs, used = {}, Counter()
-    for id, thing in recs.items():
-        thing, notes = fields(id, thing, REC)
-        if not thing:
-            continue
-        out = {"ref": id.lower()}
-        of = str(thing.get("of") or "")
-        if of not in works:
-            bad(id, f"`of` is the work it performs, such as W1, not {of or 'nothing'}")
-        if not thing.get("recorded"):
-            bad(id, f"doesn't say when it was recorded. Give `recorded`: a date, or `{UNKNOWN}`")
-        common(id, out, thing, notes, ("conductor", "recorded"), {"genre": "genre", "groups": "group", "artists": "person", "tags": None})
+    names = {}      # of every work and part, by id
+    for id, thing in works.items():
+        parts = thing.get("parts") if isinstance(thing, dict) else None
+        for i, c in {id: thing, **(parts if isinstance(parts, dict) else {})}.items():
+            names[i] = str(c.get("name") or i) if isinstance(c, dict) else str(c)
+    used, played, album = Counter(), {}, {}      # played: {(what it's in, work): [(when, soloists) of each track]}
+
+    def title(played):
+        """What a recording without a name is called: the works in it, or the one part of a work."""
+        whole = {}
+        for c in played:
+            whole.setdefault(c.split(".")[0], []).append(c)
+        if not 0 < len(whole) <= 3:
+            return None
+        out = []
+        for root, parts in whole.items():
+            part = ".".join(commonprefix([p.split(".") for p in parts]))
+            out.append(names[root] if part == root else f"{names[root]}: {names[part]}")
+        return " / ".join(out)
+
+    def performers(at, out, thing, notes, attrs):
+        common(at, out, thing, notes, ("conductor", "recorded", *attrs), {"genre": "genre", "groups": "group", "artists": "person", "tags": None})
         soloists = {} if thing.get("soloists") in (None, UNKNOWN, NONE) else thing["soloists"]
         soloists = soloists if isinstance(soloists, dict) else {s: None for s in many(soloists)}
         if soloists:
             out.setdefault("attrs", {})["soloist"] = [tag("person", s, role or None, "value") for s, role in soloists.items()]
-        who = many(thing.get("conductor")) or list(soloists) or many(thing.get("artists")) or many(thing.get("groups"))
-        when = many(thing.get("recorded"))
-        out["name"] = ", ".join([" & ".join(map(str, who[:2])) or "Unknown"] + when[:1])
-        out["tracks"] = []
+
+    def track(s, thing, inside, above, extra=()):
+        """above: what holds for all that it is in."""
+        thing, notes = fields(s, thing if isinstance(thing, dict) else {"plays": thing}, TRACK | set(extra))
+        used[s] += 1
+        out, whole = {"song": ids[s], "plays": []}, []
+        performers(s, out, thing, notes, ())
+        for c in many(thing.get("plays")):
+            if c not in paths:
+                bad(s, f"plays {c}, which isn't in works")
+            else:
+                out["plays"].append(paths[c])
+                whole.append(c)
+        if found := by_song[s].get("mb_recording"):
+            out.setdefault("attrs", {})["mbid"] = found
+        facts = above | {k: v for k, v in thing.items() if v not in (None, "")}
+        for root in dict.fromkeys(c.split(".")[0] for c in whole):
+            played.setdefault((inside, root), []).append((facts.get("recorded"), facts.get("soloists")))
+        return out, whole
+
+    def rec(id, thing, at, above, top=True):
+        """Returns (it as import_batch.py takes it, the works it plays)."""
+        places[at] = id
+        thing, notes = fields(id, thing, REC)
         tracks = thing.get("tracks") or {}
         if not isinstance(tracks, dict) or not tracks:
-            bad(id, "`tracks` says which part each song plays, such as `S1: W1.2`")
-            continue
-        for s, plays in tracks.items():
-            if s not in ids:
-                bad(id, f"there is no song {s}")
+            bad(id, "`tracks` says what each song plays, such as `S1: W1.2`")
+            return None, []
+        (first, only), *others = tracks.items()
+        if top and not others and first in ids and not ALBUM & set(thing):    # a song that belongs to nothing is a track by itself
+            only = only if isinstance(only, dict) else {"plays": only}
+            if not set(only) & set(thing):
+                out, whole = track(first, {k: v for k, v in thing.items() if k != "tracks"} | only, id, {})
+                out["name"] = title(whole) or titles[first]
+                return out, whole
+        out, whole = {"parts": []}, []
+        performers(id, out, thing, notes, ("artist", "released"))
+        facts, parts = above | {k: v for k, v in thing.items() if v not in (None, "")}, 0
+        for key, inner in tracks.items():
+            inside = f"{at}.parts[{len(out['parts'])}]"
+            if key in ids:
+                if top and thing.get("name"):
+                    album[key] = id
+                places[inside] = key
+                made, plays = track(key, inner, id, facts)
+            elif re.fullmatch(re.escape(id) + r"\.\d+", key):
+                parts += 1
+                if key != f"{id}.{parts}":
+                    bad(key, f"should be {id}.{parts}")
+                made, plays = rec(key, inner, inside, facts, False)
+            else:
+                bad(id, f"there is no song {key}" if key.startswith("S") else f"has {key} in its tracks. A song is S1, and a part of {id} is {id}.1")
                 continue
-            used[s] += 1
-            refs_ = []
-            for c in many(plays):
-                if c not in paths:
-                    bad(id, f"{s} plays {c}, which isn't in works")
-                else:
-                    refs_.append(paths[c])
-                    if c.split(".")[0] != of:
-                        bad(id, f"{s} plays {c}, but {id} is a recording of {of}. Another work is another recording")
-            track = {"song": ids[s], "plays": refs_}
-            if found := by_song[s].get("mb_recording"):
-                track["attrs"] = {"mbid": found}
-            out["tracks"].append(track)
-        places[f"recs[{len(spec['recs'])}]"] = id
-        refs[id] = out["ref"]
-        spec["recs"].append(out)
+            whole += plays
+            if made:
+                out["parts"].append(made)
+        name = thing.get("name") or (title(whole) if top or thing.get("mb") else None)
+        if name:
+            out["name"] = name
+        elif top:
+            bad(id, "needs a name, such as that of the album")
+            return None, whole
+        if top and musicbrainz and thing.get("name") and not thing.get("mb"):
+            bad(id, f"{name} doesn't say which MusicBrainz release it is. Give `mb`: the number from a lookup, or `{NONE}` if there is no entry")
+        if name:
+            identify(id, out, thing, "release", None)
+        return (out if out["parts"] else None), whole
 
-    for id, thing in (doc.get("albums") or {}).items():
-        thing, notes = fields(id, thing, ALBUM)
-        out = {"name": thing.get("name") or id}
-        common(id, out, thing, notes, ("artist", "released"), {"tags": None})
-        if musicbrainz and not thing.get("mb"):
-            bad(id, f"{out['name']} doesn't say which MusicBrainz release it is. Give `mb`: the number from a lookup, or `{NONE}` if there is no entry")
-        identify(id, out, thing, "release", None)
-        listed = many(thing.get("recordings"))
-        for r in listed:
-            if r not in refs:
-                bad(id, f"there is no recording {r}")
-        out["recs"] = [refs[r] for r in listed if r in refs]
-        if out["recs"]:
-            places[f"releases[{len(spec.get('releases', []))}]"] = id
-            spec.setdefault("releases", []).append(out)
+    for id, thing in recs.items():
+        if not re.fullmatch(r"R\d+", id):
+            bad(id, "a recording is R1, R2 and so on")
+            continue
+        made, _ = rec(id, thing, f"recs[{len(spec['recs'])}]", {})
+        if made:
+            spec["recs"].append(made)
+    for (inside, root), said in played.items():
+        if any(when is None for when, _ in said):
+            bad(inside, f"doesn't say when {names[root]} was recorded. Give `recorded`: a date, or `{UNKNOWN}`")
+
     for s, why in (doc.get("skipped") or {}).items():
         used[s] += 1
         if s in ids:
@@ -272,24 +345,22 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
             bad("skipped", f"there is no song {s}")
     for s, n in used.items():
         if n > 1:
-            bad(s, f"\"{titles[s]}\" is used {n} times. A song is one file, so it is in one recording")
+            bad(s, f"\"{titles[s]}\" is used {n} times. A song is one file, so it is one track")
     if (missing := [s for s in ids if not used[s]]) and not partial:
         bad("the file", f"{len(missing)} songs are in no recording: " + ", ".join(f"{s} \"{titles[s]}\"" for s in missing[:12]) + (" ..." if len(missing) > 12 else ""))
     spec["tags"] = list(new.values())
     asked = [(f, q, [(i, c.get("name"), c.get(f)) for i, c in works.items() if isinstance(c, dict)]) for f, q in ASKED.items()]
-    asked.append(("recorded", "when these people played it", [(i, (works.get(r.get("of")) or {}).get("name") if isinstance(works.get(r.get("of")), dict) else "", r.get("recorded")) for i, r in recs.items() if isinstance(r, dict)]))
-    work = lambda r: works.get(r.get("of")) if isinstance(works.get(r.get("of")), dict) else {}
-    operas = [(i, r) for i, r in recs.items() if isinstance(r, dict) and work(r).get("type") == "opera"]
-    asked.append(("soloists", "who sings in it", [(i, work(r).get("name"), r.get("soloists") or UNKNOWN) for i, r in operas]))
-    albums = {r: a for a, thing in (doc.get("albums") or {}).items() if isinstance(thing, dict) for r in many(thing.get("recordings"))}
+    is_a = lambda root: works[root].get("type") if isinstance(works[root], dict) else None
+    known = lambda values: next((v for v in values if v not in (None, UNKNOWN)), UNKNOWN)
+    asked.append(("recorded", "when these people played it", [(at, names[c], known(w for w, _ in said)) for (at, c), said in played.items()]))
+    asked.append(("soloists", "who sings in it", [(at, names[c], known(str(s) if s else None for _, s in said)) for (at, c), said in played.items() if is_a(c) == "opera"]))
     on = {}
-    for i, r in recs.items():
-        for s in (r.get("tracks") or {}) if isinstance(r, dict) and isinstance(r.get("tracks"), dict) else ():
-            if s in by_song:
-                on.setdefault(by_song[s].get("album"), []).append(i in albums)
-    asked.append(("albums", "which release they are", [("the songs' album", name, any(done) or UNKNOWN) for name, done in on.items() if name and len(done) >= 5]))
+    for s in used:
+        if s in by_song:
+            on.setdefault(by_song[s].get("album"), []).append(s in album)
+    asked.append(("name", "which album they are on", [("the songs' album", name, any(done) or UNKNOWN) for name, done in on.items() if name and len(done) >= 5]))
     if musicbrainz:
-        asked.append(("albums' mb", "which MusicBrainz entry they are", [(i, a.get("name"), a.get("mb") or UNKNOWN) for i, a in (doc.get("albums") or {}).items() if isinstance(a, dict)]))
+        asked.append(("recordings' mb", "which MusicBrainz release they are", [(i, r["name"], r.get("mb") or UNKNOWN) for i, r in recs.items() if isinstance(r, dict) and r.get("name")]))
         asked.append(("mb", "which MusicBrainz entry they are", [(i, c.get("name"), c.get("mb") or UNKNOWN) for i, c in works.items() if isinstance(c, dict)]))
     for field, question, rows in asked:
         if open_ := [f"{i} {name}" for i, name, v in rows if v == UNKNOWN]:
@@ -301,9 +372,11 @@ def group(found, places):
     """Say each thing once, with everything it is true of: ("warning", "W1, W4", "has no type")."""
     out = {}
     for severity, at, message in found:
-        head = re.match(r"(?:works|recs|releases)\[\d+\]", at)
-        if head:
-            at = places.get(head[0], head[0]) + at[head.end():].replace(".attrs", "").replace(".parts", " part")
+        if head := re.match(r"(?:works|recs)\[\d+\](?:\.parts\[\d+\])*", at):
+            known = head[0]
+            while known not in places and ".parts" in known:
+                known = known.rpartition(".parts")[0]
+            at = places.get(known, known) + at[len(known):].replace(".attrs", "").replace(".parts", " part")
         same = re.sub(r"^.*? (?=(has no|is classical, but) )", "", message)
         out.setdefault((severity, same), []).append(at)
     return [(s, ", ".join(ats[:15]) + (f" and {len(ats) - 15} more" if len(ats) > 15 else ""), m) for (s, m), ats in out.items()]

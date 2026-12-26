@@ -50,7 +50,7 @@ pub struct WorkDetail {
     pub notes: Option<String>,
     /// Its parts, in order.
     pub parts: Vec<Part>,
-    /// The recordings that have any of it, with the longest first.
+    /// The performances of any of it, with the longest first.
     pub recs: Vec<WorkRec>,
 }
 
@@ -118,7 +118,7 @@ pub async fn get(library: LibraryId, id: WorkId, ctx: &Ctx) -> Result<WorkDetail
         info: works.info(id),
         notes: work.notes.clone(),
         parts: works.parts(id),
-        recs: super::rec::of_work(id, &needed, &txn, ctx).await?,
+        recs: super::rec::of_work(id, &txn, ctx).await?,
     })
 }
 

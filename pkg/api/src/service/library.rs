@@ -225,7 +225,7 @@ pub async fn find_music(app: &App) -> Result<()> {
 
 async fn look_for_music(id: LibraryId, app: &App) -> Result<Option<String>> {
     let txn = app.weird_read_library(id).await?;
-    let paths = repo::track::first_paths(SAMPLE, &txn).await?;
+    let paths = repo::asset::first_paths(SAMPLE, &txn).await?;
     let root = app.args.media_root.clone();
     let looking = tokio::task::spawn_blocking(move || -> std::io::Result<_> {
         if has_most(&root, "", &paths) {

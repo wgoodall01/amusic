@@ -1,19 +1,19 @@
 //! Playing a library's music on speakers and such, which keep the queue. We only make it.
 
-use super::work::Works;
+use super::rec::{RecRef, Recs};
+use super::work::{WorkPath, Works};
 use crate::attr::COMPOSER;
 use crate::context::{Ctx, Permission};
 use crate::db::LibReadTxn;
 use crate::error::{Error, Result};
 use crate::media_file;
-use crate::model::{LibraryId, RecId, ReleaseId, TagId, TrackId, WorkId};
+use crate::model::{LibraryId, RecId, TagId, WorkId};
 use crate::player::{
     Action, ActionKind, Groupable, Live, MonitorInfo, MonitorState, Place, PlayState, PlayerIcon,
     PlayerId, QueueEntry, QueueItem, Seen, Source, Status,
 };
 use crate::repo;
-use crate::repo::track::TrackRow;
-use crate::service::work::{WorkPath, WorkRef};
+use crate::repo::rec::RecRow;
 use chrono::{DateTime, Utc};
 use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
@@ -81,9 +81,13 @@ pub struct PlayerEntry {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct PlayerTrack {
     pub library_id: LibraryId,
-    pub id: TrackId,
+    pub id: RecId,
+    /// The recording it's part of, or if it's part of nothing, its own id.
     pub rec_id: RecId,
+    /// Who performs it, and when, or else the name of the recording.
     pub rec_name: String,
+    /// That recording, and what it's part of, from the top down. Those without a name aren't here.
+    pub path: Vec<RecRef>,
     /// What it plays.
     pub works: Vec<WorkPath>,
 }
@@ -130,13 +134,13 @@ pub struct MediaPlayerInfo {
 pub struct PlayOn {
     pub library_id: LibraryId,
     pub what: Playable,
-    /// Where in that to begin: the id of a track, or of a recording or work for its first
+    /// Where in that to begin: the id of a track, or of any recording or work for its first
     /// track. Only with `now`. The first track without it.
     pub start_at: Option<StartAt>,
     #[serde(default)]
     pub when: When,
-    /// In a random order. If there are several recordings, each stays whole and in order. If there's only
-    /// one, its tracks are shuffled.
+    /// In a random order. If there are performances of several works, each stays whole and in order. If
+    /// there's only one, its tracks are shuffled.
     #[serde(default)]
     pub shuffle: bool,
 }
@@ -145,30 +149,21 @@ pub struct PlayOn {
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Playable {
-    Track {
-        track_id: TrackId,
-    },
-    Rec {
-        rec_id: RecId,
-    },
-    Release {
-        release_id: ReleaseId,
-    },
-    /// A work, or a part of one. The longest recording of it, unless you choose another.
+    /// An album, a part of one, or a track.
+    Rec { rec_id: RecId },
+    /// A work, or a part of one. The longest performance of it, unless you choose another by the
+    /// recording it's in.
     Work {
         work_id: WorkId,
         rec_id: Option<RecId>,
     },
-    /// Every work, in alphabetical order, each in its longest recording.
-    Composer {
-        tag_id: TagId,
-    },
+    /// Every work, in alphabetical order, each in its longest performance.
+    Composer { tag_id: TagId },
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
 #[serde(untagged)]
 pub enum StartAt {
-    Track(TrackId),
     Rec(RecId),
     Work(WorkId),
 }
@@ -359,7 +354,7 @@ async fn status_info(status: Status, group_volume: Option<u8>, ctx: &Ctx) -> Res
 
 /// Says which of these are ours. What we can't find is only something from elsewhere.
 async fn entries(all: Vec<QueueEntry>, ctx: &Ctx) -> Result<Vec<PlayerEntry>> {
-    let mut wanted: HashMap<LibraryId, HashSet<TrackId>> = HashMap::new();
+    let mut wanted: HashMap<LibraryId, HashSet<RecId>> = HashMap::new();
     if ctx.has_permission(&[Permission::Read]).await {
         for (library, track) in all.iter().filter_map(|entry| ids(&entry.url)) {
             wanted.entry(library).or_default().insert(track);
@@ -387,49 +382,36 @@ async fn entries(all: Vec<QueueEntry>, ctx: &Ctx) -> Result<Vec<PlayerEntry>> {
 
 async fn known(
     library: LibraryId,
-    ids: &[TrackId],
+    ids: &[RecId],
     txn: &LibReadTxn,
     ctx: &Ctx,
 ) -> Result<Vec<PlayerTrack>> {
-    let tracks = repo::track::some(ids, txn, ctx).await?;
-    let names = rec_names(&tracks, txn, ctx).await?;
-    let works = works_of(&tracks, txn, ctx).await?;
-    let track = |track: TrackRow| PlayerTrack {
-        library_id: library,
-        id: track.id,
-        rec_id: track.rec_id,
-        rec_name: names.get(&track.rec_id).cloned().unwrap_or_default(),
-        works: track.works.iter().map(|id| works.info_path(*id)).collect(),
+    let recs = Recs::some(ids, txn, ctx).await?;
+    let tracks = ids.iter().filter_map(|id| recs.get(*id));
+    let track = |track: &RecRow| {
+        let rec_id = recs.performance(track.id);
+        PlayerTrack {
+            library_id: library,
+            id: track.id,
+            rec_id,
+            rec_name: recs.performance_name(&[track.id]),
+            path: recs.path(Some(rec_id)),
+            works: track
+                .works
+                .iter()
+                .map(|id| recs.works.info_path(*id))
+                .collect(),
+        }
     };
-    Ok(tracks.into_iter().map(track).collect())
+    Ok(tracks.map(track).collect())
 }
 
-async fn rec_names(
-    tracks: &[TrackRow],
-    txn: &LibReadTxn,
-    ctx: &Ctx,
-) -> Result<HashMap<RecId, String>> {
-    let recs: HashSet<_> = tracks.iter().map(|track| track.rec_id).collect();
-    let recs: Vec<_> = recs.into_iter().collect();
-    let recs = repo::rec::list(Some(&recs), txn, ctx).await?;
-    Ok(recs.into_iter().map(|rec| (rec.id, rec.name)).collect())
-}
-
-async fn works_of(tracks: &[TrackRow], txn: &LibReadTxn, ctx: &Ctx) -> Result<Works> {
-    let works: Vec<_> = tracks
-        .iter()
-        .flat_map(|track| &track.works)
-        .copied()
-        .collect();
-    Works::some(&works, txn, ctx).await
-}
-
-fn path(library: LibraryId, track: TrackId, extension: &str) -> String {
+fn path(library: LibraryId, track: RecId, extension: &str) -> String {
     format!("/api/v1/media/{library}/{track}/original.{extension}")
 }
 
 /// The other way round, from a whole address. Whichever address we have now, it's the same track.
-fn ids(url: &str) -> Option<(LibraryId, TrackId)> {
+fn ids(url: &str) -> Option<(LibraryId, RecId)> {
     let (_, rest) = url.split_once("/api/v1/media/")?;
     let mut parts = rest.split('/');
     Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
@@ -447,68 +429,90 @@ async fn items(play: &PlayOn, ctx: &Ctx) -> Result<(Vec<QueueItem>, usize)> {
     if !has_folder {
         return Err(Error::NoMusicFolder);
     }
-    let mut tracks = tracks(&play.what, &txn, ctx).await?;
-    if play.shuffle {
-        tracks = shuffled(tracks);
-    }
+    let tracks = tracks(&play.what, &txn, ctx).await?;
     if tracks.is_empty() {
         return Err(Error::Invalid("There's no recording of this to play"));
     }
+    let recs = Recs::some(&tracks, &txn, ctx).await?;
+    let tracks = if play.shuffle {
+        shuffled(tracks, &recs)
+    } else {
+        tracks
+    };
     let start_at = match play.start_at {
         None => 0,
-        Some(start) => first(start, &tracks, &txn, ctx)
+        Some(start) => first(start, &tracks, &recs, &txn, ctx)
             .await?
             .ok_or(Error::Invalid("There's no recording of the place to start"))?,
     };
-    let names = rec_names(&tracks, &txn, ctx).await?;
-    let works = works_of(&tracks, &txn, ctx).await?;
-    let item = |track: &TrackRow| {
-        let format = media_file::format(&track.path);
+    let item = |id: &RecId| {
+        let file = recs.file(*id).ok_or(Error::NotFound("file"))?;
+        let format = media_file::format(&file.path);
         let (extension, mime) = format.ok_or(Error::Invalid("There's a file that isn't music"))?;
-        let work = track.works.first().map(|work| works.info_path(*work));
-        let work = work.map(|work| {
-            let WorkPath { id, name, path } = work;
-            path.into_iter().next().unwrap_or(WorkRef { id, name }).name
-        });
+        // A movement says which symphony it's of, and a song which album it's on
+        let work = work(*id, &recs).filter(|work| !work.path.is_empty());
+        let album = match work {
+            Some(mut work) => work.path.swap_remove(0).name,
+            None => recs.path(Some(*id)).swap_remove(0).name,
+        };
         Ok(QueueItem {
-            path: path(library, track.id, extension),
+            path: path(library, *id, extension),
             mime,
-            title: track.title.clone(),
-            artist: names.get(&track.rec_id).cloned().unwrap_or_default(),
-            album: work.unwrap_or_default(),
-            duration_ms: track.duration_ms,
+            title: file.title.clone(),
+            artist: recs.performance_name(&[*id]),
+            album,
+            duration_ms: file.duration_ms,
         })
     };
     let items: Result<_> = tracks.iter().map(item).collect();
     Ok((items?, start_at))
 }
 
-/// Nobody wants the movements of ten symphonies mixed up.
-fn shuffled(tracks: Vec<TrackRow>) -> Vec<TrackRow> {
-    let mut recs: Vec<Vec<TrackRow>> = Vec::new();
-    for track in tracks {
-        match recs.last_mut() {
-            Some(rec) if rec[0].rec_id == track.rec_id => rec.push(track),
-            _ => recs.push(vec![track]),
-        }
-    }
-    match &mut recs[..] {
-        [only] => only.shuffle(&mut rand::rng()),
-        several => several.shuffle(&mut rand::rng()),
-    }
-    recs.into_iter().flatten().collect()
+/// The first thing that a track plays.
+fn work(track: RecId, recs: &Recs) -> Option<WorkPath> {
+    let id = recs.get(track)?.works.first()?;
+    Some(recs.works.info_path(*id))
 }
 
-async fn tracks(what: &Playable, txn: &LibReadTxn, ctx: &Ctx) -> Result<Vec<TrackRow>> {
+/// Nobody wants the movements of ten symphonies mixed up, so each performance stays whole. If there's
+/// only one, its tracks are shuffled.
+fn shuffled(tracks: Vec<RecId>, recs: &Recs) -> Vec<RecId> {
+    struct Performance {
+        rec: RecId,
+        work: Option<WorkId>,
+        tracks: Vec<RecId>,
+    }
+    let mut all: Vec<Performance> = Vec::new();
+    for track in tracks {
+        let rec = recs.performance(track);
+        let work = work(track, recs).map(|work| work.path.first().map_or(work.id, |root| root.id));
+        let found = match work {
+            Some(_) => all.iter_mut().find(|p| p.rec == rec && p.work == work),
+            // Applause stays with what it's for
+            None => all.last_mut().filter(|last| last.rec == rec),
+        };
+        match found {
+            Some(performance) => performance.tracks.push(track),
+            None => all.push(Performance {
+                rec,
+                work,
+                tracks: vec![track],
+            }),
+        }
+    }
+    match &mut all[..] {
+        [only] => only.tracks.shuffle(&mut rand::rng()),
+        several => several.shuffle(&mut rand::rng()),
+    }
+    all.into_iter().flat_map(|p| p.tracks).collect()
+}
+
+/// In order.
+async fn tracks(what: &Playable, txn: &LibReadTxn, ctx: &Ctx) -> Result<Vec<RecId>> {
     match what {
-        Playable::Track { track_id } => repo::track::some(&[*track_id], txn, ctx).await,
-        Playable::Rec { rec_id } => repo::track::of_rec(*rec_id, txn, ctx).await,
-        Playable::Release { release_id } => {
-            let mut all = Vec::new();
-            for rec in repo::release::recs(*release_id, txn, ctx).await? {
-                all.extend(repo::track::of_rec(rec, txn, ctx).await?);
-            }
-            Ok(all)
+        Playable::Rec { rec_id } => {
+            let recs = Recs::whole(&[*rec_id], txn, ctx).await?;
+            Ok(recs.tracks(*rec_id))
         }
         Playable::Work { work_id, rec_id } => of_work(*work_id, *rec_id, txn, ctx).await,
         Playable::Composer { tag_id } => {
@@ -524,40 +528,32 @@ async fn tracks(what: &Playable, txn: &LibReadTxn, ctx: &Ctx) -> Result<Vec<Trac
     }
 }
 
-/// From one recording, in order. The longest, if it isn't said which.
+/// From one performance, in order. The longest, if it isn't said which.
 async fn of_work(
     work: WorkId,
     rec: Option<RecId>,
     txn: &LibReadTxn,
     ctx: &Ctx,
-) -> Result<Vec<TrackRow>> {
-    let with_parts = repo::work::with_parts(work, txn, ctx).await?;
-    let recs = super::rec::of_work(work, &with_parts, txn, ctx).await?;
-    let chosen = match rec {
-        Some(rec) => recs.into_iter().find(|other| other.id == rec),
-        None => recs.into_iter().next(),
-    };
-    let Some(chosen) = chosen else {
-        return Ok(Vec::new());
-    };
-    let playing: HashSet<_> = chosen.tracks.iter().map(|track| track.id).collect();
-    let mut tracks = repo::track::of_rec(chosen.id, txn, ctx).await?;
-    tracks.retain(|track| playing.contains(&track.id));
-    Ok(tracks)
+) -> Result<Vec<RecId>> {
+    let mut recs = super::rec::of_work(work, txn, ctx).await?.into_iter();
+    let chosen = recs.find(|other| rec.is_none_or(|rec| other.id == rec));
+    let tracks = chosen.into_iter().flat_map(|rec| rec.tracks);
+    Ok(tracks.map(|track| track.id).collect())
 }
 
 async fn first(
     start: StartAt,
-    tracks: &[TrackRow],
+    tracks: &[RecId],
+    recs: &Recs,
     txn: &LibReadTxn,
     ctx: &Ctx,
 ) -> Result<Option<usize>> {
     Ok(match start {
-        StartAt::Track(id) => tracks.iter().position(|track| track.id == id),
-        StartAt::Rec(id) => tracks.iter().position(|track| track.rec_id == id),
+        StartAt::Rec(id) => tracks.iter().position(|track| recs.is_in(*track, id)),
         StartAt::Work(id) => {
             let parts = repo::work::with_parts(id, txn, ctx).await?;
-            let plays = |track: &TrackRow| track.works.iter().any(|work| parts.contains(work));
+            let works = |track: RecId| recs.get(track).map_or(&[][..], |rec| &rec.works);
+            let plays = |track: &RecId| works(*track).iter().any(|work| parts.contains(work));
             tracks.iter().position(plays)
         }
     })

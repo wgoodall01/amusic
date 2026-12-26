@@ -204,8 +204,6 @@ pub async fn validate(new: &NewTagging, txn: &LibReadTxn, ctx: &Ctx) -> Result<(
                    SELECT tag_id FROM tagging WHERE node_id = ?1 AND attr IS ?2 UNION {UP})
                  SELECT EXISTS (SELECT 1 FROM work WHERE id = ?1 UNION ALL
                                 SELECT 1 FROM rec WHERE id = ?1 UNION ALL
-                                SELECT 1 FROM track WHERE id = ?1 UNION ALL
-                                SELECT 1 FROM release WHERE id = ?1 UNION ALL
                                 SELECT 1 FROM tag WHERE id = ?1),
                         EXISTS (SELECT 1 FROM tagging WHERE node_id = ?1 AND attr IS ?2),
                         EXISTS (SELECT 1 FROM up WHERE id = ?3) OR

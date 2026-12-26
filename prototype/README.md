@@ -15,8 +15,8 @@ It has two layers:
 - **Queries**: finds music, puts it in a sensible order, and flattens it into a
   list of tracks for a player. The opinions live here.
 
-The [app](../README.md) is just starting, and none of this is in it yet. What exists is this
-document, the schema, and prototype scripts in Python:
+The [app](../README.md) has the same tables, but not these queries yet. This folder has the design, the
+schema, and prototype scripts in Python:
 
 | | |
 |---|---|
@@ -68,25 +68,36 @@ uv run prototype/import_batch.py data/runs/all-merged.yaml --songs data/runs/all
 | | |
 |---|---|
 | **work** | A piece of music, or a part of one. A tree: *Die Walküre* › Act I › Scene 3. One with no parent is a **whole work**, and any other is a **work part**. |
-| **rec** | One performance of a work or a song: these people, this occasion. |
-| **track** | One music file, at a position in a rec. |
-| **track_work** | Which works a track plays, in order. |
-| **release** | Optional. An album, single, EP or compilation: recs in order. |
+| **rec** | Something recorded: an album, a set, a part of one, or a single track. A tree too: *Revolver* › *Taxman*. |
+| **asset** | One media file. |
+| **rec_work** | Which works a track plays, in order. |
+
+A **track** is a rec with an asset. It's always a leaf, and has exactly one file. It can also be at the
+top, if it's a song that belongs to nothing. Several tracks can share an asset.
+
+**The tree of recs follows who played, not what.** The work already knows how the music is divided. An opera is one rec
+with 51 tracks, and has no recs for its acts. Add a level only if there's something to say about it: other performers,
+another date, a second take, or an album within a box. Discs aren't a level.
+
+It doesn't matter whether a rec was ever sold. It's whatever belongs together, and *album* is a tag.
 
 One file normally plays one work. If it plays several, we record which and in
 what order, but not where each begins. If one work runs over several files,
-those tracks all point to it. A whole symphony on one file points to each
-movement, so that a search for one finds it. Applause points to nothing.
+those tracks all point to it. A track only ever points to a work without parts, so a whole symphony
+on one file points to each movement. Applause and commentary point to nothing.
 
-A rec can be on any number of releases. Fourteen editions of *1989* are fourteen
-releases that share most of their recs; the re-recorded *Taylor's Version* has
-new recs of the same works. Many recs are on no release: we don't know where
-they came from, or don't care.
+**A performance of a work is all the tracks with the same parent that play some of it.** It's worked out and not
+stored, and so is its name: "Georg Solti / Chicago Symphony Orchestra, 1970". So two performances of
+one work on one album need a part each.
+
+A song that is on several albums has a track on each. They meet in the work, and in the asset if it's the same file.
+Fourteen editions of *1989* are fourteen recs, whose tracks share most of their assets; the
+re-recorded *Taylor's Version* has tracks with other assets that play the same works.
 
 ## Tags and attributes
 
 Everything else we know is a **tagging**: a node, an optional attribute, and a
-value. A node is a work, rec, track, release or tag.
+value. A node is a work, rec or tag.
 
 | node | attribute | value |
 |---|---|---|
@@ -95,9 +106,9 @@ value. A node is a work, rec, track, release or tag.
 | Symphony No. 5 | composer | *Gustav Mahler* |
 | Symphony No. 5 | composed | 1902 |
 | Trauermarsch | | *C-sharp minor* |
-| Solti / Chicago, 1970 | | *Chicago Symphony Orchestra* |
-| Solti / Chicago, 1970 | conductor | *Georg Solti* |
-| Solti / Chicago, 1970 | recorded | 1970-03 |
+| Mahler: Symphony No. 5 | | *Chicago Symphony Orchestra* |
+| Mahler: Symphony No. 5 | conductor | *Georg Solti* |
+| Mahler: Symphony No. 5 | recorded | 1970-03 |
 | 1989 (Deluxe) | | *album* |
 | 1989 (Deluxe) | artist | *Taylor Swift* |
 | 1989 (Deluxe) | released | 2014-10-27 |
@@ -147,13 +158,14 @@ go on the rec without one.
 | catalog_no | work | text: `RV 269`, `K. 387` |
 | conductor, soloist | rec | person or group |
 | recorded | rec | date |
-| artist | release | person or group |
-| released | release | date |
+| artist | rec | person or group: whose names are on the cover |
+| released | rec | date |
 | born | tag | date |
-| mbid | work, track, release, tag | text: its id in [MusicBrainz](#musicbrainz) |
+| mbid | work, rec, tag | text: its id in [MusicBrainz](#musicbrainz) |
 
 Each declares which nodes it applies to, whether its value is a tag, text, a number or a
-date, which kinds of tag it takes, and whether a node can have more than one.
+date, which kinds of tag it takes, whether a node can have more than one, and whether it is
+[inheritable](#what-is-inherited).
 
 **A date** is `1970`, `1970-03` or `1970-03-26`: leave off what you don't know. As text these
 sort in order, and a vaguer date comes before the days within it.
@@ -161,13 +173,33 @@ sort in order, and a vaguer date comes before the days within it.
 **A tagging can have a `note`**, for people to read: why a date was changed, or why
 something needs review. It is too fine a thing to guess at: an agent writes one only from a source. Queries ignore it. Nearly all are empty.
 
+### What is inherited
+
+Say a thing on the highest work or rec where it's true of all that's below, and don't repeat it further down.
+The composer is on the symphony, and holds for its movements. The orchestra is on the album, and holds
+for its tracks. Not everything does: a movement of a symphony isn't a symphony, and a track on a compilation
+isn't a compilation. So every tag and every attribute is `inheritable`, or not:
+
+| | inheritable: about the music inside | not: about this thing itself |
+|---|---|---|
+| attributes | composer, librettist, arranger, conductor, soloist, recorded, composed, released | artist, nickname, opus_no, catalog_no, mbid |
+| tags | people, groups, genres, periods, instruments, live, christmas | types, keys, major, minor, album, single, EP, compilation, needs review |
+
+- For a tag in an attribute, or a value, only the attribute's flag counts. If it isn't inheritable, what's inside gets
+  nothing, not even the plain tag.
+- For a tag without an attribute, the tag's flag counts.
+- Of an attribute with a single value, such as `recorded`, the closest one counts. All others add up.
+- **What is inherited is never stored**, so each part of the app can choose what to do with it. The page of a
+  tag lists only what has it directly.
+- A work's tags don't go to the recs that play it, nor the other way.
+
 ## Ids
 
 `wrk_0VefX9kArbg1hm1w`: 20 characters, a type and then base62.
 
 | part | size | |
 |---|---|---|
-| type | 3 letters and `_` | `wrk` `rec` `trk` `rel` `tag` `atr` `ply` |
+| type | 3 letters and `_` | `wrk` `rec` `ast` `tag` `atr` `ply` |
 | time | 8 characters | Unix milliseconds, zero-padded. Lasts for 6,900 years. |
 | random | 8 characters | 47.6 bits, from a secure source |
 
@@ -176,7 +208,7 @@ millisecond. They are case-sensitive: don't use them as file names on a Mac.
 
 ## Files
 
-A track's `path` is relative to the **media root**, a folder set in the configuration.
+An asset's `path` is relative to the **media root**, a folder set in the configuration.
 With a root of `/Volumes/Music/AJGiTunes/`, a path is `iTunes Music/Music/Solti/...`.
 Moving the library means changing the root, not the database.
 
@@ -202,13 +234,13 @@ file name at a time, since a path on disk can mix them. Never rename the user's 
 
 If only `blake3` has changed, somebody edited the tags. If both have, the audio is
 damaged or replaced. If the paths stop making sense, or the user rearranges things, hash
-what is there and match on `audio_blake3`. Two tracks can share a hash, if the library
+what is there and match on `audio_blake3`. Two assets can share a hash, if the library
 holds two copies. Converting a file to another format changes both.
 
 **`mtime`** says which files to look at again. If it hasn't changed, assume the file hasn't.
 If it has, hash the file to find out what did.
 
-**`track_probe`** holds everything `ffprobe` reports, as JSONB: codec, sample rate, length and
+**`asset_probe`** holds everything `ffprobe` reports, as JSONB: codec, sample rate, length and
 so on, for playback, and every tag in the file. Run it with `-export_all 1`, or it leaves out
 the MP4 tags it has no name for. It is kept whole, personal details and all, since a library
 is private to whoever owns the files.
@@ -225,30 +257,31 @@ Copy-protected files can be hashed and probed, but not fingerprinted or played.
 
 ## Conventions
 
-- A disc with two symphonies is two recs. An album of twelve songs is twelve recs,
-  and a release that puts them in order.
-- Make a release only for something that was really released, not for a home-made
-  grouping like *Beethoven, Symphonies*. Tie editions together with `edition of`.
-- A release lists whole recs. One movement on a highlights disc is its own rec,
-  tagged *excerpt*.
+- An album of twelve songs is one rec with twelve tracks. If a disc has two symphonies by two
+  orchestras, each is a part of it. If one orchestra plays both, neither needs a part.
+- If performers alternate, tag the tracks. A part is for tracks that are next to each other.
+- A rec at the top has a name. Below, only what has a name of its own does, such as an album in a box. A track is
+  called after what it plays.
+- A disc of highlights is tagged *excerpt*.
+- Commentary is a track that plays nothing, tagged *commentary*. A lecture on an opera doesn't play the opera.
+- `artist` is about the cover and isn't inherited, so say who plays as well.
 - A work's `composer`, `composed` and period go on the whole work. If it took years, use the
   one it was finished in.
 - An arrangement is a work of its own, with an `arranger`. The organ and orchestral
   *L'Ascension* are two works.
 - The period is the work's, not the composer's: a composer can outlive one.
 - Two people with one name need telling apart: *John Williams (guitarist)*.
-- Two copies of the same performance: import the better file, as one rec on both
-  releases.
+- Two copies of the same track: import the better file, and let both tracks use it.
 - Anything guessed gets tagged *needs review*, with the reason in the `note`.
 
 # Importing
 
 An agent reads what a set of files say about themselves, and writes a **batch**: the works,
-recs, releases and new tags it found. A person reviews the whole batch before any of it goes
+recordings and new tags it found. A person reviews the whole batch before any of it goes
 into the library. [`importing.md`](importing.md) is all the agent is told.
 
 It writes YAML by hand, in the shape of the library: works `W1`, `W2` with their parts,
-and recordings `R1`, `R2` *of* them, whose tracks say which part each song plays. It gets the
+and recordings `R1`, `R2` with their parts and tracks, which say what each song plays. It gets the
 songs a page at a time. Every work has to say who wrote the music and the words and when
 it was finished, where `unknown` is an answer and silence is not.
 [`batch_yaml.py`](batch_yaml.py) turns that into the JSON that [`batch.schema.json`](batch.schema.json)
@@ -257,16 +290,17 @@ defines, and works out what follows from the rest, such as which tags are new.
 [`import_batch.py`](import_batch.py) checks a batch and lists what is wrong with it, as errors
 and warnings, and what is still `unknown`. It tries the whole import on a copy of the library, so the schema's own rules
 count too. A batch with an error can't be imported. Warnings are for judgement: a new tag spelled
-almost like another, a movement nothing plays, a recording made before the work was written. It
+almost like another, a movement nothing plays, a recording made before the work was written, two
+performances that would be taken for one. It
 is a dry run unless told otherwise.
 
 A big library is cut into batches of up to 60 songs, never through an album, and
 [`describe.py`](describe.py) has many agents write them at once. They can't see each other's
 work, so [`merge_batches.py`](merge_batches.py) puts it together afterwards. Two works are one if
 they have the same MusicBrainz entry, or the same name, composer and arranger; two names are one person
-if MusicBrainz says so; a recording split over two pages is made whole. It joins only what is certain.
+if MusicBrainz says so; two recordings are one album if they have the same MusicBrainz release. It joins only what is certain.
 What it can't tell, it prints, for a person or another agent to settle in `same.yaml`. The 919
-songs of the subset took 16 agents two minutes, and became 243 works and 278 recs.
+songs of the subset took 16 agents two minutes, and became 243 works and 163 recordings.
 
 Facts about the files come from the files: [`import_media.py`](import_media.py) reads each one that is
 new or has changed.
@@ -286,8 +320,8 @@ is public domain (CC0). We use it in two ways, and copy none of it into the libr
 | ours | theirs |
 |---|---|
 | work | work |
-| track | recording. Theirs is one track, so a **rec** of four movements has no id of its own |
-| release | release, which is one edition of an album |
+| rec: a track | recording. Theirs is one track, so a performance of four movements has no id |
+| rec: an album | release, which is one edition of an album |
 | person or group tag | artist |
 
 An id gets there in one of three ways:
@@ -304,7 +338,7 @@ of these, so ours can be brought up to date.
 # Queries
 
 A query is JSON, built by the UI. A playlist is a stored query, so it changes as
-the library does. It finds works, recs, releases and tracks alike, without being
+the library does. It finds works, albums and tracks alike, without being
 told which to look for, then turns them into a list of tracks.
 
 For this, the library is one graph. It isn't stored as one: the tables above
@@ -312,8 +346,7 @@ already hold it.
 
 | | contains |
 |---|---|
-| **release** | recs |
-| **rec** | tracks |
+| **rec** | recs |
 | **work** | works, and the tracks that play it |
 
 ## Format
@@ -329,9 +362,9 @@ type Where =
   | { _op: "AND"; terms: Where[] }
   | { _op: "OR"; terms: Where[] }
   | { _op: "NOT"; term: Where }
-  | { _op: "IN"; term: Test };                 // this node, or something that contains it, passes
+  | { _op: "IN"; term: Test };                 // a track, or something that contains it, passes
 
-type Test =                                    // about one node, and only what is said of it directly
+type Test =                                    // about one node: what is said of it, and what it inherits
   | { _op: "AND"; terms: Test[] }
   | { _op: "OR"; terms: Test[] }
   | { _op: "NOT"; term: Test }
@@ -342,7 +375,7 @@ type Test =                                    // about one node, and only what 
 
 type TagId = `tag_${string}`;
 type AttrId = `atr_${string}`;
-type NodeId = `${"wrk" | "rec" | "trk" | "rel"}_${string}`;
+type NodeId = `${"wrk" | "rec"}_${string}`;
 ```
 
 Mahler, either in a minor key or a symphony, recorded after 1960, and not on any
@@ -366,13 +399,14 @@ const query: Query = {
 };
 ```
 
-**One `IN` is about one container.** Above, a single release has to be both *live* and
-an *album*. Two `IN`s can be satisfied by two: the work is by Mahler, and the
-movement is in a minor key.
+**One `IN` is about one container.** Above, a single rec has to be both *live* and
+an *album*. It sees what the container inherits from above it in its own tree, so the conductor can be said of the album
+and the date of a part. Two `IN`s can be satisfied by two: the work is a symphony, and the
+movement is in a minor key. "Solti" and "symphony" are always two, since one is said of a rec and the other of a work.
 
-**Mind where `NOT` goes.** `IN(Swift) AND NOT IN(compilation)` drops every song that is
-also on a compilation, and leaves holes in *1989*. `IN(Swift AND NOT compilation)`
-finds the albums that aren't compilations, whole.
+**Mind where `NOT` goes.** To leave out what's on a compilation, write `IN(Swift) AND NOT IN(compilation)`. `IN(Swift
+AND NOT compilation)` only asks for something by Swift that isn't itself a compilation, and a track on one
+is just that.
 
 **Dates** cover the whole period named. `= "1970"` includes March 1970, and
 `> "1960"` starts in 1961.
@@ -383,25 +417,23 @@ everything live in.
 
 ## From query to playlist
 
-1. **Search** tests every node.
-2. **Trim** keeps the biggest nodes that match along with everything inside them. All of
-   Mahler gives his works. Without the live recordings, a work that has one gives way
-   to its other tracks.
-3. **Flatten** plays each release found, in its own order. Everything else found comes
-   down to tracks, grouped by rec, in the order below. A track is played twice only if
-   it is on two releases that were both found.
+1. **Search** tests every track, with all that holds for it, and the works above it.
+2. **Trim** keeps the biggest works that match along with everything inside them, and then the biggest recs of which
+   every track matches. All of Mahler gives his works. Without the live recordings, a work that has one gives way
+   to its other tracks. An album from 1966 with one track from 1965 gives way to the others too.
+3. **Flatten** plays each album found, from top to bottom. Everything else found comes
+   down to tracks, in the order below. A track is played once.
 
-`sort` lists attributes, and things without a value go last. Releases and recs are
+`sort` lists attributes, and things without a value go last. Albums and other tracks are
 sorted together, in one list:
 
 | | default sort | then always |
 |---|---|---|
-| **a release** | artist, released | release, position on it, position in the rec |
-| **any other track** | composer, composed | work, rec, position in the rec |
+| **an album** | artist, released, or else as below | name, then position in it |
+| **any other track** | composer, composed | work, the rec it is in, position in that |
 
-For a track, the value comes from the track, or else its rec, or else the work:
-the first one the rec plays. So a rec stays together and its movements in order,
-unless its tracks have values of their own.
+For a track, the value is the closest one: from the track up to the album, and then from the work it
+plays up. So a performance stays together and its movements in order, unless its tracks have values of their own.
 
 **Handmade playlists** are a tag, or a number attribute that holds the order: give
 each thing its number under `road trip`, then find `IN` `HAS` *road trip* and sort by it.

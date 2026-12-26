@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CompletePasswordResetData, CompletePasswordResetErrors, CompletePasswordResetResponses, ControlPlayerData, ControlPlayerErrors, ControlPlayerResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateAttrData, CreateAttrErrors, CreateAttrResponses, CreateLibraryData, CreateLibraryErrors, CreateLibraryResponses, CreatePasswordResetData, CreatePasswordResetErrors, CreatePasswordResetResponses, CreateSessionData, CreateSessionErrors, CreateSessionResponses, CreateUserData, CreateUserErrors, CreateUserResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteAttrData, DeleteAttrErrors, DeleteAttrResponses, DeleteLibraryData, DeleteLibraryErrors, DeleteLibraryResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, EndMySessionData, EndMySessionErrors, EndMySessionResponses, EndMySessionsData, EndMySessionsErrors, EndMySessionsResponses, EndUserSessionData, EndUserSessionErrors, EndUserSessionResponses, EndUserSessionsData, EndUserSessionsErrors, EndUserSessionsResponses, FirstTimeSetupData, FirstTimeSetupErrors, FirstTimeSetupResponses, ForkLibraryData, ForkLibraryErrors, ForkLibraryResponses, GetApiKeyData, GetApiKeyErrors, GetApiKeyResponses, GetAttrData, GetAttrErrors, GetAttrResponses, GetAuthMetadataData, GetAuthMetadataErrors, GetAuthMetadataResponses, GetFfmpegData, GetFfmpegErrors, GetFfmpegResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetLibraryConfigData, GetLibraryConfigErrors, GetLibraryConfigResponses, GetLibraryData, GetLibraryErrors, GetLibraryResponses, GetMeData, GetMediaData, GetMediaErrors, GetMediaResponses, GetMeErrors, GetMeResponses, GetPasswordResetData, GetPasswordResetErrors, GetPasswordResetResponses, GetPlayerQueueData, GetPlayerQueueErrors, GetPlayerQueueResponses, GetRecData, GetRecErrors, GetRecResponses, GetReleaseData, GetReleaseErrors, GetReleaseResponses, GetServerData, GetServerErrors, GetServerResponses, GetTagData, GetTagErrors, GetTagResponses, GetUserData, GetUserErrors, GetUserResponses, GetVersionData, GetVersionResponses, GetWorkData, GetWorkErrors, GetWorkResponses, ListConfigData, ListConfigErrors, ListConfigResponses, ListMediaPlayersData, ListMediaPlayersErrors, ListMediaPlayersResponses, ListMySessionsData, ListMySessionsErrors, ListMySessionsResponses, ListPlayersData, ListPlayersErrors, ListPlayersResponses, ListTracksToPlayData, ListTracksToPlayErrors, ListTracksToPlayResponses, ListUserSessionsData, ListUserSessionsErrors, ListUserSessionsResponses, PlayData, PlayErrors, PlayResponses, RefreshLibrariesData, RefreshLibrariesErrors, RefreshLibrariesResponses, RemoveUserPasswordData, RemoveUserPasswordErrors, RemoveUserPasswordResponses, ReplaceLibraryData, ReplaceLibraryErrors, ReplaceLibraryResponses, ResetConfigData, ResetConfigErrors, ResetConfigResponses, RestartMediaPlayersData, RestartMediaPlayersErrors, RestartMediaPlayersResponses, SearchApiKeysData, SearchApiKeysErrors, SearchApiKeysResponses, SearchLibrariesData, SearchLibrariesErrors, SearchLibrariesResponses, SearchRecsData, SearchRecsErrors, SearchRecsResponses, SearchReleasesData, SearchReleasesErrors, SearchReleasesResponses, SearchTagsData, SearchTagsErrors, SearchTagsResponses, SearchUsersData, SearchUsersErrors, SearchUsersResponses, SearchWorksData, SearchWorksErrors, SearchWorksResponses, SetConfigData, SetConfigErrors, SetConfigResponses, SetMyPasswordData, SetMyPasswordErrors, SetMyPasswordResponses, SetUserPasswordData, SetUserPasswordErrors, SetUserPasswordResponses, UpdateApiKeyData, UpdateApiKeyErrors, UpdateApiKeyResponses, UpdateAttrData, UpdateAttrErrors, UpdateAttrResponses, UpdateLibraryData, UpdateLibraryErrors, UpdateLibraryResponses, UpdateMeData, UpdateMeErrors, UpdateMeResponses, UpdatePlayerData, UpdatePlayerErrors, UpdatePlayerResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses, WatchPlayersData, WatchPlayersErrors, WatchPlayersResponse, WatchPlayersResponses } from './types.gen';
+import type { CompletePasswordResetData, CompletePasswordResetErrors, CompletePasswordResetResponses, ControlPlayerData, ControlPlayerErrors, ControlPlayerResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateAttrData, CreateAttrErrors, CreateAttrResponses, CreateLibraryData, CreateLibraryErrors, CreateLibraryResponses, CreatePasswordResetData, CreatePasswordResetErrors, CreatePasswordResetResponses, CreateSessionData, CreateSessionErrors, CreateSessionResponses, CreateUserData, CreateUserErrors, CreateUserResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteAttrData, DeleteAttrErrors, DeleteAttrResponses, DeleteLibraryData, DeleteLibraryErrors, DeleteLibraryResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, EndMySessionData, EndMySessionErrors, EndMySessionResponses, EndMySessionsData, EndMySessionsErrors, EndMySessionsResponses, EndUserSessionData, EndUserSessionErrors, EndUserSessionResponses, EndUserSessionsData, EndUserSessionsErrors, EndUserSessionsResponses, FirstTimeSetupData, FirstTimeSetupErrors, FirstTimeSetupResponses, ForkLibraryData, ForkLibraryErrors, ForkLibraryResponses, GetApiKeyData, GetApiKeyErrors, GetApiKeyResponses, GetAttrData, GetAttrErrors, GetAttrResponses, GetAuthMetadataData, GetAuthMetadataErrors, GetAuthMetadataResponses, GetFfmpegData, GetFfmpegErrors, GetFfmpegResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetLibraryConfigData, GetLibraryConfigErrors, GetLibraryConfigResponses, GetLibraryData, GetLibraryErrors, GetLibraryResponses, GetMeData, GetMediaData, GetMediaErrors, GetMediaResponses, GetMeErrors, GetMeResponses, GetPasswordResetData, GetPasswordResetErrors, GetPasswordResetResponses, GetPlayerQueueData, GetPlayerQueueErrors, GetPlayerQueueResponses, GetRecData, GetRecErrors, GetRecResponses, GetServerData, GetServerErrors, GetServerResponses, GetTagData, GetTagErrors, GetTagResponses, GetUserData, GetUserErrors, GetUserResponses, GetVersionData, GetVersionResponses, GetWorkData, GetWorkErrors, GetWorkResponses, ListConfigData, ListConfigErrors, ListConfigResponses, ListMediaPlayersData, ListMediaPlayersErrors, ListMediaPlayersResponses, ListMySessionsData, ListMySessionsErrors, ListMySessionsResponses, ListPlayersData, ListPlayersErrors, ListPlayersResponses, ListTracksToPlayData, ListTracksToPlayErrors, ListTracksToPlayResponses, ListUserSessionsData, ListUserSessionsErrors, ListUserSessionsResponses, PlayData, PlayErrors, PlayResponses, RefreshLibrariesData, RefreshLibrariesErrors, RefreshLibrariesResponses, RemoveUserPasswordData, RemoveUserPasswordErrors, RemoveUserPasswordResponses, ReplaceLibraryData, ReplaceLibraryErrors, ReplaceLibraryResponses, ResetConfigData, ResetConfigErrors, ResetConfigResponses, RestartMediaPlayersData, RestartMediaPlayersErrors, RestartMediaPlayersResponses, SearchApiKeysData, SearchApiKeysErrors, SearchApiKeysResponses, SearchLibrariesData, SearchLibrariesErrors, SearchLibrariesResponses, SearchRecsData, SearchRecsErrors, SearchRecsResponses, SearchTagsData, SearchTagsErrors, SearchTagsResponses, SearchUsersData, SearchUsersErrors, SearchUsersResponses, SearchWorksData, SearchWorksErrors, SearchWorksResponses, SetConfigData, SetConfigErrors, SetConfigResponses, SetMyPasswordData, SetMyPasswordErrors, SetMyPasswordResponses, SetUserPasswordData, SetUserPasswordErrors, SetUserPasswordResponses, UpdateApiKeyData, UpdateApiKeyErrors, UpdateApiKeyResponses, UpdateAttrData, UpdateAttrErrors, UpdateAttrResponses, UpdateLibraryData, UpdateLibraryErrors, UpdateLibraryResponses, UpdateMeData, UpdateMeErrors, UpdateMeResponses, UpdatePlayerData, UpdatePlayerErrors, UpdatePlayerResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses, WatchPlayersData, WatchPlayersErrors, WatchPlayersResponse, WatchPlayersResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -459,7 +459,8 @@ export const getLibraryConfig = <ThrowOnError extends boolean = false>(options: 
 });
 
 /**
- * Finds recordings in a library, in alphabetical order by what they play, and then by date
+ * Finds recordings in a library, such as albums, in alphabetical order. Parts and tracks have to match by
+ * their own name or tags
  */
 export const searchRecs = <ThrowOnError extends boolean = false>(options: Options<SearchRecsData, ThrowOnError>): RequestResult<SearchRecsResponses, SearchRecsErrors, ThrowOnError> => (options.client ?? client).get<SearchRecsResponses, SearchRecsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -468,29 +469,11 @@ export const searchRecs = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
- * Gets a recording
+ * Gets a recording, with all its parts and tracks
  */
 export const getRec = <ThrowOnError extends boolean = false>(options: Options<GetRecData, ThrowOnError>): RequestResult<GetRecResponses, GetRecErrors, ThrowOnError> => (options.client ?? client).get<GetRecResponses, GetRecErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/library/{library_id}/rec/{rec_id}',
-    ...options
-});
-
-/**
- * Finds releases in a library, in alphabetical order
- */
-export const searchReleases = <ThrowOnError extends boolean = false>(options: Options<SearchReleasesData, ThrowOnError>): RequestResult<SearchReleasesResponses, SearchReleasesErrors, ThrowOnError> => (options.client ?? client).get<SearchReleasesResponses, SearchReleasesErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/library/{library_id}/release/search',
-    ...options
-});
-
-/**
- * Gets a release
- */
-export const getRelease = <ThrowOnError extends boolean = false>(options: Options<GetReleaseData, ThrowOnError>): RequestResult<GetReleaseResponses, GetReleaseErrors, ThrowOnError> => (options.client ?? client).get<GetReleaseResponses, GetReleaseErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/library/{library_id}/release/{release_id}',
     ...options
 });
 
@@ -595,7 +578,7 @@ export const endMySession = <ThrowOnError extends boolean = false>(options: Opti
 /**
  * Gets a track's file
  *
- * Players can't log in, so this is for anyone who knows the ids. It takes range requests. The name is
+ * A track is a recording with a file. Players can't log in, so this is for anyone who knows the ids. It takes range requests. The name is
  * one of:
  *
  * - `original`, for the file as it is. It can end in any extension, for players that go by that.

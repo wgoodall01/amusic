@@ -51,7 +51,7 @@ test("a work leads to its parts and recordings", async ({ page }) => {
   // Another recording has other tracks
   const recs = page.getByRole("radiogroup", { name: "Recordings" });
   await expect(recs.getByRole("radio")).toHaveCount(2);
-  await expect(recs).toContainText("Solti, 19651:02:03 · 2 tracks");
+  await expect(recs).toContainText("Solti, 1965Der Ring1:02:03 · 2 tracks");
   await expect(recs.getByRole("radio", { name: "Solti" })).toBeChecked();
   await recs.getByText("Böhm, 1967").click();
   await expect(recs).toContainText("4:02 · 1 track");
@@ -67,7 +67,7 @@ test("a work leads to its parts and recordings", async ({ page }) => {
   await recs.getByRole("button", { name: "More about Solti, 1965" }).click();
   await page.getByRole("menuitem", { name: "Open" }).click();
   await expect(page).toHaveURL(`${L}/rec_solti`);
-  await expect(page.getByRole("heading", { name: "Solti, 1965" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Die Walküre" })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("Der Ring");
   await expect(page.getByRole("list", { name: "Tracks" }).getByRole("listitem")).toHaveText([
     /1Wes HerdAkt I › Szene 14:02/,
@@ -91,25 +91,46 @@ test("a work leads to its parts and recordings", async ({ page }) => {
   await expect(recs.getByRole("radio", { name: "Solti" })).toBeChecked();
 });
 
-test("releases are listed, and lead to what is on them", async ({ page }) => {
+test("recordings are listed, and lead to what is in them", async ({ page }) => {
   await withMusic(page);
   await page.goto(L);
-  await page.getByRole("link", { name: "Releases" }).click();
-  await expect(links(page, "Releases")).toHaveText([/Der RingRichard Wagner · Out in 1967/]);
+  await page.getByRole("link", { name: "Recordings" }).click();
+  await expect(links(page, "Recordings")).toHaveText([/Der RingRichard Wagner · Out in 1967/]);
   await page.getByRole("searchbox").fill("tosca");
   await expect(page.getByText("Nothing found.")).toBeVisible();
+  // Something in it can be found too, and says where it is
+  await page.getByRole("searchbox").fill("die walk");
+  await expect(links(page, "Recordings")).toHaveText([/Die WalküreSolti, 1965 · Der Ring1:02:03/]);
   await page.getByRole("searchbox").fill("ring");
+  await expect(links(page, "Recordings")).toHaveText([/^Der Ring/]);
 
-  await links(page, "Releases").click();
-  await expect(page).toHaveURL(`${L}/rel_ring`);
-  await expect(links(page, "Recordings")).toHaveText([/1Die WalküreSolti, 19651:02:03/]);
   await links(page, "Recordings").click();
-  await page.getByRole("main").getByRole("link", { name: "Der Ring" }).click();
-  await expect(page).toHaveURL(`${L}/rel_ring`);
+  await expect(page).toHaveURL(`${L}/rec_ring`);
+  // The numbers go on through its parts. A track says who plays, if it's somebody else
+  const inside = page.getByRole("list", { name: "Tracks" });
+  await expect(inside.getByRole("heading")).toHaveText(["Die WalküreSolti, 1965"]);
+  await expect(inside.getByTestId("track")).toHaveText([
+    /1Wes HerdAkt I › Szene 14:02/,
+    /2KühlendeAkt I › Szene 14:02/,
+    /3Applause4:02/,
+    /4VorspielParsifal · Knappertsbusch, 19514:02/,
+  ]);
+  await inside.getByRole("button", { name: "More about Die Walküre" }).click();
+  await page.getByRole("menuitem", { name: "Open" }).click();
+  await expect(page).toHaveURL(`${L}/rec_solti`);
+  await expect(page.getByRole("main")).toContainText("1967"); // From what it's in
+  await page.getByLabel("breadcrumb").getByRole("link", { name: "Der Ring" }).click();
+  await expect(page).toHaveURL(`${L}/rec_ring`);
 
   await page.getByRole("main").getByRole("link", { name: "Richard Wagner" }).click();
-  await expect(page.getByRole("heading", { name: "Releases as artist" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recordings as artist" })).toBeVisible();
   await expect(page.getByRole("main").getByRole("link", { name: "Der Ring" })).toBeVisible();
+
+  // A track has a page too
+  await page.goto(`${L}/rec_4`);
+  await expect(page.getByTestId("track")).toHaveText([/1Vorspiel/]);
+  await page.getByLabel("breadcrumb").getByRole("link", { name: "Parsifal" }).click();
+  await expect(page).toHaveURL(`${L}/wrk_last`);
 });
 
 test("composers and tags lead to what has them", async ({ page }) => {
@@ -143,17 +164,17 @@ test("a phone has a bar along the bottom", async ({ page }) => {
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("button", { name: "Account" })).toBeVisible();
 
-  for (const path of ["/tag", "/wrk_work", "/rec_solti", "/rel_ring", "/tag_wagner"]) {
+  for (const path of ["/tag", "/wrk_work", "/rec_solti", "/rec_ring", "/tag_wagner"]) {
     await page.goto(L + path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     // Nothing is wider than the screen, and the bar is at its bottom, however far down the page is
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
     const bar = (await nav.boundingBox())!;
     expect(bar.y + bar.height).toBe(667);
-    const link = (await nav.getByRole("link", { name: "Releases" }).boundingBox())!;
+    const link = (await nav.getByRole("link", { name: "Recordings" }).boundingBox())!;
     expect(link.y + link.height).toBeLessThanOrEqual(667 - 34);
   }
-  await expect(nav.getByRole("link")).toHaveText(["Composers", "Works", "Releases", "Tags"]);
+  await expect(nav.getByRole("link")).toHaveText(["Composers", "Works", "Recordings", "Tags"]);
   await nav.getByRole("button", { name: "More" }).click();
   await expect(page.getByRole("menuitem")).toHaveText([
     "Libraries",
@@ -164,7 +185,7 @@ test("a phone has a bar along the bottom", async ({ page }) => {
   ]);
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await expect(page).toHaveURL("/settings/user");
-  await expect(nav.getByRole("link")).toHaveText(["Composers", "Works", "Releases", "Tags"]);
+  await expect(nav.getByRole("link")).toHaveText(["Composers", "Works", "Recordings", "Tags"]);
 });
 
 test("a page says what kind of thing it's about", async ({ page }) => {
@@ -173,7 +194,8 @@ test("a page says what kind of thing it's about", async ({ page }) => {
     wrk_work: "Work",
     wrk_scene: "Work part",
     rec_solti: "Recording",
-    rel_ring: "Release",
+    rec_ring: "Recording",
+    rec_4: "Track",
     tag_wagner: "Person",
     tag_live: "Tag",
   };

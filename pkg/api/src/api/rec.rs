@@ -1,6 +1,6 @@
 use super::error::{ApiResult, ErrorResponse, InLibrary, Params, PathId};
 use crate::context::Ctx;
-use crate::model::{LibraryId, RecId, TagId, WorkId};
+use crate::model::{LibraryId, RecId, TagId};
 use crate::page::{PageRef, Paged};
 use crate::service::rec::{self, RecDetail, RecFilter, RecInfo};
 use axum::Json;
@@ -17,11 +17,10 @@ pub struct SearchRecs {
     pub tag_id: Option<TagId>,
     /// With `tag_id`: only where the tag has this attribute, by its slug. Empty for tags without one.
     pub attr: Option<String>,
-    /// Only what plays this, some of it, or something that it's part of.
-    pub work_id: Option<WorkId>,
 }
 
-/// Finds recordings in a library, in alphabetical order by what they play, and then by date
+/// Finds recordings in a library, such as albums, in alphabetical order. Parts and tracks have to match by
+/// their own name or tags
 #[utoipa::path(
     get,
     path = "/library/{library_id}/rec/search",
@@ -40,12 +39,11 @@ pub async fn search(
         q: search.q,
         tag_id: search.tag_id,
         attr: search.attr,
-        work_id: search.work_id,
     };
     Ok(Json(rec::search(library, filter, page, &ctx).await?))
 }
 
-/// Gets a recording
+/// Gets a recording, with all its parts and tracks
 #[utoipa::path(
     get,
     path = "/library/{library_id}/rec/{rec_id}",

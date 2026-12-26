@@ -84,6 +84,7 @@ pub struct UpdateAttr {
     pub tag_kinds: Option<Option<Vec<String>>>,
     pub single: Option<bool>,
     pub searchable: Option<bool>,
+    pub inheritable: Option<bool>,
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<String>)]
     pub display_format: Option<Option<String>>,
@@ -110,6 +111,7 @@ pub async fn update(
         tag_kinds: input.tag_kinds.unwrap_or(old.tag_kinds),
         single: input.single.unwrap_or(old.single),
         searchable: input.searchable.unwrap_or(old.searchable),
+        inheritable: input.inheritable.unwrap_or(old.inheritable),
         display_format: input.display_format.unwrap_or(old.display_format),
         url_format: input.url_format.unwrap_or(old.url_format),
         list_format: input.list_format.unwrap_or(old.list_format),

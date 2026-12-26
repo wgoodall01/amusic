@@ -264,7 +264,7 @@ function Current({ entry, tv }: { entry: PlayerEntry; tv: boolean }) {
           })}
           <p>
             <Link {...pageOf(track.library_id, track.rec_id)} className={linkClass}>
-              {track.rec_name}
+              {[track.rec_name, album(track)].filter(Boolean).join(" · ")}
             </Link>
           </p>
         </div>
@@ -505,12 +505,19 @@ function Member(props: { player: PlayerInfo; on: PlayerInfo; others: string[] })
   );
 }
 
+/** What it's on, unless that's already said. */
+const album = ({ rec_name, path, works }: PlayerTrack) => {
+  const name = path.at(-1)?.name;
+  const said = [rec_name, ...works.map((work) => (work.path[0] ?? work).name)];
+  return name && !said.includes(name) ? name : undefined;
+};
+
 type Named = { id: string; name: string };
 
 /** Leads to the pages about a track from a library. */
 function GoTo({ track }: { track: PlayerTrack }) {
-  const { library_id, rec_id, works } = track;
-  const rec = useQuery(queryGetRec({ path: { library_id, rec_id } })).data;
+  const { library_id, id, rec_id, works } = track;
+  const rec = useQuery(queryGetRec({ path: { library_id, rec_id: id } })).data;
   const played = useQueries({
     queries: works.map(({ id }) => queryGetWork({ path: { library_id, work_id: id } })),
   });
@@ -518,7 +525,7 @@ function GoTo({ track }: { track: PlayerTrack }) {
     .flatMap(({ data }) => (data ? [...data.taggings, ...data.inherited] : []))
     .filter(({ attr }) => attr === "composer");
   // Soloists, conductors, orchestras, and those that aren't said to be anything
-  const artists = rec?.taggings.filter(
+  const artists = [...(rec?.taggings ?? []), ...(rec?.inherited ?? [])].filter(
     ({ tag }) => tag?.kind === "person" || tag?.kind === "group"
   );
   return (
@@ -827,7 +834,8 @@ function Queue({ on, jump }: { on: PlayerInfo; jump: (index: number) => void }) 
 
 /** Whether it's by somebody else than the one before. An opera only has to say it once. */
 const isNew = (queue: PlayerEntry[], n: number) => {
-  const by = (entry?: PlayerEntry) => entry?.track?.rec_id ?? entry?.artist;
+  const by = (entry?: PlayerEntry) =>
+    entry?.track ? `${entry.track.rec_id} ${entry.track.rec_name}` : entry?.artist;
   return by(queue[n]) !== by(queue[n - 1]);
 };
 

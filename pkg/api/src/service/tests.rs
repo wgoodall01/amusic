@@ -7,7 +7,6 @@ use super::library::{
 use super::password_reset;
 use super::player::{self, UpdatePlayer};
 use super::rec::{self, RecFilter};
-use super::release::{self, ReleaseFilter};
 use super::session;
 use super::tag::{self, TagFilter, TagUseOn};
 use super::user::{self, CreateUser, FirstTimeSetup, SetPassword, UpdateUser};
@@ -621,7 +620,7 @@ async fn an_attr_says_what_it_takes() {
         said("wrk", 5, Some("_nickname"), None, text("Little")),
         said("wrk", 5, Some("_nickname"), None, text("Big")),
         said("wrk", 5, Some("_composed"), None, text("1970-03")),
-        said("trk", 1, Some("eid_mb_recording"), None, text("x")),
+        said("rec", 1, Some("eid_mb_recording"), None, text("x")),
         said("tag", 1, Some("_born"), None, text("1841-09-08")),
     ] {
         tagging::add(good, &txn, ctx).await.unwrap();
@@ -676,6 +675,7 @@ async fn attrs_are_built_in_or_the_librarys_own() {
         tag_kinds: None,
         single: false,
         searchable: true,
+        inheritable: true,
         display_format: Some("so {}".into()),
         url_format: None,
         list_format: None,
@@ -778,7 +778,7 @@ async fn attrs_are_built_in_or_the_librarys_own() {
     );
 }
 
-/// Two works by Dvořák, one with parts, one by nobody, and three recordings.
+/// Two works by Dvořák, one with parts, one by nobody, and three recordings, one of them an album.
 async fn with_music(ctx: &mut Ctx) -> LibraryId {
     let library = CreateLibrary {
         name: "Music".into(),
@@ -790,27 +790,27 @@ async fn with_music(ctx: &mut Ctx) -> LibraryId {
         INSERT INTO work VALUES ('wrk_1', NULL, NULL, 'Symphony No. 9', NULL),
           ('wrk_2', 'wrk_1', 1, 'Largo', NULL), ('wrk_3', 'wrk_1', 0, 'Adagio', NULL),
           ('wrk_4', NULL, NULL, 'Symphony No. 10', NULL), ('wrk_5', NULL, NULL, 'Largo', NULL);
-        INSERT INTO tag VALUES ('tag_1', 'person', 'Antonín Dvořák', 'Dvořák, Antonín', NULL),
-          ('tag_2', 'type', 'symphony', NULL, NULL), ('tag_3', 'genre', 'classical', NULL, NULL),
-          ('tag_4', 'person', 'Bernard Zed', 'Zed, Bernard', NULL), ('tag_5', NULL, 'live', NULL, NULL);
+        INSERT INTO tag VALUES ('tag_1', 'person', 'Antonín Dvořák', 'Dvořák, Antonín', 1, NULL),
+          ('tag_2', 'type', 'symphony', NULL, 0, NULL), ('tag_3', 'genre', 'classical', NULL, 1, NULL),
+          ('tag_4', 'person', 'Bernard Zed', 'Zed, Bernard', 1, NULL), ('tag_5', NULL, 'live', NULL, 1, NULL);
         INSERT INTO tag_implies VALUES ('tag_2', 'tag_3');
         INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES ('wrk_1', 'composer', 'tag_1', NULL, NULL),
           ('wrk_4', 'composer', 'tag_1', NULL, NULL), ('wrk_1', NULL, 'tag_2', NULL, NULL),
           ('wrk_1', '_nickname', NULL, 'New World', NULL);
-        INSERT INTO rec VALUES ('rec_1', 'Zed, 1990', NULL), ('rec_2', 'Zed, 1980', NULL),
-          ('rec_3', 'Somebody', NULL);
-        INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES ('rec_1', '_recorded', NULL, '1990', NULL),
-          ('rec_2', '_recorded', NULL, '1980-05', NULL), ('rec_1', '_conductor', 'tag_4', NULL, NULL);
-        INSERT INTO track (id, rec_id, position, path, mtime, title, duration_ms) VALUES
-          ('trk_1', 'rec_1', 0, '1', 0, 'I', 1000), ('trk_2', 'rec_1', 1, '2', 0, 'II', 2000),
-          ('trk_3', 'rec_2', 0, '3', 0, 'II', NULL), ('trk_4', 'rec_3', 0, '4', 0, 'Largo', 5);
-        INSERT INTO track_work VALUES ('trk_1', 0, 'wrk_3'), ('trk_2', 0, 'wrk_2'),
-          ('trk_3', 0, 'wrk_2'), ('trk_4', 0, 'wrk_5');
-        INSERT INTO release VALUES ('rel_1', 'Nine', NULL), ('rel_2', 'Élan', NULL),
-          ('rel_3', 'Nine', NULL);
-        INSERT INTO release_rec VALUES ('rel_1', 0, 'rec_3'), ('rel_1', 1, 'rec_1');
-        INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES ('rel_1', '_artist', 'tag_4', NULL, NULL),
-          ('rel_1', '_released', NULL, '1991', NULL), ('rel_3', '_released', NULL, '1985', NULL);";
+        INSERT INTO asset (id, path, mtime, title, duration_ms) VALUES
+          ('ast_1', '1', 0, 'I', 1000), ('ast_2', '2', 0, 'II', 2000), ('ast_3', '3', 0, 'II', NULL),
+          ('ast_4', '4', 0, 'Largo', 5);
+        INSERT INTO rec VALUES ('rec_6', NULL, NULL, 'Nine', NULL, NULL),
+          ('rec_4', 'rec_6', 0, NULL, NULL, 'ast_4'), ('rec_5', 'rec_6', 1, NULL, NULL, NULL),
+          ('rec_1', 'rec_5', 0, NULL, NULL, 'ast_1'), ('rec_2', 'rec_5', 1, NULL, NULL, 'ast_2'),
+          ('rec_3', NULL, NULL, 'Élan', NULL, 'ast_3'), ('rec_7', NULL, NULL, 'Nine', NULL, NULL);
+        INSERT INTO rec_work VALUES ('rec_1', 0, 'wrk_3'), ('rec_2', 0, 'wrk_2'),
+          ('rec_3', 0, 'wrk_2'), ('rec_4', 0, 'wrk_5');
+        INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES
+          ('rec_5', '_recorded', NULL, '1990', NULL), ('rec_5', '_conductor', 'tag_4', NULL, NULL),
+          ('rec_3', '_recorded', NULL, '1980-05', NULL), ('rec_3', NULL, 'tag_4', NULL, NULL),
+          ('rec_6', '_artist', 'tag_1', NULL, NULL), ('rec_6', '_released', NULL, '1991', NULL),
+          ('rec_6', NULL, 'tag_5', NULL, NULL), ('rec_7', '_released', NULL, '1985', NULL);";
     let mut whole = String::new();
     for (n, piece) in sql.split('_').enumerate() {
         whole += if n == 0 { "" } else { "_" };
@@ -961,15 +961,18 @@ async fn a_work_has_its_recs_and_which_track_plays_what() {
     let mut ctx = Ctx::test(&app);
     let library = with_music(&mut ctx).await;
     let (txn, _) = ctx.write_library(library).await.unwrap();
-    // One track of the whole symphony, one that runs through both movements, and one that also has
-    // another work
+    // A track that runs through both movements and another work, and one of the first again, with
+    // something else in between
     let sql = "
-        INSERT INTO rec VALUES ('rec_#4', 'Whole', NULL), ('rec_#5', 'Both', NULL);
-        INSERT INTO track (id, rec_id, position, path, mtime, title, duration_ms) VALUES
-          ('trk_#5', 'rec_#4', 0, '5', 0, 'All', 50), ('trk_#6', 'rec_#5', 0, '6', 0, 'I-II', 60),
-          ('trk_#7', 'rec_#5', 1, '7', 0, 'Else', 7);
-        INSERT INTO track_work VALUES ('trk_#5', 0, 'wrk_#1'), ('trk_#6', 0, 'wrk_#3'),
-          ('trk_#6', 1, 'wrk_#2'), ('trk_#6', 2, 'wrk_#5'), ('trk_#7', 0, 'wrk_#5');";
+        INSERT INTO asset (id, path, mtime, title, duration_ms) VALUES
+          ('ast_#5', '5', 0, 'I again', 50), ('ast_#6', '6', 0, 'I-II', 60), ('ast_#7', '7', 0, 'Else', 7);
+        INSERT INTO rec VALUES ('rec_#8', NULL, NULL, 'Both', NULL, NULL),
+          ('rec_#9', 'rec_#8', 0, NULL, NULL, 'ast_#6'), ('rec_1#', 'rec_#8', 1, NULL, NULL, 'ast_#7'),
+          ('rec_2#', 'rec_#8', 2, NULL, NULL, 'ast_#5');
+        INSERT INTO rec_work VALUES ('rec_#9', 0, 'wrk_#3'), ('rec_#9', 1, 'wrk_#2'),
+          ('rec_#9', 2, 'wrk_#5'), ('rec_1#', 0, 'wrk_#5'), ('rec_2#', 0, 'wrk_#3');
+        INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES
+          ('rec_2#', NULL, 'tag_#4', NULL, NULL);";
     let sql = sql.replace('#', ZEROS);
     txn.call(move |conn| conn.execute_batch(&sql))
         .await
@@ -992,65 +995,103 @@ async fn a_work_has_its_recs_and_which_track_plays_what() {
     assert_eq!(
         show(1).await,
         [
-            "Zed, 1990 Some(3000) [I=3, II=2]",
-            "Both Some(60) [I-II=3+2]",
-            "Whole Some(50) [All=1]",
-            "Zed, 1980 None [II=2]",
+            "Bernard Zed, 1990 Some(3000) [I=3, II=2]",
+            "Both Some(110) [I-II=3+2, I again=3]",
+            "Bernard Zed, 1980 None [II=2]",
         ]
     );
-    // For a movement, a track of the whole symphony counts as one of the whole movement
     assert_eq!(
         show(3).await,
         [
-            "Zed, 1990 Some(1000) [I=3]",
-            "Both Some(60) [I-II=3]",
-            "Whole Some(50) [All=3]",
+            "Bernard Zed, 1990 Some(1000) [I=3]",
+            "Both Some(110) [I-II=3, I again=3]",
         ]
+    );
+    // By the same person, but not all of it is
+    assert_eq!(
+        show(5).await,
+        ["Both Some(67) [I-II=5, Else=5]", "Nine Some(5) [Largo=5]"]
     );
     assert!(show(4).await.is_empty());
 }
 
 #[tokio::test]
-async fn recs_say_what_they_play() {
+async fn recs_are_found_and_sorted() {
     let (app, _dir) = App::test().await;
     let mut ctx = Ctx::test(&app);
     let library = with_music(&mut ctx).await;
-    let find = async |filter: RecFilter| {
+    let find = async |q: &str, tag_id: Option<u8>, attr: Option<&str>| {
+        let filter = RecFilter {
+            q: q.into(),
+            tag_id: tag_id.map(|n| nth("tag", n)),
+            attr: attr.map(String::from),
+        };
         let found = rec::search(library, filter, first_page(), &ctx).await;
-        found.unwrap().records
+        let ids = found.unwrap().records.into_iter().map(|r| r.id.to_string());
+        ids.map(|id| id[id.len() - 1..].parse().unwrap())
+            .collect::<Vec<u8>>()
     };
-    let names = |recs: &[rec::RecInfo]| recs.iter().map(|r| r.name.clone()).collect::<Vec<_>>();
-    let playing = |n| RecFilter {
-        work_id: Some(nth("wrk", n)),
-        ..Default::default()
-    };
+    // By name, and then the one that has an artist
+    assert_eq!(find("", None, None).await, [3, 6, 7]);
+    // By what's said of anything in it, and by what it plays
+    assert_eq!(find("nine zed", None, None).await, [6]);
+    assert_eq!(find("new world", None, None).await, [3, 6]);
+    // What's in it only by its own name, which can be that of what it plays
+    assert_eq!(find("largo", None, None).await, [3, 6, 4, 2]);
+    assert_eq!(find("symphony zed", None, None).await, [3, 6, 5]);
+    assert_eq!(find("live adagio", None, None).await, [1]);
+    // Only what's tagged itself
+    assert_eq!(find("", Some(4), None).await, [3, 5]);
+    assert_eq!(find("", Some(4), Some("_conductor")).await, [5]);
+    assert_eq!(find("", Some(5), Some("")).await, [6]);
+}
 
-    let all = find(RecFilter::default()).await;
-    assert_eq!(names(&all), ["Zed, 1980", "Zed, 1990", "Somebody"]);
-    // One movement, and all of them
-    assert_eq!(all[0].works[0].name, "Largo");
-    assert_eq!(all[1].works[0].name, "Symphony No. 9");
-    assert_eq!(all[1].duration_ms, Some(3000));
+#[tokio::test]
+async fn a_rec_has_all_that_is_in_it() {
+    let (app, _dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let library = with_music(&mut ctx).await;
 
-    assert_eq!(names(&find(playing(1)).await), ["Zed, 1980", "Zed, 1990"]);
-    assert_eq!(names(&find(playing(3)).await), ["Zed, 1990"]);
-    let conducted = RecFilter {
-        tag_id: Some(nth("tag", 4)),
-        attr: Some("_conductor".into()),
-        ..playing(1)
-    };
-    assert_eq!(names(&find(conducted).await), ["Zed, 1990"]);
-    let q = RecFilter {
-        q: "bernard symphony".into(),
-        ..Default::default()
-    };
-    assert_eq!(names(&find(q).await), ["Zed, 1990"]);
+    let nine = rec::get(library, nth("rec", 6), &ctx).await.unwrap();
+    assert_eq!((&*nine.info.name, &*nine.info.by), ("Nine", ""));
+    assert_eq!(nine.info.duration_ms, Some(3005));
+    assert!(nine.info.path.is_empty() && nine.inherited.is_empty());
+    let works: Vec<_> = nine.works.iter().map(|work| &*work.name).collect();
+    assert_eq!(works, ["Largo", "Symphony No. 9"]);
+    fn show(parts: &[rec::RecPart]) -> String {
+        let parts = parts.iter().map(|part| {
+            let title = part.title.as_deref().unwrap_or("-");
+            format!(
+                "{title}: {} by {}({})",
+                part.name,
+                part.by,
+                show(&part.parts)
+            )
+        });
+        parts.collect::<Vec<_>>().join(", ")
+    }
+    assert_eq!(
+        show(&nine.parts),
+        "Largo: Largo by (), -: Symphony No. 9 by Bernard Zed, 1990(\
+         I: Adagio by Bernard Zed, 1990(), II: Largo by Bernard Zed, 1990())"
+    );
 
-    let rec = rec::get(library, nth("rec", 1), &ctx).await.unwrap();
-    assert_eq!(value(&rec.info.taggings, "_recorded"), Some("1990"));
-    assert_eq!(rec.releases[0].name, "Nine");
-    let tracks: Vec<_> = rec.tracks.iter().map(|t| &t.works[0].name).collect();
-    assert_eq!(tracks, ["Adagio", "Largo"]);
+    // What's said of the album holds for the track, but not that the album is by Dvořák
+    let track = rec::get(library, nth("rec", 1), &ctx).await.unwrap();
+    assert_eq!(track.info.title.as_deref(), Some("I"));
+    assert_eq!(track.info.path[0].name, "Nine");
+    assert_eq!(track.info.path.len(), 1);
+    assert!(track.info.taggings.is_empty() && track.parts.is_empty());
+    let inherited: Vec<_> = track.inherited.iter().map(|t| t.attr.as_deref()).collect();
+    assert_eq!(
+        inherited,
+        [
+            Some("_recorded"),
+            Some("_conductor"),
+            Some("_released"),
+            None
+        ]
+    );
     fails!(
         Error::NotFound("recording"),
         rec::get(library, nth("rec", 9), &ctx)
@@ -1058,48 +1099,35 @@ async fn recs_say_what_they_play() {
 }
 
 #[tokio::test]
-async fn releases_say_what_is_on_them() {
+async fn a_track_can_differ_from_its_album() {
     let (app, _dir) = App::test().await;
     let mut ctx = Ctx::test(&app);
     let library = with_music(&mut ctx).await;
-    let find = async |q: &str, tag_id: Option<u8>| {
-        let filter = ReleaseFilter {
-            q: q.into(),
-            tag_id: tag_id.map(|n| nth("tag", n)),
-            attr: tag_id.map(|_| "_artist".into()),
-        };
-        let found = release::search(library, filter, first_page(), &ctx).await;
-        let found = found.unwrap().records.into_iter();
-        found
-            .map(|r| {
-                let released = value(&r.taggings, "_released").map(String::from);
-                (r.name, released)
-            })
-            .collect::<Vec<_>>()
-    };
-    let elan = ("Élan".to_string(), None);
-    let nine = |year: &str| ("Nine".to_string(), Some(year.to_string()));
-    assert_eq!(
-        find("", None).await,
-        [elan.clone(), nine("1991"), nine("1985")] // One has an artist
-    );
-    assert_eq!(find("elan", None).await, [elan]);
-    assert_eq!(find("nine zed", None).await, [nine("1991")]);
-    assert_eq!(find("", Some(4)).await, [nine("1991")]);
+    let (txn, _) = ctx.write_library(library).await.unwrap();
+    // It was recorded in another year, by one more person, and it's a symphony
+    let sql = "
+        INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES
+          ('rec_#2', '_recorded', NULL, '1989-02', NULL), ('rec_#2', '_soloist', 'tag_#1', NULL, NULL),
+          ('rec_#5', NULL, 'tag_#2', NULL, NULL);";
+    let sql = sql.replace('#', ZEROS);
+    txn.call(move |conn| conn.execute_batch(&sql))
+        .await
+        .unwrap();
+    txn.commit().await.unwrap();
 
-    let nine = release::get(library, nth("rel", 1), &ctx).await.unwrap();
+    let part = rec::get(library, nth("rec", 5), &ctx).await.unwrap();
+    assert_eq!(part.info.by, "Bernard Zed"); // As far as it's the same
+    let by: Vec<_> = part.parts.iter().map(|part| &*part.by).collect();
     assert_eq!(
-        nine.info.taggings[0].tag.as_ref().unwrap().name,
-        "Bernard Zed"
+        by,
+        ["Bernard Zed, 1990", "Bernard Zed / Antonín Dvořák, 1989"]
     );
-    let recs: Vec<_> = nine.recs.iter().map(|rec| &rec.name).collect();
-    assert_eq!(recs, ["Somebody", "Zed, 1990"]);
-    assert_eq!(nine.recs[1].works[0].name, "Symphony No. 9");
-    assert_eq!(value(&nine.recs[1].taggings, "_recorded"), Some("1990"));
-    fails!(
-        Error::NotFound("release"),
-        release::get(library, nth("rel", 9), &ctx)
-    );
+    let track = rec::get(library, nth("rec", 2), &ctx).await.unwrap();
+    assert_eq!(value(&track.info.taggings, "_recorded"), Some("1989-02"));
+    assert_eq!(value(&track.inherited, "_recorded"), None);
+    let tags = track.inherited.iter().filter_map(|t| t.tag.as_ref());
+    let tags: Vec<_> = tags.map(|tag| &*tag.name).collect();
+    assert_eq!(tags, ["Bernard Zed", "live"]);
 }
 
 #[tokio::test]
@@ -1119,18 +1147,18 @@ async fn tags_say_where_they_are_used() {
             .map(|info| (info.tag.name, info.uses))
             .collect::<Vec<_>>()
     };
-    let dvorak = ("Antonín Dvořák".to_string(), 2);
-    let zed = ("Bernard Zed".to_string(), 2); // He conducts, and has a release
-    assert_eq!(find("", Some("person"), None).await, [dvorak.clone(), zed]);
-    assert_eq!(find("dvor", None, Some("composer")).await, [dvorak]);
-    assert_eq!(find("", Some(""), None).await, [("live".to_string(), 0)]);
+    let dvorak = |uses| ("Antonín Dvořák".to_string(), uses); // Two works, and an album
+    let zed = ("Bernard Zed".to_string(), 2); // He conducts once
+    assert_eq!(find("", Some("person"), None).await, [dvorak(3), zed]);
+    assert_eq!(find("dvor", None, Some("composer")).await, [dvorak(2)]);
+    assert_eq!(find("", Some(""), None).await, [("live".to_string(), 1)]);
     // There's a symphony, which is classical
     let classical = ("classical".to_string(), 1);
     assert_eq!(find("", Some("genre"), None).await, [classical]);
 
     let zed = tag::get(library, nth("tag", 4), &ctx).await.unwrap();
     let uses: Vec<_> = zed.uses.iter().map(|u| (u.on, u.count)).collect();
-    assert_eq!(uses, [(TagUseOn::Rec, 1), (TagUseOn::Release, 1)]);
+    assert_eq!(uses, [(TagUseOn::Rec, 1), (TagUseOn::Rec, 1)]);
 
     let classical = tag::get(library, nth("tag", 3), &ctx).await.unwrap();
     assert_eq!(classical.implied_by[0].name, "symphony");
@@ -1157,8 +1185,6 @@ async fn music_needs_permission_to_read() {
         work::get(library, nth("wrk", 1), &ctx),
         rec::search(library, RecFilter::default(), first_page(), &ctx),
         rec::get(library, nth("rec", 1), &ctx),
-        release::search(library, ReleaseFilter::default(), first_page(), &ctx),
-        release::get(library, nth("rel", 1), &ctx),
         tag::search(library, TagFilter::default(), first_page(), &ctx),
         tag::get(library, nth("tag", 1), &ctx),
     );
@@ -1172,10 +1198,9 @@ async fn a_new_library_looks_for_its_music() {
     let library = new_library("L", &mut ctx).await;
     let folder = async |ctx: &Ctx| library::get(library, ctx).await.unwrap().media_root_subpath;
     let (txn, _) = ctx.write_library(library).await.unwrap();
-    let sql = "INSERT INTO rec (id, name) VALUES ('rec_x', 'R');
+    let sql = "
         WITH RECURSIVE n(n) AS (SELECT 100 UNION ALL SELECT n + 1 FROM n WHERE n < 209)
-        INSERT INTO track (id, rec_id, position, path, mtime, title)
-        SELECT 'trk_00000000000000000000000' || n, 'rec_x', n, n || '.m4a', 0, 'T' FROM n";
+        INSERT INTO asset (id, path, mtime, title) SELECT 'ast_' || n, n || '.m4a', 0, 'T' FROM n";
     txn.call(move |conn| conn.execute_batch(sql)).await.unwrap();
     txn.commit().await.unwrap();
     let add = |n: u8| std::fs::write(media.join(format!("{n}.m4a")), "").unwrap();
@@ -1239,7 +1264,7 @@ async fn players_play_what_you_choose() {
 
     let library = with_music(&mut ctx).await;
     let (txn, _) = ctx.write_library(library).await.unwrap();
-    let sql = "UPDATE track SET path = path || '.m4a'";
+    let sql = "UPDATE asset SET path = path || '.m4a'";
     txn.call(move |conn| conn.execute_batch(sql)).await.unwrap();
     txn.commit().await.unwrap();
     let play = async |what: serde_json::Value, ctx: &Ctx| {
@@ -1265,7 +1290,8 @@ async fn players_play_what_you_choose() {
         let queue = player::queue(&den, ctx).await.unwrap();
         let show = |(n, entry): (usize, &player::PlayerEntry)| {
             let track = entry.track.as_ref().unwrap();
-            let title = format!("{} {}", track.rec_name, entry.title.as_ref().unwrap());
+            let by = track.rec_name.replace("Bernard ", "");
+            let title = format!("{by} {}", entry.title.as_ref().unwrap());
             if index == Some(n) {
                 format!("[{title}]")
             } else {
@@ -1276,25 +1302,25 @@ async fn players_play_what_you_choose() {
     };
     let work = |n| json!({"kind": "work", "work_id": id("wrk", n)});
     let cases = [
-        (json!({"what": rec(1)}), "[Zed, 1990 I], Zed, 1990 II"),
+        (json!({"what": rec(5)}), "[Zed, 1990 I], Zed, 1990 II"),
         (
-            json!({"what": rec(1), "start_at": id("trk", 2)}),
+            json!({"what": rec(5), "start_at": id("rec", 2)}),
             "Zed, 1990 I, [Zed, 1990 II]",
         ),
-        // The longest recording, from one part
+        // The longest performance, from one part
         (
             json!({"what": work(1), "start_at": id("wrk", 2)}),
             "Zed, 1990 I, [Zed, 1990 II]",
         ),
         (
-            json!({"what": {"kind": "work", "work_id": id("wrk", 1), "rec_id": id("rec", 2)}}),
+            json!({"what": {"kind": "work", "work_id": id("wrk", 1), "rec_id": id("rec", 3)}}),
             "[Zed, 1980 II]",
         ),
         // Only one part
         (json!({"what": work(2)}), "[Zed, 1990 II]"),
         (
-            json!({"what": {"kind": "release", "release_id": id("rel", 1)}, "start_at": id("rec", 1)}),
-            "Somebody Largo, [Zed, 1990 I], Zed, 1990 II",
+            json!({"what": rec(6), "start_at": id("rec", 5)}),
+            "Nine Largo, [Zed, 1990 I], Zed, 1990 II",
         ),
         // One of the two works has no recording
         (
@@ -1302,12 +1328,12 @@ async fn players_play_what_you_choose() {
             "[Zed, 1990 I], Zed, 1990 II",
         ),
         (
-            json!({"what": {"kind": "track", "track_id": id("trk", 4)}, "when": "next"}),
-            "[Zed, 1990 I], Somebody Largo, Zed, 1990 II",
+            json!({"what": rec(4), "when": "next"}),
+            "[Zed, 1990 I], Nine Largo, Zed, 1990 II",
         ),
         (
-            json!({"what": rec(2), "when": "last"}),
-            "[Zed, 1990 I], Somebody Largo, Zed, 1990 II, Zed, 1980 II",
+            json!({"what": rec(3), "when": "last"}),
+            "[Zed, 1990 I], Nine Largo, Zed, 1990 II, Zed, 1980 II",
         ),
     ];
     for (what, expected) in cases {
@@ -1322,7 +1348,7 @@ async fn players_play_what_you_choose() {
     }
 
     // A device that plays by itself gets the same tracks
-    let body = json!({"library_id": library, "what": rec(1), "start_at": id("trk", 2)});
+    let body = json!({"library_id": library, "what": rec(5), "start_at": id("rec", 2)});
     let alone = player::tracks_to_play(serde_json::from_value(body).unwrap(), &ctx).await;
     let alone = alone.unwrap();
     let ids: Vec<_> = alone
@@ -1330,16 +1356,15 @@ async fn players_play_what_you_choose() {
         .iter()
         .map(|entry| entry.track.as_ref().unwrap().id.to_string())
         .collect();
-    assert_eq!((ids, alone.start_at), (vec![id("trk", 1), id("trk", 2)], 1));
+    assert_eq!((ids, alone.start_at), (vec![id("rec", 1), id("rec", 2)], 1));
 
-    // Shuffled, a recording stays whole if there are others. Otherwise its tracks are mixed
-    let release = json!({"kind": "release", "release_id": id("rel", 1)});
+    // Shuffled, a performance stays whole if there are others. Otherwise its tracks are mixed
     let queued = || {
         let queue = house.inside().speakers[0].queue.clone();
         let track = |(url, _): &(String, String)| url.split('/').rev().nth(1)?.chars().last();
         queue.iter().filter_map(track).collect::<String>()
     };
-    for (what, orders) in [(release, ["412", "124"]), (rec(1), ["12", "21"])] {
+    for (what, orders) in [(rec(6), ["412", "124"]), (rec(5), ["12", "21"])] {
         let mut seen = std::collections::HashSet::new();
         // Ending without both is as likely as 50 heads in a row
         for _ in 0..50 {
@@ -1353,17 +1378,19 @@ async fn players_play_what_you_choose() {
         }
         assert_eq!(seen.len(), 2, "{what}: only {seen:?}");
     }
-    play(json!({"what": rec(1)}), &ctx).await.unwrap();
+    play(json!({"what": rec(6)}), &ctx).await.unwrap();
     let mut seen = Seen::default();
-    while shows(&ctx).await != "[Zed, 1990 I], Zed, 1990 II" {
+    while shows(&ctx).await != "[Nine Largo], Zed, 1990 I, Zed, 1990 II" {
         player::changes(&mut seen, &ctx).await.unwrap();
     }
 
     // The speaker is told what people want to read
     let queue = player::queue(&den, &ctx).await.unwrap();
-    assert_eq!(queue[0].artist.as_deref(), Some("Zed, 1990"));
-    assert_eq!(queue[0].album.as_deref(), Some("Symphony No. 9"));
-    let works = &queue[0].track.as_ref().unwrap().works;
+    let told = |n: usize| (queue[n].artist.as_deref(), queue[n].album.as_deref());
+    assert_eq!(told(0), (Some("Nine"), Some("Nine")));
+    assert_eq!(told(1), (Some("Bernard Zed, 1990"), Some("Symphony No. 9")));
+    assert_eq!(queue[1].track.as_ref().unwrap().path[0].name, "Nine");
+    let works = &queue[1].track.as_ref().unwrap().works;
     assert_eq!(
         (&*works[0].name, &*works[0].path[0].name),
         ("Adagio", "Symphony No. 9")
@@ -1374,7 +1401,7 @@ async fn players_play_what_you_choose() {
     let nothing = [
         json!({"what": work(4)}),
         json!({"what": rec(9)}),
-        json!({"what": rec(1), "start_at": id("trk", 4)}),
+        json!({"what": rec(5), "start_at": id("rec", 4)}),
     ];
     for what in nothing {
         let refused = play(what.clone(), &ctx).await;

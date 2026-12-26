@@ -41,10 +41,8 @@ pub enum LibSchema {}
 
 impl Schema for LibSchema {
     const NAME: &'static str = "the library";
-    const MIGRATIONS: &'static [&'static str] = &[
-        include_str!("../migrations/library/0001_library.sql"),
-        include_str!("../migrations/library/0002_attr.sql"),
-    ];
+    const MIGRATIONS: &'static [&'static str] =
+        &[include_str!("../migrations/library/0001_library.sql")];
 }
 
 pub type AppDb = Db<AppSchema>;

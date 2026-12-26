@@ -111,6 +111,7 @@ function Line({ attr, children }: { attr: AttrInfo; children?: ReactNode }) {
     attrKinds[attr.kind],
     attr.applies_to.map((on) => nodeKinds[on]).join(", "),
     attr.searchable && "Searchable",
+    attr.inheritable && "Inheritable",
     attr.list_format && "In lists",
   ];
   return (
@@ -141,6 +142,7 @@ const blank: Attr = {
   tag_kinds: null,
   single: false,
   searchable: false,
+  inheritable: false,
   display_format: null,
   url_format: null,
   list_format: null,
@@ -163,6 +165,7 @@ function EditDialog({ old, close }: { old?: AttrInfo; close: () => void }) {
       tag_kinds: attr.kind === "tag" && attr.tag_kinds?.length ? attr.tag_kinds : null,
       single: attr.single,
       searchable: attr.searchable,
+      inheritable: attr.inheritable,
       display_format: attr.kind === "tag" ? null : attr.display_format || null,
       url_format: attr.kind === "tag" ? null : attr.url_format || null,
       list_format: attr.list_format,
@@ -274,6 +277,12 @@ function EditDialog({ old, close }: { old?: AttrInfo; close: () => void }) {
             onCheckedChange={(searchable) => change({ searchable: searchable === true })}
           >
             Searchable
+          </CheckField>
+          <CheckField
+            checked={attr.inheritable}
+            onCheckedChange={(inheritable) => change({ inheritable: inheritable === true })}
+          >
+            Also true of what’s inside, such as the tracks of an album
           </CheckField>
           <CheckField
             checked={!!attr.list_format}

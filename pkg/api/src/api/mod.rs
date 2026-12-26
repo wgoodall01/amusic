@@ -22,7 +22,6 @@ pub mod me;
 pub mod media;
 pub mod player;
 pub mod rec;
-pub mod release;
 pub mod system;
 pub mod tag;
 #[cfg(test)]
@@ -90,8 +89,6 @@ pub fn router() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(work::get))
         .routes(routes!(rec::search))
         .routes(routes!(rec::get))
-        .routes(routes!(release::search))
-        .routes(routes!(release::get))
         .routes(routes!(tag::search))
         .routes(routes!(tag::get))
         .nest("/admin", admin);

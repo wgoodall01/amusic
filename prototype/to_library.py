@@ -6,7 +6,7 @@
 Usage: uv run prototype/to_library.py data/library.db _data/app/library "My music"
 
 The app has the same tables, but its own kind of id. The new ids keep the times of the old ones, and
-their order. Then restart the app, or ask it to refresh its libraries.
+their order. Attributes get the names they have there. Then restart the app, or ask it to refresh its libraries.
 """
 
 import pathlib
@@ -20,8 +20,7 @@ SCHEMA = pathlib.Path(__file__).parent.parent / "pkg/api/migrations/library/0001
 BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 BASE32 = "0123456789abcdefghjkmnpqrstvwxyz"
 # In an order that suits the foreign keys and triggers. A work's parent may come later
-TABLES = ["work", "rec", "track", "track_probe", "track_work", "release", "release_rec", "tag", "tag_implies",
-          "attr", "tagging", "playlist"]
+TABLES = ["work", "asset", "asset_probe", "rec", "rec_work", "tag", "tag_implies", "tagging", "playlist"]
 
 
 def app_id(kind, ms, random):
@@ -32,7 +31,7 @@ def app_id(kind, ms, random):
 
 def convert(value):
     """An id from the prototype: 8 characters of time and 8 of randomness. Anything else stays the same."""
-    if not isinstance(value, str) or not re.fullmatch(r"(wrk|rec|trk|rel|tag|atr|ply)_[0-9A-Za-z]{16}", value):
+    if not isinstance(value, str) or not re.fullmatch(r"(wrk|rec|ast|tag|ply)_[0-9A-Za-z]{16}", value):
         return value
     ms, random = 0, 0
     for a, b in zip(value[4:12], value[12:]):
@@ -50,8 +49,13 @@ def main(source, folder, name):
     new.execute("PRAGMA foreign_keys = ON")
     new.executescript("BEGIN; PRAGMA defer_foreign_keys = ON;" + SCHEMA.read_text() + "PRAGMA user_version = 1;")
     new.execute("INSERT INTO library(id, name, created_at) VALUES (1, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))", (name,))
+    # What goes in each table. The app makes its own attributes, and an mbid says there what it is the id of
+    source = dict.fromkeys(TABLES, "*") | {"tagging": """node_id, (SELECT CASE name WHEN 'composer' THEN name WHEN 'mbid' THEN
+        CASE substr(node_id, 1, 3) WHEN 'wrk' THEN 'eid_mb_work' WHEN 'tag' THEN 'eid_mb_artist'
+        ELSE CASE WHEN EXISTS (SELECT 1 FROM rec WHERE id = node_id AND asset_id IS NOT NULL) THEN 'eid_mb_recording' ELSE 'eid_mb_release' END END
+        ELSE '_' || name END FROM attr WHERE id = attr_id) AS attr, tag_id, value, note"""}
     for table in TABLES:
-        rows = old.execute(f"SELECT * FROM {table}")
+        rows = old.execute(f"SELECT {source[table]} FROM {table}")
         columns = [column[0] for column in rows.description]
         insert = f"INSERT INTO {table}({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})"
         new.executemany(insert, ([convert(value) for value in row] for row in rows))

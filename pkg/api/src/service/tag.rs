@@ -16,7 +16,7 @@ pub struct TagInfo {
     pub tag: Tag,
     /// What's said about the tag itself, such as when a person was born.
     pub taggings: Vec<Tagging>,
-    /// How many works, recordings and releases have it, or a tag that implies it. If an attr was asked
+    /// How many works and recordings have it, or a tag that implies it. If an attr was asked
     /// for, only those that have it with that.
     pub uses: i64,
 }
@@ -49,7 +49,6 @@ pub struct TagUse {
 pub enum TagUseOn {
     Work,
     Rec,
-    Release,
 }
 
 /// What to look for.
@@ -115,7 +114,6 @@ pub async fn get(library: LibraryId, id: TagId, ctx: &Ctx) -> Result<TagDetail> 
                 let on = match node.as_str() {
                     "wrk" => TagUseOn::Work,
                     "rec" => TagUseOn::Rec,
-                    "rel" => TagUseOn::Release,
                     _ => return None,
                 };
                 Some(TagUse { on, attr, count })

@@ -1,19 +1,9 @@
-import { searchWorks, searchRecs, searchReleases, type TagUse } from "@/api_client";
+import { searchWorks, searchRecs, type TagUse } from "@/api_client";
 import { queryGetTag } from "@/api_client/@tanstack/react-query.gen";
 import { useAttrs } from "@/attrs";
 import { Problem } from "@/form";
 import { tagKind } from "@/kind";
-import {
-  WorkRow,
-  Fact,
-  Facts,
-  RecRow,
-  ReleaseRow,
-  Rows,
-  Section,
-  TagBadge,
-  useLibrary,
-} from "@/music";
+import { WorkRow, Fact, Facts, RecRow, Rows, Section, TagBadge, useLibrary } from "@/music";
 import { Page } from "@/page";
 import { MoreMenu, PlayAll, PlayItems, usePlayer } from "@/player";
 import { Results, usePages } from "@/search";
@@ -63,14 +53,14 @@ function TagPage() {
   );
 }
 
-const things = { work: "Works", rec: "Recordings", release: "Releases" };
+const things = { work: "Works", rec: "Recordings" };
 
 function Use({ use, tag_id }: { use: TagUse; tag_id: string }) {
   const { library_id } = useLibrary();
   const query = { tag_id, attr: use.attr ?? "", limit: 25 };
   const title = things[use.on];
   const attr = useAttrs().get(use.attr ?? "");
-  const List = { work: Works, rec: Recs, release: Releases }[use.on];
+  const List = { work: Works, rec: Recs }[use.on];
   return (
     <Section title={attr ? `${title} as ${attr.name.toLowerCase()}` : title} count={use.count}>
       <List library_id={library_id} query={query} />
@@ -124,28 +114,6 @@ function Recs({ library_id, query }: ListProps) {
         <Rows>
           {all.map((rec) => (
             <RecRow key={rec.id} rec={rec} by={query.tag_id} />
-          ))}
-        </Rows>
-      )}
-    </Results>
-  );
-}
-
-function Releases({ library_id, query }: ListProps) {
-  const releases = usePages(["releases", library_id, query], (page, signal) =>
-    searchReleases({
-      path: { library_id },
-      query: { ...query, ...page },
-      signal,
-      throwOnError: true,
-    })
-  );
-  return (
-    <Results list={releases}>
-      {(all) => (
-        <Rows>
-          {all.map((release) => (
-            <ReleaseRow key={release.id} release={release} by={query.tag_id} />
           ))}
         </Rows>
       )}

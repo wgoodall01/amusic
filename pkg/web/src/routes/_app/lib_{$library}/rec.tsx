@@ -1,0 +1,35 @@
+import { searchRecs } from "@/api_client";
+import { RecRow, Rows, useLibrary } from "@/music";
+import { Page } from "@/page";
+import { Results, SearchBox, searchParams, usePages } from "@/search";
+import { createFileRoute } from "@tanstack/react-router";
+
+export const Route = createFileRoute("/_app/lib_{$library}/rec")({
+  component: Recs,
+  validateSearch: searchParams,
+});
+
+function Recs() {
+  const { q } = Route.useSearch();
+  const { library_id } = useLibrary();
+  const recs = usePages(
+    ["recs", library_id, q],
+    (page, signal) =>
+      searchRecs({ path: { library_id }, query: { q, ...page }, signal, throwOnError: true }),
+    { keepPrevious: true }
+  );
+  return (
+    <Page title="Recordings">
+      <SearchBox label="Search recordings and their tracks" />
+      <Results list={recs} onScroll>
+        {(all) => (
+          <Rows label="Recordings">
+            {all.map((rec) => (
+              <RecRow key={rec.id} rec={rec} />
+            ))}
+          </Rows>
+        )}
+      </Results>
+    </Page>
+  );
+}

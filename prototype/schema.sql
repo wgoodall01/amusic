@@ -1,4 +1,4 @@
--- amusic: works, recordings, releases, tags. SQLite.
+-- amusic: works, recordings, files, tags. SQLite.
 -- The app has its own copy, in pkg/api/migrations/library. This one is only for the prototype.
 -- Everything up to "Playlists" is metadata: facts about the music, not opinions on
 -- how to play it.
@@ -16,18 +16,34 @@ CREATE TABLE work (
   CHECK ((parent_id IS NULL) = (position IS NULL))
 ) STRICT;
 
--- One performance: these people, this occasion. Made of tracks.
+-- Something recorded: an album, a set, a part of one, or a single track. A tree, like work.
 CREATE TABLE rec (
-  id    TEXT PRIMARY KEY CHECK (id GLOB 'rec_*'),
-  name  TEXT NOT NULL,                  -- "Rattle / Berlin Philharmonic, 2002"
-  notes TEXT
+  id        TEXT PRIMARY KEY CHECK (id GLOB 'rec_*'),
+  parent_id TEXT REFERENCES rec(id) ON DELETE CASCADE,
+  position  INTEGER,                    -- order among siblings; NULL at the top
+  name      TEXT,                       -- "Revolver". Optional below the top
+  notes     TEXT,
+  asset_id  TEXT REFERENCES asset(id),  -- its file. A rec with one is a track, and has no children
+  UNIQUE (parent_id, position),
+  CHECK ((parent_id IS NULL) = (position IS NULL)),
+  CHECK (parent_id IS NOT NULL OR name IS NOT NULL)
 ) STRICT;
+CREATE INDEX rec_asset ON rec(asset_id);
 
--- One music file, in its place in a rec.
-CREATE TABLE track (
-  id          TEXT PRIMARY KEY CHECK (id GLOB 'trk_*'),
-  rec_id      TEXT NOT NULL REFERENCES rec(id) ON DELETE CASCADE,
-  position    INTEGER NOT NULL,
+-- What a track plays, in order. From a leaf to a leaf. Several rows if the file runs
+-- through several works; none for applause.
+CREATE TABLE rec_work (
+  rec_id   TEXT NOT NULL REFERENCES rec(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  work_id  TEXT NOT NULL REFERENCES work(id),
+  PRIMARY KEY (rec_id, position),
+  UNIQUE (rec_id, work_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX rec_work_work ON rec_work(work_id);
+
+-- One media file. Several tracks can share it.
+CREATE TABLE asset (
+  id          TEXT PRIMARY KEY CHECK (id GLOB 'ast_*'),
   path        TEXT NOT NULL UNIQUE      -- under the media root, in NFC: see README
               CHECK (path <> '' AND path NOT GLOB '/*'),
   mtime       INTEGER NOT NULL,         -- when the file last changed: Unix time in nanoseconds
@@ -38,42 +54,16 @@ CREATE TABLE track (
   itunes_store_id INTEGER,
   isrc            TEXT,                 -- names the recording, so two files can share it
   title       TEXT NOT NULL,            -- as imported; evidence, not truth
-  duration_ms INTEGER,
-  UNIQUE (rec_id, position)
+  duration_ms INTEGER
 ) STRICT;
-CREATE INDEX track_blake3 ON track(blake3);  -- not unique: there may be two copies
-CREATE INDEX track_audio_blake3 ON track(audio_blake3);
+CREATE INDEX asset_blake3 ON asset(blake3);  -- not unique: there may be two copies
+CREATE INDEX asset_audio_blake3 ON asset(audio_blake3);
 
 -- Everything the file says about itself. Can be made again from the file.
--- A table of its own, to keep track small.
-CREATE TABLE track_probe (
-  track_id TEXT PRIMARY KEY REFERENCES track(id) ON DELETE CASCADE,
+-- A table of its own, to keep asset small.
+CREATE TABLE asset_probe (
+  asset_id TEXT PRIMARY KEY REFERENCES asset(id) ON DELETE CASCADE,
   probe    BLOB NOT NULL CHECK (json_valid(probe, 8))     -- from ffprobe. JSONB: insert with jsonb(?)
-) STRICT, WITHOUT ROWID;
-
--- What a track plays. Usually one row; several if the file runs through several
--- works; none for applause. Start/end offsets would go here, if we ever want them.
-CREATE TABLE track_work (
-  track_id TEXT NOT NULL REFERENCES track(id) ON DELETE CASCADE,
-  position INTEGER NOT NULL,
-  work_id  TEXT NOT NULL REFERENCES work(id),
-  PRIMARY KEY (track_id, position)
-) STRICT, WITHOUT ROWID;
-CREATE INDEX track_work_work ON track_work(work_id);
-
--- An album, single, EP or compilation: recs in order. A rec can be on several
--- releases, or none.
-CREATE TABLE release (
-  id    TEXT PRIMARY KEY CHECK (id GLOB 'rel_*'),
-  name  TEXT NOT NULL,
-  notes TEXT
-) STRICT;
-CREATE TABLE release_rec (
-  release_id TEXT NOT NULL REFERENCES release(id) ON DELETE CASCADE,
-  position   INTEGER NOT NULL,
-  rec_id     TEXT NOT NULL REFERENCES rec(id) ON DELETE CASCADE,
-  PRIMARY KEY (release_id, position),
-  UNIQUE (rec_id, release_id)
 ) STRICT, WITHOUT ROWID;
 
 -- Tagging ------------------------------------------------------------------
@@ -85,6 +75,8 @@ CREATE TABLE tag (
                                         -- what it is. NULL for all the rest: live, christmas
   name      TEXT NOT NULL,
   sort_name TEXT,                       -- "Mahler, Gustav"
+  inheritable INTEGER NOT NULL CHECK (inheritable IN (0, 1)),
+                                        -- without an attr, does it hold for what's inside too?
   notes     TEXT
 ) STRICT;
 CREATE UNIQUE INDEX tag_name ON tag(name, coalesce(kind, ''));  -- classical is a genre and a period
@@ -113,14 +105,16 @@ END;
 CREATE TABLE attr (
   id         TEXT PRIMARY KEY CHECK (id GLOB 'atr_*'),
   name       TEXT NOT NULL UNIQUE,
-  applies_to TEXT NOT NULL,             -- id prefixes: 'wrk', 'wrk,rec,rel'
+  applies_to TEXT NOT NULL,             -- id prefixes: 'wrk', 'wrk,rec'
   kind       TEXT NOT NULL CHECK (kind IN ('tag', 'text', 'number', 'date')),
   tag_kinds  TEXT,                      -- which kinds of tag it takes: 'person,group'. NULL for any
   single     INTEGER NOT NULL CHECK (single IN (0, 1)),    -- one value per node?
+  inheritable INTEGER NOT NULL CHECK (inheritable IN (0, 1)),
+                                        -- does it hold for what's inside too? Decides for the tag in it as well
   CHECK (tag_kinds IS NULL OR kind = 'tag')
 ) STRICT;
 
--- node [attr] = tag or value. A node is a work, rec, track, release or tag.
+-- node [attr] = tag or value. A node is a work, rec or tag.
 -- No attr means the tag is simply true of the node. On a tag, that says something
 -- about the tag alone, not about what is tagged with it: for that, see tag_implies.
 CREATE TABLE tagging (
@@ -140,9 +134,8 @@ CREATE INDEX tagging_tag ON tagging(tag_id, attr_id, node_id);
 -- cost doesn't grow with the vocabulary.
 CREATE TRIGGER tagging_insert BEFORE INSERT ON tagging BEGIN
   SELECT RAISE(ABORT, 'tagging: no such node') WHERE NOT EXISTS (
-    SELECT 1 FROM work WHERE id = NEW.node_id UNION ALL SELECT 1 FROM rec WHERE id = NEW.node_id UNION ALL
-    SELECT 1 FROM track WHERE id = NEW.node_id UNION ALL SELECT 1 FROM release WHERE id = NEW.node_id UNION ALL
-    SELECT 1 FROM tag WHERE id = NEW.node_id);
+    SELECT 1 FROM work WHERE id = NEW.node_id UNION ALL SELECT 1 FROM rec WHERE id = NEW.node_id
+    UNION ALL SELECT 1 FROM tag WHERE id = NEW.node_id);
   SELECT RAISE(ABORT, 'tagging: attr does not apply to this kind of node')
     FROM attr WHERE id = NEW.attr_id AND NOT instr(applies_to, substr(NEW.node_id, 1, 3));
   SELECT RAISE(ABORT, 'tagging: wrong kind of value for attr')
@@ -176,11 +169,9 @@ CREATE TRIGGER tagging_update BEFORE UPDATE OF node_id, attr_id, tag_id, value O
 END;
 
 -- node_id can't be a foreign key, so clean up by hand.
-CREATE TRIGGER work_delete    AFTER DELETE ON work    BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
-CREATE TRIGGER rec_delete     AFTER DELETE ON rec     BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
-CREATE TRIGGER track_delete   AFTER DELETE ON track   BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
-CREATE TRIGGER release_delete AFTER DELETE ON release BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
-CREATE TRIGGER tag_delete     AFTER DELETE ON tag     BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
+CREATE TRIGGER work_delete AFTER DELETE ON work BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
+CREATE TRIGGER rec_delete  AFTER DELETE ON rec  BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
+CREATE TRIGGER tag_delete  AFTER DELETE ON tag  BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
 
 -- Playlists ----------------------------------------------------------------
 

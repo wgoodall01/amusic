@@ -996,7 +996,7 @@ async fn players_get_music_without_a_login() {
     assert_eq!(library["media_root_subpath"], Value::Null);
     let id = library["id"].as_str().unwrap();
     let manage = format!("/admin/library/{id}");
-    let track = |n: u8| format!("trk_0000000000000000000000000{n}");
+    let track = |n: u8| format!("rec_0000000000000000000000000{n}");
     let paths = [
         "Dvo\u{159}\u{e1}k/a.M4A",
         "gone.m4a",
@@ -1007,8 +1007,9 @@ async fn players_get_music_without_a_login() {
     for (n, path) in (1..).zip(paths) {
         let id = track(n);
         sql += &format!(
-            "INSERT INTO track (id, rec_id, position, path, mtime, title)
-             VALUES ('{id}', 'rec_x', {n}, '{path}', 0, 'T');"
+            "INSERT INTO asset (id, path, mtime, title) VALUES ('ast_{n}', '{path}', 0, 'T');
+             INSERT INTO rec (id, parent_id, position, asset_id)
+             VALUES ('{id}', 'rec_x', {n}, 'ast_{n}');"
         );
     }
     let db = server.app.libraries.get(id.parse().unwrap()).unwrap();

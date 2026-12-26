@@ -1,7 +1,7 @@
 use super::error::{ApiError, ApiResult, ErrorResponse};
 use crate::app::App;
 use crate::error::Error;
-use crate::model::{LibraryId, TrackId};
+use crate::model::{LibraryId, RecId};
 use crate::service::media::{self, Media};
 use crate::transcode::{self, Transcoded};
 use axum::body::Body;
@@ -13,7 +13,7 @@ use tower_http::services::ServeFile;
 
 /// Gets a track's file
 ///
-/// Players can't log in, so this is for anyone who knows the ids. It takes range requests. The name is
+/// A track is a recording with a file. Players can't log in, so this is for anyone who knows the ids. It takes range requests. The name is
 /// one of:
 ///
 /// - `original`, for the file as it is. It can end in any extension, for players that go by that.
@@ -30,7 +30,7 @@ use tower_http::services::ServeFile;
     security(()),
     params(
         ("library_id" = LibraryId, Path),
-        ("track_id" = TrackId, Path),
+        ("track_id" = RecId, Path),
         ("name" = String, Path, example = "original.m4a"),
     ),
     responses(

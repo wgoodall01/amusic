@@ -45,7 +45,7 @@ export function TrackButton(props: {
         {content}
       </button>
       <MoreMenu name={track.title}>
-        <AddItems what={{ kind: "track", track_id: track.id }} />
+        <AddItems what={{ kind: "rec", rec_id: track.id }} />
       </MoreMenu>
     </div>
   );

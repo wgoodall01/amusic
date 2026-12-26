@@ -35,8 +35,6 @@ ids! {
     LibraryId, "Library", "lib";
     WorkId, "Work", "wrk";
     RecId, "Rec", "rec";
-    TrackId, "Track", "trk";
-    ReleaseId, "Release", "rel";
     TagId, "Tag", "tag";
 }
 
@@ -227,26 +225,6 @@ pub struct Work {
     pub notes: Option<String>,
 }
 
-/// One performance.
-#[derive(Debug, Clone, Serialize, Deserialize, Model)]
-#[derepo(table = "rec")]
-pub struct Rec {
-    #[derepo(pk)]
-    pub id: RecId,
-    pub name: String,
-    pub notes: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Model, ToSchema)]
-#[derepo(table = "release")]
-pub struct Release {
-    #[derepo(pk)]
-    pub id: ReleaseId,
-    pub name: String,
-    #[schema(required)]
-    pub notes: Option<String>,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, Model, ToSchema)]
 #[derepo(table = "tag")]
 pub struct Tag {
@@ -260,6 +238,8 @@ pub struct Tag {
     /// "Mahler, Gustav"
     #[schema(required)]
     pub sort_name: Option<String>,
+    /// Whether it also holds for what's inside, when it's said without an attribute.
+    pub inheritable: bool,
     #[schema(required)]
     pub notes: Option<String>,
 }

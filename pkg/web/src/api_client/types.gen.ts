@@ -64,6 +64,11 @@ export type Attr = {
      */
     display_format: string | null;
     /**
+     * Whether it also holds for what's inside, such as the tracks of an album. If it doesn't, nor does
+     * the tag in it.
+     */
+    inheritable: boolean;
+    /**
      * What it takes, which never changes either.
      */
     kind: AttrKind;
@@ -361,7 +366,7 @@ export type NewSession = {
 /**
  * Something that can have tags and values.
  */
-export type NodeKind = 'work' | 'rec' | 'track' | 'release' | 'tag';
+export type NodeKind = 'work' | 'rec' | 'tag';
 
 export type PagedApiKeyInfo = {
     /**
@@ -410,29 +415,29 @@ export type PagedRecInfo = {
      */
     next_cursor: string | null;
     records: Array<{
+        /**
+         * Who performs all of it, and when: "Georg Solti / Chicago Symphony Orchestra, 1970". Empty if
+         * that isn't known, or isn't the same for all of it.
+         */
+        by: string;
         duration_ms: number | null;
         id: RecId;
         /**
-         * Mostly who performs it, and when.
+         * If it has none of its own, it's called after what it plays.
          */
         name: string;
+        /**
+         * What it's part of, from the top down, without those that have no name.
+         */
+        path: Array<RecRef>;
+        /**
+         * What's said about it. What's said about what it's part of isn't repeated here.
+         */
         taggings: Array<Tagging>;
         /**
-         * What it plays. If that's several parts of one work, the smallest part that has them all.
+         * For a track: its title, as its file has it. Null for all others.
          */
-        works: Array<WorkInfo>;
-    }>;
-};
-
-export type PagedReleaseInfo = {
-    /**
-     * Null on the last page.
-     */
-    next_cursor: string | null;
-    records: Array<{
-        id: ReleaseId;
-        name: string;
-        taggings: Array<Tagging>;
+        title: string | null;
     }>;
 };
 
@@ -447,7 +452,7 @@ export type PagedTagInfo = {
          */
         taggings: Array<Tagging>;
         /**
-         * How many works, recordings and releases have it, or a tag that implies it. If an attr was asked
+         * How many works and recordings have it, or a tag that implies it. If an attr was asked
          * for, only those that have it with that.
          */
         uses: number;
@@ -542,8 +547,8 @@ export type Permission = {
 export type PlayOn = {
     library_id: LibraryId;
     /**
-     * In a random order. If there are several recordings, each stays whole and in order. If there's only
-     * one, its tracks are shuffled.
+     * In a random order. If there are performances of several works, each stays whole and in order. If
+     * there's only one, its tracks are shuffled.
      */
     shuffle?: boolean;
     start_at?: null | StartAt;
@@ -557,14 +562,8 @@ export type PlayState = 'playing' | 'paused' | 'stopped' | 'loading';
  * Something to play, all of it.
  */
 export type Playable = {
-    kind: 'track';
-    track_id: TrackId;
-} | {
     kind: 'rec';
     rec_id: RecId;
-} | {
-    kind: 'release';
-    release_id: ReleaseId;
 } | {
     kind: 'work';
     rec_id?: null | RecId;
@@ -650,9 +649,19 @@ export type PlayerStatus = {
 };
 
 export type PlayerTrack = {
-    id: TrackId;
+    id: RecId;
     library_id: LibraryId;
+    /**
+     * That recording, and what it's part of, from the top down. Those without a name aren't here.
+     */
+    path: Array<RecRef>;
+    /**
+     * The recording it's part of, or if it's part of nothing, its own id.
+     */
     rec_id: RecId;
+    /**
+     * Who performs it, and when, or else the name of the recording.
+     */
     rec_name: string;
     /**
      * What it plays.
@@ -680,53 +689,84 @@ export type ProgramInfo = {
 };
 
 export type RecDetail = RecInfo & {
+    /**
+     * What's said about the things it's part of, and is true of it too.
+     */
+    inherited: Array<Tagging>;
     notes: string | null;
     /**
-     * The albums and such that it's on.
+     * Its parts and tracks, in order. Empty for a track.
      */
-    releases: Array<Release>;
+    parts: Array<RecPart>;
     /**
-     * In order.
+     * What it plays. If that's several parts of one work, the smallest part that has them all.
      */
-    tracks: Array<TrackInfo>;
+    works: Array<WorkPath>;
 };
 
 export type RecId = string;
 
 export type RecInfo = {
+    /**
+     * Who performs all of it, and when: "Georg Solti / Chicago Symphony Orchestra, 1970". Empty if
+     * that isn't known, or isn't the same for all of it.
+     */
+    by: string;
     duration_ms: number | null;
     id: RecId;
     /**
-     * Mostly who performs it, and when.
+     * If it has none of its own, it's called after what it plays.
      */
     name: string;
+    /**
+     * What it's part of, from the top down, without those that have no name.
+     */
+    path: Array<RecRef>;
+    /**
+     * What's said about it. What's said about what it's part of isn't repeated here.
+     */
     taggings: Array<Tagging>;
     /**
-     * What it plays. If that's several parts of one work, the smallest part that has them all.
+     * For a track: its title, as its file has it. Null for all others.
      */
-    works: Array<WorkInfo>;
+    title: string | null;
 };
 
-export type Release = {
-    id: ReleaseId;
-    name: string;
-    notes: string | null;
-};
-
-export type ReleaseDetail = ReleaseInfo & {
-    notes: string | null;
+/**
+ * A track, or a part with more in it.
+ */
+export type RecPart = {
     /**
-     * What's on it, in order.
+     * Who performs all of it, and when. Empty if that isn't known, or isn't the same for all of it.
      */
-    recs: Array<RecInfo>;
+    by: string;
+    duration_ms: number | null;
+    id: RecId;
+    /**
+     * If it has none of its own, it's called after what it plays.
+     */
+    name: string;
+    /**
+     * Its own parts and tracks, in order.
+     */
+    parts: Array<RecPart>;
+    /**
+     * What's said about it, but not about what it's part of.
+     */
+    taggings: Array<Tagging>;
+    /**
+     * For a track: its title, as its file has it. Null for all others.
+     */
+    title: string | null;
+    /**
+     * What it plays. None for applause.
+     */
+    works: Array<WorkPath>;
 };
 
-export type ReleaseId = string;
-
-export type ReleaseInfo = {
-    id: ReleaseId;
+export type RecRef = {
+    id: RecId;
     name: string;
-    taggings: Array<Tagging>;
 };
 
 export type ReplaceLibrary = {
@@ -801,10 +841,14 @@ export type SetPassword = {
 
 export type Source = 'queue' | 'tv' | 'other' | 'nothing';
 
-export type StartAt = TrackId | RecId | WorkId;
+export type StartAt = RecId | WorkId;
 
 export type Tag = {
     id: TagId;
+    /**
+     * Whether it also holds for what's inside, when it's said without an attribute.
+     */
+    inheritable: boolean;
     /**
      * What it is: `person`, `group`, `genre`, `type`, `period`, `key` or `instrument`. Null for all
      * the rest, such as "live".
@@ -845,7 +889,7 @@ export type TagInfo = Tag & {
      */
     taggings: Array<Tagging>;
     /**
-     * How many works, recordings and releases have it, or a tag that implies it. If an attr was asked
+     * How many works and recordings have it, or a tag that implies it. If an attr was asked
      * for, only those that have it with that.
      */
     uses: number;
@@ -860,7 +904,7 @@ export type TagUse = {
     on: TagUseOn;
 };
 
-export type TagUseOn = 'work' | 'rec' | 'release';
+export type TagUseOn = 'work' | 'rec';
 
 /**
  * Something said about a work, a rec, or anything else that takes tags. It has a tag or a value.
@@ -874,21 +918,6 @@ export type Tagging = {
     note: string | null;
     tag: null | Tag;
     value: string | null;
-};
-
-export type TrackId = string;
-
-export type TrackInfo = {
-    duration_ms: number | null;
-    id: TrackId;
-    /**
-     * As its file has it. `works` is more reliable.
-     */
-    title: string;
-    /**
-     * What it plays. Mostly one, but none for applause.
-     */
-    works: Array<WorkPath>;
 };
 
 /**
@@ -916,6 +945,7 @@ export type UpdateApiKey = {
 export type UpdateAttr = {
     applies_to?: Array<NodeKind> | null;
     display_format?: string | null;
+    inheritable?: boolean | null;
     list_format?: null | ListFormat;
     name?: string | null;
     searchable?: boolean | null;
@@ -1007,7 +1037,7 @@ export type WorkDetail = WorkInfo & {
      */
     parts: Array<Part>;
     /**
-     * The recordings that have any of it, with the longest first.
+     * The performances of any of it, with the longest first.
      */
     recs: Array<WorkRec>;
 };
@@ -1045,17 +1075,28 @@ export type WorkPath = {
 };
 
 /**
- * As much of a recording as has to do with one work.
+ * A performance of a work: all the tracks with the same parent that play some of it.
  */
 export type WorkRec = {
     /**
      * How long these tracks are.
      */
     duration_ms: number | null;
+    /**
+     * Of the recording that has the tracks. A track that's part of nothing is its own.
+     */
     id: RecId;
+    /**
+     * Who performs it, and when, or else the name of the recording.
+     */
     name: string;
     /**
-     * In order, without those that only play something else.
+     * The recording that has the tracks, and what that's part of, from the top down. Those without a
+     * name aren't here.
+     */
+    path: Array<RecRef>;
+    /**
+     * In order.
      */
     tracks: Array<WorkTrack>;
 };
@@ -1067,14 +1108,13 @@ export type WorkRef = {
 
 export type WorkTrack = {
     duration_ms: number | null;
-    id: TrackId;
+    id: RecId;
     /**
      * As its file has it.
      */
     title: string;
     /**
-     * Which parts of the work it plays. If it plays all of it, or something that it's part of,
-     * the work itself.
+     * Which parts of the work it plays. If the work has no parts, the work itself.
      */
     work_ids: Array<WorkId>;
 };
@@ -2022,10 +2062,6 @@ export type SearchRecsData = {
          */
         attr?: string;
         /**
-         * Only what plays this, some of it, or something that it's part of.
-         */
-        work_id?: WorkId;
-        /**
          * How many records to get, at most.
          */
         limit?: number;
@@ -2070,70 +2106,6 @@ export type GetRecResponses = {
 };
 
 export type GetRecResponse = GetRecResponses[keyof GetRecResponses];
-
-export type SearchReleasesData = {
-    body?: never;
-    path: {
-        library_id: LibraryId;
-    };
-    query?: {
-        /**
-         * Words from its name or its tags.
-         */
-        q?: string;
-        /**
-         * Only what has this tag, or one that implies it.
-         */
-        tag_id?: TagId;
-        /**
-         * With `tag_id`: only where the tag has this attribute, by its slug. Empty for tags without one.
-         */
-        attr?: string;
-        /**
-         * How many records to get, at most.
-         */
-        limit?: number;
-        /**
-         * The `next_cursor` of the page before. Without it, or if it's empty, this is the first page.
-         */
-        cursor?: string;
-    };
-    url: '/api/v1/library/{library_id}/release/search';
-};
-
-export type SearchReleasesErrors = {
-    default: ErrorResponse;
-};
-
-export type SearchReleasesError = SearchReleasesErrors[keyof SearchReleasesErrors];
-
-export type SearchReleasesResponses = {
-    200: PagedReleaseInfo;
-};
-
-export type SearchReleasesResponse = SearchReleasesResponses[keyof SearchReleasesResponses];
-
-export type GetReleaseData = {
-    body?: never;
-    path: {
-        library_id: LibraryId;
-        release_id: ReleaseId;
-    };
-    query?: never;
-    url: '/api/v1/library/{library_id}/release/{release_id}';
-};
-
-export type GetReleaseErrors = {
-    default: ErrorResponse;
-};
-
-export type GetReleaseError = GetReleaseErrors[keyof GetReleaseErrors];
-
-export type GetReleaseResponses = {
-    200: ReleaseDetail;
-};
-
-export type GetReleaseResponse = GetReleaseResponses[keyof GetReleaseResponses];
 
 export type SearchTagsData = {
     body?: never;
@@ -2384,7 +2356,7 @@ export type GetMediaData = {
     body?: never;
     path: {
         library_id: LibraryId;
-        track_id: TrackId;
+        track_id: RecId;
         name: string;
     };
     query?: never;

@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 pub const COMPOSER: &str = "composer";
+/// Every library starts with it, but may delete it. Then the names of performances have no year.
+pub const RECORDED: &str = "_recorded";
 
 /// What can be said about something.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -28,6 +30,9 @@ pub struct Attr {
     pub single: bool,
     /// Whether a search looks in it.
     pub searchable: bool,
+    /// Whether it also holds for what's inside, such as the tracks of an album. If it doesn't, nor does
+    /// the tag in it.
+    pub inheritable: bool,
     /// How to show the value, which goes where the `{}` is: "Op. {}". Null for the value alone.
     #[schema(required)]
     pub display_format: Option<String>,
@@ -64,8 +69,6 @@ pub enum AttrKind {
 pub enum NodeKind {
     Work,
     Rec,
-    Track,
-    Release,
     Tag,
 }
 
@@ -75,8 +78,6 @@ impl NodeKind {
         match self {
             Self::Work => "wrk",
             Self::Rec => "rec",
-            Self::Track => "trk",
-            Self::Release => "rel",
             Self::Tag => "tag",
         }
     }
@@ -97,6 +98,7 @@ pub fn builtin() -> Vec<Attr> {
         tag_kinds: None,
         single: true,
         searchable: false,
+        inheritable: false,
         display_format: None,
         url_format: Some(format!("https://musicbrainz.org/{path}/{{}}")),
         list_format: None,
@@ -110,6 +112,7 @@ pub fn builtin() -> Vec<Attr> {
             tag_kinds: Some(vec!["person".into(), "group".into()]),
             single: false,
             searchable: true,
+            inheritable: true,
             display_format: None,
             url_format: None,
             list_format: Some(ListFormat {
@@ -121,13 +124,13 @@ pub fn builtin() -> Vec<Attr> {
         musicbrainz(
             "eid_mb_recording",
             "MusicBrainz Recording",
-            NodeKind::Track,
+            NodeKind::Rec,
             "recording",
         ),
         musicbrainz(
             "eid_mb_release",
             "MusicBrainz Release",
-            NodeKind::Release,
+            NodeKind::Rec,
             "release",
         ),
         musicbrainz(
@@ -150,6 +153,14 @@ pub struct Attrs(pub Vec<Attr>);
 impl Attrs {
     pub fn get(&self, slug: &str) -> Option<&Attr> {
         self.0.iter().find(|attr| attr.slug == slug)
+    }
+
+    /// Whether what's said of something holds for what's inside it too.
+    pub fn inherits(&self, tagging: &Tagging) -> bool {
+        match (&tagging.attr, &tagging.tag) {
+            (Some(slug), _) => self.get(slug).is_some_and(|attr| attr.inheritable),
+            (None, tag) => tag.as_ref().is_some_and(|tag| tag.inheritable),
+        }
     }
 
     /// Where it is among the others. Tags without one are last.
