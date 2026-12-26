@@ -6,7 +6,7 @@ use super::subscription::Subscriptions;
 use super::{KIND, Sonos, Speaker, discovery};
 use crate::config::{self, SonosBootstrapHost, SonosDiscovery};
 use crate::error::{Error, Result};
-use crate::player::{Event, Player, PlayerId, Volume};
+use crate::player::{Event, Player, PlayerIcon, PlayerId, Volume};
 use futures_util::future::join_all;
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
@@ -80,6 +80,8 @@ struct Monitor<'a> {
     queues: HashMap<String, QueueVersion>,
     /// An event only has what changed: how loud, or whether it's muted.
     volumes: HashMap<String, Volume>,
+    /// These never change, so each speaker is only asked once.
+    icons: HashMap<String, PlayerIcon>,
 }
 
 pub async fn run(
@@ -94,6 +96,7 @@ pub async fn run(
         silent: HashMap::new(),
         queues: HashMap::new(),
         volumes: HashMap::new(),
+        icons: HashMap::new(),
     };
     let mut subscriptions = Subscriptions::new(sonos);
     let result = tokio::select! {
@@ -255,12 +258,16 @@ impl Monitor<'_> {
             .retain(|id, _| house.iter().any(|speaker| speaker.id == *id));
         self.queues
             .retain(|id, _| house.iter().any(|s| s.id == *id && s.is_leader()));
+        self.look_at_models(&house).await;
         let is_gone = |speaker: &Speaker| {
             let since = self.silent.get(&speaker.id);
             since.is_some_and(|since| since.elapsed() >= GONE)
         };
         let live = house.iter().filter(|speaker| !is_gone(speaker));
-        self.send(Event::Players(live.map(player).collect())).await;
+        self.send(Event::Players(
+            live.map(|speaker| self.player(speaker)).collect(),
+        ))
+        .await;
 
         let this = &*self;
         let looks = house.iter().map(async |speaker| {
@@ -290,6 +297,31 @@ impl Monitor<'_> {
             .set_known(house.iter().map(|speaker| speaker.address).collect());
         self.house = house;
         Ok(())
+    }
+
+    /// One that doesn't answer now is asked again once it does.
+    async fn look_at_models(&mut self, house: &[Speaker]) {
+        let new = house.iter().filter(|speaker| {
+            !self.icons.contains_key(&speaker.id) && !self.silent.contains_key(&speaker.id)
+        });
+        let looks = new.map(async |speaker| {
+            let model = self.sonos.client.model(speaker.address);
+            let model = timeout(PATIENCE, model).await.ok()?.ok()?;
+            let icon = model.map(|model| super::icon(&model)).unwrap_or_default();
+            Some((speaker.id.clone(), icon))
+        });
+        let found = join_all(looks).await;
+        self.icons.extend(found.into_iter().flatten());
+    }
+
+    fn player(&self, speaker: &Speaker) -> Player {
+        let id = |id: &str| PlayerId::new(KIND, id);
+        Player {
+            id: id(&speaker.id),
+            name: speaker.name.clone(),
+            icon: self.icons.get(&speaker.id).copied().unwrap_or_default(),
+            grouped_to: (!speaker.is_leader()).then(|| id(&speaker.leader)),
+        }
     }
 
     /// Reports what this speaker does. Returns what to remember of that.
@@ -330,13 +362,5 @@ impl Monitor<'_> {
     async fn send(&self, event: Event) {
         // Whoever listens drops us too when they stop
         let _ = self.events.send(event).await;
-    }
-}
-
-fn player(speaker: &Speaker) -> Player {
-    Player {
-        id: PlayerId::new(KIND, &speaker.id),
-        name: speaker.name.clone(),
-        grouped_to: (!speaker.is_leader()).then(|| PlayerId::new(KIND, &speaker.leader)),
     }
 }

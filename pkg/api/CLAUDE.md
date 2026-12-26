@@ -132,6 +132,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - `grouped_to` names the player that leads a group, and is `None` for one that leads or is alone. Only a leader
   takes commands. Refuse one to a member, and never pass it on: music must not start in a room that nobody chose.
 - Check everything that will be played before touching the player. A replaced queue can't be brought back.
+- `PlayerIcon` has a few kinds that suit any brand. Each kind of player picks from those.
 - Only `sonos/` knows about Sonos. Another kind of player implements `MediaPlayer`, and `Grouping` if it can.
 - `App::run` follows the players, not `App::new`, so tests never touch the network.
 - **Never play on a real speaker, or change one, without asking the person whose it is.** Other people live with

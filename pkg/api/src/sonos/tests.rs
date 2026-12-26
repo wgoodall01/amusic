@@ -249,6 +249,20 @@ async fn a_sleeping_speaker_leaves_and_comes_back() {
 }
 
 #[tokio::test]
+async fn icons_come_from_the_model() {
+    let models = ["Sonos Play:5", "Sonos Move 2", "Sonos PLAYBAR", "Sonos Amp"];
+    let house = House::new(&["Den", "Porch", "Lounge", "Hall"]).await;
+    for (speaker, model) in house.inside().speakers.iter_mut().zip(models) {
+        speaker.model = model;
+    }
+    let server = server(&house).await;
+    let all = server.until(|all| all.len() == 4).await;
+    let icons: Vec<_> = all.iter().map(|live| live.player.icon).collect();
+    use PlayerIcon::{Portable, Soundbar, Speaker};
+    assert_eq!(icons, [Speaker, Portable, Soundbar, Speaker]);
+}
+
+#[tokio::test]
 async fn speakers_say_what_they_do() {
     let house = House::new(&["Den", "Porch"]).await;
     let (app, _dir) = App::test_listening(&house).await;

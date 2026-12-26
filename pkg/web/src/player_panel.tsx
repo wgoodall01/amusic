@@ -45,9 +45,9 @@ import { CheckField, Problem, RadioCard } from "@/form";
 import { kinds } from "@/kind";
 import { duration, pageOf } from "@/music";
 import { doing, isPlaying, MoreMenu, PlayerSummary, roomsOf, usePlayer, useSmall } from "@/player";
+import { PlayerIcon, SpeakerGroupIcon } from "@/player_icon";
 import type { LivePlayer } from "@/player_stream";
 import { usePermission } from "@/settings";
-import { SpeakerGroupIcon } from "@/speaker_group_icon";
 import {
   CaretDownIcon,
   CaretUpIcon,
@@ -55,7 +55,6 @@ import {
   PlayIcon,
   RewindIcon,
   FastForwardIcon,
-  SpeakerHifiIcon,
   SpeakerHighIcon,
   SpeakerXIcon,
   SpinnerGapIcon,
@@ -154,7 +153,7 @@ export function PlayerPanel({ close, className }: { close: () => void; className
           disabled={!chosen || !connected}
           onClick={() => setChoosing(!choosing)}
         >
-          <SpeakerHifiIcon className="size-5" />
+          <PlayerIcon of={chosen} className="size-5" />
           <span className="truncate">
             {chosen ? roomsOf(chosen, all ?? []) : "Choose a player"}
           </span>
@@ -448,7 +447,9 @@ function Others({ on, others }: { on: PlayerInfo; others: PlayerInfo[] }) {
             else void update(other.id, { grouped_to: on.id });
           }}
         >
-          {other.name}
+          <span className="flex gap-2">
+            <PlayerIcon of={other} className="size-5 shrink-0" /> {other.name}
+          </span>
         </CheckField>
       ))}
       <Problem error={error} />
@@ -815,7 +816,7 @@ export function MiniPlayer() {
         aria-label="Open the player"
       >
         {connected ? (
-          <SpeakerHifiIcon className="size-6 shrink-0" />
+          <PlayerIcon of={chosen} className="size-6 shrink-0" />
         ) : (
           <SpinnerGapIcon className="size-6 shrink-0 animate-spin" />
         )}

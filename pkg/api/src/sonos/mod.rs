@@ -17,8 +17,8 @@ use crate::config::{self, ApiHost, ApiPort};
 use crate::db::AppDb;
 use crate::error::{Error, Result};
 use crate::player::{
-    Action, ActionKind, Event, Grouping, MediaPlayer, Place, PlayState, PlayerId, QueueEntry,
-    QueueItem, Source, Status, Volume,
+    Action, ActionKind, Event, Grouping, MediaPlayer, Place, PlayState, PlayerIcon, PlayerId,
+    QueueEntry, QueueItem, Source, Status, Volume,
 };
 use anyhow::Context;
 use async_trait::async_trait;
@@ -427,6 +427,20 @@ fn status(playing: &Playing, position: &Answer) -> Status {
         current,
         position_ms: position.get("RelTime").and_then(soap::parse_time),
         can: playing.can.split(',').filter_map(action_kind).collect(),
+    }
+}
+
+fn icon(model: &str) -> PlayerIcon {
+    let is = |names: &[&str]| {
+        let mut words = model.split_whitespace();
+        words.any(|word| names.iter().any(|name| word.eq_ignore_ascii_case(name)))
+    };
+    if is(&["Arc", "Beam", "Playbar", "Playbase", "Ray"]) {
+        PlayerIcon::Soundbar
+    } else if is(&["Move", "Roam"]) {
+        PlayerIcon::Portable
+    } else {
+        PlayerIcon::Speaker
     }
 }
 

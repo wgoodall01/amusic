@@ -76,9 +76,23 @@ pub struct Player {
     pub id: PlayerId,
     /// Mostly the room it's in.
     pub name: String,
+    pub icon: PlayerIcon,
     /// The player whose music this one plays, which plays its own. None if this one plays its own,
     /// alone or as the leader of a group.
     pub grouped_to: Option<PlayerId>,
+}
+
+/// What it looks like, more or less.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayerIcon {
+    /// Also for anything that's none of the others.
+    #[default]
+    Speaker,
+    /// Below a TV.
+    Soundbar,
+    /// With a battery.
+    Portable,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

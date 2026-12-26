@@ -35,6 +35,7 @@ function speaker(id: string, name: string, doing?: Status, grouped_to: string | 
   return {
     id: `sonos_${id}`,
     name,
+    icon: id === "tv" ? "soundbar" : id === "porch" ? "portable" : "speaker",
     grouped_to,
     volume: 20,
     muted: false,

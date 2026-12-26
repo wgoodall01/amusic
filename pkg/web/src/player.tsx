@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { PlayerIcon } from "@/player_icon";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupSeparator } from "@/components/ui/button-group";
 import {
@@ -317,10 +318,13 @@ function Waiting({
 export function PlayerSummary({ leader }: { leader: PlayerInfo }) {
   const { all } = usePlayer();
   return (
-    <span className="block min-w-0">
-      <span className="block font-medium">{roomsOf(leader, all ?? [])}</span>
-      <span className="block truncate text-sm font-normal text-muted-foreground">
-        {doing(leader)}
+    <span className="flex min-w-0 items-center gap-3">
+      <PlayerIcon of={leader} className="size-6 shrink-0" />
+      <span className="block min-w-0">
+        <span className="block font-medium">{roomsOf(leader, all ?? [])}</span>
+        <span className="block truncate text-sm font-normal text-muted-foreground">
+          {doing(leader)}
+        </span>
       </span>
     </span>
   );

@@ -656,6 +656,11 @@ export type PlayerEntry = {
 };
 
 /**
+ * What it looks like, more or less.
+ */
+export type PlayerIcon = 'speaker' | 'soundbar' | 'portable';
+
+/**
  * The kind of player and its own id, such as `sonos_RINCON_000000000000`.
  */
 export type PlayerId = string;
@@ -666,6 +671,7 @@ export type PlayerInfo = {
      */
     can_group: boolean;
     grouped_to: null | PlayerId;
+    icon: PlayerIcon;
     id: PlayerId;
     muted: boolean;
     /**

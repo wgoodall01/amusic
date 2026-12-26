@@ -11,6 +11,7 @@ fn player(name: &str) -> Player {
     Player {
         id: PlayerId::new(KIND, name),
         name: name.into(),
+        icon: PlayerIcon::Speaker,
         grouped_to: None,
     }
 }

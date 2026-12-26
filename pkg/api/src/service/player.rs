@@ -8,8 +8,8 @@ use crate::error::{Error, Result};
 use crate::media_file;
 use crate::model::{CompId, LibraryId, RecId, ReleaseId, TagId, TrackId};
 use crate::player::{
-    Action, ActionKind, Live, MonitorInfo, MonitorState, Place, PlayState, PlayerId, QueueEntry,
-    QueueItem, Seen, Source, Status,
+    Action, ActionKind, Live, MonitorInfo, MonitorState, Place, PlayState, PlayerIcon, PlayerId,
+    QueueEntry, QueueItem, Seen, Source, Status,
 };
 use crate::repo;
 use crate::repo::track::TrackRow;
@@ -25,6 +25,7 @@ pub struct PlayerInfo {
     pub id: PlayerId,
     /// Mostly the room it's in.
     pub name: String,
+    pub icon: PlayerIcon,
     /// The player whose music this one plays. That one has none here itself. Null if this one plays
     /// its own, alone or as the leader of a group.
     #[schema(required)]
@@ -307,6 +308,7 @@ async fn infos(players: Vec<Live>, ctx: &Ctx) -> Result<Vec<PlayerInfo>> {
             can_group: ctx.app().players.of(&player.id)?.grouping().is_some(),
             id: player.id,
             name: player.name,
+            icon: player.icon,
             grouped_to: player.grouped_to,
             volume: live.volume.map(|volume| volume.level),
             muted: live.volume.is_some_and(|volume| volume.muted),

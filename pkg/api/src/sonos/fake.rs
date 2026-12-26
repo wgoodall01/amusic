@@ -14,6 +14,7 @@ use tokio::net::TcpListener;
 pub struct Fake {
     pub id: String,
     pub name: String,
+    pub model: &'static str,
     pub address: Option<SocketAddr>,
     pub leader: usize,
     pub volume: u8,
@@ -68,6 +69,7 @@ impl House {
                 leader: n,
                 volume: 10,
                 state: "STOPPED",
+                model: "Sonos One",
                 ..Fake::default()
             });
             let router = Router::new()
@@ -143,6 +145,11 @@ async fn answer(
 ) -> Response {
     if house.inside().speakers[n].silent {
         std::future::pending::<()>().await;
+    }
+    if method == Method::GET {
+        let model = house.inside().speakers[n].model;
+        let about = format!("<root><device><modelName>{model}</modelName></device></root>");
+        return about.into_response();
     }
     if method != Method::POST {
         return house.subscribe(n, method.as_str(), uri.path(), &headers);

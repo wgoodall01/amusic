@@ -141,6 +141,22 @@ impl Client {
     }
 }
 
+impl Client {
+    /// What Sonos sells it as: "Sonos Move". None if it doesn't say.
+    pub async fn model(&self, speaker: SocketAddr) -> Result<Option<String>> {
+        let url = format!("http://{speaker}/xml/device_description.xml");
+        let response = self.0.get(url).send().await;
+        let text = response.map_err(|_| Error::PlayerGone)?.text().await;
+        let text = text.map_err(|_| Error::PlayerGone)?;
+        let model = Document::parse(&text).ok().and_then(|document| {
+            let mut all = document.descendants();
+            let model = all.find(|node| node.tag_name().name() == "modelName")?;
+            model.text().map(String::from)
+        });
+        Ok(model)
+    }
+}
+
 /// For `Client::subscribe`.
 pub enum Subscribe<'a> {
     /// The speaker sends events to this address.
