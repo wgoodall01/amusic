@@ -84,9 +84,9 @@ function Parts(props: {
       <li key={part.id}>
         <div className="flex items-center gap-1 bg-muted/40 py-1 pr-1 pl-4">
           <h3 className="min-w-0 flex-1 py-1.5">
-            <span className="block font-medium">{part.name}</span>
+            <span className="block">{part.name}</span>
             {part.by !== by && (
-              <span className="block font-sans text-sm text-muted-foreground">{part.by}</span>
+              <span className="block text-sm font-normal text-muted-foreground">{part.by}</span>
             )}
           </h3>
           <MoreMenu name={part.name}>

@@ -19,7 +19,7 @@ function Recs() {
     { keepPrevious: true }
   );
   return (
-    <Page title="Recordings">
+    <Page title="Recordings" hideTitle>
       <SearchBox label="Search recordings and their tracks" />
       <Results list={recs} onScroll>
         {(all) => (

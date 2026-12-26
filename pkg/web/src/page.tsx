@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 export function Page({
   kind,
   title,
+  hideTitle,
   within,
   actions,
   children,
@@ -12,6 +13,8 @@ export function Page({
   /** For a page about one thing: what it is. */
   kind?: Kind;
   title: string;
+  /** Where the sidebar says enough. Only screen readers get the title then. */
+  hideTitle?: boolean;
   /** What the thing is part of. */
   within?: ReactNode;
   actions?: ReactNode;
@@ -19,26 +22,30 @@ export function Page({
 }) {
   return (
     <main className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-8">
-      {/* The actions go under the text if there's no room beside it */}
-      <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-        <div className="min-w-0">
-          <h1 className="text-4xl">{title}</h1>
-          {(kind || within) && (
-            <div className="mt-1 flex flex-wrap items-start gap-x-4 text-sm text-muted-foreground">
-              {kind && (
-                // As in the sidebar, a full icon in this color is where we are
-                <p className="flex items-center gap-1.5 py-1 font-medium text-primary">
-                  <kind.icon weight="fill" className="size-5" />
-                  {kind.label}
-                </p>
-              )}
-              {within && <div>{within}</div>}
-            </div>
-          )}
-        </div>
-        {/* As high as the title's letters, which start below the top of their line */}
-        {actions && <div className="mt-2.5">{actions}</div>}
-      </header>
+      {hideTitle ? (
+        <h1 className="sr-only">{title}</h1>
+      ) : (
+        // The actions go under the text if there's no room beside it
+        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+          <div className="min-w-0">
+            <h1 className={kind ? "font-display text-4xl font-normal" : "text-3xl/10"}>{title}</h1>
+            {(kind || within) && (
+              <div className="mt-1 flex flex-wrap items-start gap-x-4 text-sm text-muted-foreground">
+                {kind && (
+                  // As in the sidebar, a full icon in this color is where we are
+                  <p className="flex items-center gap-1.5 py-1 font-medium text-primary">
+                    <kind.icon weight="fill" className="size-5" />
+                    {kind.label}
+                  </p>
+                )}
+                {within && <div>{within}</div>}
+              </div>
+            )}
+          </div>
+          {/* As high as the title's letters, which start below the top of their line */}
+          {actions && <div className="mt-2.5">{actions}</div>}
+        </header>
+      )}
       {children}
     </main>
   );
@@ -57,7 +64,7 @@ export function Section({
   return (
     <section className="space-y-4 not-first:border-t not-first:pt-6">
       <div className="space-y-1">
-        <h2 className="font-sans text-lg font-medium">{title}</h2>
+        <h2 className="text-lg">{title}</h2>
         {description && <p className="max-w-prose text-sm text-muted-foreground">{description}</p>}
       </div>
       {children}
@@ -75,7 +82,7 @@ export function Welcome({ children }: { children: ReactNode }) {
   return (
     <main className="grid min-h-dvh place-items-center bg-muted/50 p-6">
       <div className="w-full max-w-sm space-y-6">
-        <p className="text-center font-heading text-5xl">amusic</p>
+        <p className="text-center font-display text-5xl">amusic</p>
         {children}
       </div>
     </main>

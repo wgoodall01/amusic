@@ -88,11 +88,29 @@ static files. There is no server rendering and no server code, so don't use TanS
   about, from what was tapped. "Play next" and "Play last" add only the thing itself.
   The server shuffles, and keeps each performance whole unless there's only one.
 - Don't depend on hovering.
-- `font-heading` is Ysabeau, which only has the weight 400. Everything else is IBM Plex Sans. Both come
-  from npm.
 - The app has to work without the internet. Fonts, icons, scripts and the rest are installed from npm and
   built in, never loaded from a CDN or another site. A browser test checks this.
 - Use the theme's colors, such as `text-muted-foreground`, and no others.
+
+## Type
+
+Names are in the display face, `font-display`. Labels are in IBM Plex Sans, like everything else.
+
+|                                                                          |                             |
+| ------------------------------------------------------------------------ | --------------------------- |
+| The name of what a page is about: "Gustav Mahler", "Symphony No. 4"      | `font-display`, 4xl         |
+| The name of what's playing, in the player                                | `font-display`, 2xl         |
+| "amusic", where you log in                                               | `font-display`, 5xl         |
+| What a page is for: "Library Settings", "Profile"                        | Plex, 3xl, medium           |
+| The title of a dialog, card or section: "Recordings", "Delete Library?"  | Plex, lg, medium            |
+| The title of a list in the player or a popover: "Queue", "Group Players" | Plex, base, medium          |
+| A name in a list, a button or a sentence                                 | Plex, as the text around it |
+
+- `Page` chooses for you: with a `kind`, its title is a name.
+- The pages in the sidebar show no title (`hideTitle`), since the sidebar says where you are.
+- Never use the display face below `text-2xl`, or in bold: Ysabeau only has the weight 400 here.
+- `font-heading` is what shadcn's components ask for. It's Plex, so a new one needs no change.
+- Both fonts come from npm.
 
 ## No slopheads
 

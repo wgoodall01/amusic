@@ -27,7 +27,7 @@ function Composers() {
     { keepPrevious: true }
   );
   return (
-    <Page title="Composers">
+    <Page title="Composers" hideTitle>
       <SearchBox label="Search composers" />
       <Results list={composers} onScroll>
         {(tags) => (

@@ -248,7 +248,7 @@ function Current({ entry, tv }: { entry: PlayerEntry; tv: boolean }) {
   const { track } = entry;
   return (
     <div className="space-y-1" data-testid="current">
-      <p className="font-heading text-2xl leading-tight">
+      <p className="font-display text-2xl leading-tight">
         {entry.title ?? (tv ? "TV" : "Something without a name")}
       </p>
       {track ? (
@@ -407,7 +407,7 @@ function Group({ on }: { on: LivePlayer }) {
         }
       />
       <Content {...place}>
-        <Title className="font-sans text-base font-medium">Group Players</Title>
+        <Title className="text-base">Group Players</Title>
         <Members on={on} able={able} />
       </Content>
     </Root>
@@ -802,9 +802,9 @@ function Queue({ on, jump }: { on: PlayerInfo; jump: (index: number) => void }) 
   if (!known) return null;
   return (
     <section className="flex min-h-48 flex-1 flex-col gap-2">
-      <h2 className="text-xl">
+      <h2>
         Queue
-        <span className="ml-2 font-sans text-sm text-muted-foreground">{queue.length}</span>
+        <span className="ml-2 text-sm font-normal text-muted-foreground">{queue.length}</span>
       </h2>
       <ScrollFade ref={list} axis="y" className="-mx-2 min-h-0 flex-1">
         <ol aria-label="Queue">

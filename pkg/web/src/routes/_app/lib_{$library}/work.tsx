@@ -19,7 +19,7 @@ function Works() {
     { keepPrevious: true }
   );
   return (
-    <Page title="Works">
+    <Page title="Works" hideTitle>
       <SearchBox label="Search works and their parts" />
       <Results list={works} onScroll>
         {(works) => (

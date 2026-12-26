@@ -22,7 +22,7 @@ const kinds = {
 
 function Tags() {
   return (
-    <Page title="Tags">
+    <Page title="Tags" hideTitle>
       <SearchBox label="Search tags" />
       {Object.entries(kinds).map(([kind, title]) => (
         <Kind key={kind} kind={kind} title={title} />

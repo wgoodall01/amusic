@@ -157,10 +157,10 @@ export function Path({ path, rec }: { path: (WorkRef | RecRef)[]; rec?: string }
 export function Section(props: { title: string; count?: number; children: ReactNode }) {
   return (
     <section className="space-y-3">
-      <h2 className="text-2xl">
+      <h2 className="text-lg">
         {props.title}
         {props.count !== undefined && (
-          <span className="ml-2 font-sans text-sm text-muted-foreground">{props.count}</span>
+          <span className="ml-2 text-sm font-normal text-muted-foreground">{props.count}</span>
         )}
       </h2>
       {props.children}

@@ -62,7 +62,7 @@ export function Home({ close }: { close?: () => void }) {
         )}
       </div>
       <section className="space-y-2">
-        <h2 className="px-2 font-sans text-base font-medium">Libraries</h2>
+        <h2 className="px-2">Libraries</h2>
         <Problem error={libraries.error} />
         {libraries.isPending && <Skeleton className="h-14 w-full" />}
         <ul data-testid="libraries">

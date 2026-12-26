@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/ibm-plex-sans";
-@import "@fontsource/ysabeau/400.css"; /* For headings, which have no other weight */
+@import "@fontsource/ysabeau/400.css"; /* For names, which have no other weight */
 
 @custom-variant dark (&:is(.dark *));
 
@@ -77,7 +77,8 @@
 
 @theme inline {
   --font-sans: "IBM Plex Sans Variable", sans-serif;
-  --font-heading: "Ysabeau", sans-serif;
+  --font-heading: var(--font-sans); /* What shadcn's components use for their titles */
+  --font-display: "Ysabeau", sans-serif; /* Only for names. See "Type" in CLAUDE.md */
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -182,6 +183,6 @@
   h1,
   h2,
   h3 {
-    @apply font-heading font-normal;
+    @apply font-medium;
   }
 }

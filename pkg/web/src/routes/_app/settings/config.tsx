@@ -26,7 +26,7 @@ function Config() {
   const config = useQuery(queryListConfig());
   return (
     <>
-      <h2 className="font-sans text-lg font-medium">Advanced Configuration</h2>
+      <h2 className="text-lg">Advanced Configuration</h2>
       <Problem error={config.error} />
       {config.isPending && <Skeleton className="h-40 w-full rounded-2xl" />}
       <ul className="divide-y border-y" data-testid="config">
