@@ -88,6 +88,7 @@ static files. There is no server rendering and no server code, so don't use TanS
   about, from what was tapped. "Play next" and "Play last" add only the thing itself.
   The server shuffles, and keeps each performance whole unless there's only one.
 - Don't depend on hovering.
+- The page can't be zoomed by pinching, as in an app. `__root.tsx` and `styles.css` see to it.
 - The app has to work without the internet. Fonts, icons, scripts and the rest are installed from npm and
   built in, never loaded from a CDN or another site. A browser test checks this.
 - Use the theme's colors, such as `text-muted-foreground`, and no others.

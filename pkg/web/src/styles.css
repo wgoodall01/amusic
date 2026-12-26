@@ -177,6 +177,7 @@
   }
   html {
     @apply font-sans;
+    touch-action: pan-x pan-y; /* No zooming, by pinching or a double tap */
     @apply lg:overscroll-none; /* Only what's inside it scrolls */
     font-synthesis: none; /* No fake bold where a component asks for more than the 400 of Ysabeau */
   }

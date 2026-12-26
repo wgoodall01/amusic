@@ -1,13 +1,18 @@
 import { Button } from "@/components/ui/button";
 import styles from "@/styles.css?url";
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 export const Route = createRootRoute({
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
+      {
+        name: "viewport",
+        // Without a maximum, Safari zooms in on a text field with small text, and there'd be no way back out
+        content:
+          "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover",
+      },
       { title: "amusic" },
       // On a Home Screen, it opens without the browser around it
       { name: "apple-mobile-web-app-title", content: "amusic" },
@@ -26,9 +31,19 @@ export const Route = createRootRoute({
     ],
   }),
   shellComponent: Shell,
-  component: Outlet,
+  component: Root,
   notFoundComponent: NotFound,
 });
+
+/** Safari zooms by pinching whatever the viewport says, unless its own event for it is stopped. */
+function Root() {
+  useEffect(() => {
+    const stop = (event: Event) => event.preventDefault();
+    document.addEventListener("gesturestart", stop, { passive: false });
+    return () => document.removeEventListener("gesturestart", stop);
+  }, []);
+  return <Outlet />;
+}
 
 function NotFound() {
   return (

@@ -65,6 +65,23 @@ test("a Home Screen gets the app's name and icon", async ({ page, request }) => 
   expect(svg.headers()["content-type"]).toBe("image/svg+xml");
 });
 
+test("the page can't be zoomed by pinching", async ({ browser }) => {
+  const context = await browser.newContext({ isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  await page.goto("/login");
+  await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Input.synthesizePinchGesture", { x: 200, y: 200, scaleFactor: 2 });
+  expect(await page.evaluate(() => visualViewport!.scale)).toBe(1);
+  // Only Safari has this event
+  const stopped = await page.evaluate(
+    () =>
+      !document.body.dispatchEvent(new Event("gesturestart", { cancelable: true, bubbles: true }))
+  );
+  expect(stopped).toBe(true);
+  await context.close();
+});
+
 test("an unknown API address is a JSON 404, not the web app", async ({ request }) => {
   for (const path of ["/api", "/api/nope", "/api/v1/nope"]) {
     const response = await request.get(path);

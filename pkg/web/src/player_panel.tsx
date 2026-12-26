@@ -88,7 +88,7 @@ function useChange() {
   };
 }
 
-// These would prevent zooming by pinching, and on a small screen, scrolling the window
+// These would prevent scrolling sideways, and on a small screen, scrolling the window
 const loose = { style: { overflow: "visible" }, className: "touch-auto!" };
 
 /** The page, with the player down its right, where each scrolls by itself. Where there's no room for both, it's a page itself. */
