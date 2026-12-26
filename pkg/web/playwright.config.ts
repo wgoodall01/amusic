@@ -23,13 +23,10 @@ export default defineConfig({
     ? undefined
     : [
         {
-          command: `rm -rf ${data} && mkdir -p ${data}/app ${data}/media && cargo run`,
-          env: {
-            LISTEN: new URL(api).host,
-            APP_DIR: `${data}/app`,
-            MEDIA_DIR: `${data}/media`,
-            SONOS_DISCOVERY: "false",
-          },
+          command:
+            `rm -rf ${data} && mkdir -p ${data}/app ${data}/media && ` +
+            `cargo run -- --app-dir ${data}/app --listen ${new URL(api).host} ` +
+            "--set media_player.sonos.discovery=false",
           url: `${api}/api/v1/version`,
           timeout: 300_000,
           gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },

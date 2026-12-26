@@ -10,9 +10,9 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 | `api/` | HTTP handlers. Take the request apart, call one service, return the result. |
 | `service/` | What the app does: rules, permission checks and transactions, by kind of thing. |
 | `repo/` | All the SQL, by table. `validate` keeps what a table holds sensible, before every create and update. |
-| `env.rs` | `Env`: the environment variables that the server starts with. |
+| `args.rs` | `Args`: the command line, for only what the server needs before it can read settings. There are no environment variables. |
 | `config.rs` | Every setting in the `config` table: its id, name, type and default. |
-| `app.rs` | `App`, which lasts as long as the server: configuration, settings and databases. |
+| `app.rs` | `App`, which lasts as long as the server: command line, settings and databases. |
 | `context.rs` | `Ctx`, which lasts as long as a request: who is asking, and what they may do. |
 | `libraries.rs` | `Libraries`: the library files. The only code that adds, moves or removes one. |
 | `media_file.rs` | Finding a music file on the disk, however its name is spelled there. |
@@ -80,7 +80,8 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   to one, by id, that library may be gone.
 - An id in a library is only unique there: a fork has the same ones. Always pair it with the library's.
 - Read a setting with `app.setting::<SessionExpiry>(&txn)`. An invalid value in the table counts as absent, so
-  it gives the default. To add a setting, implement `Setting` in `config.rs` and list it in `SETTINGS`.
+  it gives the default. To add a setting, implement `Setting` in `config.rs`, list it in `SETTINGS`, and add it to
+  the table in the README.
 - What's said about something is a tagging, of an attribute by its slug, or of a plain tag. The built-in
   attributes are in `attr.rs`, and a library's own are in its `attr` table, with a slug that begins with `_`.
   Only build one in if code depends on it. Ids elsewhere are all `eid_*`, such as `eid_mb_work`.

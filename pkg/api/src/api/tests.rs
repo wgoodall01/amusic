@@ -1,5 +1,5 @@
 use crate::app::App;
-use crate::env::Env;
+use crate::args::Args;
 use crate::http_server;
 use crate::sonos::fake::House;
 use axum::Router;
@@ -144,12 +144,11 @@ async fn health_checks_the_folders() {
     assert_eq!(health["status"], "healthy");
 
     let dir = tempfile::tempdir().unwrap();
-    let env = Env {
-        app_dir: dir.path().into(),
-        media_dir: "/nowhere".into(),
-        ..server.app.env.clone()
+    let args = Args {
+        set: vec![("library.default_media_dir".into(), json!("/nowhere"))],
+        ..Args::test(dir.path())
     };
-    let app = App::new(env).await.unwrap();
+    let app = App::new(args).await.unwrap();
     let router = http_server::build_server(app.clone());
     let server = Server {
         router,
@@ -167,8 +166,8 @@ async fn health_checks_the_folders() {
 #[tokio::test]
 async fn the_database_opens_again_but_not_if_it_is_newer() {
     let (server, token) = Server::with_admin().await;
-    let env = server.app.env.clone();
-    let again = App::new(env.clone()).await.unwrap();
+    let args = server.app.args.clone();
+    let again = App::new(args.clone()).await.unwrap();
     let router = http_server::build_server(again.clone());
     let again = Server {
         router,
@@ -178,7 +177,7 @@ async fn the_database_opens_again_but_not_if_it_is_newer() {
     assert_eq!(again.allowed(&token).await, permission(ALL));
 
     server.run("PRAGMA user_version = 999").await;
-    let error = App::new(env).await.err().unwrap();
+    let error = App::new(args).await.err().unwrap();
     assert!(format!("{error:#}").contains("newer version"), "{error:#}");
 }
 
@@ -1099,6 +1098,9 @@ async fn players_get_music_without_a_login() {
 async fn says_what_players_do_as_it_happens() {
     let (server, admin) = Server::with_admin().await;
     let house = House::new(&["Den"]).await;
+    let off = json!({"value": false});
+    let discovery = "/admin/config/media_player.sonos.discovery";
+    server.ok("PUT", discovery, &admin, off).await;
     let host = json!({"value": house.host()});
     server
         .ok(

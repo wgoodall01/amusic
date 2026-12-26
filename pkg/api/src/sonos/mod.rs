@@ -12,9 +12,9 @@ mod subscription;
 #[cfg(test)]
 mod tests;
 
-use crate::config::{self, ApiHost};
+use crate::args::Args;
+use crate::config::{self, ApiHost, ApiPort};
 use crate::db::AppDb;
-use crate::env::Env;
 use crate::error::{Error, Result};
 use crate::player::{
     Action, ActionKind, Event, Grouping, MediaPlayer, Place, PlayState, PlayerId, QueueEntry,
@@ -27,6 +27,7 @@ use roxmltree::Document;
 use soap::{Answer, Client, Service};
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
+use std::num::NonZeroU16;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use subscription::Callbacks;
@@ -48,10 +49,8 @@ const QUEUE: &str = "x-rincon-queue:";
 
 pub struct Sonos {
     client: Client,
-    /// Whether to look on the network.
-    search: bool,
     settings: Arc<AppDb>,
-    /// Where speakers get the music from.
+    /// Where they reach us, unless a setting says otherwise.
     port: u16,
     /// Where the speakers are, the last we heard. The first is the one that said so.
     known: Mutex<Vec<SocketAddr>>,
@@ -115,12 +114,11 @@ impl Speaker {
 
 impl Sonos {
     /// Doesn't touch the network.
-    pub fn new(env: &Env, settings: Arc<AppDb>) -> Self {
+    pub fn new(args: &Args, settings: Arc<AppDb>) -> Self {
         Self {
             client: Client::new(),
-            search: env.sonos_discovery,
             settings,
-            port: env.public_port.unwrap_or(env.listen.port()),
+            port: args.public_port(),
             known: Mutex::default(),
             filling: tokio::sync::Mutex::default(),
             dragged: Mutex::default(),
@@ -163,7 +161,10 @@ impl Sonos {
 
     /// Where this speaker reaches our server.
     async fn server_url(&self, speaker: SocketAddr) -> Result<String> {
-        let host: ApiHost = config::read(&self.settings.read().await?).await?;
+        let txn = self.settings.read().await?;
+        let host: ApiHost = config::read(&txn).await?;
+        let ApiPort(port) = config::read(&txn).await?;
+        let port = port.map_or(self.port, NonZeroU16::get);
         let host = match host.get() {
             Some(host) => host.to_string(),
             None => {
@@ -173,7 +174,7 @@ impl Sonos {
                 socket.local_addr()?.ip().to_string()
             }
         };
-        Ok(format!("http://{host}:{}", self.port))
+        Ok(format!("http://{host}:{port}"))
     }
 
     async fn speaker(&self, id: &PlayerId) -> Result<Speaker> {

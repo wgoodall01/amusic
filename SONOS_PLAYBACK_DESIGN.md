@@ -195,7 +195,7 @@ It has no `Ctx`, so by the rules in [`pkg/api/CLAUDE.md`](pkg/api/CLAUDE.md) it'
 `security(())`, keep it small, and assume that a stranger is calling:
 
 - A library is a file that can come from somewhere else, so don't trust `track.path`. Refuse a path with
-  `..` in it, and never serve anything outside `MEDIA_DIR`.
+  `..` in it, and never serve anything outside the library's music folder.
 - An unknown library, track or file is the same 404. Don't say which, or log or return a path.
 - Close the read transaction before sending the file.
 
@@ -211,7 +211,8 @@ A speaker can't open `localhost`, or `.local` names as far as we know. So the UR
 - Otherwise, the server's own address on the way to that speaker: connect a UDP socket to it, which sends
   nothing, and read `local_addr()`.
 - The port is the one people use, not the API's: 8080 in the container, and 3000 in `make dev`. The API
-  itself only listens on `127.0.0.1:8000`. So this has to be a setting, such as `PUBLIC_PORT`.
+  itself only listens on `127.0.0.1:8000`. So the server is started with `--public-port`, and the
+  setting `api.port` overrides that.
 
 Caddy and Vite both pass `/api` on. Check that ranges survive each of them.
 
@@ -221,7 +222,7 @@ Caddy and Vite both pass `/api` on. Check that ranges survive each of them.
 
 - Allow the terminal app in System Settings → Privacy & Security → Local Network. Without it, anything
   but Apple's own tools gets "No route to host". iTerm is allowed already.
-- Run `make dev HOST=:: MEDIA_DIR=/Volumes/Music/AJGiTunes`, or speakers can't reach port 3000.
+- Run `make dev HOST=::`, or speakers can't reach port 3000.
 - The macOS firewall drops the speakers' answers to our server, so it finds none. Set `media_player.sonos.bootstrap_host`.
 
 **The container**

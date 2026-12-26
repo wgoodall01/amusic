@@ -20,7 +20,7 @@ pub struct Health {
     pub status: HealthStatus,
     /// Whether the folder for the library can be written to.
     pub app_dir: HealthStatus,
-    /// Whether the folder of music can be read.
+    /// Whether the default folder for music can be read.
     pub media_dir: HealthStatus,
 }
 
@@ -37,9 +37,15 @@ pub struct Health {
     )
 )]
 pub async fn health(State(app): State<Arc<App>>) -> (StatusCode, Json<Health>) {
-    let env = &app.env;
-    let app_dir = check("app_dir", &env.app_dir, writable(&env.app_dir).await);
-    let media_dir = check("media_dir", &env.media_dir, readable(&env.media_dir).await);
+    let app_dir = &app.args.app_dir;
+    let app_dir = check("app_dir", app_dir, writable(app_dir).await);
+    let media_dir = match app.default_media_dir().await {
+        Ok(folder) => check("media_dir", &folder, readable(&folder).await),
+        Err(error) => {
+            tracing::error!(%error, "can't tell where the music is");
+            HealthStatus::Unhealthy
+        }
+    };
     let (code, status) = if [app_dir, media_dir] == [HealthStatus::Healthy; 2] {
         (StatusCode::OK, HealthStatus::Healthy)
     } else {

@@ -1,12 +1,5 @@
 .SUFFIXES: # No built-in rules
 
-# Where `make dev` finds things. For real music: make dev MEDIA_DIR=/Volumes/Music/AJGiTunes
-export APP_DIR ?= $(CURDIR)/_data/app
-export MEDIA_DIR ?= $(CURDIR)/_data/media
-
-# Where speakers get their music from: the web app's port, on this computer
-export PUBLIC_PORT ?= 3000
-
 # Who can open the web app. For other devices on the network too: make dev HOST=::
 HOST ?= localhost
 
@@ -39,14 +32,15 @@ dev-api:
 	cargo build --bin server
 	$(MAKE) -j2 dev-api-build dev-api-run
 
-# Two watchers, so that the server keeps running until a new one has been built
+# Speakers get their music from the web app's port. Two watchers, so that the server keeps running until a new one has been built
 .PHONY: dev-api-build
 dev-api-build:
 	watchexec --postpone --watch pkg/api --watch Cargo.toml --watch Cargo.lock -- cargo build --bin server
 
 .PHONY: dev-api-run
 dev-api-run:
-	watchexec --restart --no-vcs-ignore --watch-non-recursive target/debug --filter server -- target/debug/server
+	watchexec --restart --no-vcs-ignore --watch-non-recursive target/debug --filter server -- \
+		target/debug/server --app-dir _data/app --public-port 3000
 
 .PHONY: dev-web
 dev-web: node_modules

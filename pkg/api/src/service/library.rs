@@ -176,10 +176,11 @@ async fn set_media_dir(id: LibraryId, media_dir: Option<String>, ctx: &mut Ctx) 
 /// How many tracks to look for, to tell whether a library's music is in a folder.
 const SAMPLE: u32 = 100;
 
-/// Weird: the server does this as it starts. Looks in `MEDIA_DIR` for the music of each library that has
+/// Weird: the server does this as it starts. Looks in the default folder for the music of each library that has
 /// no folder yet, such as one that has just turned up. If most isn't there, an admin has to say where
 /// it is.
 pub async fn find_music(app: &App) -> Result<()> {
+    let folder = app.default_media_dir().await?;
     let mut looked = Vec::new();
     for id in app.libraries.ids() {
         let txn = app.weird_read_app().await?;
@@ -187,13 +188,10 @@ pub async fn find_music(app: &App) -> Result<()> {
         if known.is_some_and(|known| known.media_dir.is_some()) {
             continue;
         }
-        let found = is_music_in_media_dir(id, app)
-            .await
-            .unwrap_or_else(|error| {
-                tracing::warn!(%id, "couldn't look for a library's music: {error:#}");
-                false
-            });
-        let folder = std::path::absolute(&app.env.media_dir)?;
+        let found = is_music_in(&folder, id, app).await.unwrap_or_else(|error| {
+            tracing::warn!(%id, "couldn't look for a library's music: {error:#}");
+            false
+        });
         let media_dir = folder.to_str().filter(|_| found).map(String::from);
         looked.push(ServerLibrary { id, media_dir });
     }
@@ -207,10 +205,10 @@ pub async fn find_music(app: &App) -> Result<()> {
     txn.commit().await
 }
 
-async fn is_music_in_media_dir(id: LibraryId, app: &App) -> Result<bool> {
+async fn is_music_in(folder: &Path, id: LibraryId, app: &App) -> Result<bool> {
     let txn = app.weird_read_library(id).await?;
     let paths = repo::track::first_paths(SAMPLE, &txn).await?;
-    let root = app.env.media_dir.clone();
+    let root = folder.to_path_buf();
     let looking = tokio::task::spawn_blocking(move || {
         let there = |path: &&String| matches!(media_file::find(&root, path), Ok(Some(_)));
         paths.iter().filter(there).count() * 2 > paths.len()

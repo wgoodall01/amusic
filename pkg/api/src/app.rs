@@ -1,12 +1,14 @@
-use crate::config::{self, Setting, SettingInfo};
+use crate::args::Args;
+use crate::config::{self, DefaultMediaDir, Setting, SettingInfo};
 use crate::db::{AppDb, AppReadTxn, AppWriteTxn, LibReadTxn};
-use crate::env::Env;
 use crate::error::Result;
 use crate::libraries::Libraries;
-use crate::model::LibraryId;
+use crate::model::{ConfigRow, LibraryId};
 use crate::player::Players;
 use crate::sonos::Sonos;
 use crate::{repo, service};
+use anyhow::{Context, bail};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
@@ -14,9 +16,9 @@ use tokio_util::sync::CancellationToken;
 /// How long anything may take to end once the server shuts down. Docker kills it after 10 seconds.
 pub const GRACE: Duration = Duration::from_secs(8);
 
-/// What lasts as long as the server does: its environment, its databases, and the players it found.
+/// What lasts as long as the server does: its command line, its databases, and the players it found.
 pub struct App {
-    pub env: Env,
+    pub args: Args,
     pub libraries: Arc<Libraries>,
     pub players: Players,
     /// Cancelled when the server shuts down. Whatever would go on by itself has to end then, within
@@ -27,17 +29,18 @@ pub struct App {
 
 impl App {
     /// Opens the databases, and creates `amusic.db` the first time.
-    pub async fn new(env: Env) -> anyhow::Result<Arc<Self>> {
-        let app_db = Arc::new(AppDb::open(env.app_dir.join("amusic.db")).await?);
-        let libraries = Libraries::open(env.app_dir.join("library")).await?;
-        let players = Players::new(vec![Box::new(Sonos::new(&env, app_db.clone()))]);
+    pub async fn new(args: Args) -> anyhow::Result<Arc<Self>> {
+        let app_db = Arc::new(AppDb::open(args.app_dir.join("amusic.db")).await?);
+        let libraries = Libraries::open(args.app_dir.join("library")).await?;
+        let players = Players::new(vec![Box::new(Sonos::new(&args, app_db.clone()))]);
         let app = Self {
             players,
             shutdown: CancellationToken::new(),
-            env,
+            args,
             libraries,
             app_db,
         };
+        app.save_settings().await?;
         app.log_bad_settings().await?;
         service::library::find_music(&app).await?;
         Ok(Arc::new(app))
@@ -62,6 +65,32 @@ impl App {
     /// A setting, such as `config::SessionExpiry`.
     pub async fn setting<T: Setting>(&self, txn: &AppReadTxn) -> Result<T> {
         config::read(txn).await
+    }
+
+    /// Where the music of a new library probably is.
+    pub async fn default_media_dir(&self) -> Result<PathBuf> {
+        let set: DefaultMediaDir = self.setting(&self.weird_read_app().await?).await?;
+        Ok(match set.get() {
+            Some(folder) => folder.into(),
+            None => std::path::absolute(&self.args.app_dir)?.with_file_name("media"),
+        })
+    }
+
+    /// Those from the command line.
+    async fn save_settings(&self) -> anyhow::Result<()> {
+        if self.args.set.is_empty() {
+            return Ok(());
+        }
+        let txn = self.weird_write_app().await?;
+        for (id, value) in self.args.set.clone() {
+            let Some(setting) = SettingInfo::find(&id) else {
+                bail!("There's no setting called {id}");
+            };
+            let checked = (setting.check)(&value).map_err(anyhow::Error::msg);
+            checked.with_context(|| format!("Failed to set {id}"))?;
+            repo::config::weird_save(&ConfigRow { id, value }, &txn).await?;
+        }
+        Ok(txn.commit().await?)
     }
 
     /// Follows the players until the server shuts down.
@@ -89,8 +118,7 @@ impl App {
     #[cfg(test)]
     pub async fn test() -> (Arc<Self>, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
-        let env = Env::test(dir.path());
-        (Self::new(env).await.unwrap(), dir)
+        (Self::new(Args::test(dir.path())).await.unwrap(), dir)
     }
 
     /// Follows these speakers, and has found them. They can't reach it.
@@ -108,11 +136,11 @@ impl App {
     ) -> (Arc<Self>, tempfile::TempDir) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let env = Env {
+        let args = Args {
             public_port: listener.local_addr().ok().map(|address| address.port()),
-            ..Env::test(dir.path())
+            ..Args::test(dir.path())
         };
-        let app = Self::new(env).await.unwrap();
+        let app = Self::new(args).await.unwrap();
         let server = crate::http_server::build_server(app.clone());
         tokio::spawn(async move { axum::serve(listener, server).await });
         app.test_follow(house).await;
@@ -122,10 +150,15 @@ impl App {
     #[cfg(test)]
     async fn test_follow(self: &Arc<Self>, house: &crate::sonos::fake::House) {
         let mut ctx = crate::context::Ctx::test(self);
-        let value = serde_json::json!(house.host());
-        let host = service::config::SetConfig { value };
-        let id = config::SonosBootstrapHost::ID.into();
-        service::config::set(id, host, &mut ctx).await.unwrap();
+        for (id, value) in [
+            (config::SonosDiscovery::ID, serde_json::json!(false)),
+            (config::SonosBootstrapHost::ID, house.host().into()),
+        ] {
+            let value = service::config::SetConfig { value };
+            service::config::set(id.into(), value, &mut ctx)
+                .await
+                .unwrap();
+        }
         let running = self.clone();
         tokio::spawn(async move { running.run().await });
         let everyone = house.inside().speakers.len();

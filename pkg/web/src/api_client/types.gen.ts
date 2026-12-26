@@ -294,7 +294,7 @@ export type Health = {
      */
     app_dir: HealthStatus;
     /**
-     * Whether the folder of music can be read.
+     * Whether the default folder for music can be read.
      */
     media_dir: HealthStatus;
     /**

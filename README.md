@@ -19,12 +19,12 @@ Install [mise](https://mise.jdx.dev), which gets every other tool at the right v
 ```sh
 mise install
 make dev                                     # http://localhost:3000, and the API's docs at /api/docs
-make dev MEDIA_DIR=/Volumes/Music/AJGiTunes  # with real music
-make dev HOST=::                             # for other devices on the network too
-make dev HOST=::     # to play on speakers, see below
+make dev HOST=::                             # for other devices on the network too, such as speakers
 make lint test e2e                           # e2e is in a headless browser
 make e2e-docker                              # builds the container, and tests that
 ```
+
+For real music, set the music folder of a library under Library Setup → General.
 
 The web app calls the API with a client in `pkg/web/src/api_client`, which is generated and
 committed. After changing an endpoint, run `make codegen` and commit what changes. CI fails if you forget.
@@ -62,9 +62,9 @@ working if it changes.
 `--network host` lets the server find them, and tells it the address to give them. Ports 8080 and 8000 have
 to be free. Without it, use `-p 8080:8080`, and:
 
-- In Settings → ⋯ → Advanced Configuration, set `api.host` to the NAS's IP address, or a DNS name for it.
+- Under [Settings](#settings), set `api.host` to the NAS's IP address, or a DNS name for it.
   The container only knows its own address.
-- For any other port than 8080, such as `-p 9000:8080`, also add `-e PUBLIC_PORT=9000`.
+- For any other port than 8080, such as `-p 9000:8080`, also set `api.port` to 9000.
 - In Settings → Media Players, enter the IP address of any one speaker, which knows about the others.
 
 On a Mac, the firewall may hide the speakers from the server in development. Enter an address there too. Use
@@ -74,6 +74,32 @@ Inside, [Caddy](Caddyfile) serves the web app and passes `/api` to the API serve
 stops, the container does too, and `--restart` starts it again. The container is unhealthy if it can't
 use one of the folders.
 
+### Settings
+
+Nothing is set with environment variables. An admin changes these under Settings → ⋯ → Advanced
+Configuration, and they take effect at once. They're in the `config` table of `amusic.db`. If a value there
+is invalid, the server logs an error and uses the default.
+
+| Setting | Default | |
+|---|---|---|
+| `api.host` | the server's IP address | The name or IP address by which speakers reach the server. |
+| `api.port` | the server's port: 8080 in the container | The port that goes with it. |
+| `library.default_media_dir` | `media`, beside the app folder: `/data/media` in the container | Where the server looks for the music of a library that has no music folder yet. |
+| `library.favorite` | none | The id of the library that opens first. |
+| `media_player.sonos.bootstrap_host` | none | The IP address of any one Sonos speaker, if the server can't find them by itself. |
+| `media_player.sonos.discovery` | `true` | Whether to look for Sonos speakers on the network. |
+| `password_reset.expiry_ms` | 48 hours | How long a link to accept an invitation or reset a password works. |
+| `session.expiry_ms` | 24 hours | How long someone stays logged in after they last used the app. |
+
+What the server needs before it can read those is on its command line, which the container takes care of:
+
+| Argument | Default | |
+|---|---|---|
+| `--app-dir FOLDER` | required | Where it keeps its data. |
+| `--listen ADDRESS:PORT` | `127.0.0.1:8000` | Where it listens. |
+| `--public-port PORT` | the port in `--listen` | The port of the web server in front of it. |
+| `--set ID=VALUE` | | Saves a setting before it starts. Can be repeated. |
+
 ## How the server is put together
 
 | In `pkg/api/src` | |
@@ -81,7 +107,7 @@ use one of the folders.
 | `api` | HTTP: a handler takes a request apart, calls one service, and puts together the response. |
 | `service` | What the app does: the rules, the permission checks and the transactions. |
 | `repo` | All the SQL, with a module for each table. |
-| `app.rs` | `App` lasts as long as the server: configuration, settings and databases. |
+| `app.rs` | `App` lasts as long as the server: command line, settings and databases. |
 | `context.rs` | `Ctx` lasts as long as a request: who is asking, what they may do, and their transactions. |
 
 Each calls only the one below it. Every function in `service` and `repo` takes a `&Ctx` last, even if it
@@ -101,7 +127,7 @@ MusicBrainz. The others, such as the conductor, are the library's own. A new lib
 they can be changed under Library Setup → Attributes.
 
 Each library has a music folder, which its tracks' paths start from. When a new library file turns up, the
-server looks for its first 100 tracks in `MEDIA_DIR`. If it finds more than half, that's the folder.
+server looks for its first 100 tracks in `library.default_media_dir`. If it finds more than half, that's the folder.
 Otherwise nothing in the library plays until an admin sets the folder under Library Setup → General, as a
 path that the server sees. A fork starts with the same folder.
 
@@ -156,8 +182,5 @@ refuses any change that would leave none.
 An admin invites someone, or resets their password, by choosing a password or by making a link to
 `/reset?code=...`. The server sends no email, so the admin passes the link on. It works once, for 48 hours
 (`password_reset.expiry_ms`), and making another one cancels it.
-
-The settings are in the `config` table, and under Settings → ... → Advanced Configuration. If a value in
-the table is invalid, the server logs an error and uses the default.
 
 API keys and session tokens are in `amusic.db` as they are, not hashed, so keep that file private.

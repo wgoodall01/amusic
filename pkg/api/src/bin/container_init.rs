@@ -15,7 +15,14 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::time::timeout;
 
 const COMMANDS: [&[&str]; 2] = [
-    &["/bin/server"],
+    // The music is in /data/media, which is where the server looks by itself
+    &[
+        "/bin/server",
+        "--app-dir",
+        "/data/app",
+        "--public-port",
+        "8080",
+    ],
     &["/bin/caddy", "run", "--config", "/etc/caddy/Caddyfile"],
 ];
 /// Docker kills everything after 10 seconds.

@@ -32,9 +32,8 @@ COPY --from=api /out/ /bin/
 COPY --from=web /src/pkg/web/dist/client /srv
 COPY Caddyfile /etc/caddy/Caddyfile
 
-# The host mounts a folder at each. Neither exists in the image, so that forgetting /data/app is an
-# error, instead of quietly writing a library that goes away with the container.
-ENV APP_DIR=/data/app MEDIA_DIR=/data/media PUBLIC_PORT=8080
+# The host mounts folders at /data/app and /data/media. Neither exists in the image, so that forgetting
+# /data/app is an error, instead of quietly writing a library that goes away with the container.
 
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=6s --start-period=10s --start-interval=1s \

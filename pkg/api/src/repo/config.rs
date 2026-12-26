@@ -16,6 +16,11 @@ pub async fn all(txn: &AppReadTxn) -> Result<Vec<ConfigRow>> {
     Ok(page.records)
 }
 
+/// Weird: whoever starts the server can set some.
+pub async fn weird_save(row: &ConfigRow, txn: &AppWriteTxn<'_>) -> Result<()> {
+    Ok(save_row(row, txn).await?)
+}
+
 pub async fn save(row: &ConfigRow, txn: &AppWriteTxn<'_>, _ctx: &Ctx) -> Result<()> {
     Ok(save_row(row, txn).await?)
 }

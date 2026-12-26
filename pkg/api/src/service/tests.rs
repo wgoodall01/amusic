@@ -337,10 +337,10 @@ async fn a_fork_is_independent() {
     assert_eq!(main_info.unwrap().forked_from, None);
 
     // No drafts are left, and it's all there after a restart
-    let files = std::fs::read_dir(dir.path().join("library")).unwrap();
+    let files = std::fs::read_dir(dir.path().join("app/library")).unwrap();
     let mut files = files.map(|file| file.unwrap().file_name().into_string().unwrap());
     assert!(files.all(|name| name.starts_with("lib_")));
-    let app = App::new(app.env.clone()).await.unwrap();
+    let app = App::new(app.args.clone()).await.unwrap();
     assert_eq!(comps(main, &Ctx::test(&app)).await, "a b");
 }
 
@@ -382,7 +382,7 @@ async fn replacing_keeps_the_id_and_the_name() {
 
     // Moving the old one back from the trash undoes it
     let file = format!("{main}.db");
-    let folder = dir.path().join("library");
+    let folder = dir.path().join("app/library");
     let trash = std::fs::read_dir(folder.join(".trash")).unwrap();
     let trash: Vec<_> = trash.map(|dir| dir.unwrap().path()).collect();
     library::delete(main, &mut ctx).await.unwrap();
@@ -399,7 +399,7 @@ async fn a_bad_library_doesnt_spoil_the_others() {
     use LibraryProblem::*;
     let (app, dir) = App::test().await;
     let mut ctx = Ctx::test(&app);
-    let folder = dir.path().join("library");
+    let folder = dir.path().join("app/library");
     let good = new_library("Good", &mut ctx).await;
     add_comp(good, "a", &mut ctx).await;
 
@@ -1167,6 +1167,7 @@ async fn music_needs_permission_to_read() {
 #[tokio::test]
 async fn a_new_library_looks_for_its_music() {
     let (app, dir) = App::test().await;
+    let media = dir.path().join("media");
     let mut ctx = Ctx::test(&app);
     let library = new_library("L", &mut ctx).await;
     let folder = async |ctx: &Ctx| library::get(library, ctx).await.unwrap().media_dir;
@@ -1177,7 +1178,7 @@ async fn a_new_library_looks_for_its_music() {
         SELECT 'trk_00000000000000000000000' || n, 'rec_x', n, n || '.m4a', 0, 'T' FROM n";
     txn.call(move |conn| conn.execute_batch(sql)).await.unwrap();
     txn.commit().await.unwrap();
-    let add = |n: u8| std::fs::write(dir.path().join(format!("{n}.m4a")), "").unwrap();
+    let add = |n: u8| std::fs::write(media.join(format!("{n}.m4a")), "").unwrap();
 
     // Half of the first 100 isn't enough, and the others don't count
     (100..150).chain(200..210).for_each(add);
@@ -1185,13 +1186,29 @@ async fn a_new_library_looks_for_its_music() {
     assert_eq!(folder(&ctx).await, None);
     add(150);
     library::refresh(&mut ctx).await.unwrap();
-    let found = dir.path().to_str().map(String::from);
+    let found = media.to_str().map(String::from);
     assert_eq!(folder(&ctx).await, found);
 
     // It has one now, so it stays, whatever happens to the music
-    (100..151).for_each(|n| std::fs::remove_file(dir.path().join(format!("{n}.m4a"))).unwrap());
+    (100..151).for_each(|n| std::fs::remove_file(media.join(format!("{n}.m4a"))).unwrap());
     library::refresh(&mut ctx).await.unwrap();
     assert_eq!(folder(&ctx).await, found);
+
+    // The default can be somewhere else, and then it looks there at once
+    let none = UpdateLibrary {
+        media_dir: Some(None),
+        ..UpdateLibrary::default()
+    };
+    library::update(library, none, &mut ctx).await.unwrap();
+    let other = dir.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    (100..151).for_each(|n| std::fs::write(other.join(format!("{n}.m4a")), "").unwrap());
+    let value = json!(other);
+    let id = "library.default_media_dir".to_string();
+    config::set(id, SetConfig { value }, &mut ctx)
+        .await
+        .unwrap();
+    assert_eq!(folder(&ctx).await.as_deref(), other.to_str());
 
     // What we knew goes with it
     library::delete(library, &mut ctx).await.unwrap();

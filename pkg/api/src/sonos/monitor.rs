@@ -4,7 +4,7 @@
 use super::soap::{self, Service};
 use super::subscription::Subscriptions;
 use super::{KIND, Sonos, Speaker, discovery};
-use crate::config::{self, SonosBootstrapHost};
+use crate::config::{self, SonosBootstrapHost, SonosDiscovery};
 use crate::error::{Error, Result};
 use crate::player::{Event, Player, PlayerId, Volume};
 use futures_util::future::join_all;
@@ -225,13 +225,16 @@ impl Monitor<'_> {
     }
 
     async fn search(&self) -> Result<()> {
-        let mut ask: Vec<_> = if self.sonos.search {
+        let txn = self.sonos.settings.read().await?;
+        let host: SonosBootstrapHost = config::read(&txn).await?;
+        let SonosDiscovery(search) = config::read(&txn).await?;
+        drop(txn);
+        let mut ask: Vec<_> = if search {
             discovery::search().await?.into_iter().collect()
         } else {
             Vec::new()
         };
         ask.extend(self.sonos.known());
-        let host: SonosBootstrapHost = config::read(&self.sonos.settings.read().await?).await?;
         ask.extend(host.address());
         match self.sonos.house(&ask).await {
             Ok(house) => tracing::info!("found {} Sonos speakers", house.len()),
