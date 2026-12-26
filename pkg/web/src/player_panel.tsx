@@ -425,8 +425,8 @@ function Group({ on }: { on: LivePlayer }) {
   return (
     <Popover>
       <PopoverTrigger render={button} />
-      <PopoverContent side="left" align="start" sideOffset={0} className="w-auto max-w-72">
-        <PopoverTitle>{title}</PopoverTitle>
+      <PopoverContent side="left" align="start" sideOffset={0}>
+        <PopoverTitle className="font-sans">{title}</PopoverTitle>
         <Others on={on} others={others} />
       </PopoverContent>
     </Popover>
