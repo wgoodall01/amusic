@@ -1,6 +1,6 @@
 //! Settings, for admins. What there is, and which values are valid, is in `config.rs`.
 
-use crate::config::{SETTINGS, Setting, SettingInfo, SonosBootstrapHost};
+use crate::config::{ApiHost, SETTINGS, Setting, SettingInfo, SonosBootstrapHost};
 use crate::context::{Ctx, Permission};
 use crate::db::AppWriteTxn;
 use crate::error::{Error, Result};
@@ -106,7 +106,7 @@ pub async fn reset(id: String, ctx: &mut Ctx) -> Result<()> {
 
 /// Most settings are read each time. This is for what only reads them as it begins.
 fn changed(id: &str, ctx: &Ctx) {
-    if id == SonosBootstrapHost::ID {
+    if [ApiHost::ID, SonosBootstrapHost::ID].contains(&id) {
         ctx.app().players.restart();
     }
 }

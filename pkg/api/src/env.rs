@@ -23,10 +23,6 @@ pub struct Env {
     #[serde(default, deserialize_with = "parsed")]
     pub public_port: Option<u16>,
 
-    /// Where speakers get their music from, such as `http://192.0.2.10:8080`, if it isn't this
-    /// computer's own address and `PUBLIC_PORT`.
-    pub media_url: Option<String>,
-
     /// Whether to look for Sonos speakers on the network. Tests don't.
     #[serde(default = "yes", deserialize_with = "parsed")]
     pub sonos_discovery: bool,
@@ -69,7 +65,6 @@ impl Env {
             app_dir: dir.into(),
             media_dir: dir.into(),
             public_port: Some(8080),
-            media_url: None,
             sonos_discovery: false,
         }
     }

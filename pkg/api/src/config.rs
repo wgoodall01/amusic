@@ -23,6 +23,7 @@ pub trait Setting: Default + Serialize + DeserializeOwned {
 }
 
 pub const SETTINGS: &[SettingInfo] = &[
+    SettingInfo::of::<ApiHost>(),
     SettingInfo::of::<FavoriteLibrary>(),
     SettingInfo::of::<SonosBootstrapHost>(),
     SettingInfo::of::<PasswordResetExpiry>(),
@@ -64,6 +65,46 @@ impl SettingInfo {
     pub fn find(id: &str) -> Option<&'static Self> {
         SETTINGS.iter().find(|setting| setting.id == id)
     }
+}
+
+/// What this server calls itself to other devices, if not by its IP address.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(try_from = "Option<String>")]
+pub struct ApiHost(Option<String>);
+
+impl ApiHost {
+    pub fn get(&self) -> Option<&str> {
+        self.0.as_deref()
+    }
+}
+
+impl TryFrom<Option<String>> for ApiHost {
+    type Error = &'static str;
+
+    fn try_from(host: Option<String>) -> Result<Self, Self::Error> {
+        if let Some(host) = &host {
+            // With a port or anything else, the host in the URL isn't all of it
+            let url = reqwest::Url::parse(&format!("http://{host}"));
+            let is_host = |url: reqwest::Url| {
+                url.host_str()
+                    .is_some_and(|name| name.eq_ignore_ascii_case(host))
+            };
+            if !url.is_ok_and(is_host) {
+                return Err(
+                    "it has to be a name or an IP address, such as music.example.com, \
+                            without http:// or a port",
+                );
+            }
+        }
+        Ok(Self(host))
+    }
+}
+
+impl Setting for ApiHost {
+    const ID: &'static str = "api.host";
+    const NAME: &'static str = "Server host";
+    const DESCRIPTION: &'static str = "The name or IP address by which speakers reach this server. \
+        They look a name up in your network's DNS, so one that ends in .local may not work. If it's not set, they get the server's IP address.";
 }
 
 /// The library that the web app opens first. It may be gone.
@@ -192,6 +233,21 @@ mod tests {
         assert_eq!(check(&json!("192.0.2.7")), Ok(()));
         assert_eq!(check(&json!("192.0.2.7:1500")), Ok(()));
         assert!(check(&json!("kitchen")).unwrap_err().contains("IP address"));
+        let check = SettingInfo::find("api.host").unwrap().check;
+        for good in ["music.example.com", "NAS", "192.0.2.7"] {
+            assert_eq!(check(&json!(good)), Ok(()));
+        }
+        for bad in [
+            "",
+            "http://nas",
+            "nas:80",
+            "nas/",
+            "me@nas",
+            "a nas",
+            "8080",
+        ] {
+            assert!(check(&json!(bad)).is_err(), "{bad}");
+        }
         assert!((SettingInfo::find("library.favorite").unwrap().check)(&json!("x")).is_err());
     }
 }

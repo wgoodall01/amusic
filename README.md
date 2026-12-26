@@ -56,12 +56,15 @@ and arm64.
 The server looks for Sonos speakers when it starts, and every 10 minutes. An admin sees what it found in
 Settings → Media Players, and can make it start over. The speakers fetch the music from the server by
 themselves, and call it when something changes, so they have to be able to reach it. Give the server a
-fixed IP address: a queue on a speaker has that address in it, and stops working if it changes.
+fixed IP address, or set `api.host` to its DNS name: a queue on a speaker has that address in it, and stops
+working if it changes.
 
 `--network host` lets the server find them, and tells it the address to give them. Ports 8080 and 8000 have
 to be free. Without it, use `-p 8080:8080`, and:
 
-- Set `MEDIA_URL` to where speakers reach the server, such as `http://192.168.1.10:8080`.
+- In Settings → ⋯ → Advanced Configuration, set `api.host` to the NAS's IP address, or a DNS name for it.
+  The container only knows its own address.
+- For any other port than 8080, such as `-p 9000:8080`, also add `-e PUBLIC_PORT=9000`.
 - In Settings → Media Players, enter the IP address of any one speaker, which knows about the others.
 
 On a Mac, the firewall may hide the speakers from the server in development. Enter an address there too. Use

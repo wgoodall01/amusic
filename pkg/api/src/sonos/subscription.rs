@@ -158,7 +158,7 @@ impl<'a> Subscriptions<'a> {
     async fn wanted(&self, speakers: &[&Speaker]) -> HashSet<About> {
         let mut wanted = HashSet::new();
         for (n, speaker) in speakers.iter().enumerate() {
-            let Ok(server) = self.sonos.media_url.to(speaker.address).await else {
+            let Ok(server) = self.sonos.server_url(speaker.address).await else {
                 continue;
             };
             let mut services = vec![Service::RenderingControl];

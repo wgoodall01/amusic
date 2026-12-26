@@ -12,6 +12,7 @@ mod subscription;
 #[cfg(test)]
 mod tests;
 
+use crate::config::{self, ApiHost};
 use crate::db::AppDb;
 use crate::env::Env;
 use crate::error::{Error, Result};
@@ -49,9 +50,9 @@ pub struct Sonos {
     client: Client,
     /// Whether to look on the network.
     search: bool,
-    /// Has the address of one speaker, for where looking doesn't work.
     settings: Arc<AppDb>,
-    media_url: MediaUrl,
+    /// Where speakers get the music from.
+    port: u16,
     /// Where the speakers are, the last we heard. The first is the one that said so.
     known: Mutex<Vec<SocketAddr>>,
     /// Only one queue is filled at a time, or two people's music would mix.
@@ -62,13 +63,6 @@ pub struct Sonos {
     poke: Poke,
     /// Where the speakers' events go.
     callbacks: Callbacks,
-}
-
-/// Where speakers get the music from. They can't open `localhost`.
-enum MediaUrl {
-    Fixed(String),
-    /// This computer's address, as far as the speaker is concerned, and this port.
-    Port(u16),
 }
 
 #[derive(PartialEq, Eq)]
@@ -122,15 +116,11 @@ impl Speaker {
 impl Sonos {
     /// Doesn't touch the network.
     pub fn new(env: &Env, settings: Arc<AppDb>) -> Self {
-        let media_url = match &env.media_url {
-            Some(url) => MediaUrl::Fixed(url.trim_end_matches('/').into()),
-            None => MediaUrl::Port(env.public_port.unwrap_or(env.listen.port())),
-        };
         Self {
             client: Client::new(),
             search: env.sonos_discovery,
             settings,
-            media_url,
+            port: env.public_port.unwrap_or(env.listen.port()),
             known: Mutex::default(),
             filling: tokio::sync::Mutex::default(),
             dragged: Mutex::default(),
@@ -169,6 +159,21 @@ impl Sonos {
             return Ok(house);
         }
         Err(Error::PlayerGone)
+    }
+
+    /// Where this speaker reaches our server.
+    async fn server_url(&self, speaker: SocketAddr) -> Result<String> {
+        let host: ApiHost = config::read(&self.settings.read().await?).await?;
+        let host = match host.get() {
+            Some(host) => host.to_string(),
+            None => {
+                // Sends nothing, but finds out which of our addresses would
+                let socket = UdpSocket::bind(("0.0.0.0", 0)).await?;
+                socket.connect(speaker).await?;
+                socket.local_addr()?.ip().to_string()
+            }
+        };
+        Ok(format!("http://{host}:{}", self.port))
     }
 
     async fn speaker(&self, id: &PlayerId) -> Result<Speaker> {
@@ -223,7 +228,7 @@ impl Sonos {
 
     /// Adds up to 16. `at` counts from 1, and 0 is the end.
     async fn add(&self, leader: &Speaker, items: &[QueueItem], at: usize) -> Result<()> {
-        let base = self.media_url.to(leader.address).await?;
+        let base = self.server_url(leader.address).await?;
         let urls: Vec<_> = items
             .iter()
             .map(|item| format!("{base}{}", item.path))
@@ -421,21 +426,6 @@ fn status(playing: &Playing, position: &Answer) -> Status {
         current,
         position_ms: position.get("RelTime").and_then(soap::parse_time),
         can: playing.can.split(',').filter_map(action_kind).collect(),
-    }
-}
-
-impl MediaUrl {
-    async fn to(&self, speaker: SocketAddr) -> Result<String> {
-        match self {
-            Self::Fixed(url) => Ok(url.clone()),
-            Self::Port(port) => {
-                // Sends nothing, but finds out which of our addresses would
-                let socket = UdpSocket::bind(("0.0.0.0", 0)).await?;
-                socket.connect(speaker).await?;
-                let ip = socket.local_addr()?.ip();
-                Ok(format!("http://{ip}:{port}"))
-            }
-        }
     }
 }
 

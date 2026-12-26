@@ -1,7 +1,9 @@
 use super::fake::House;
 use super::*;
 use crate::app::App;
+use crate::context::Ctx;
 use crate::player::{Live, Seen};
+use crate::service;
 use tokio::time::timeout;
 
 /// A server that follows these speakers, whose commands go through `of`.
@@ -315,6 +317,43 @@ async fn speakers_say_what_they_do() {
     server.app.shutdown.cancel();
     subscribed(0).await;
     assert_eq!(server.app.players.monitors()[0].error, None);
+}
+
+#[tokio::test]
+async fn speakers_get_the_name_that_we_set() {
+    let house = House::new(&["Den"]).await;
+    let (app, _dir) = App::test_listening(&house).await;
+    let server = Server { app, _dir };
+    let called = async |start: &str| {
+        let wait = async {
+            loop {
+                let subscribers = house.inside().subscribers.clone();
+                let ours = subscribers.values().filter(|one| one.2.starts_with(start));
+                if subscribers.len() == 5 && ours.count() == 5 {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        timeout(Duration::from_secs(5), wait).await.unwrap();
+    };
+    called("http://127.0.0.1:").await;
+
+    let mut ctx = Ctx::test(&server.app);
+    let value = serde_json::json!("localhost");
+    let host = service::config::SetConfig { value };
+    service::config::set("api.host".into(), host, &mut ctx)
+        .await
+        .unwrap();
+    called("http://localhost:").await;
+    server.sonos().play(&id(0), &items(1), 0).await.unwrap();
+    let address = house.inside().speakers[0].queue[0].0.clone();
+    assert!(address.starts_with("http://localhost:"), "{address}");
+
+    service::config::reset("api.host".into(), &mut ctx)
+        .await
+        .unwrap();
+    called("http://127.0.0.1:").await;
 }
 
 #[test]

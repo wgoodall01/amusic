@@ -205,13 +205,13 @@ doesn't, so it can work in development and fail on the NAS. Follow "Finding a fi
 
 ## The address that speakers use
 
-A speaker can't open `localhost`, or `.local` names as far as we know. Use an IP address in the URLs:
+A speaker can't open `localhost`, or `.local` names as far as we know. So the URLs have:
 
-- By default, the server's own address on the way to that speaker: connect a UDP socket to it, which sends
+- The setting `api.host`, if there is one: a DNS name or an IP address.
+- Otherwise, the server's own address on the way to that speaker: connect a UDP socket to it, which sends
   nothing, and read `local_addr()`.
 - The port is the one people use, not the API's: 8080 in the container, and 3000 in `make dev`. The API
   itself only listens on `127.0.0.1:8000`. So this has to be a setting, such as `PUBLIC_PORT`.
-- An optional `MEDIA_URL`, such as `http://192.168.1.10:8080`, overrides both.
 
 Caddy and Vite both pass `/api` on. Check that ranges survive each of them.
 
@@ -228,7 +228,7 @@ Caddy and Vite both pass `/api` on. Check that ranges survive each of them.
 
 - `docker run -p` puts it on Docker's own network, which multicast doesn't normally reach. The simplest
   fix is `--network host`. Then ports 8080 and 8000 have to be free on the NAS.
-- The other way is `-p 8080:8080` with both that setting and `MEDIA_URL`, because the container only sees
+- The other way is `-p 8080:8080` with both that setting and `api.host`, because the container only sees
   its own address.
 - The README's `-p 127.0.0.1:8080:8080` can't work for this: speakers couldn't fetch anything. So it uses
   `--network host`.
