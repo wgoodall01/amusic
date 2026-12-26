@@ -36,6 +36,7 @@ const aRec = (id: string, name: string, by: string, taggings: object[], path: ob
   by,
   path,
   taggings,
+  kind: "set",
   title: null as string | null,
   duration_ms: 3_723_000,
 });
@@ -52,6 +53,7 @@ const rec = aRec(
 );
 const track = (id: string, title: string, works: { name: string }[], by = rec.by) => ({
   ...aRec(id, works[0]?.name ?? title, by, []),
+  kind: "track",
   title,
   duration_ms: 242_000,
   works,
@@ -62,6 +64,13 @@ const tracks = [
   track("2", "Kühlende", [scene]),
   track("3", "Applause", []),
 ];
+const missing = {
+  ...track("missing", "", [], ""),
+  kind: "missing_track",
+  name: "Feuerzauber",
+  title: null,
+  duration_ms: null,
+};
 
 const played = (id: string, name: string, duration_ms: number, tracks: object[]) => ({
   id,
@@ -170,8 +179,15 @@ export async function withMusic(page: Page) {
         works: [work, aWork("last", "Parsifal")],
         parts: [
           { ...rec, works: [work], parts: tracks },
+          missing,
           track("4", "Vorspiel", [aWork("last", "Parsifal")], "Knappertsbusch, 1951"),
         ],
+      }),
+      "/rec/rec_missing": () => ({
+        ...missing,
+        path: [{ id: ring.id, name: ring.name }],
+        notes: null,
+        inherited: [],
       }),
       "/rec/rec_4": () => ({
         ...track("4", "Vorspiel", [aWork("last", "Parsifal")], "Knappertsbusch, 1951"),

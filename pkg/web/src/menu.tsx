@@ -53,9 +53,12 @@ export function GoTo(props: {
   whole?: boolean;
   /** The recording to choose on a work's page, if `id` is a work. */
   rec?: string;
+  /** We're on the page of what this recording is in, so it leads to its own page instead. */
+  own?: boolean;
 }) {
-  const { id, whole, rec } = props;
+  const { id, whole, rec, own } = props;
   const { library } = useParams({ strict: false });
+  const here = useHere();
   const library_id = props.library_id ?? `lib_${library}`;
   const isWork = id.startsWith("wrk_");
   const ofWork = useQuery({
@@ -68,11 +71,12 @@ export function GoTo(props: {
   });
   const related: Related | undefined = isWork ? ofWork.data : ofRec.data;
   const works = related?.works.map((work) => ({ ...work, rec: work.rec_id ?? rec }));
-  const recs = related?.recs.map(({ id, name, path }) => {
+  const above = related?.recs.map(({ id, name, path }) => {
     // Two of the same people and year are told apart by their albums
     const album = path.map(({ name }) => name).join(" › ");
     return { id, name, detail: album === name ? undefined : album };
   });
+  const recs = own && id !== here ? [{ id, name: "" }] : above;
   const item = { library_id };
   return (
     <DropdownMenuGroup className="not-first:mt-1 not-first:border-t not-first:pt-1">
@@ -84,12 +88,15 @@ export function GoTo(props: {
   );
 }
 
+/** The id of what the page is about. */
+const useHere = () => useLocation({ select: ({ pathname }) => pathname.split("/").at(-1) });
+
 type Place = { id: string; name: string; detail?: string; rec?: string };
 
 /** If there are several, they're in a menu of their own. */
 function Item(props: { library_id: string; what: string; icon: Icon; all?: Place[] }) {
   const { library_id, what, icon: Icon, all = [] } = props;
-  const here = useLocation({ select: ({ pathname }) => pathname.split("/").at(-1) });
+  const here = useHere();
   const label = (
     <>
       <Icon /> Go to {what}

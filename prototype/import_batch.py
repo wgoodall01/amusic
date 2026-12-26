@@ -70,8 +70,8 @@ class Work:
 
 class Made:
     """A rec that was just added. A fact is (attribute or None, tag or value)."""
-    def __init__(self, at, own, facts, song=None, plays=()):
-        self.at, self.own, self.facts, self.song, self.plays = at, own, facts, song, plays
+    def __init__(self, at, own, facts, song=None, plays=(), missing=False):
+        self.at, self.own, self.facts, self.song, self.plays, self.missing = at, own, facts, song, plays, missing
 
 
 class Batch:
@@ -307,9 +307,11 @@ class Batch:
         if "song" in r:
             if not (song := self.add_asset(at, r["song"])):
                 return
+        missing = r.get("missing", False)
+        if song or missing:
             plays = [c for j, ref in enumerate(r["plays"]) if (c := self.work(f"{at}.plays[{j}]", ref))]
         id = new_id("rec")
-        self.count["tracks" if song else "parts of recordings" if parent else "recordings"] += 1
+        self.count["tracks" if song else "missing tracks" if missing else "parts of recordings" if parent else "recordings"] += 1
         self.insert(at, "rec", id=id, parent_id=parent, position=position, name=r.get("name"), notes=r.get("notes"), asset_id=song and song["id"])
         tags, attrs = self.say(at, id, r)
         for tag in tags:
@@ -327,11 +329,16 @@ class Batch:
             if not r["plays"] and (None, "commentary") not in facts:
                 self.warn(at, f"\"{song['name']}\" plays nothing. That is right for applause, talk and commentary, and nothing else")
             return Made(at, own, facts, song, plays)
+        if missing:
+            self.show(depth, f"missing: {r.get('name') or 'unknown'} → {' + '.join(c.name for c in plays) or 'nothing known'}", tags, attrs, r)
+            self.add_plays(at, id, plays)
+            return Made(at, own, facts, None, plays, True)
         self.show(depth, f"recording {r['name']}" if r.get("name") else "part", tags, attrs, r)
         made = [self.add_rec(f"{at}.parts[{i}]", p, id, i, depth + 1, facts) for i, p in enumerate(r["parts"])]
         self.check_tracks(at, made)
-        if len(made) > 1 and all(made):
-            for fact in sorted(set.intersection(*(m.own for m in made)), key=str):
+        ours = [m for m in made if not (m and m.missing)]
+        if len(ours) > 1 and all(ours):
+            for fact in sorted(set.intersection(*(m.own for m in ours)), key=str):
                 self.warn(at, f"{self.fact(fact)} is said of everything in this. Say it once, of the whole")
         return Made(at, own, facts)
 
@@ -365,7 +372,7 @@ class Batch:
     def check_tracks(self, at, made):
         """What looks odd about the tracks right under one rec. Those that play one work are one performance."""
         performances, last = {}, None
-        for i, track in enumerate(made):
+        for i, track in enumerate(m for m in made if not (m and m.missing)):
             if not track or not track.song:
                 last = None
                 continue

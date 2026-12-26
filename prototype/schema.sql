@@ -24,6 +24,7 @@ CREATE TABLE rec (
   name      TEXT,                       -- "Revolver". Optional below the top
   notes     TEXT,
   asset_id  TEXT REFERENCES asset(id),  -- its file. A rec with one is a track, and has no children
+                                        -- below the top, one with neither is a track that's missing
   UNIQUE (parent_id, position),
   CHECK ((parent_id IS NULL) = (position IS NULL)),
   CHECK (parent_id IS NOT NULL OR name IS NOT NULL)

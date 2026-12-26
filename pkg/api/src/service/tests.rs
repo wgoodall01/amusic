@@ -6,7 +6,7 @@ use super::library::{
 };
 use super::password_reset;
 use super::player::{self, UpdatePlayer};
-use super::rec::{self, RecFilter};
+use super::rec::{self, RecFilter, RecKind};
 use super::related::{self, Related};
 use super::session;
 use super::tag::{self, TagFilter, TagUseOn};
@@ -1107,6 +1107,60 @@ async fn a_rec_has_all_that_is_in_it() {
 }
 
 #[tokio::test]
+async fn a_track_can_be_missing_its_file() {
+    let (app, _dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let library = with_music(&mut ctx).await;
+    let (txn, _) = ctx.write_library(library).await.unwrap();
+    // One that says what it plays, by somebody else, and one of which we know nothing
+    let sql = "
+        INSERT INTO rec VALUES ('rec_#8', 'rec_#6', 2, NULL, NULL, NULL),
+          ('rec_#9', 'rec_#6', 3, NULL, NULL, NULL);
+        INSERT INTO rec_work VALUES ('rec_#8', 0, 'wrk_#3');
+        INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES
+          ('rec_#8', '_soloist', 'tag_#1', NULL, NULL);";
+    let sql = sql.replace('#', ZEROS);
+    txn.call(move |conn| conn.execute_batch(&sql))
+        .await
+        .unwrap();
+    txn.commit().await.unwrap();
+
+    let nine = rec::get(library, nth("rec", 6), &ctx).await.unwrap();
+    assert_eq!(nine.info.kind, RecKind::Set);
+    assert_eq!(nine.info.duration_ms, Some(3005)); // As before
+    let parts = nine.parts.iter();
+    let parts: Vec<_> = parts
+        .map(|part| (part.kind, &*part.name, &*part.by, part.duration_ms))
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            (RecKind::Track, "Largo", "", Some(5)),
+            (
+                RecKind::Set,
+                "Symphony No. 9",
+                "Bernard Zed, 1990",
+                Some(3000)
+            ),
+            (RecKind::MissingTrack, "Adagio", "Antonín Dvořák", None),
+            (RecKind::MissingTrack, "", "", None),
+        ]
+    );
+    let missing = rec::get(library, nth("rec", 8), &ctx).await.unwrap();
+    assert_eq!(missing.info.kind, RecKind::MissingTrack);
+    assert_eq!(missing.works[0].name, "Adagio");
+    let related = related::of_rec(library, nth("rec", 8), &ctx).await.unwrap();
+    assert_eq!(related.works[0].name, "Symphony No. 9");
+    // An album with nothing in it isn't a track
+    let empty = rec::get(library, nth("rec", 7), &ctx).await.unwrap();
+    assert_eq!(empty.info.kind, RecKind::Set);
+
+    // It's no performance of what it plays
+    let work = work::get(library, nth("wrk", 3), &ctx).await.unwrap();
+    assert_eq!(work.recs.len(), 1);
+}
+
+#[tokio::test]
 async fn a_track_can_differ_from_its_album() {
     let (app, _dir) = App::test().await;
     let mut ctx = Ctx::test(&app);
@@ -1278,8 +1332,14 @@ async fn players_play_what_you_choose() {
 
     let library = with_music(&mut ctx).await;
     let (txn, _) = ctx.write_library(library).await.unwrap();
-    let sql = "UPDATE asset SET path = path || '.m4a'";
-    txn.call(move |conn| conn.execute_batch(sql)).await.unwrap();
+    // The album has a missing track too, which is left out wherever it's played
+    let sql = "UPDATE asset SET path = path || '.m4a';
+        INSERT INTO rec VALUES ('rec_#8', 'rec_#6', 2, NULL, NULL, NULL);
+        INSERT INTO rec_work VALUES ('rec_#8', 0, 'wrk_#3');";
+    let sql = sql.replace('#', ZEROS);
+    txn.call(move |conn| conn.execute_batch(&sql))
+        .await
+        .unwrap();
     txn.commit().await.unwrap();
     let play = async |what: serde_json::Value, ctx: &Ctx| {
         let mut body = json!({"library_id": library});

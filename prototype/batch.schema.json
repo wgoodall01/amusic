@@ -9,7 +9,7 @@
     "about": {"$ref": "#/$defs/text", "description": "For the reviewer: what this is, and anything doubtful."},
     "tags": {"type": "array", "items": {"$ref": "#/$defs/newTag"}, "description": "Tags to add to the vocabulary."},
     "works": {"type": "array", "items": {"$ref": "#/$defs/work"}},
-    "recs": {"type": "array", "items": {"$ref": "#/$defs/rec", "required": ["name"]}},
+    "recs": {"type": "array", "items": {"$ref": "#/$defs/rec", "required": ["name"], "not": {"required": ["missing"]}}},
     "skip": {"type": "array", "items": {"$ref": "#/$defs/skip"}, "description": "Songs left out on purpose."}
   },
   "$defs": {
@@ -97,7 +97,7 @@
     },
     "rec": {
       "type": "object",
-      "description": "An album, a set, a part of one, or a track. A track has a song, and all others have parts.",
+      "description": "An album, a set, a part of one, or a track. A track has a song, or is missing, and all others have parts.",
       "additionalProperties": false,
       "properties": {
         "name": {"$ref": "#/$defs/text", "description": "Only needed at the top."},
@@ -105,11 +105,12 @@
         "tags": {"$ref": "#/$defs/tags"},
         "attrs": {"$ref": "#/$defs/attrs"},
         "song": {"$ref": "#/$defs/songId"},
-        "plays": {"type": "array", "items": {"$ref": "#/$defs/workRef"}, "description": "The works it plays, in order. Empty for applause."},
+        "missing": {"const": true, "description": "A track of the album that we have no file of."},
+        "plays": {"type": "array", "items": {"$ref": "#/$defs/workRef"}, "description": "The works it plays, in order. Empty for applause, or if that isn't known of a missing one."},
         "parts": {"type": "array", "items": {"$ref": "#/$defs/rec"}, "minItems": 1}
       },
-      "if": {"required": ["song"]},
-      "then": {"required": ["plays"], "not": {"required": ["parts"]}},
+      "if": {"anyOf": [{"required": ["song"]}, {"required": ["missing"]}]},
+      "then": {"required": ["plays"], "not": {"anyOf": [{"required": ["parts"]}, {"required": ["song", "missing"]}]}},
       "else": {"required": ["parts"], "not": {"required": ["plays"]}}
     },
     "skip": {

@@ -13,8 +13,10 @@ export function TrackButton(props: {
   /** Instead of the icon. */
   before?: ReactNode;
   detail?: string;
+  /** There's no file to play. */
+  missing?: boolean;
 }) {
-  const { track, what, before, detail } = props;
+  const { track, what, before, detail, missing } = props;
   const play = usePlay();
   const on = useIsOn()(track.id);
   const Icon = on ? SpeakerHighIcon : kinds.track.icon;
@@ -33,7 +35,7 @@ export function TrackButton(props: {
   const line = "flex min-w-0 flex-1 items-start gap-2 rounded-lg py-2.5 text-left text-sm";
   return (
     <div className="flex items-center gap-1" data-testid="track" data-on={on ? "" : undefined}>
-      {play && what ? (
+      {play && what && !missing ? (
         <button
           className={`${line} outline-none hover:bg-muted/50 focus-visible:bg-muted active:bg-muted`}
           onClick={() => play({ what, from: track.id })}
@@ -41,11 +43,13 @@ export function TrackButton(props: {
           {content}
         </button>
       ) : (
-        <div className={line}>{content}</div>
+        <div data-missing={missing || undefined} className={`${line} data-missing:opacity-45`}>
+          {content}
+        </div>
       )}
       <MoreMenu name={track.title}>
-        <AddItems what={{ kind: "rec", rec_id: track.id }} />
-        <GoTo id={track.id} />
+        {!missing && <AddItems what={{ kind: "rec", rec_id: track.id }} />}
+        <GoTo id={track.id} own={what?.kind === "rec"} />
       </MoreMenu>
     </div>
   );

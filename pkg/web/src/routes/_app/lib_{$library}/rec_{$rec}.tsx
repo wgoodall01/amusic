@@ -5,7 +5,6 @@ import { kinds } from "@/kind";
 import { GoTo, MoreMenu } from "@/menu";
 import { duration, Fact, Facts, Path, Rows, Section, useLibrary } from "@/music";
 import { Page } from "@/page";
-import { OpenItem } from "@/parts";
 import { PlayAll, PlayItems, usePlayer } from "@/player";
 import { TrackButton } from "@/track";
 import { useQuery } from "@tanstack/react-query";
@@ -16,6 +15,8 @@ export const Route = createFileRoute("/_app/lib_{$library}/rec_{$rec}")({ compon
 
 /** More works than this are only in the list of tracks. */
 const FEW = 3;
+/** The name of a missing track of which we only know that it's there. */
+const UNKNOWN = "Unknown Track";
 
 function RecPage() {
   const rec_id = `rec_${Route.useParams().rec}`;
@@ -29,14 +30,14 @@ function RecPage() {
     );
   const works = rec.works.length > FEW ? [] : rec.works;
   // On a work's page, a track is chosen by what it's in
-  const chosen = rec.title === null ? rec.id : (rec.path.at(-1)?.id ?? rec.id);
-  const numbers = new Map(
-    (rec.title === null ? tracksOf(rec) : [rec]).map((track, n) => [track.id, n + 1])
-  );
+  const isSet = rec.kind === "set";
+  const chosen = isSet ? rec.id : (rec.path.at(-1)?.id ?? rec.id);
+  const tracks = isSet ? tracksOf(rec) : [{ ...rec, parts: [] }];
+  const numbers = new Map(tracks.map((track, n) => [track.id, n + 1]));
   return (
     <Page
-      kind={rec.title === null ? kinds.rec : kinds.track}
-      title={rec.name}
+      kind={isSet ? kinds.rec : kinds.track}
+      title={rec.name || UNKNOWN}
       within={
         (rec.path.length > 0 || works.length > 0) && (
           <>
@@ -48,7 +49,7 @@ function RecPage() {
         )
       }
       actions={
-        numbers.size > 0 && (
+        tracks.some(({ kind }) => kind === "track") && (
           <PlayAll what={{ kind: "rec", rec_id: rec.id }} whole={rec.path.length === 0} />
         )
       }
@@ -60,10 +61,10 @@ function RecPage() {
       {numbers.size > 0 && (
         <Section title="Tracks">
           <Rows label="Tracks">
-            {rec.title === null ? (
+            {isSet ? (
               <Parts parts={rec.parts} rec={rec} by={rec.by} numbers={numbers} />
             ) : (
-              <Track track={{ ...rec, parts: [] }} rec={rec} by={rec.by} n={1} />
+              <Track track={tracks[0]!} rec={rec} by={rec.by} n={1} />
             )}
           </Rows>
         </Section>
@@ -72,8 +73,9 @@ function RecPage() {
   );
 }
 
+/** With those that are missing, so that the others keep their numbers. */
 const tracksOf = ({ parts }: { parts: RecPart[] }): RecPart[] =>
-  parts.flatMap((part) => (part.title === null ? tracksOf(part) : [part]));
+  parts.flatMap((part) => (part.kind === "set" ? tracksOf(part) : [part]));
 
 /** What's in a recording, or in a part of it, by `by`. */
 function Parts(props: {
@@ -85,7 +87,7 @@ function Parts(props: {
   const { parts, rec, by, numbers } = props;
   const { allowed } = usePlayer();
   return parts.map((part) =>
-    part.title === null ? (
+    part.kind === "set" ? (
       <li key={part.id}>
         <div className="flex items-center gap-1 bg-muted/40 py-1 pr-1 pl-4">
           <h3 className="min-w-0 flex-1 py-1.5">
@@ -102,8 +104,7 @@ function Parts(props: {
                 add={{ kind: "rec", rec_id: part.id }}
               />
             )}
-            <OpenItem id={part.id} />
-            <GoTo id={part.id} />
+            <GoTo id={part.id} own />
           </MoreMenu>
         </div>
         <ul aria-label={part.name} className="divide-y border-t">
@@ -119,7 +120,8 @@ function Parts(props: {
 /** Says who plays only if that's somebody else than for the rest. */
 function Track(props: { track: RecPart; rec: RecDetail; by: string; n?: number }) {
   const { track, rec, by, n } = props;
-  const title = track.title ?? track.name;
+  const title = track.title ?? (track.name || UNKNOWN);
+  const missing = track.kind === "missing_track";
   // What the heading says already
   const known = new Set(
     rec.works.length > FEW
@@ -139,7 +141,10 @@ function Track(props: { track: RecPart; rec: RecDetail; by: string; n?: number }
         track={{ id: track.id, title, duration_ms: track.duration_ms }}
         what={{ kind: "rec", rec_id: rec.id }}
         before={n}
-        detail={[!same && plays, track.by !== by && track.by].filter(Boolean).join(" · ")}
+        detail={[missing && "Missing", !same && plays, track.by !== by && track.by]
+          .filter(Boolean)
+          .join(" · ")}
+        missing={missing}
       />
     </li>
   );

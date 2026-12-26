@@ -146,8 +146,8 @@ The Firm                         released 1993
 It isn't just a rec without children, or an empty album would look like a track. A track never has children.
 
 **A track can be missing its file.** A rec below the top, with no asset and nothing in it, is a track that we know of
-but don't have. It keeps its place and number on the album, and may say what it plays, but can't be played. *(not
-built yet)*
+but don't have. It keeps its place and number on the album, and may say what it plays, but can't be played. The API calls
+it a `missing_track`.
 
 - Only add one when there's evidence: a matched MusicBrainz release, or a gap in the track numbers. Never guess its name.
 - Taking the last track out of a part deletes the part too, or it would look like a missing track.

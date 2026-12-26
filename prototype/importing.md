@@ -267,6 +267,31 @@ recordings:
 Two performances of one work on one album are two parts, even by the same people: tracks that play the same work, right under
 the same recording, are taken for one performance. Discs, acts and works need no parts of their own if the same people play.
 
+**A track that we don't have** can still have its place on the album. It is numbered `M1`, `M2` and so on, through all the pages,
+and stands where it belongs among the others:
+
+```yaml
+recordings:
+  R13:
+    name: Night Train
+    album_artist: Oscar Peterson
+    released: 1963
+    mb: 1234567
+    recorded: 1962
+    soloists: Oscar Peterson
+    genre: jazz
+    tracks:
+      S23: W16
+      M1: {name: Georgia on My Mind, plays: W17}
+      S24: W18
+```
+
+Add one only if something shows that it exists: the release that you give as `mb` has it (`./lookup tracks` lists them all), or the page
+says that a track number isn't in the library. Give its `name` only from that release, and never guess it. What it `plays` may be a work that is on
+these pages, such as the third movement of a symphony of which we have the other three. Don't describe a new work just for a missing track. If
+nothing is known but that it exists, write `M1: unknown`. This is for an album of which we have most. Don't list what is
+missing if we have only a few of its songs, or if the release may be another edition than ours.
+
 An album is often sold again and again: for `mb`, take the edition with the same tracks as ours, and the earliest of
 those if several do.
 
@@ -287,7 +312,7 @@ trees hold it:
 
 ```yaml
 recordings:
-  R13:
+  R14:
     name: Lines in Wax
     album_artist: Flux Pavilion
     released: 2010

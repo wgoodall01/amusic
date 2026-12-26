@@ -420,10 +420,15 @@ export type PagedRecInfo = {
          * that isn't known, or isn't the same for all of it.
          */
         by: string;
+        /**
+         * Without what's missing.
+         */
         duration_ms: number | null;
         id: RecId;
+        kind: RecKind;
         /**
-         * If it has none of its own, it's called after what it plays.
+         * If it has none of its own, it's called after what it plays. Empty for a missing track of
+         * which we know neither.
          */
         name: string;
         /**
@@ -712,10 +717,15 @@ export type RecInfo = {
      * that isn't known, or isn't the same for all of it.
      */
     by: string;
+    /**
+     * Without what's missing.
+     */
     duration_ms: number | null;
     id: RecId;
+    kind: RecKind;
     /**
-     * If it has none of its own, it's called after what it plays.
+     * If it has none of its own, it's called after what it plays. Empty for a missing track of
+     * which we know neither.
      */
     name: string;
     /**
@@ -732,6 +742,8 @@ export type RecInfo = {
     title: string | null;
 };
 
+export type RecKind = 'set' | 'track' | 'missing_track';
+
 /**
  * A track, or a part with more in it.
  */
@@ -742,8 +754,10 @@ export type RecPart = {
     by: string;
     duration_ms: number | null;
     id: RecId;
+    kind: RecKind;
     /**
-     * If it has none of its own, it's called after what it plays.
+     * If it has none of its own, it's called after what it plays. Empty for a missing track of
+     * which we know neither.
      */
     name: string;
     /**

@@ -252,16 +252,16 @@ skipped: {S4: Silence.}
     def test_guide(self):
         """The example in importing.md is right."""
         pages = {f"{i}.yaml": part.split("```")[0] for i, part in enumerate((HERE / "importing.md").read_text().split("```yaml\n")[1:])}
-        self.assertEqual(len(pages), 5)
+        self.assertEqual(len(pages), 6)
         # They are parts of one batch, with some works left out
         pages["9.yaml"] = "works:\n" + "".join(f"  {w}: {{name: {w}, composer: x, librettist: none, composed: 1900{parts}}}\n" for w, parts in (
-            ("W10", ", parts: {W10.1: a, W10.2: b}"), ("W11", ""), ("W12", ""), ("W13", ", parts: {W13.1: a, W13.2: b}"), ("W14", ", parts: {W14.1: a, W14.2: b}"), ("W15", "")))
-        songs = [{**SONGS[0], "song": f"{n:016X}"} for n in range(1, 23)]
+            ("W10", ", parts: {W10.1: a, W10.2: b}"), ("W11", ""), ("W12", ""), ("W13", ", parts: {W13.1: a, W13.2: b}"), ("W14", ", parts: {W14.1: a, W14.2: b}"), ("W15", ""), ("W16", ""), ("W17", ""), ("W18", "")))
+        songs = [{**SONGS[0], "song": f"{n:016X}"} for n in range(1, 25)]
         spec, problems, _ = batch_yaml.to_spec(pages, songs, {(kind, name) for kind, name in self.db.execute("SELECT kind, name FROM tag")})
-        self.assertEqual([m[:28] for _, _, m in problems], ["has an mb, but there is no M"] * 3 + ["5 songs are in no recording:", "10 of 11 say when these peop"])
+        self.assertEqual([m[:28] for _, _, m in problems], ["has an mb, but there is no M"] * 4 + ["5 songs are in no recording:", "12 of 13 say when these peop"])
         self.assertEqual([r["name"] for r in spec["recs"]],
-                         ["Tosca", "How High the Moon", "How High the Moon", "Manhattan", "Blue Moon", "The Firm", "Turangalîla-symphonie / Quatuor pour la fin du temps", "Lines in Wax"])
-        self.assertEqual([len(r.get("parts", ())) for r in spec["recs"]], [3, 0, 0, 0, 0, 4, 2, 2])
+                         ["Tosca", "How High the Moon", "How High the Moon", "Manhattan", "Blue Moon", "The Firm", "Turangalîla-symphonie / Quatuor pour la fin du temps", "Night Train", "Lines in Wax"])
+        self.assertEqual([len(r.get("parts", ())) for r in spec["recs"]], [3, 0, 0, 0, 0, 4, 2, 3, 2])
 
     def test_over_two_pages(self):
         """A recording goes on in the next file with its tracks, and nothing else."""
@@ -286,6 +286,43 @@ skipped: {S4: Silence.}
         self.assertEqual((rec["attrs"]["album_artist"], rec["attrs"]["released"]), ("group:Berlin Philharmonic", "1974"))
         rec, = self.convert(swap("album"))[0]["recs"]
         self.assertEqual(len(rec["parts"]), 1)
+
+    def test_missing_tracks(self):
+        read = lambda text: batch_yaml.to_spec(text, SONGS, {(kind, name) for kind, name in self.db.execute("SELECT kind, name FROM tag")})[:2]
+        text = '''
+works:
+  W1: {name: Symphony No. 5, composer: Gustav Mahler, librettist: none, composed: 1902, parts: {W1.1: Trauermarsch, W1.2: Sturm}}
+recordings:
+  R1:
+    name: Mahler 5
+    recorded: 1973
+    conductor: Georg Solti
+    tracks: {S1: W1.1, M1: W1.2, M2: unknown, S2: none, S3: none}
+skipped: {S4: Silence.}
+'''
+        spec, problems = read(text)
+        self.assertEqual([m for s, _, m in problems if s == "error"], [])
+        batch = self.check(spec)
+        self.assertEqual([m for s, _, m in batch.found if s == "error" or "part" in m], [])
+        self.assertEqual(batch.count["missing tracks"], 2)
+        self.assertEqual(self.db.execute("""SELECT r.position, r.asset_id IS NULL, w.name FROM rec r LEFT JOIN rec_work ON rec_id = r.id LEFT JOIN work w ON w.id = work_id
+            WHERE r.parent_id IS NOT NULL ORDER BY 1""").fetchall(), [(0, 0, "Trauermarsch"), (1, 1, "Sturm"), (2, 1, None), (3, 0, None), (4, 0, None)])
+        for message, a, b in (("no `mb` to know that from", "M2: unknown", "M2: {name: Scherzo}"), ("there 2 times", "S3: none}", "S3: none}\n  R2: {name: B, tracks: {M1: unknown, S4: none}}"),
+                              ("none of our songs", "\nskipped", "\n  R2: {name: B, tracks: {M3: unknown}}\nskipped")):
+            errors = [m for s, _, m in read(text.replace(a, b))[1] if s == "error"]
+            self.assertTrue(any(message in m for m in errors), (message, errors))
+
+    def test_gaps(self):
+        song = lambda n, **more: {"album": "A", "disc": 1, "track": n, "name": f"Song {n}", "path": f"A/{n}.m4a", **more}
+        gap = "(track {} of the album isn't in the library)".format
+        page, = batch_yaml.pages([song(1), song(4), song(5)])
+        self.assertIn(gap("2, 3") + "\n  S2 ", page)
+        # What's in the library isn't missing, even if it's no part of the batch
+        page, = batch_yaml.pages([song(n, rest=[(1, 2, "Else")]) for n in (1, 4, 5)])
+        self.assertIn("these 1 songs of this album", page)
+        self.assertIn(gap("3") + "\n  S2 ", page)
+        # We have only a few of these, or no numbers
+        self.assertNotIn("isn't in the library", "".join(batch_yaml.pages([song(2), song(12)]) + batch_yaml.pages([song(None), song(3)])))
 
     def test_groups(self):
         """A name is a person's, unless `groups` has it, wherever it is."""

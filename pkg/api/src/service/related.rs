@@ -69,7 +69,7 @@ pub async fn of_rec(library: LibraryId, id: RecId, ctx: &Ctx) -> Result<Related>
         });
     }
     add_tags(&mut related.artists, recs.performers(id));
-    for track in recs.tracks(id) {
+    for track in recs.tracks_and_missing(id) {
         add_tags(&mut related.artists, recs.performers(track));
         for played in recs.get(track).iter().flat_map(|track| &track.works) {
             related.add_composers(*played, &recs.works);

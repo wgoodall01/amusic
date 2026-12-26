@@ -143,6 +143,17 @@ class Merge(unittest.TestCase):
             "R1.1": {"recorded": 1990, "performers": ["Us"], "tracks": {"S1": ["W1"]}},
             "R1.2": {"recorded": 1991, "performers": ["Us"], "tracks": {"S2": ["W2"]}}}}})
 
+    def test_missing_tracks(self):
+        """They get new numbers, and go if their album is in two batches, since the other may have them."""
+        def album(name, mb):
+            made = batch(name, {"W1": {"name": f"A{name}"}}, {"W1": ["W1"]}, rec={"name": "Hits", "mb": mb, "recorded": 1990})
+            made[2]["recordings"]["R1"]["tracks"]["M1"] = {"plays": ["W1"], "name": "Else"}
+            return made
+        recs = self.merge(album("01", 5), album("02", 6))[0]["recordings"]
+        self.assertEqual([r["tracks"] for r in recs.values()],
+                         [{"S1": ["W1"], "M1": {"plays": ["W1"], "name": "Else"}}, {"S2": ["W2"], "M2": {"plays": ["W2"], "name": "Else"}}])
+        self.assertEqual(self.merge(album("01", 5), album("02", 5))[0]["recordings"]["R1"]["tracks"], {"S1": ["W1"], "S2": ["W2"]})
+
 
 class Media(unittest.TestCase):
     def test_fills_in_and_notices_changes(self):

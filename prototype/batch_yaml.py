@@ -16,6 +16,7 @@ WORK = {"name", "composer", "arranger", "librettist", "composed", "nickname", "o
 PLAYED = {"recorded", "conductor", "soloists", "vocalists", "performers", "variant", "genre", "tags", "notes"}
 ALBUM = {"name", "mb", "album_artist", "released"}    # about an album as a thing
 REC, TRACK = PLAYED | ALBUM | {"tracks"}, PLAYED | {"plays"}
+MISSING = re.compile(r"M\d+")          # a track that we don't have
 ASKED = {"composer": "who wrote the music", "librettist": "who wrote the words", "composed": "the year it was finished"}
 SAID = ("album", "artist", "album_artist", "composer", "year", "genre", "comments")
 UNKNOWN, NONE = "unknown", "none"
@@ -245,7 +246,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
         parts = thing.get("parts") if isinstance(thing, dict) else None
         for i, c in {id: thing, **(parts if isinstance(parts, dict) else {})}.items():
             names[i] = str(c.get("name") or i) if isinstance(c, dict) else str(c)
-    used, played, album = Counter(), {}, {}      # played: {(what it's in, work): [(when, singers) of each track]}
+    absent, used, played, album = Counter(), Counter(), {}, {}      # played: {(what it's in, work): [(when, singers) of each track]}
 
     def title(played):
         """What a recording without a name is called: the works in it, or the one part of a work."""
@@ -287,7 +288,28 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
             played.setdefault((inside, root), []).append((facts.get("recorded"), facts.get("vocalists")))
         return out, whole
 
+    def missing(m, thing, known):
+        """A track that we don't have. known: whether the album has an entry in MusicBrainz, to know a name from."""
+        thing, notes = fields(m, thing if isinstance(thing, dict) else {"plays": thing}, TRACK | {"name"})
+        absent[m] += 1
+        out, whole = {"missing": True, "plays": []}, []
+        performers(m, out, thing, notes, ())
+        if name := thing.get("name"):
+            out["name"] = name
+            if not known:
+                bad(m, f"is called {name}, but the album has no `mb` to know that from. Leave the name out, or give the album's `mb`")
+        for c in many(thing.get("plays")):
+            if c not in paths:
+                bad(m, f"plays {c}, which isn't in works")
+            else:
+                out["plays"].append(paths[c])
+                whole.append(c)
+        return out, whole
+
     no_entry = lambda name: f"{name} doesn't say which MusicBrainz release it is. Give `mb`: the number from a lookup, or `{NONE}` if there is no entry"
+
+    def has_song(tracks):
+        return any(k in ids or isinstance(t, dict) and isinstance(t.get("tracks"), dict) and has_song(t["tracks"]) for k, t in tracks.items())
 
     def rec(id, thing, at, above, top=True):
         """Returns (it as import_batch.py takes it, the works it plays)."""
@@ -296,6 +318,9 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
         tracks = thing.get("tracks") or {}
         if not isinstance(tracks, dict) or not tracks:
             bad(id, "`tracks` says what each song plays, such as `S1: W1.2`")
+            return None, []
+        if top and not has_song(tracks):
+            bad(id, "has none of our songs")
             return None, []
         (first, only), *others = tracks.items()
         single = "single" in many(thing.get("tags"))
@@ -321,13 +346,16 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
                     album[key] = id
                 places[inside] = key
                 made, plays = track(key, inner, id, facts)
+            elif MISSING.fullmatch(key):
+                places[inside] = key
+                made, plays = missing(key, inner, str(facts.get("mb") or "").isdigit())
             elif re.fullmatch(re.escape(id) + r"\.\d+", key):
                 parts += 1
                 if key != f"{id}.{parts}":
                     bad(key, f"should be {id}.{parts}")
                 made, plays = rec(key, inner, inside, facts, False)
             else:
-                bad(id, f"there is no song {key}" if key.startswith("S") else f"has {key} in its tracks. A song is S1, and a part of {id} is {id}.1")
+                bad(id, f"there is no song {key}" if key.startswith("S") else f"has {key} in its tracks. A song is S1, a part of {id} is {id}.1, and a track that we don't have is M1")
                 continue
             whole += plays
             if made:
@@ -364,8 +392,11 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
     for s, n in used.items():
         if n > 1:
             bad(s, f"\"{titles[s]}\" is used {n} times. A song is one file, so it is one track")
-    if (missing := [s for s in ids if not used[s]]) and not partial:
-        bad("the file", f"{len(missing)} songs are in no recording: " + ", ".join(f"{s} \"{titles[s]}\"" for s in missing[:12]) + (" ..." if len(missing) > 12 else ""))
+    for m, n in absent.items():
+        if n > 1:
+            bad(m, f"is there {n} times. Numbers go on from one album to the next")
+    if (left := [s for s in ids if not used[s]]) and not partial:
+        bad("the file", f"{len(left)} songs are in no recording: " + ", ".join(f"{s} \"{titles[s]}\"" for s in left[:12]) + (" ..." if len(left) > 12 else ""))
     spec["tags"] = list(new.values())
     asked = [(f, q, [(i, c.get("name"), c.get(f)) for i, c in works.items() if isinstance(c, dict)]) for f, q in ASKED.items()]
     is_a = lambda root: works[root].get("type") if isinstance(works[root], dict) else None
@@ -400,6 +431,23 @@ def group(found, places):
     return [(s, ", ".join(ats[:15]) + (f" and {len(ats) - 15} more" if len(ats) > 15 else ""), m) for (s, m), ats in out.items()]
 
 
+def gaps(songs):
+    """{number of a song: the numbers skipped right before it}, on an album of which we have most. rest counts as ours."""
+    have = {(s.get("disc", 1), s.get("track")) for _, s in songs} | {(d, t) for d, t, _ in songs[0][1].get("rest", ())}
+    if any(t is None for _, t in have):
+        return {}
+    out = {}
+    for disc in {d for d, _ in have}:
+        ours = {t for d, t in have if d == disc}
+        if len(ours) * 2 < max(ours):
+            continue
+        for n in sorted(set(range(1, max(ours))) - ours):
+            after = min(((s["track"], id) for id, s in songs if s.get("disc", 1) == disc and s["track"] > n), default=None)
+            if after:
+                out.setdefault(after[1], []).append(n)
+    return out
+
+
 def pages(songs, size=30):
     """The songs for an agent to read, by album, on pages of about this many. What is the same for a whole
     album is said once. A long album goes on over several pages, and says it again on each."""
@@ -408,6 +456,7 @@ def pages(songs, size=30):
         albums.setdefault((s.get("album"), s.get("path", "").rsplit("/", 1)[0]), []).append((f"S{i}", s))
     for (album, _), all_rows in albums.items():
         shared = {k: all_rows[0][1].get(k) for k in SAID if len({r.get(k) for _, r in all_rows}) == 1 and all_rows[0][1].get(k) is not None}
+        skipped, rest = gaps(all_rows), all_rows[0][1].get("rest", ())
         for start in range(0, len(all_rows), size):
             rows = all_rows[start:start + size]
             if on and on + len(rows) > size:
@@ -416,7 +465,11 @@ def pages(songs, size=30):
             on += len(rows)
             lines = [f"ALBUM {album or '(none)'}" + (" (continued)" if start else "")]
             lines += [f"  {'file tag ' if k in ('year', 'genre', 'comments') else 'album credit, '}{k}: {v}" for k, v in shared.items() if k != "album"]
+            if rest:
+                lines.append(f"  the library also has these {len(rest)} songs of this album. They aren't missing, and not yours to describe: " + "; ".join(name for *_, name in rest))
             for id, s in rows:
+                if id in skipped:
+                    lines.append(f"  (track {', '.join(map(str, skipped[id]))} of the album isn't in the library)")
                 own = "; ".join(f"{k}: {s[k]}" for k in SAID if k != "album" and k not in shared and s.get(k) is not None)
                 m = round(s.get("ms", 0) / 1000)
                 lines.append(f"  {id}  {s['name']}  ({m // 60}:{m % 60:02})" + (f"  [{own}]" if own else ""))

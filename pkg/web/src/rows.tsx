@@ -32,7 +32,9 @@ export function RecRow({ rec, by }: { rec: RecInfo; by?: string }) {
     <Row
       to={rec.id}
       title={rec.name}
-      detail={[rec.by, ...more, names(rec.path, " › ")].filter(Boolean).join(" · ")}
+      detail={[rec.kind === "missing_track" && "Missing", rec.by, ...more, names(rec.path, " › ")]
+        .filter(Boolean)
+        .join(" · ")}
       after={duration(rec.duration_ms)}
       menu={
         <MoreMenu name={rec.name}>

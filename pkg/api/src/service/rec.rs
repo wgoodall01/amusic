@@ -1,5 +1,5 @@
 //! Recordings: albums, sets, parts of those, and single tracks. They're a tree, as works are. A track is
-//! one with a file.
+//! one with a file, or one that we know of but whose file is missing.
 
 use super::work::{WorkPath, Works};
 use crate::attr::{Attrs, NodeKind, RECORDED};
@@ -23,10 +23,22 @@ pub struct RecRef {
     pub name: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RecKind {
+    /// An album, or anything else that tracks are in.
+    Set,
+    Track,
+    /// We know that it's on the album, but don't have its file, so it can't be played.
+    MissingTrack,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct RecInfo {
     pub id: RecId,
-    /// If it has none of its own, it's called after what it plays.
+    pub kind: RecKind,
+    /// If it has none of its own, it's called after what it plays. Empty for a missing track of
+    /// which we know neither.
     pub name: String,
     /// Who performs all of it, and when: "Georg Solti / Chicago Symphony Orchestra, 1970". Empty if
     /// that isn't known, or isn't the same for all of it.
@@ -38,6 +50,7 @@ pub struct RecInfo {
     /// For a track: its title, as its file has it. Null for all others.
     #[schema(required)]
     pub title: Option<String>,
+    /// Without what's missing.
     #[schema(required)]
     pub duration_ms: Option<i64>,
 }
@@ -60,7 +73,9 @@ pub struct RecDetail {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct RecPart {
     pub id: RecId,
-    /// If it has none of its own, it's called after what it plays.
+    pub kind: RecKind,
+    /// If it has none of its own, it's called after what it plays. Empty for a missing track of
+    /// which we know neither.
     pub name: String,
     /// Who performs all of it, and when. Empty if that isn't known, or isn't the same for all of it.
     pub by: String,
@@ -184,6 +199,7 @@ pub(super) async fn performances(
     let mut performances: HashMap<RecId, Vec<(Option<i64>, WorkTrack)>> = HashMap::new();
     for (id, work_ids) in playing {
         let track = &recs.by_id[&id];
+        // A missing track is no performance
         let Some(file) = &track.file else { continue };
         let tracks = performances.entry(recs.performance(id)).or_default();
         let info = WorkTrack {
@@ -309,13 +325,32 @@ impl Recs {
         self.up(id).any(|rec| rec.id == other)
     }
 
-    /// All the tracks in it, in order. Only itself, if it is one.
-    pub(super) fn tracks(&self, id: RecId) -> Vec<RecId> {
+    /// Only right for one that we have all the parts of, so not after `some`.
+    fn kind(&self, id: RecId) -> RecKind {
+        let below = self.get(id).is_some_and(|rec| rec.parent_id.is_some());
         if self.file(id).is_some() {
+            RecKind::Track
+        } else if below && !self.inside.contains_key(&id) {
+            RecKind::MissingTrack
+        } else {
+            RecKind::Set
+        }
+    }
+
+    /// All the tracks in it that can be played, in order. Only itself, if it is one.
+    pub(super) fn tracks(&self, id: RecId) -> Vec<RecId> {
+        let mut tracks = self.tracks_and_missing(id);
+        tracks.retain(|id| self.file(*id).is_some());
+        tracks
+    }
+
+    /// The same, with those whose file is missing.
+    pub(super) fn tracks_and_missing(&self, id: RecId) -> Vec<RecId> {
+        if self.kind(id) != RecKind::Set {
             return vec![id];
         }
         let inside = self.inside.get(&id).into_iter().flatten();
-        inside.flat_map(|id| self.tracks(*id)).collect()
+        inside.flat_map(|id| self.tracks_and_missing(*id)).collect()
     }
 
     /// The recording that a track's performance is in. A track that's part of nothing is its own.
@@ -337,7 +372,7 @@ impl Recs {
 
     /// What all the tracks in it play.
     fn plays(&self, id: RecId) -> Vec<WorkId> {
-        let tracks = self.tracks(id);
+        let tracks = self.tracks_and_missing(id);
         let works = tracks.iter().flat_map(|id| &self.by_id[id].works);
         works.copied().collect()
     }
@@ -383,6 +418,17 @@ impl Recs {
     /// Who's said to perform it, on itself or on what it's part of.
     pub(super) fn performers(&self, id: RecId) -> Vec<&Tag> {
         self.people(&mut self.said(id))
+    }
+
+    /// Who performs all of it, and when. We may not know that of what's missing, so it only counts if
+    /// there's nothing else.
+    fn by_all_of(&self, id: RecId) -> String {
+        let tracks = self.tracks(id);
+        self.by(&if tracks.is_empty() {
+            self.tracks_and_missing(id)
+        } else {
+            tracks
+        })
     }
 
     /// Who performs all of these tracks, and when, as far as it's the same for all of them.
@@ -457,14 +503,15 @@ impl Recs {
     fn duration_ms(&self, id: RecId) -> Option<i64> {
         let tracks = self.tracks(id);
         let known = tracks.iter().map(|id| self.file(*id)?.duration_ms);
-        known.sum()
+        known.sum::<Option<_>>().filter(|_| !tracks.is_empty())
     }
 
     fn info(&self, id: RecId) -> RecInfo {
         RecInfo {
             id,
+            kind: self.kind(id),
             name: self.name(id),
-            by: self.by(&self.tracks(id)),
+            by: self.by_all_of(id),
             path: self.path(self.get(id).and_then(|rec| rec.parent_id)),
             taggings: self.taggings.get(&id).cloned().unwrap_or_default(),
             title: self.file(id).map(|file| file.title.clone()),
@@ -476,14 +523,16 @@ impl Recs {
         let inside = self.inside.get(&id).into_iter().flatten();
         let part = |id: &RecId| {
             let works = self.works.common(&self.plays(*id));
-            let works = match self.file(*id) {
-                Some(_) => &self.by_id[id].works,
-                None => &works,
+            let kind = self.kind(*id);
+            let works = match kind {
+                RecKind::Set => &works,
+                RecKind::Track | RecKind::MissingTrack => &self.by_id[id].works,
             };
             RecPart {
                 id: *id,
+                kind,
                 name: self.name(*id),
-                by: self.by(&self.tracks(*id)),
+                by: self.by_all_of(*id),
                 taggings: self.taggings.get(id).cloned().unwrap_or_default(),
                 title: self.file(*id).map(|file| file.title.clone()),
                 duration_ms: self.duration_ms(*id),

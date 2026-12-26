@@ -20,14 +20,14 @@ FOLDER/same.yaml, and run it again:
     works: {02/W5: [07/W1]}                        likewise, by batch and number
     different: [[Bill Evans, Gil Evans], [02/W5, 09/W3]]      not the same, so don't ask again
 """
-import json, re, sys
+import itertools, json, re, sys
 from collections import Counter
 from pathlib import Path
 
 import yaml
 
 import batch_yaml
-from batch_yaml import NONE, UNKNOWN, many, nodes, order
+from batch_yaml import MISSING, NONE, UNKNOWN, many, nodes, order
 from mbids import DB, MusicBrainz, plain
 
 PEOPLE = {"works": ("composer", "arranger", "librettist"), "recordings": ("album_artist", "conductor", "soloists", "vocalists", "performers")}
@@ -36,9 +36,9 @@ number = lambda thing: str(thing["mb"]) if str(thing.get("mb") or "").isdigit() 
 
 
 def tidy(rec):
-    """A recording with every track a dict, whose `plays` is a list."""
+    """A recording with every track a dict, whose `plays` is a list. That goes for the missing ones too."""
     track = lambda v: {**(v if isinstance(v, dict) else {}), "plays": many(v.get("plays") if isinstance(v, dict) else v)}
-    return {**rec, "tracks": {k: track(v) if k.startswith("S") else tidy(v) for k, v in rec["tracks"].items()}}
+    return {**rec, "tracks": {k: track(v) if k[0] in "SM" else tidy(v) for k, v in rec["tracks"].items()}}
 
 
 def load(folder):
@@ -197,12 +197,18 @@ def join(ours, a, theirs, b, played, say):
 
 def moved_to(rec, song, at, name):
     """A recording with new numbers for its songs and what they play. Its parts get theirs at the end."""
-    return {**rec, "tracks": {song[k] if k in song else f"{name}/{k}": {**t, "plays": list(dict.fromkeys(p for old in t["plays"] for p in at(old)))} if k in song
+    new = lambda k: song[k] if k in song else f"M{name}/{k}" if MISSING.fullmatch(k) else f"{name}/{k}"
+    return {**rec, "tracks": {new(k): {**t, "plays": list(dict.fromkeys(p for old in t["plays"] for p in at(old)))} if k in song or MISSING.fullmatch(k)
                               else moved_to(t, song, at, name) for k, t in rec["tracks"].items()}}
 
 
 def said(rec):
     return {f: sorted(map(str, rec[f].items() if isinstance(rec[f], dict) else many(rec[f]))) for f in PLAYED if rec.get(f)}
+
+
+def present(tracks):
+    """Without the missing ones: what one batch has no file of may be in the other."""
+    return {k: t if "tracks" not in t else {**t, "tracks": present(t["tracks"])} for k, t in tracks.items() if not k.startswith("M")}
 
 
 def add(ours, theirs, name):
@@ -215,20 +221,22 @@ def add(ours, theirs, name):
                 if about := {f: notes.pop(f) for f in PLAYED if f in notes}:
                     part["notes"] = about
                 rec["tracks"] = {f"{name}/{key}": part}
-    ours["tracks"] |= theirs["tracks"]
+    ours["tracks"] = present(ours["tracks"] | theirs["tracks"])
     if tags := list(dict.fromkeys(many(ours.get("tags")) + many(theirs.get("tags")))):
         ours["tags"] = tags
 
 
-def numbered(id, rec):
-    """Parts are R1.1 and R1.2, and a track that only plays something is written as that."""
+def numbered(id, rec, absent):
+    """Parts are R1.1 and R1.2, missing tracks are M1 and M2 through all of them, and a track that only plays something is written as that."""
     tracks, n = {}, 0
     for k, t in rec["tracks"].items():
         if k.startswith("S"):
             tracks[k] = t if set(t) - {"plays"} else t["plays"]
+        elif k.startswith("M"):
+            tracks[f"M{next(absent)}"] = t if set(t) - {"plays"} else t["plays"]
         else:
             n += 1
-            tracks[f"{id}.{n}"] = numbered(f"{id}.{n}", t)
+            tracks[f"{id}.{n}"] = numbered(f"{id}.{n}", t, absent)
     return {**rec, "tracks": tracks}
 
 
@@ -309,12 +317,13 @@ def merge(batches, settled=None, credited=None, say=print):
         for id, r in doc["recordings"].items():
             r = moved_to(r, song, lambda p: plays_now(name, p), f"{name}/{id}")
             if hit := next((x for x in recs.values() if number(r) and number(r) == number(x)), None):
-                say(f"{hit.get('name')}: {name}/{id} is on the same album, so they are one recording")
+                say(f"{hit.get('name')}: {name}/{id} is on the same album, so they are one recording, without any missing tracks")
                 add(hit, r, f"{name}/{id}")
             else:
                 recs[f"R{len(recs) + 1}"] = r
         skipped |= {song[s]: why for s, why in (doc.get("skipped") or {}).items()}
-    out["recordings"] = {id: numbered(id, r) for id, r in recs.items()}
+    absent = itertools.count(1)
+    out["recordings"] = {id: numbered(id, r, absent) for id, r in recs.items()}
     for c in works.values():
         c["parts"] = {p: c["parts"][p] for p in sorted(c["parts"], key=order)}
         if not c["parts"]:
