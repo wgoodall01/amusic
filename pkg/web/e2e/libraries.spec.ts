@@ -71,7 +71,7 @@ test("a library has pages of its own", async ({ page }) => {
   await page.goBack();
   await expect(page).toHaveURL(/\/tag$/);
 
-  // Settings and Profile don't leave the library, even after a refresh
+  // No other page leaves the library, even after a refresh
   for (const [name, url] of [
     ["Profile", "/profile"],
     ["Server Settings", "/settings/user"],
@@ -85,10 +85,20 @@ test("a library has pages of its own", async ({ page }) => {
   await expect(page).toHaveURL(/\/lib_[0-9a-z]{26}\/work$/);
   await nav.getByRole("link", { name: "Libraries" }).click();
   await expect(page).toHaveURL("/library");
-  await expect(nav.getByRole("link")).toHaveCount(1);
-  await account(page, "Profile");
-  await expect(page).toHaveURL("/profile");
-  await expect(nav.getByRole("link")).toHaveCount(1);
+  await page.reload();
+  await expect(nav.getByRole("link")).toHaveCount(5);
+
+  // Until there's another one, or it's gone
+  await create(page, "Blues");
+  const works = nav.getByRole("link", { name: "Works" });
+  const jazz = await works.getAttribute("href");
+  await page.getByRole("link", { name: "Blues" }).click();
+  await expect(works).not.toHaveAttribute("href", jazz!);
+  await nav.getByRole("link", { name: "Libraries" }).click();
+  await expect(works).not.toHaveAttribute("href", jazz!);
+  await choose(page, "Blues", "Delete");
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(nav.getByRole("link")).toHaveText(["Libraries"]);
 
   await page.goto("/lib_01j5kq8x4v3nz9c0h2m6p7r8s0");
   await expect(page.getByRole("alert")).toHaveText("No such library");

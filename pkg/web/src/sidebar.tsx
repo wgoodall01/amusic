@@ -1,4 +1,4 @@
-import { mutationDeleteSession } from "@/api_client/@tanstack/react-query.gen";
+import { mutationDeleteSession, queryGetLibrary } from "@/api_client/@tanstack/react-query.gen";
 import { setToken } from "@/auth";
 import {
   DropdownMenu,
@@ -20,7 +20,7 @@ import {
   UserIcon,
   type Icon,
 } from "@phosphor-icons/react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   linkOptions,
   Link,
@@ -65,16 +65,19 @@ const inLibrary = (library: string): Place[] => {
   ];
 };
 
-/** The library that we're in. Settings and Profile don't leave it, and neither does a refresh: only the
- * list of libraries does. */
+/** The library in the address, or else the last one that was, unless it's gone. Each browser tab has
+ * its own, and a refresh keeps it. */
 function useCurrentLibrary() {
   const { library } = useParams({ strict: false });
-  const left = useLocation({ select: ({ pathname }) => pathname === "/library" });
   useEffect(() => {
     if (library) sessionStorage.setItem("library", library);
-    else if (left) sessionStorage.removeItem("library");
-  }, [library, left]);
-  return library ?? (left ? undefined : (sessionStorage.getItem("library") ?? undefined));
+  }, [library]);
+  const current = library ?? sessionStorage.getItem("library") ?? undefined;
+  const { isError } = useQuery({
+    ...queryGetLibrary({ path: { library_id: `lib_${current}` } }),
+    enabled: !!current,
+  });
+  return library ?? (isError ? undefined : current);
 }
 
 /** Goes down the left of every page, or on a phone, along the bottom. Inside a library, it has the
@@ -129,7 +132,9 @@ function Menu(props: { icon: Icon; label: string; library?: string; places?: Pla
   const admin = useAdmin();
   const navigate = useNavigate();
   const active = useLocation({
-    select: ({ pathname }) => /^\/(lib_[^/]+\/)?(settings|profile)(\/|$)/.test(pathname),
+    select: ({ pathname }) =>
+      /^\/(lib_[^/]+\/)?(settings|profile)(\/|$)/.test(pathname) ||
+      places.some(({ link }) => link.to === pathname),
   });
   const logOut = useMutation({
     ...mutationDeleteSession(),
