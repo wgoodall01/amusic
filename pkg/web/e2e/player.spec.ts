@@ -190,6 +190,40 @@ test("the panel controls the speaker and its group", async ({ page }) => {
   await expect(panel(page)).toBeHidden();
 });
 
+test("the volume doesn't jump back while the speaker catches up", async ({ page }) => {
+  const players = [speaker("den", "Den", herd)];
+  const told = await withPlayers(page, players);
+  await page.goto(`${L}/cmp_work`);
+  await page.getByRole("button", { name: "Player" }).click();
+  await panel(page).getByRole("radio", { name: "Den" }).click();
+  const slider = panel(page).getByRole("slider", { name: "Volume" });
+  await expect(slider).toHaveValue("20");
+  const thumb = (await slider.locator("..").boundingBox())!;
+  const [x, y] = [thumb.x + thumb.width / 2, thumb.y + thumb.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y, { steps: 6 });
+  await page.mouse.up();
+  const wanted = Number(await slider.inputValue());
+  expect(wanted).toBeGreaterThan(30);
+  const seen = slider.evaluate(async (input: HTMLInputElement) => {
+    const values = new Set<string>();
+    for (const end = Date.now() + 5500; Date.now() < end;) {
+      values.add(input.value);
+      await new Promise(requestAnimationFrame);
+    }
+    return [...values];
+  });
+  await expect.poll(() => told.at(-1)).toEqual(["sonos_den", "update", { volume: wanted }]);
+  // It answers with the old volume at first
+  await page.waitForTimeout(1500);
+  players[0]!.volume = wanted;
+  expect(await seen).toEqual([String(wanted)]);
+  // And from then on, it follows the speaker again
+  players[0]!.volume = 5;
+  await expect(slider).toHaveValue("5");
+});
+
 test("the panel can be made wider, and long names fit in it", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 1024 });
   const long = "Donaudampfschifffahrtsgesellschaft".repeat(4);

@@ -303,6 +303,31 @@ function Current({ entry, tv }: { entry: PlayerEntry; tv: boolean }) {
   );
 }
 
+/** What a slider shows. A player goes on reporting the old value for a while after a change, so this
+ * keeps to the new one until the player reports it, within `near`, or for 4 seconds at most. */
+function useHeld(reported: number, near: number) {
+  const { heardAt } = usePlayer();
+  const [held, setHeld] = useState<{ value: number; down: boolean; sentAt?: number }>();
+  const { sentAt } = held ?? {};
+  const arrived = !!sentAt && heardAt > sentAt && Math.abs(reported - held!.value) <= near;
+  useEffect(() => {
+    if (!sentAt) return;
+    const left = arrived ? 0 : sentAt + 4000 - Date.now();
+    const timer = setTimeout(() => setHeld(undefined), left);
+    return () => clearTimeout(timer);
+  }, [sentAt, arrived]);
+  return {
+    shown: held?.value ?? reported,
+    drag: (value: number) => setHeld({ value, down: true }),
+    drop: (value: number) => setHeld({ value, down: false }),
+    /** The player has been told. If it was moved again meanwhile, this isn't about that. */
+    sent: (value: number) =>
+      setHeld((now) =>
+        now && !now.down && now.value === value ? { ...now, sentAt: Date.now() } : now
+      ),
+  };
+}
+
 /** Where it is by now: we only ask every few seconds. */
 function usePosition(on: PlayerInfo) {
   const { heardAt } = usePlayer();
@@ -320,10 +345,9 @@ function usePosition(on: PlayerInfo) {
 
 function Position({ on, seek }: { on: PlayerInfo; seek: (ms: number) => Promise<unknown> }) {
   const position = usePosition(on);
-  const [dragged, setDragged] = useState<number>();
+  const { shown, drag, drop, sent } = useHeld(position, 5000);
   const length = on.status?.current?.duration_ms;
   if (!length) return null;
-  const shown = dragged ?? position;
   return (
     <div className="space-y-1">
       <Slider
@@ -332,10 +356,11 @@ function Position({ on, seek }: { on: PlayerInfo; seek: (ms: number) => Promise<
         max={length}
         step={1000}
         disabled={!on.status?.can.includes("seek")}
-        onValueChange={(value) => setDragged(Number(value))}
-        onValueCommitted={(value) =>
-          void seek(Math.round(Number(value))).then(() => setDragged(undefined))
-        }
+        onValueChange={(value) => drag(Number(value))}
+        onValueCommitted={(value) => {
+          drop(Number(value));
+          void seek(Math.round(Number(value))).then(() => sent(Number(value)));
+        }}
       />
       <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
         <span>{duration(shown)}</span>
@@ -475,7 +500,7 @@ function Loudness(props: {
   change: (volume: number) => Promise<unknown>;
 }) {
   const { label, volume, change } = props;
-  const [dragged, setDragged] = useState<number>();
+  const { shown, drag, drop, sent } = useHeld(volume, 1); // A group may round it
   const sending = useRef(false);
   const wanted = useRef<number>(undefined);
 
@@ -487,6 +512,7 @@ function Loudness(props: {
       const next: number = wanted.current;
       wanted.current = undefined;
       await change(next);
+      sent(next);
     }
     sending.current = false;
   }
@@ -495,15 +521,18 @@ function Loudness(props: {
     <>
       <Slider
         aria-label={label}
-        value={dragged ?? volume}
+        value={shown}
         onValueChange={(value) => {
-          setDragged(Number(value));
+          drag(Number(value));
           void send(Number(value));
         }}
-        onValueCommitted={(value) => void send(Number(value)).then(() => setDragged(undefined))}
+        onValueCommitted={(value) => {
+          drop(Number(value));
+          void send(Number(value));
+        }}
       />
       <span className="w-7 shrink-0 text-right text-sm text-muted-foreground tabular-nums">
-        {dragged ?? volume}
+        {shown}
       </span>
     </>
   );
