@@ -29,6 +29,7 @@ pub const SETTINGS: &[SettingInfo] = &[
     SettingInfo::of::<FavoriteLibrary>(),
     SettingInfo::of::<SonosBootstrapHost>(),
     SettingInfo::of::<SonosDiscovery>(),
+    SettingInfo::of::<TranscodeCacheSize>(),
     SettingInfo::of::<PasswordResetExpiry>(),
     SettingInfo::of::<SessionExpiry>(),
 ];
@@ -175,6 +176,23 @@ impl Setting for SonosDiscovery {
     const NAME: &'static str = "Look for speakers";
     const DESCRIPTION: &'static str = "Whether to look for Sonos speakers on the network. If not, amusic \
         only knows the one in media_player.sonos.bootstrap_host, and the others that it knows of.";
+}
+
+/// In bytes.
+#[derive(Serialize, Deserialize)]
+pub struct TranscodeCacheSize(pub u64);
+
+impl Default for TranscodeCacheSize {
+    fn default() -> Self {
+        Self(256 * 1024 * 1024)
+    }
+}
+
+impl Setting for TranscodeCacheSize {
+    const ID: &'static str = "media_server.cache_size";
+    const NAME: &'static str = "Cache size";
+    const DESCRIPTION: &'static str = "How much music to keep that was converted to another format, in \
+        bytes. An hour takes about 60 MB in Opus, and 200 MB in FLAC. With 0, nothing is kept.";
 }
 
 const MINUTE: i64 = 60 * 1000;

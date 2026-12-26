@@ -6,6 +6,7 @@ use crate::libraries::Libraries;
 use crate::model::{ConfigRow, LibraryId};
 use crate::player::Players;
 use crate::sonos::Sonos;
+use crate::transcode::Transcoder;
 use crate::{repo, service};
 use anyhow::{Context, bail};
 use std::sync::Arc;
@@ -20,6 +21,7 @@ pub struct App {
     pub args: Args,
     pub libraries: Arc<Libraries>,
     pub players: Players,
+    pub transcoder: Transcoder,
     /// Cancelled when the server shuts down. Whatever would go on by itself has to end then, within
     /// `GRACE`.
     pub shutdown: CancellationToken,
@@ -32,9 +34,12 @@ impl App {
         let app_db = Arc::new(AppDb::open(args.app_dir.join("amusic.db")).await?);
         let libraries = Libraries::open(args.app_dir.join("library")).await?;
         let players = Players::new(vec![Box::new(Sonos::new(&args, app_db.clone()))]);
+        let shutdown = CancellationToken::new();
+        let transcoded = args.app_dir.join("cache/transcode");
         let app = Self {
             players,
-            shutdown: CancellationToken::new(),
+            transcoder: Transcoder::open(transcoded, shutdown.clone())?,
+            shutdown,
             args,
             libraries,
             app_db,

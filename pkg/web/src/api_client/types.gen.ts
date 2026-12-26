@@ -2331,7 +2331,7 @@ export type GetMediaError = GetMediaErrors[keyof GetMediaErrors];
 
 export type GetMediaResponses = {
     /**
-     * All of it
+     * All of it. It has no length if it's still being made
      */
     200: Array<number>;
     /**

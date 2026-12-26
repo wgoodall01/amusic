@@ -1057,6 +1057,10 @@ async fn players_get_music_without_a_login() {
     assert_eq!((all.status.as_u16(), body.as_str()), (200, "0123456789"));
     assert_eq!(all.headers["content-type"], "audio/mp4");
     assert_eq!(all.headers["accept-ranges"], "bytes");
+    for name in ["original", "original.x"] {
+        let (_, body) = get("GET", id, format!("{}/{name}", track(1)), None).await;
+        assert_eq!(body, "0123456789");
+    }
     let (part, body) = get("GET", id, file.clone(), Some("bytes=2-4")).await;
     assert_eq!((part.status.as_u16(), body.as_str()), (206, "234"));
     assert_eq!(part.headers["content-range"], "bytes 2-4/10");
@@ -1071,7 +1075,8 @@ async fn players_get_music_without_a_login() {
 
     // Nothing says what's wrong
     let mut wrong = vec![
-        format!("{}/original.mp3", track(1)),
+        format!("{}/originals", track(1)),
+        format!("{}/transcode.mp3", track(1)),
         format!("{}/flac-48000.flac", track(1)),
         format!("{}/original.txt", track(4)),
         "nonsense/original.m4a".into(),

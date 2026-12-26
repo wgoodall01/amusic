@@ -21,7 +21,7 @@ jobs:
       - uses: jdx/mise-action@v5
         with:
           version: 2026.12.18
-          install_args: bun rust shellcheck
+          install_args: bun rust shellcheck conda:ffmpeg
       - uses: Swatinem/rust-cache@v2
       - run: make lint
       - run: make test

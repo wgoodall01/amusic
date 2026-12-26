@@ -1269,7 +1269,14 @@ export const getMediaQueryKey = (options: Options<GetMediaData>) => createQueryK
  * Gets a track's file
  *
  * Players can't log in, so this is for anyone who knows the ids. It takes range requests. The name is
- * `original` and the file's own extension.
+ * one of:
+ *
+ * - `original`, for the file as it is. It can end in any extension, for players that go by that.
+ * - `transcode.flac`, which loses nothing.
+ * - `transcode.ogg`, for Opus at 128 kbit/s.
+ *
+ * The first request for a transcoded file can get all of it as it's made, without its length. A
+ * request for only a part waits until it's whole.
  */
 export const queryGetMedia = (options: Options<GetMediaData>) => queryOptions<GetMediaResponse, GetMediaError, GetMediaResponse, ReturnType<typeof getMediaQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {

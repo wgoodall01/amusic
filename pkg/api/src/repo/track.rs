@@ -14,12 +14,20 @@ pub struct TrackRow {
     pub comps: Vec<CompId>,
 }
 
-/// Weird: players can't log in. The path of a track's file, from the library's music folder.
-pub async fn path(id: TrackId, txn: &LibReadTxn) -> Result<Option<String>> {
+/// Weird: players can't log in. The path of a track's file, from the library's music folder, and the
+/// name that ffmpeg has for its codec, if it was ever probed.
+pub async fn file(id: TrackId, txn: &LibReadTxn) -> Result<Option<(String, Option<String>)>> {
     let found = txn.call(move |conn| {
-        let mut query = conn.prepare_cached("SELECT path FROM track WHERE id = ?")?;
+        let mut query = conn.prepare_cached(
+            "SELECT path, (
+               SELECT stream.value->>'codec_name'
+               FROM track_probe JOIN json_each(probe, '$.streams') stream
+               WHERE track_id = track.id AND stream.value->>'codec_type' = 'audio'
+               LIMIT 1
+             ) FROM track WHERE id = ?",
+        )?;
         query
-            .query_row([id.to_string()], |row| row.get(0))
+            .query_row([id.to_string()], |row| Ok((row.get(0)?, row.get(1)?)))
             .optional()
     });
     Ok(found.await?)

@@ -2,46 +2,78 @@
 //! knows the ids of a library and a track gets the file. The id of a library is what's hard to guess.
 
 use crate::app::App;
+use crate::config::TranscodeCacheSize;
 use crate::error::{Error, Result};
 use crate::media_file;
 use crate::model::{LibraryId, TrackId};
 use crate::repo;
+use crate::transcode::{Format, Source, Transcoded};
 use std::path::PathBuf;
 
-pub struct MediaFile {
-    pub path: PathBuf,
-    pub mime: &'static str,
+/// Those that ffmpeg knows by these names have lost something already. Any other may not have.
+const LOSSY: [&str; 7] = ["aac", "ac3", "mp3", "opus", "vorbis", "wmav2", "wmapro"];
+
+pub enum Media {
+    Original {
+        path: PathBuf,
+        mime: &'static str,
+    },
+    Transcoded {
+        file: Transcoded,
+        mime: &'static str,
+    },
 }
 
 /// Weird. Whatever is wrong, there's no such file, and a stranger isn't told why. `name` says what to
-/// send. For now, that's only `original` and the file's own extension.
-pub async fn find(library: LibraryId, track: TrackId, name: &str, app: &App) -> Result<MediaFile> {
+/// send: `original`, with any extension or none, or `transcode.flac` or `transcode.ogg`. `growing` says
+/// that the caller can take a transcoded file while it's being made.
+pub async fn find(
+    library: LibraryId,
+    track: TrackId,
+    name: &str,
+    growing: bool,
+    app: &App,
+) -> Result<Media> {
     let missing = || Error::NotFound("file");
-    let path = {
+    let format = match name.split_once('.') {
+        None if name == "original" => None,
+        Some(("original", _)) => None,
+        Some(("transcode", "flac")) => Some(Format::Flac),
+        Some(("transcode", "ogg")) => Some(Format::Opus),
+        _ => return Err(missing()),
+    };
+    let (path, codec) = {
         let txn = app.weird_read_library(library).await.map_err(|e| match e {
             Error::NotFound(_) | Error::BadLibrary(_) => missing(),
             other => other,
         })?;
-        repo::track::path(track, &txn).await?.ok_or_else(missing)?
+        repo::track::file(track, &txn).await?.ok_or_else(missing)?
     };
-    let (extension, mime) = media_file::format(&path).ok_or_else(missing)?;
-    if name.strip_prefix("original.") != Some(extension) {
-        return Err(missing());
-    }
-    let path = {
+    let (_, mime) = media_file::format(&path).ok_or_else(missing)?;
+    let (path, cache_size) = {
         let txn = app.weird_read_app().await?;
         let known = repo::server_library::get(library, &txn).await?;
-        known
-            .and_then(|known| known.path_from_root(&path))
-            .ok_or_else(missing)?
+        let path = known.and_then(|known| known.path_from_root(&path));
+        let TranscodeCacheSize(size) = app.setting(&txn).await?;
+        (path.ok_or_else(missing)?, size)
     };
     let root = app.args.media_root.clone();
     let found = tokio::task::spawn_blocking(move || media_file::find(&root, &path)).await;
-    match found.map_err(anyhow::Error::from)?? {
-        Some(path) => Ok(MediaFile { path, mime }),
-        None => {
-            tracing::warn!(%library, %track, "the file of a track isn't there");
-            Err(missing())
-        }
-    }
+    let Some(path) = found.map_err(anyhow::Error::from)?? else {
+        tracing::warn!(%library, %track, "the file of a track isn't there");
+        return Err(missing());
+    };
+    let Some(format) = format else {
+        return Ok(Media::Original { path, mime });
+    };
+    let source = Source {
+        id: format!("{library}/{track}"),
+        path,
+        lossy: codec.is_some_and(|codec| LOSSY.contains(&codec.as_str())),
+    };
+    let file = app.transcoder.get(source, format, growing, cache_size);
+    Ok(Media::Transcoded {
+        file: file.await?,
+        mime: format.mime(),
+    })
 }
