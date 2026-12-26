@@ -1,1440 +1,1247 @@
-//! End-to-end tests over the router with an in-memory catalog.
-
+use crate::app::App;
+use crate::args::Args;
+use crate::http_server;
+use crate::sonos::fake::House;
 use axum::Router;
 use axum::body::Body;
-use axum::http::{Method, Request, StatusCode, header};
+use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::time::timeout;
 use tower::ServiceExt;
 
-use crate::config::Config;
-use crate::ctx::Context;
-use crate::model::{Media, MediaId, Person, PersonId, Span, SpanId};
+const PASSWORD: &str = "correct horse";
+const NONE: [bool; 4] = [false; 4];
+const READ: [bool; 4] = [false, true, false, false];
+const ALL: [bool; 4] = [true; 4];
 
-const RW: &str = "key-rw";
-const RO: &str = "key-ro";
-
-struct App {
+struct Server {
     router: Router,
-    ctx: Context,
+    app: Arc<App>,
+    _dir: tempfile::TempDir,
 }
 
-impl App {
+fn permission([admin, read, write, play]: [bool; 4]) -> Value {
+    json!({"admin": admin, "read": read, "write": write, "play": play})
+}
+
+fn url(path: &str) -> String {
+    let folder = if path.starts_with("/auth") { "" } else { "/v1" };
+    format!("/api{folder}{path}")
+}
+
+impl Server {
     async fn new() -> Self {
-        let config = Config::parse(
-            r#"
-            [server]
-            jwt_secret = "test"
-            [[auth]]
-            api_key = "key-rw"
-            access = "read_write"
-            [[auth]]
-            api_key = "key-ro"
-            access = "read"
-            [[auth]]
-            username = "dad"
-            password = "pw"
-            access = "read_write"
-            [[auth]]
-            username = "guest"
-            password = "pw"
-            access = "read"
-            "#,
-        )
-        .unwrap();
-        let ctx = Context::new_in_memory(config).await.unwrap();
+        let (app, dir) = App::test().await;
         Self {
-            router: super::router(ctx.clone()),
-            ctx,
+            router: http_server::build_server(app.clone()),
+            app,
+            _dir: dir,
         }
+    }
+
+    /// With an admin, and the admin's token.
+    async fn with_admin() -> (Self, String) {
+        let server = Self::new().await;
+        let body = json!({"name": "Ada", "email": "ada@example.com", "password": PASSWORD});
+        let session = server.ok("POST", "/auth/first_time_setup", "", body).await;
+        (server, session["token"].as_str().unwrap().to_string())
     }
 
     async fn call(
         &self,
-        method: Method,
+        method: &str,
         path: &str,
-        token: Option<&str>,
-        body: Option<Value>,
+        token: &str,
+        body: Value,
     ) -> (StatusCode, Value) {
-        let mut req = Request::builder().method(method).uri(format!("/api{path}"));
-        if let Some(t) = token {
-            req = req.header(header::AUTHORIZATION, format!("Bearer {t}"));
+        let mut request = Request::builder().method(method).uri(url(path));
+        if !token.is_empty() {
+            request = request.header("authorization", format!("Bearer {token}"));
         }
-        let req = match body {
-            Some(b) => req
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(b.to_string()))
-                .unwrap(),
-            None => req.body(Body::empty()).unwrap(),
+        let body = if body.is_null() {
+            Body::empty()
+        } else {
+            request = request.header("content-type", "application/json");
+            Body::from(body.to_string())
         };
-        let res = self.router.clone().oneshot(req).await.unwrap();
-        let status = res.status();
-        let bytes = res.into_body().collect().await.unwrap().to_bytes();
-        let value = if bytes.is_empty() {
+        let request = request.body(body).unwrap();
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let body = if bytes.is_empty() {
             Value::Null
         } else {
-            serde_json::from_slice(&bytes)
-                .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
+            serde_json::from_slice(&bytes).expect("every body is JSON")
         };
-        (status, value)
+        (status, body)
     }
 
-    async fn rw(&self, method: Method, path: &str, body: Option<Value>) -> (StatusCode, Value) {
-        self.call(method, path, Some(RW), body).await
+    async fn ok(&self, method: &str, path: &str, token: &str, body: Value) -> Value {
+        let (status, body) = self.call(method, path, token, body).await;
+        assert!(status.is_success(), "{method} {path}: {status} {body}");
+        body
     }
 
-    async fn get(&self, path: &str) -> (StatusCode, Value) {
-        self.rw(Method::GET, path, None).await
+    async fn fails(&self, code: u16, method: &str, path: &str, token: &str, body: Value) {
+        let (status, body) = self.call(method, path, token, body).await;
+        assert_eq!(status, code, "{method} {path}: {body}");
+        assert!(body["error"].is_string(), "{method} {path}: {body}");
     }
 
-    /// POST and insist on 201; returns the body.
-    async fn create(&self, path: &str, body: Value) -> Value {
-        let (status, v) = self.rw(Method::POST, path, Some(body)).await;
-        assert_eq!(status, StatusCode::CREATED, "POST {path}: {v}");
-        v
-    }
-
-    async fn ok(&self, path: &str) -> Value {
-        let (status, v) = self.get(path).await;
-        assert_eq!(status, StatusCode::OK, "GET {path}: {v}");
-        v
-    }
-
-    /// Things the API does not create yet: people and media files.
-    async fn person(&self, name: &str, handle: &str) -> PersonId {
-        let p = Person {
-            id: PersonId::new(),
-            name: name.into(),
-            sort_name: None,
-            description: None,
-        };
-        derepo::save(&p, &self.ctx).await.unwrap();
-        self.create(
-            &format!("/nodes/{}/handles", p.id),
-            json!({ "handle": handle }),
+    async fn add_user(&self, admin: &str, name: &str, allowed: [bool; 4]) -> (String, String) {
+        let email = format!("{name}@example.com");
+        let body = json!({"name": name, "email": email, "password": PASSWORD, "permission": permission(allowed)});
+        let user = self.ok("POST", "/admin/user", admin, body).await;
+        (
+            user["id"].as_str().unwrap().into(),
+            self.login(&email, PASSWORD).await,
         )
-        .await;
-        p.id
     }
 
-    async fn media(&self, name: &str, duration: i64) -> MediaId {
-        let m = Media {
-            id: MediaId::new(),
-            name: name.into(),
-            kind: "audio".into(),
-            location: None,
-            sample_rate: Some(44_100),
-            duration_samples: Some(duration),
-            channels: Some(2),
-            bit_depth: None,
-            codec: Some("aac".into()),
-            container: Some("m4a".into()),
-            bit_rate: None,
-            size_bytes: None,
-            encoder_delay_samples: None,
-            encoder_padding_samples: None,
-            content_hash: None,
-            description: None,
-        };
-        derepo::save(&m, &self.ctx).await.unwrap();
-        m.id
+    async fn login(&self, email: &str, password: &str) -> String {
+        let body = json!({"email": email, "password": password});
+        let session = self.ok("POST", "/auth/session", "", body).await;
+        session["token"].as_str().unwrap().into()
     }
 
-    async fn span(
+    /// Returns the key's id and the key.
+    async fn add_key(
         &self,
-        rec: &str,
-        sort: &str,
-        media: MediaId,
-        start: i64,
-        end: Option<i64>,
-        comp: Option<&str>,
-    ) -> SpanId {
-        let s = Span {
-            id: SpanId::new(),
-            rec_id: rec.parse().unwrap(),
-            sort_order: sort.into(),
-            media_id: media,
-            start_sample: start,
-            end_sample: end,
-            comp_id: comp.map(|c| c.parse().unwrap()),
-            name: None,
-            description: None,
-        };
-        derepo::save(&s, &self.ctx).await.unwrap();
-        s.id
+        token: &str,
+        owner: Option<&str>,
+        allowed: [bool; 4],
+    ) -> (String, String) {
+        let body = json!({"name": "key", "owner": owner, "permission": permission(allowed)});
+        let key = self.ok("POST", "/admin/api_key", token, body).await;
+        let secret = key["secret"].as_str().unwrap();
+        (key["api_key"]["id"].as_str().unwrap().into(), secret.into())
+    }
+
+    async fn allowed(&self, token: &str) -> Value {
+        self.ok("GET", "/me", token, Value::Null).await["permission"].clone()
+    }
+
+    async fn sql(&self, sql: &'static str) -> i64 {
+        let txn = self.app.weird_read_app().await.unwrap();
+        let count = txn.call(move |conn| conn.query_row(sql, [], |row| row.get(0)));
+        count.await.unwrap()
+    }
+
+    async fn run(&self, sql: &'static str) {
+        let txn = self.app.weird_write_app().await.unwrap();
+        txn.call(move |conn| conn.execute_batch(sql)).await.unwrap();
+        txn.commit().await.unwrap();
     }
 }
-
-fn id(v: &Value) -> String {
-    v["id"]
-        .as_str()
-        .unwrap_or_else(|| panic!("no id in {v}"))
-        .to_owned()
-}
-
-fn names(results: &Value) -> Vec<&str> {
-    results
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|r| r["name"].as_str().unwrap())
-        .collect()
-}
-
-/// A small library: Mahler's Fifth in two movements with a key on the second, a tag
-/// vocabulary with implications, Solti's recording of it on one file cut in two, credits and
-/// attributes.
-struct Library {
-    symphony: String,
-    movement1: String,
-    movement2: String,
-    rec: String,
-    mahler: PersonId,
-    solti: PersonId,
-    media: MediaId,
-    tag_symphony: String,
-    tag_orchestra: String,
-    tag_classical: String,
-    tag_live: String,
-}
-
-async fn library(app: &App) -> Library {
-    let symphony = id(&app
-        .create("/comps", json!({ "name": "Symphony No. 5" }))
-        .await);
-    let movement1 = id(&app
-        .create(
-            "/comps",
-            json!({ "parent_id": symphony, "sort_order": "a0", "name": "Trauermarsch" }),
-        )
-        .await);
-    let movement2 = id(&app
-        .create(
-            "/comps",
-            json!({ "parent_id": symphony, "sort_order": "a1", "name": "Stürmisch bewegt" }),
-        )
-        .await);
-    let mahler = app.person("Gustav Mahler", "mahler").await;
-    let solti = app.person("Georg Solti", "solti").await;
-
-    let tag_symphony = id(&app
-        .create("/tags", json!({ "handle": "symphony", "category": "form" }))
-        .await["tag"]);
-    let tag_orchestra = id(&app
-        .create(
-            "/tags",
-            json!({ "handle": "orchestra", "category": "instrumentation" }),
-        )
-        .await["tag"]);
-    let tag_classical = id(&app
-        .create(
-            "/tags",
-            json!({ "handle": "classical", "category": "genre" }),
-        )
-        .await["tag"]);
-    let tag_live = id(&app
-        .create(
-            "/tags",
-            json!({ "handle": "live", "category": "performance" }),
-        )
-        .await["tag"]);
-    for (a, b) in [
-        (&tag_symphony, &tag_orchestra),
-        (&tag_symphony, &tag_classical),
-    ] {
-        let (s, v) = app
-            .rw(Method::PUT, &format!("/tags/{a}/implications/{b}"), None)
-            .await;
-        assert_eq!(s, StatusCode::OK, "{v}");
-    }
-    let (s, _) = app
-        .rw(
-            Method::PUT,
-            &format!("/nodes/{symphony}/tags/symphony"),
-            None,
-        )
-        .await;
-    assert_eq!(s, StatusCode::OK);
-
-    app.create(
-        "/links",
-        json!({ "kind": "composed_by", "on_id": symphony, "to_id": mahler }),
-    )
-    .await;
-    app.create(
-        "/attributes",
-        json!({ "node_id": symphony, "key": "key", "value": "C-sharp minor" }),
-    )
-    .await;
-    app.create(
-        "/attributes",
-        json!({ "node_id": symphony, "key": "composed", "value": "1902" }),
-    )
-    .await;
-    app.create(
-        "/attributes",
-        json!({ "node_id": movement2, "key": "key", "value": "A minor" }),
-    )
-    .await;
-
-    let rec = id(&app
-        .create("/recs", json!({ "name": "Solti / Chicago Symphony, 1970" }))
-        .await);
-    let media = app.media("Symphony No. 5 (complete)", 100_000_000).await;
-    app.span(&rec, "a0", media, 0, Some(40_000_000), Some(&movement1))
-        .await;
-    app.span(&rec, "a1", media, 40_000_000, None, Some(&movement2))
-        .await;
-    app.create(
-        "/links",
-        json!({ "kind": "conducted_by", "on_id": rec, "to_id": solti }),
-    )
-    .await;
-    app.create(
-        "/attributes",
-        json!({ "node_id": rec, "key": "recorded", "value": "1970" }),
-    )
-    .await;
-    let (s, _) = app
-        .rw(Method::PUT, &format!("/nodes/{rec}/tags/live"), None)
-        .await;
-    assert_eq!(s, StatusCode::OK);
-
-    Library {
-        symphony,
-        movement1,
-        movement2,
-        rec,
-        mahler,
-        solti,
-        media,
-        tag_symphony,
-        tag_orchestra,
-        tag_classical,
-        tag_live,
-    }
-}
-
-// ---- auth -----------------------------------------------------------------------------
 
 #[tokio::test]
-async fn requests_need_a_bearer_credential() {
-    let app = App::new().await;
-    let (s, v) = app.call(Method::GET, "/tags", None, None).await;
-    assert_eq!(s, StatusCode::UNAUTHORIZED);
-    assert_eq!(v["status"], 401);
-    assert!(
-        v["error"].as_str().unwrap().contains("Authorization"),
-        "{v}"
+async fn health_checks_the_folders() {
+    let server = Server::new().await;
+    let health = server.ok("GET", "/health", "", Value::Null).await;
+    assert_eq!(health["status"], "healthy");
+
+    let dir = tempfile::tempdir().unwrap();
+    let args = Args {
+        media_root: "/nowhere".into(),
+        ..Args::test(dir.path())
+    };
+    let app = App::new(args).await.unwrap();
+    let router = http_server::build_server(app.clone());
+    let server = Server {
+        router,
+        app,
+        _dir: dir,
+    };
+    let (status, body) = server.call("GET", "/health", "", Value::Null).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        body,
+        json!({"status": "unhealthy", "app_dir": "healthy", "media_root": "unhealthy"})
     );
-    let (s, _) = app.call(Method::GET, "/tags", Some("nope"), None).await;
-    assert_eq!(s, StatusCode::UNAUTHORIZED);
-    let (s, v) = app.call(Method::GET, "/tags", Some(RO), None).await;
-    assert_eq!(s, StatusCode::OK, "{v}");
 }
 
 #[tokio::test]
-async fn unauthorized_responses_carry_www_authenticate() {
-    let app = App::new().await;
-    let req = Request::builder()
-        .uri("/api/tags")
+async fn the_database_opens_again_but_not_if_it_is_newer() {
+    let (server, token) = Server::with_admin().await;
+    let args = server.app.args.clone();
+    let again = App::new(args.clone()).await.unwrap();
+    let router = http_server::build_server(again.clone());
+    let again = Server {
+        router,
+        app: again,
+        _dir: tempfile::tempdir().unwrap(),
+    };
+    assert_eq!(again.allowed(&token).await, permission(ALL));
+
+    server.run("PRAGMA user_version = 999").await;
+    let error = App::new(args).await.err().unwrap();
+    assert!(format!("{error:#}").contains("newer version"), "{error:#}");
+}
+
+/// Whatever is added to the API has to ask for a login, unless the spec says it's public.
+#[test]
+fn names_are_in_snake_case() {
+    /// All the names in the spec: paths, parameters, fields, and values of enums.
+    fn names<'a>(spec: &'a Value, found: &mut Vec<&'a str>) {
+        match spec {
+            Value::Object(all) => {
+                for (key, value) in all {
+                    match (key.as_str(), value) {
+                        ("paths" | "properties", Value::Object(named)) => {
+                            found.extend(named.keys().map(String::as_str));
+                        }
+                        ("parameters", Value::Array(all)) => {
+                            found.extend(all.iter().filter_map(|one| one["name"].as_str()));
+                        }
+                        ("enum", Value::Array(values)) => {
+                            found.extend(values.iter().filter_map(Value::as_str));
+                        }
+                        _ => {}
+                    }
+                    names(value, found);
+                }
+            }
+            Value::Array(all) => all.iter().for_each(|one| names(one, found)),
+            _ => {}
+        }
+    }
+    let spec = serde_json::to_value(http_server::openapi()).unwrap();
+    let mut found = Vec::new();
+    names(&spec, &mut found);
+    for name in [
+        "/api/v1/admin/api_key/{id}",
+        "cursor",
+        "created_at",
+        "same_protocol",
+    ] {
+        assert!(found.contains(&name), "{name}");
+    }
+    found.retain(|name| name.contains(|c: char| c == '-' || c.is_uppercase()));
+    assert!(found.is_empty(), "{found:?}");
+}
+
+/// Each `operation_id` starts with its path, so that a sorted list keeps what belongs together together.
+#[test]
+fn operations_are_named_after_their_paths() {
+    let spec = serde_json::to_value(http_server::openapi()).unwrap();
+    for (path, methods) in spec["paths"].as_object().unwrap() {
+        let named: Vec<&str> = path
+            .split('/')
+            .filter(|part| !matches!(*part, "" | "api" | "v1") && !part.starts_with('{'))
+            .collect();
+        let start = named.join("_");
+        for operation in methods.as_object().unwrap().values() {
+            let id = operation["operationId"].as_str().unwrap();
+            let rest = id.strip_prefix(&start);
+            assert!(
+                rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('_')),
+                "{id} has to start with {start}"
+            );
+            assert!(!id.contains(|c: char| c == '-' || c.is_uppercase()), "{id}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn everything_needs_a_login_unless_it_says_otherwise() {
+    let server = Server::new().await;
+    let spec = serde_json::to_value(http_server::openapi()).unwrap();
+    let mut public = Vec::new();
+    for (path, methods) in spec["paths"].as_object().unwrap() {
+        for (method, operation) in methods.as_object().unwrap() {
+            if operation["security"] == json!([{}]) {
+                public.push(operation["operationId"].as_str().unwrap().to_string());
+                continue;
+            }
+            let path = path.strip_prefix("/api").unwrap();
+            let path = path.strip_prefix("/v1").unwrap_or(path);
+            for token in ["", "nonsense", "am_sk_nonsense", "am_ss_nonsense"] {
+                server
+                    .fails(401, &method.to_uppercase(), path, token, Value::Null)
+                    .await;
+            }
+        }
+    }
+    public.sort();
+    let expected = [
+        "auth_first_time_setup",
+        "auth_metadata_get",
+        "auth_password_reset_complete",
+        "auth_password_reset_get",
+        "auth_session_create",
+        "health_get",
+        "media_get",
+        "version_get",
+    ];
+    assert_eq!(public, expected);
+    let (status, _) = server.call("GET", "/nope", "", Value::Null).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn first_time_setup_works_once() {
+    let server = Server::new().await;
+    const PATH: &str = "/auth/first_time_setup";
+    let body =
+        |password: &str| json!({"name": "Ada", "email": "ada@example.com", "password": password});
+    let needed = async || {
+        server.ok("GET", "/auth/metadata", "", Value::Null).await["needs_first_time_setup"].clone()
+    };
+    assert_eq!(needed().await, true);
+    server.fails(400, "POST", PATH, "", body("short")).await;
+    server
+        .fails(400, "POST", PATH, "", body(&"x".repeat(73)))
+        .await;
+    server
+        .fails(422, "POST", PATH, "", json!({"name": "Ada"}))
+        .await;
+
+    // Two at once: only one of them is first
+    let (one, two) = tokio::join!(
+        server.call("POST", PATH, "", body(PASSWORD)),
+        server.call("POST", PATH, "", body(PASSWORD))
+    );
+    let mut codes = [one.0.as_u16(), two.0.as_u16()];
+    codes.sort();
+    assert_eq!(codes, [200, 409]);
+    assert_eq!(needed().await, false);
+    server.fails(409, "POST", PATH, "", body(PASSWORD)).await;
+}
+
+#[tokio::test]
+async fn logging_in_and_out() {
+    let (server, first) = Server::with_admin().await;
+    let wrong = |email: &str, password: &str| json!({"email": email, "password": password});
+    server
+        .fails(
+            401,
+            "POST",
+            "/auth/session",
+            "",
+            wrong("ada@example.com", "wrong"),
+        )
+        .await;
+    server
+        .fails(
+            401,
+            "POST",
+            "/auth/session",
+            "",
+            wrong("nobody@example.com", PASSWORD),
+        )
+        .await;
+    server
+        .fails(
+            401,
+            "POST",
+            "/auth/session",
+            "",
+            wrong("nobody@example.com", ""),
+        )
+        .await;
+
+    let second = server.login(" ADA@example.com", PASSWORD).await;
+    assert_eq!(second.len(), 40);
+    let me = server.ok("GET", "/me", &second, Value::Null).await;
+    assert_eq!((&me["kind"], &me["name"]), (&json!("user"), &json!("Ada")));
+
+    server
+        .ok("DELETE", "/auth/session", &second, Value::Null)
+        .await;
+    server.fails(401, "GET", "/me", &second, Value::Null).await;
+    server.ok("GET", "/me", &first, Value::Null).await;
+}
+
+#[tokio::test]
+async fn a_session_expires_some_time_after_its_last_use() {
+    let (server, token) = Server::with_admin().await;
+    const MINUTES_LEFT: &str =
+        "SELECT round((julianday(expires_at) - julianday('now')) * 24 * 60) FROM session";
+    let left = async || {
+        let txn = server.app.weird_read_app().await.unwrap();
+        let left = txn.call(|conn| conn.query_row(MINUTES_LEFT, [], |row| row.get::<_, f64>(0)));
+        left.await.unwrap() as i64
+    };
+    assert_eq!(left().await, 24 * 60);
+
+    // Using it puts that off again
+    server
+        .run("UPDATE session SET expires_at = datetime('now', '+5 minutes')")
+        .await;
+    server.allowed(&token).await;
+    assert_eq!(left().await, 24 * 60);
+
+    // A setting changes how long, both ways
+    server
+        .run("INSERT INTO config VALUES ('session.expiry_ms', jsonb('3600000'))")
+        .await;
+    server.allowed(&token).await;
+    assert_eq!(left().await, 60);
+    server
+        .run("UPDATE config SET value = jsonb('\"soon\"')")
+        .await;
+    // One that isn't valid does nothing
+    server.allowed(&token).await;
+    assert_eq!(left().await, 24 * 60);
+    server.run("DELETE FROM config").await;
+
+    server
+        .run("UPDATE session SET expires_at = datetime('now', '-1 second')")
+        .await;
+    server.fails(401, "GET", "/me", &token, Value::Null).await;
+    server.login("ada@example.com", PASSWORD).await;
+    assert_eq!(server.sql("SELECT count(*) FROM session").await, 1);
+}
+
+#[tokio::test]
+async fn a_new_password_can_end_sessions() {
+    let (server, here) = Server::with_admin().await;
+    let body = |current: &str, new: &str, end_sessions: bool| json!({"current_password": current, "new_password": new, "end_sessions": end_sessions});
+    const PATH: &str = "/me/password";
+    server
+        .fails(
+            403,
+            "POST",
+            PATH,
+            &here,
+            body("wrong", "battery staple", true),
+        )
+        .await;
+    server
+        .ok("POST", PATH, &here, body(PASSWORD, "battery staple", false))
+        .await;
+    let old = json!({"email": "ada@example.com", "password": PASSWORD});
+    server.fails(401, "POST", "/auth/session", "", old).await;
+    let elsewhere = server.login("ada@example.com", "battery staple").await;
+    server.ok("GET", "/me", &here, Value::Null).await;
+    server
+        .ok("POST", PATH, &here, body("battery staple", PASSWORD, true))
+        .await;
+    for token in [&here, &elsewhere] {
+        server.fails(401, "GET", "/me", token, Value::Null).await;
+    }
+
+    // The same when an admin does it
+    let admin = server.login("ada@example.com", PASSWORD).await;
+    let (id, token) = server.add_user(&admin, "bob", READ).await;
+    let path = format!("/admin/user/{id}/password");
+    let set =
+        |end_sessions: bool| json!({"password": "something new", "end_sessions": end_sessions});
+    server.ok("POST", &path, &admin, set(false)).await;
+    server.ok("GET", "/me", &token, Value::Null).await;
+    server.ok("POST", &path, &admin, set(true)).await;
+    server.fails(401, "GET", "/me", &token, Value::Null).await;
+
+    let token = server.login("bob@example.com", "something new").await;
+    server.ok("DELETE", &path, &admin, Value::Null).await;
+    server.ok("GET", "/me", &token, Value::Null).await;
+    let path = format!("{path}?end_sessions=true");
+    server.ok("DELETE", &path, &admin, Value::Null).await;
+    server.fails(401, "GET", "/me", &token, Value::Null).await;
+    let login = json!({"email": "bob@example.com", "password": "something new"});
+    server.fails(401, "POST", "/auth/session", "", login).await;
+}
+
+#[tokio::test]
+async fn only_admins_get_into_admin() {
+    let (server, admin) = Server::with_admin().await;
+    let not_admin = [false, true, true, true];
+    let (_, bob) = server.add_user(&admin, "bob", not_admin).await;
+    let (_, key) = server.add_key(&admin, None, not_admin).await;
+    let spec = serde_json::to_value(http_server::openapi()).unwrap();
+    let mut count = 0;
+    for (path, methods) in spec["paths"].as_object().unwrap() {
+        let Some(path) = path.strip_prefix("/api/v1/admin/") else {
+            continue;
+        };
+        for method in methods.as_object().unwrap().keys() {
+            let (method, path) = (method.to_uppercase(), format!("/admin/{path}"));
+            // Before it looks at anything else, such as whether the body makes sense
+            server.fails(403, &method, &path, &bob, Value::Null).await;
+            server.fails(403, &method, &path, &key, Value::Null).await;
+            count += 1;
+        }
+    }
+    assert!(count > 20);
+}
+
+#[tokio::test]
+async fn an_invited_user_chooses_a_password() {
+    let (server, admin) = Server::with_admin().await;
+    let body = json!({"name": "bob", "email": "bob@example.com", "permission": permission(READ)});
+    let bob = server.ok("POST", "/admin/user", &admin, body).await;
+    assert_eq!(
+        (&bob["state"], &bob["has_password"]),
+        (&json!("invited"), &json!(false))
+    );
+    let bob = format!("/admin/user/{}", bob["id"].as_str().unwrap());
+    let login = |password: &str| json!({"email": "bob@example.com", "password": password});
+    server
+        .fails(401, "POST", "/auth/session", "", login(""))
+        .await;
+
+    let link = async || {
+        let path = format!("{bob}/password_reset");
+        server.ok("POST", &path, &admin, Value::Null).await
+    };
+    let get = |code: &Value| format!("/auth/password_reset?code={}", code.as_str().unwrap());
+    let complete = |code: &Value, password: &str| json!({"code": code, "name": "Bob", "password": password, "end_sessions": true});
+    const PATH: &str = "/auth/password_reset";
+
+    // Only the latest one works
+    let old = link().await["code"].clone();
+    let new = link().await;
+    assert_eq!(new["kind"], "invite");
+    let code = new["code"].clone();
+    assert_eq!(code.as_str().unwrap().len(), 40);
+    server.fails(404, "GET", &get(&old), "", Value::Null).await;
+    server
+        .fails(404, "POST", PATH, "", complete(&old, PASSWORD))
+        .await;
+    let info = server.ok("GET", &get(&code), "", Value::Null).await;
+    assert_eq!(
+        info,
+        json!({"kind": "invite", "name": "bob", "email": "bob@example.com"})
+    );
+
+    // A bad password doesn't use it up, and two at once can't both use it
+    server
+        .fails(400, "POST", PATH, "", complete(&code, "short"))
+        .await;
+    let (one, two) = tokio::join!(
+        server.call("POST", PATH, "", complete(&code, PASSWORD)),
+        server.call("POST", PATH, "", complete(&code, PASSWORD))
+    );
+    let mut codes = [one.0.as_u16(), two.0.as_u16()];
+    codes.sort();
+    assert_eq!(codes, [204, 404]);
+    let user = server.ok("GET", &bob, &admin, Value::Null).await;
+    assert_eq!(
+        (&user["state"], &user["name"]),
+        (&json!("active"), &json!("Bob"))
+    );
+    let token = server.login("bob@example.com", PASSWORD).await;
+
+    // From now on it's a reset
+    let reset = link().await;
+    assert_eq!(reset["kind"], "reset");
+    let mut body = complete(&reset["code"], "battery staple");
+    body["name"] = Value::Null;
+    server.ok("POST", PATH, "", body).await;
+    server.fails(401, "GET", "/me", &token, Value::Null).await;
+    server
+        .fails(401, "POST", "/auth/session", "", login(PASSWORD))
+        .await;
+    let token = server.login("bob@example.com", "battery staple").await;
+
+    // Any other change to the password cancels it
+    let me = |new: &str, old: &str| json!({"current_password": old, "new_password": new, "end_sessions": false});
+    let set = json!({"password": PASSWORD, "end_sessions": false});
+    let password = format!("{bob}/password");
+    let code = link().await["code"].clone();
+    server
+        .ok(
+            "POST",
+            "/me/password",
+            &token,
+            me("something new", "battery staple"),
+        )
+        .await;
+    server.fails(404, "GET", &get(&code), "", Value::Null).await;
+    let code = link().await["code"].clone();
+    server.ok("POST", &password, &admin, set).await;
+    server.fails(404, "GET", &get(&code), "", Value::Null).await;
+    let code = link().await["code"].clone();
+    server.ok("DELETE", &password, &admin, Value::Null).await;
+    server.fails(404, "GET", &get(&code), "", Value::Null).await;
+
+    // Or it expires, after 48 hours
+    let code = link().await["code"].clone();
+    let hours = "SELECT CAST(round((julianday(expires_at) - julianday('now')) * 24) AS INTEGER) FROM password_reset";
+    assert_eq!(server.sql(hours).await, 48);
+    server
+        .run("UPDATE password_reset SET expires_at = datetime('now', '-1 second')")
+        .await;
+    server.fails(404, "GET", &get(&code), "", Value::Null).await;
+    server
+        .fails(404, "POST", PATH, "", complete(&code, PASSWORD))
+        .await;
+}
+
+#[tokio::test]
+async fn a_disabled_user_cant_do_anything() {
+    let (server, admin) = Server::with_admin().await;
+    let (id, token) = server.add_user(&admin, "bob", READ).await;
+    let (_, key) = server.add_key(&admin, Some(&id), READ).await;
+    let bob = format!("/admin/user/{id}");
+    let link = format!("{bob}/password_reset");
+    let code = server.ok("POST", &link, &admin, Value::Null).await["code"].clone();
+
+    let user = server
+        .ok("PATCH", &bob, &admin, json!({"disabled": true}))
+        .await;
+    assert_eq!(user["state"], "disabled");
+    assert_eq!(server.sql("SELECT count(*) FROM session").await, 1);
+    let login = json!({"email": "bob@example.com", "password": PASSWORD});
+    server.fails(401, "GET", "/me", &token, Value::Null).await;
+    server.fails(401, "GET", "/me", &key, Value::Null).await;
+    server.fails(401, "POST", "/auth/session", "", login).await;
+    let path = format!("/auth/password_reset?code={}", code.as_str().unwrap());
+    server.fails(404, "GET", &path, "", Value::Null).await;
+    server.fails(409, "POST", &link, &admin, Value::Null).await;
+    // Even if a session were left
+    server.run("INSERT INTO session SELECT 'ses_00000000000000000000000000', 'am_ss_x', id, datetime('now'), datetime('now'), datetime('now', '+1 day'), NULL, NULL FROM user WHERE state = 'disabled'").await;
+    server
+        .fails(401, "GET", "/me", "am_ss_x", Value::Null)
+        .await;
+    server
+        .run("DELETE FROM session WHERE id = 'ses_00000000000000000000000000'")
+        .await;
+
+    let user = server
+        .ok("PATCH", &bob, &admin, json!({"disabled": false}))
+        .await;
+    assert_eq!(user["state"], "active");
+    server.ok("GET", "/me", &key, Value::Null).await;
+    server.login("bob@example.com", PASSWORD).await;
+
+    // Without a password, they need one first
+    server
+        .ok("DELETE", &format!("{bob}/password"), &admin, Value::Null)
+        .await;
+    for (disabled, state) in [(false, "active"), (true, "disabled"), (false, "invited")] {
+        let user = server
+            .ok("PATCH", &bob, &admin, json!({"disabled": disabled}))
+            .await;
+        assert_eq!(user["state"], state);
+    }
+}
+
+#[tokio::test]
+async fn sessions_can_be_seen_and_ended() {
+    let (server, admin) = Server::with_admin().await;
+    let (id, one) = server.add_user(&admin, "bob", NONE).await;
+    let two = server.login("bob@example.com", PASSWORD).await;
+    server.login("bob@example.com", PASSWORD).await;
+    let (_, eve) = server.add_user(&admin, "eve", NONE).await;
+    let theirs = format!("/admin/user/{id}/session");
+
+    let request = Request::get("/api/v1/me/session")
+        .header("authorization", format!("Bearer {two}"))
+        .header("user-agent", "Test/1.0")
+        .header("x-forwarded-for", "10.9.9.9, 192.168.1.20")
         .body(Body::empty())
         .unwrap();
-    let res = app.router.clone().oneshot(req).await.unwrap();
-    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
-    assert_eq!(res.headers()[header::WWW_AUTHENTICATE], "Bearer");
-}
-
-#[tokio::test]
-async fn read_only_credentials_cannot_write() {
-    let app = App::new().await;
-    let (s, v) = app
-        .call(
-            Method::POST,
-            "/comps",
-            Some(RO),
-            Some(json!({ "name": "x" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::FORBIDDEN);
-    assert_eq!(
-        v["error"],
-        "create a comp: write access required, but this credential is read-only"
-    );
-    let (s, _) = app
-        .call(
-            Method::POST,
-            "/tags",
-            Some(RO),
-            Some(json!({ "handle": "x", "category": "c" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::FORBIDDEN);
-    let (s, _) = app
-        .call(
-            Method::DELETE,
-            "/comps/cmp_00000000000000000000000000",
-            Some(RO),
-            None,
-        )
-        .await;
-    assert_eq!(s, StatusCode::FORBIDDEN);
-    let (s, v) = app.call(Method::GET, "/auth/me", Some(RO), None).await;
-    assert_eq!(s, StatusCode::OK);
-    assert_eq!(v, json!({ "subject": "api_key", "access": "read" }));
-}
-
-#[tokio::test]
-async fn passwords_become_tokens_that_work_as_bearers() {
-    let app = App::new().await;
-    let (s, v) = app
-        .call(
-            Method::POST,
-            "/auth/token",
-            None,
-            Some(json!({ "username": "dad", "password": "wrong" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::UNAUTHORIZED, "{v}");
-    let (s, v) = app
-        .call(
-            Method::POST,
-            "/auth/token",
-            None,
-            Some(json!({ "username": "dad", "password": "pw" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::OK, "{v}");
-    assert_eq!(v["token_type"], "Bearer");
-    assert_eq!(v["access"], "read_write");
-    let token = v["token"].as_str().unwrap().to_owned();
-    let expires = chrono::DateTime::parse_from_rfc3339(v["expires_at"].as_str().unwrap()).unwrap();
-    let ttl = expires.signed_duration_since(chrono::Utc::now());
     assert!(
-        ttl > chrono::Duration::hours(11) && ttl <= chrono::Duration::hours(12),
-        "{ttl}"
-    );
-
-    let (s, v) = app.call(Method::GET, "/auth/me", Some(&token), None).await;
-    assert_eq!(s, StatusCode::OK);
-    assert_eq!(v, json!({ "subject": "dad", "access": "read_write" }));
-    let (s, _) = app
-        .call(
-            Method::POST,
-            "/comps",
-            Some(&token),
-            Some(json!({ "name": "By token" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::CREATED);
-
-    let (_, v) = app
-        .call(
-            Method::POST,
-            "/auth/token",
-            None,
-            Some(json!({ "username": "guest", "password": "pw" })),
-        )
-        .await;
-    let guest = v["token"].as_str().unwrap().to_owned();
-    let (s, _) = app
-        .call(
-            Method::POST,
-            "/comps",
-            Some(&guest),
-            Some(json!({ "name": "By guest" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::FORBIDDEN);
-}
-
-#[tokio::test]
-async fn openapi_is_public_in_both_formats() {
-    let app = App::new().await;
-    for (path, ct) in [
-        ("/api/openapi.json", "application/json"),
-        ("/api/openapi.yaml", "application/yaml"),
-    ] {
-        let req = Request::builder().uri(path).body(Body::empty()).unwrap();
-        let res = app.router.clone().oneshot(req).await.unwrap();
-        assert_eq!(res.status(), StatusCode::OK, "{path}");
-        assert_eq!(res.headers()[header::CONTENT_TYPE], ct);
-        let text = String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec())
-            .unwrap();
-        assert!(text.contains("/api/comps/{id}/full"), "{path}");
-    }
-    let doc = super::openapi();
-    assert!(doc.paths.paths.contains_key("/api/search"));
-    assert_eq!(doc.security.as_ref().unwrap().len(), 1);
-}
-
-// ---- comps ----------------------------------------------------------------------------
-
-#[tokio::test]
-async fn comp_crud_and_validation() {
-    let app = App::new().await;
-    let work = app
-        .create(
-            "/comps",
-            json!({ "name": "  Kreisleriana ", "description": "Op. 16" }),
-        )
-        .await;
-    assert!(id(&work).starts_with("cmp_"));
-    assert_eq!(work["name"], "Kreisleriana");
-    assert_eq!(work["parent_id"], Value::Null);
-    let work_id = id(&work);
-    assert_eq!(app.ok(&format!("/comps/{work_id}")).await, work);
-
-    let (s, v) = app
-        .rw(
-            Method::POST,
-            "/comps",
-            Some(json!({ "name": "No. 1", "parent_id": work_id })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-    assert!(v["error"].as_str().unwrap().contains("sort_order"), "{v}");
-    let (s, _) = app
-        .rw(Method::POST, "/comps", Some(json!({ "name": "" })))
-        .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-    let (s, v) = app.rw(Method::POST, "/comps", Some(json!({ "name": "x", "parent_id": "cmp_00000000000000000000000000", "sort_order": "a0" }))).await;
-    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
-
-    let part = app
-        .create(
-            "/comps",
-            json!({ "name": "No. 1", "parent_id": work_id, "sort_order": "a0" }),
-        )
-        .await;
-    let (s, v) = app
-        .rw(
-            Method::POST,
-            "/comps",
-            Some(json!({ "name": "Dup", "parent_id": work_id, "sort_order": "a0" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::CONFLICT, "{v}");
-
-    // Update: rename, then try to make a cycle.
-    let (s, v) = app
-        .rw(
-            Method::PUT,
-            &format!("/comps/{work_id}"),
-            Some(json!({ "name": "Kreisleriana, Op. 16" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::OK, "{v}");
-    assert_eq!(v["name"], "Kreisleriana, Op. 16");
-    let (s, v) = app
-        .rw(
-            Method::PUT,
-            &format!("/comps/{work_id}"),
-            Some(json!({ "name": "K", "parent_id": id(&part), "sort_order": "a0" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
-    assert!(v["error"].as_str().unwrap().contains("cycle"));
-    let (s, _) = app
-        .rw(
-            Method::PUT,
-            &format!("/comps/{work_id}"),
-            Some(json!({ "name": "K", "parent_id": work_id, "sort_order": "a0" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-
-    // Delete cascades to parts.
-    let (s, _) = app
-        .rw(Method::DELETE, &format!("/comps/{work_id}"), None)
-        .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
-    let (s, v) = app.get(&format!("/comps/{}", id(&part))).await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-    assert_eq!(v["status"], 404);
-    let (s, _) = app
-        .rw(Method::DELETE, &format!("/comps/{work_id}"), None)
-        .await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-    let (s, _) = app.get("/comps/rec_00000000000000000000000000").await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-}
-
-#[tokio::test]
-async fn comp_full_has_tree_inheritance_and_recs() {
-    let app = App::new().await;
-    let lib = library(&app).await;
-
-    let full = app.ok(&format!("/comps/{}/full", lib.symphony)).await;
-    assert_eq!(full["comp"]["name"], "Symphony No. 5");
-    assert_eq!(full["ancestors"], json!([]));
-    assert_eq!(
-        names(
-            &full["children"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|c| c["comp"].clone())
-                .collect()
-        ),
-        ["Trauermarsch", "Stürmisch bewegt"]
-    );
-    assert_eq!(full["children"][0]["children"], json!([]));
-
-    // The work's own detail: asserted tag plus implied ones, own attributes, its link.
-    let tags: Vec<(&str, bool, bool)> = full["detail"]["tags"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|t| {
-            (
-                t["handle"].as_str().unwrap(),
-                t["inherited"].as_bool().unwrap(),
-                t["implied"].as_bool().unwrap(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        tags,
-        [
-            ("symphony", false, false),
-            ("classical", false, true),
-            ("orchestra", false, true)
-        ]
-    );
-    assert_eq!(full["detail"]["links"][0]["kind"], "composed_by");
-    assert_eq!(full["detail"]["links"][0]["to"]["handle"], "mahler");
-    assert_eq!(full["detail"]["links"][0]["inherited"], false);
-
-    // A movement inherits the work's tags and link, and its own key wins over the work's.
-    let m2 = &full["children"][1];
-    assert!(
-        m2["detail"]["tags"]
-            .as_array()
+        server
+            .router
+            .clone()
+            .oneshot(request)
+            .await
             .unwrap()
-            .iter()
-            .all(|t| t["inherited"] == true)
+            .status()
+            .is_success()
     );
-    assert_eq!(m2["detail"]["links"][0]["inherited"], true);
-    assert_eq!(m2["detail"]["links"][0]["via"], lib.symphony);
-    let props: Vec<(&str, &str, bool)> = m2["detail"]["attributes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| {
-            (
-                p["key"].as_str().unwrap(),
-                p["value"].as_str().unwrap(),
-                p["inherited"].as_bool().unwrap(),
-            )
-        })
-        .collect();
+    let sessions = server.ok("GET", &theirs, &admin, Value::Null).await;
+    let sessions = sessions.as_array().unwrap();
+    assert_eq!(sessions.len(), 3);
     assert_eq!(
-        props,
-        [("composed", "1902", true), ("key", "A minor", false)]
+        (&sessions[0]["ip"], &sessions[0]["user_agent"]),
+        (&json!("192.168.1.20"), &json!("Test/1.0"))
     );
-    let m1 = &full["children"][0];
-    assert_eq!(m1["detail"]["attributes"][1]["value"], "C-sharp minor");
-    assert_eq!(m1["detail"]["attributes"][1]["inherited"], true);
+    assert!(sessions.iter().all(|s| s["is_this"] == false));
+    assert!(!json!(sessions).to_string().contains("am_ss_"));
 
-    // The rec, with both spans and the one media file.
-    assert_eq!(full["recs"].as_array().unwrap().len(), 1);
-    let rec = &full["recs"][0];
-    assert_eq!(rec["rec"]["id"], lib.rec);
-    assert_eq!(rec["spans"].as_array().unwrap().len(), 2);
-    assert_eq!(rec["spans"][0]["span"]["comp_id"], lib.movement1);
-    assert_eq!(rec["spans"][1]["span"]["end_sample"], Value::Null);
-    assert_eq!(rec["media"].as_array().unwrap().len(), 1);
-    assert_eq!(rec["media"][0]["id"], lib.media.to_string());
-    // The rec knows about the symphony: its tags and composer come through the spans.
-    let rec_tags: Vec<&str> = rec["detail"]["tags"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|t| t["handle"].as_str().unwrap())
-        .collect();
-    assert_eq!(rec_tags, ["symphony", "classical", "orchestra", "live"]);
-    let kinds: Vec<&str> = rec["detail"]["links"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|l| l["kind"].as_str().unwrap())
-        .collect();
-    assert_eq!(kinds, ["conducted_by", "composed_by"]);
+    let mine = async |token: &str| server.ok("GET", "/me/session", token, Value::Null).await;
+    let sessions = mine(&one).await;
+    let this = |s: &&Value| s["is_this"] == true;
+    let sessions = sessions.as_array().unwrap();
+    assert_eq!(sessions.iter().filter(this).count(), 1);
+    let one_id = sessions.iter().find(this).unwrap()["id"].as_str().unwrap();
 
-    // A movement's /full: ancestors, and the same rec (its span performs this movement).
-    let m1_full = app.ok(&format!("/comps/{}/full", lib.movement1)).await;
-    assert_eq!(m1_full["ancestors"][0]["id"], lib.symphony);
-    assert_eq!(m1_full["recs"].as_array().unwrap().len(), 1);
-
-    // The symphony cannot go while the rec performs its movements.
-    let (s, v) = app
-        .rw(Method::DELETE, &format!("/comps/{}", lib.symphony), None)
+    // Not someone else's
+    let path = format!("/me/session/{one_id}");
+    server.fails(404, "DELETE", &path, &eve, Value::Null).await;
+    server.ok("DELETE", &path, &two, Value::Null).await;
+    server.fails(401, "GET", "/me", &one, Value::Null).await;
+    let two_id = mine(&two).await[0]["id"].as_str().unwrap().to_string();
+    server
+        .ok("DELETE", &format!("{theirs}/{two_id}"), &admin, Value::Null)
         .await;
-    assert_eq!(s, StatusCode::CONFLICT);
-    assert!(
-        v["error"]
-            .as_str()
-            .unwrap()
-            .contains("performed by 2 span(s)"),
-        "{v}"
-    );
-    let (s, _) = app
-        .rw(Method::DELETE, &format!("/comps/{}", lib.movement1), None)
-        .await;
-    assert_eq!(s, StatusCode::CONFLICT);
-
-    let (s, _) = app.get("/comps/cmp_00000000000000000000000000/full").await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-}
-
-// ---- recs -----------------------------------------------------------------------------
-
-#[tokio::test]
-async fn rec_crud_and_full() {
-    let app = App::new().await;
-    let lib = library(&app).await;
-
-    let (s, _) = app
-        .rw(Method::POST, "/recs", Some(json!({ "name": " " })))
-        .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-
-    let full = app.ok(&format!("/recs/{}/full", lib.rec)).await;
-    assert_eq!(full["rec"]["name"], "Solti / Chicago Symphony, 1970");
-    assert_eq!(full["spans"].as_array().unwrap().len(), 2);
-    assert_eq!(full["spans"][0]["span"]["start_sample"], 0);
-    assert_eq!(full["spans"][1]["span"]["start_sample"], 40_000_000);
-    assert_eq!(full["media"][0]["duration_samples"], 100_000_000);
-    assert_eq!(full["comps"].as_array().unwrap().len(), 1, "one root work");
-    assert_eq!(full["comps"][0]["comp"]["id"], lib.symphony);
-    assert_eq!(full["comps"][0]["children"].as_array().unwrap().len(), 2);
-    assert_eq!(
-        full["comps"][0]["detail"]["links"][0]["to"]["handle"],
-        "mahler"
-    );
-    let props: Vec<&str> = full["detail"]["attributes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| p["key"].as_str().unwrap())
-        .collect();
-    assert_eq!(
-        props,
-        ["composed", "key", "key", "recorded"],
-        "own, plus inherited from the work and the movements"
-    );
-    assert_eq!(full["detail"]["links"][0]["to"]["handle"], "solti");
-
-    let (s, v) = app
-        .rw(
-            Method::PUT,
-            &format!("/recs/{}", lib.rec),
-            Some(json!({ "name": "Solti / CSO, 1970", "description": "Decca" })),
+    server
+        .fails(
+            404,
+            "DELETE",
+            &format!("{theirs}/{two_id}"),
+            &admin,
+            Value::Null,
         )
         .await;
-    assert_eq!(s, StatusCode::OK, "{v}");
+    server.ok("DELETE", &theirs, &admin, Value::Null).await;
     assert_eq!(
-        app.ok(&format!("/recs/{}", lib.rec)).await["description"],
-        "Decca"
-    );
-
-    // Deleting the rec takes its spans with it; then the symphony can go too.
-    let (s, _) = app
-        .rw(Method::DELETE, &format!("/recs/{}", lib.rec), None)
-        .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
-    let (s, _) = app.get(&format!("/recs/{}/full", lib.rec)).await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-    let spans: i64 = app
-        .ctx
-        .call(|conn| conn.query_row("SELECT COUNT(*) FROM span", [], |r| r.get(0)))
-        .await
-        .unwrap();
-    assert_eq!(spans, 0);
-    assert_eq!(
-        app.ok(&format!("/comps/{}/full", lib.symphony)).await["recs"],
+        server.ok("GET", &theirs, &admin, Value::Null).await,
         json!([])
     );
-    let (s, _) = app
-        .rw(Method::DELETE, &format!("/comps/{}", lib.symphony), None)
+
+    server.ok("DELETE", "/me/session", &eve, Value::Null).await;
+    server.fails(401, "GET", "/me", &eve, Value::Null).await;
+    server.ok("GET", "/me", &admin, Value::Null).await;
+}
+
+#[tokio::test]
+async fn people_change_their_own_name_and_email() {
+    let (server, admin) = Server::with_admin().await;
+    let (_, bob) = server.add_user(&admin, "bob", NONE).await;
+    let set = async |body: Value| server.ok("PATCH", "/me", &bob, body).await;
+    // The same email isn't a change
+    let me = set(json!({"name": " Bob ", "email": "bob@example.com"})).await;
+    assert_eq!(
+        (&me["name"], &me["email"]),
+        (&json!("Bob"), &json!("bob@example.com"))
+    );
+
+    let fails = async |code, body: Value| server.fails(code, "PATCH", "/me", &bob, body).await;
+    fails(403, json!({"email": "robert@example.com"})).await;
+    fails(
+        403,
+        json!({"email": "robert@example.com", "current_password": "wrong"}),
+    )
+    .await;
+    fails(
+        409,
+        json!({"email": "ada@example.com", "current_password": PASSWORD}),
+    )
+    .await;
+    fails(422, json!({"permission": permission(ALL)})).await;
+    let body = json!({"email": "robert@example.com", "current_password": PASSWORD});
+    assert_eq!(set(body).await["email"], "robert@example.com");
+    server.login("robert@example.com", PASSWORD).await;
+
+    let (_, key) = server.add_key(&admin, None, ALL).await;
+    server
+        .fails(403, "PATCH", "/me", &key, json!({"name": "x"}))
         .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
-    let (s, _) = app.get(&format!("/nodes/{}", lib.movement2)).await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-    // Links and attributes of the deleted things are gone; the people remain.
-    let links: i64 = app
-        .ctx
-        .call(|conn| conn.query_row("SELECT COUNT(*) FROM link", [], |r| r.get(0)))
+    server
+        .fails(403, "GET", "/me/session", &key, Value::Null)
+        .await;
+}
+
+#[tokio::test]
+async fn settings_are_checked() {
+    let (server, admin) = Server::with_admin().await;
+    let find = async |id: &str| {
+        let all = server.ok("GET", "/admin/config", &admin, Value::Null).await;
+        let mut all = all.as_array().unwrap().iter();
+        all.find(|entry| entry["id"] == id).cloned()
+    };
+    const ID: &str = "session.expiry_ms";
+    const PATH: &str = "/admin/config/session.expiry_ms";
+    let default = find(ID).await.unwrap();
+    assert_eq!(
+        (&default["value"], &default["is_set"]),
+        (&json!(86_400_000), &json!(false))
+    );
+
+    server
+        .fails(400, "PUT", PATH, &admin, json!({"value": 1}))
+        .await;
+    server
+        .fails(400, "PUT", PATH, &admin, json!({"value": "soon"}))
+        .await;
+    server
+        .fails(
+            404,
+            "PUT",
+            "/admin/config/nope",
+            &admin,
+            json!({"value": 1}),
+        )
+        .await;
+    let set = server
+        .ok("PUT", PATH, &admin, json!({"value": 3_600_000}))
+        .await;
+    assert_eq!(
+        (&set["value"], &set["is_set"]),
+        (&json!(3_600_000), &json!(true))
+    );
+    assert_eq!(find(ID).await.unwrap(), set);
+    server.ok("DELETE", PATH, &admin, Value::Null).await;
+    assert_eq!(find(ID).await.unwrap(), default);
+
+    // Whatever else got into the table shows, and can go
+    server
+        .run("INSERT INTO config VALUES ('old.one', jsonb('5')), ('session.expiry_ms', jsonb('1'))")
+        .await;
+    let bad = find(ID).await.unwrap();
+    assert_eq!(bad["value"], 1);
+    assert!(bad["problem"].as_str().unwrap().contains("5 minutes"));
+    assert_eq!(find("old.one").await.unwrap()["name"], Value::Null);
+    server
+        .ok("DELETE", "/admin/config/old.one", &admin, Value::Null)
+        .await;
+    assert_eq!(find("old.one").await, None);
+}
+
+#[tokio::test]
+async fn admins_manage_users() {
+    let (server, admin) = Server::with_admin().await;
+    let (bob, bob_token) = server.add_user(&admin, "bob", READ).await;
+    let path = format!("/admin/user/{bob}");
+    assert_eq!(server.allowed(&bob_token).await, permission(READ));
+
+    for (method, path, body) in [
+        ("GET", "/admin/user/search", Value::Null),
+        ("GET", path.as_str(), Value::Null),
+        (
+            "PATCH",
+            path.as_str(),
+            json!({"permission": permission(ALL)}),
+        ),
+        ("DELETE", path.as_str(), Value::Null),
+    ] {
+        server.fails(403, method, path, &bob_token, body).await;
+    }
+
+    // A change counts at once, and leaves the rest alone
+    let body = json!({"permission": permission([false, true, false, true])});
+    let user = server.ok("PATCH", &path, &admin, body).await;
+    assert_eq!(
+        (&user["name"], &user["email"]),
+        (&json!("bob"), &json!("bob@example.com"))
+    );
+    assert_eq!(server.allowed(&bob_token).await["play"], true);
+
+    server
+        .fails(
+            409,
+            "PATCH",
+            &path,
+            &admin,
+            json!({"email": "ADA@example.com"}),
+        )
+        .await;
+    server
+        .fails(400, "PATCH", &path, &admin, json!({"email": "bob"}))
+        .await;
+    server
+        .fails(400, "PATCH", &path, &admin, json!({"name": " "}))
+        .await;
+    server
+        .fails(422, "PATCH", &path, &admin, json!({"nmae": "Bob"}))
+        .await;
+    server
+        .fails(404, "GET", "/admin/user/nonsense", &admin, Value::Null)
+        .await;
+
+    server.ok("DELETE", &path, &admin, Value::Null).await;
+    server
+        .fails(401, "GET", "/me", &bob_token, Value::Null)
+        .await;
+    server.fails(404, "GET", &path, &admin, Value::Null).await;
+}
+
+#[tokio::test]
+async fn there_is_always_an_admin() {
+    let (server, admin) = Server::with_admin().await;
+    let me = server.ok("GET", "/me", &admin, Value::Null).await;
+    let path = format!("/admin/user/{}", me["id"].as_str().unwrap());
+    // An API key can't stand in for one
+    server.add_key(&admin, None, ALL).await;
+    server
+        .fails(
+            409,
+            "PATCH",
+            &path,
+            &admin,
+            json!({"permission": permission(READ)}),
+        )
+        .await;
+    server
+        .fails(409, "DELETE", &path, &admin, Value::Null)
+        .await;
+    server
+        .fails(409, "PATCH", &path, &admin, json!({"disabled": true}))
+        .await;
+    let password = format!("{path}/password");
+    server
+        .fails(409, "DELETE", &password, &admin, Value::Null)
+        .await;
+    assert_eq!(server.allowed(&admin).await, permission(ALL));
+
+    // Nor can one who can't log in
+    let invited = json!({"name": "eve", "email": "eve@example.com", "permission": permission(ALL)});
+    server.ok("POST", "/admin/user", &admin, invited).await;
+    server
+        .fails(409, "DELETE", &path, &admin, Value::Null)
+        .await;
+
+    server.add_user(&admin, "bob", ALL).await;
+    server.ok("DELETE", &path, &admin, Value::Null).await;
+}
+
+#[tokio::test]
+async fn an_api_key_does_no_more_than_its_owner() {
+    let (server, admin) = Server::with_admin().await;
+    // Admin implies the rest, for a key too
+    let (_, service) = server
+        .add_key(&admin, None, [true, false, false, false])
+        .await;
+    assert_eq!(server.allowed(&service).await, permission(ALL));
+
+    let (bob, _) = server.add_user(&admin, "bob", READ).await;
+    let (key_id, key) = server.add_key(&admin, Some(&bob), ALL).await;
+    assert_eq!(key.len(), 40);
+    assert_eq!(server.allowed(&key).await, permission(READ));
+    server
+        .fails(403, "GET", "/admin/user/search", &key, Value::Null)
+        .await;
+
+    let set = async |allowed| {
+        let body = json!({"permission": permission(allowed)});
+        server
+            .ok("PATCH", &format!("/admin/user/{bob}"), &admin, body)
+            .await;
+    };
+    set(NONE).await;
+    assert_eq!(server.allowed(&key).await, permission(NONE));
+    set([true, false, false, false]).await;
+    assert_eq!(server.allowed(&key).await, permission(ALL));
+    let body = json!({"permission": permission(READ)});
+    server
+        .ok("PATCH", &format!("/admin/api_key/{key_id}"), &admin, body)
+        .await;
+    assert_eq!(server.allowed(&key).await, permission(READ));
+
+    // Its keys and permissions go with a user
+    server
+        .ok("DELETE", &format!("/admin/user/{bob}"), &admin, Value::Null)
+        .await;
+    server.fails(401, "GET", "/me", &key, Value::Null).await;
+    assert_eq!(server.sql("SELECT count(*) FROM permission").await, 2);
+}
+
+#[tokio::test]
+async fn admins_manage_api_keys() {
+    let (server, admin) = Server::with_admin().await;
+    let (bob, _) = server.add_user(&admin, "bob", READ).await;
+    let (key_id, key) = server.add_key(&admin, Some(&bob), READ).await;
+    server.add_key(&admin, None, READ).await;
+    let path = format!("/admin/api_key/{key_id}");
+    let nobody = json!({"name": "key", "owner": "usr_00000000000000000000000000", "permission": permission(READ)});
+    server
+        .fails(400, "POST", "/admin/api_key", &admin, nobody)
+        .await;
+
+    let all = server
+        .ok("GET", "/admin/api_key/search", &admin, Value::Null)
+        .await;
+    assert_eq!(all["records"][0]["owner"], Value::Null);
+    assert_eq!(
+        all["records"][1]["owner"],
+        json!({"id": bob, "name": "bob"})
+    );
+
+    // Even its owner's password isn't a key's to change
+    let body =
+        json!({"current_password": PASSWORD, "new_password": PASSWORD, "end_sessions": false});
+    server.fails(403, "POST", "/me/password", &key, body).await;
+
+    // The key itself is shown only when it's made
+    let shown = server.ok("GET", &path, &admin, Value::Null).await;
+    assert_eq!(shown["hint"], key[..10]);
+    assert!(!shown.to_string().contains(&key));
+    let renamed = server
+        .ok("PATCH", &path, &admin, json!({"name": "Sonos"}))
+        .await;
+    assert_eq!(renamed["name"], "Sonos");
+
+    server.ok("DELETE", &path, &admin, Value::Null).await;
+    server.fails(401, "GET", "/me", &key, Value::Null).await;
+    server.fails(404, "GET", &path, &admin, Value::Null).await;
+}
+
+#[tokio::test]
+async fn lists_have_pages() {
+    let (server, admin) = Server::with_admin().await;
+    for name in ["bob", "Bobby", "eve"] {
+        server.add_user(&admin, name, READ).await;
+    }
+    let mut names = Vec::new();
+    let mut cursor = String::new();
+    loop {
+        let path = format!("/admin/user/search?limit=2{cursor}");
+        let page = server.ok("GET", &path, &admin, Value::Null).await;
+        for user in page["records"].as_array().unwrap() {
+            names.push(user["name"].as_str().unwrap().to_string());
+        }
+        let Some(next) = page["next_cursor"].as_str() else {
+            break;
+        };
+        cursor = format!("&cursor={next}");
+    }
+    assert_eq!(names, ["eve", "Bobby", "bob", "Ada"]);
+
+    let page = server
+        .ok("GET", "/admin/user/search?q=BOB", &admin, Value::Null)
+        .await;
+    assert_eq!(page["records"].as_array().unwrap().len(), 2);
+    for bad in ["limit=0", "limit=201", "limit=x", "cursor=nonsense"] {
+        let path = format!("/admin/user/search?{bad}");
+        server.fails(400, "GET", &path, &admin, Value::Null).await;
+    }
+}
+
+#[tokio::test]
+async fn admins_manage_libraries() {
+    let (server, admin) = Server::with_admin().await;
+    let ok = async |method, path: &str, body| server.ok(method, path, &admin, body).await;
+    let mut ids = Vec::new();
+    for name in ["One", "Two", "Three"] {
+        let library = ok("POST", "/admin/library", json!({"name": name})).await;
+        assert_eq!(library["library"]["name"], name);
+        assert_eq!(library["problem"], Value::Null);
+        ids.push(library["id"].as_str().unwrap().to_string());
+    }
+    let one = format!("/library/{}", ids[0]);
+    let manage = format!("/admin{one}");
+    let renamed = ok("PATCH", &manage, json!({"name": "First"})).await;
+    assert_eq!(renamed["library"]["name"], "First");
+    assert_eq!(ok("GET", &one, Value::Null).await, renamed);
+
+    let first = ok("GET", "/library/search?limit=2", Value::Null).await;
+    assert_eq!(first["records"][0]["id"], ids[2]);
+    assert_eq!(first["records"].as_array().unwrap().len(), 2);
+    let next = first["next_cursor"].as_str().unwrap();
+    let next = format!("/library/search?limit=2&cursor={next}");
+    let last = ok("GET", &next, Value::Null).await;
+    assert_eq!(last["records"], json!([renamed]));
+    assert_eq!(last["next_cursor"], Value::Null);
+    let found = ok("GET", "/library/search?q=THR", Value::Null).await;
+    assert_eq!(found["records"][0]["id"], ids[2]);
+    assert_eq!(found["records"].as_array().unwrap().len(), 1);
+
+    let fork = ok("POST", &format!("{manage}/fork"), json!({"name": "Fork"})).await;
+    assert_eq!(fork["library"]["forked_from"], ids[0]);
+    let source = json!({"source": fork["id"]});
+    let replaced = ok("POST", &format!("{manage}/replace_with"), source).await;
+    assert_eq!(replaced, renamed);
+    ok("POST", "/admin/library/refresh", Value::Null).await;
+    ok("DELETE", &manage, Value::Null).await;
+
+    let fails = async |code, method, path: &str, body| {
+        server.fails(code, method, path, &admin, body).await;
+    };
+    fails(404, "GET", &one, Value::Null).await;
+    fails(404, "DELETE", &manage, Value::Null).await;
+    fails(404, "GET", "/library/..%2Famusic", Value::Null).await;
+    fails(400, "POST", "/admin/library", json!({"name": " "})).await;
+    fails(400, "GET", "/library/search?cursor=x", Value::Null).await;
+    fails(400, "GET", "/library/search?limit=0", Value::Null).await;
+}
+
+#[tokio::test]
+async fn players_get_music_without_a_login() {
+    let (server, admin) = Server::with_admin().await;
+    let info = server.ok("GET", "/admin/server", &admin, Value::Null).await;
+    let root = server.app.args.media_root.clone();
+    assert_eq!(info["media_root"], json!(root));
+    let music = root.join("Classical");
+    let nfd = music.join("Dvor\u{30c}a\u{301}k");
+    std::fs::create_dir_all(&nfd).unwrap();
+    std::fs::write(nfd.join("a.M4A"), "0123456789").unwrap();
+    std::fs::write(music.join("notes.txt"), "secret").unwrap();
+
+    let library = json!({"name": "One"});
+    let library = server.ok("POST", "/admin/library", &admin, library).await;
+    assert_eq!(library["media_root_subpath"], Value::Null);
+    let id = library["id"].as_str().unwrap();
+    let manage = format!("/admin/library/{id}");
+    let track = |n: u8| format!("rec_0000000000000000000000000{n}");
+    let paths = [
+        "Dvo\u{159}\u{e1}k/a.M4A",
+        "gone.m4a",
+        "../a.m4a",
+        "notes.txt",
+    ];
+    let mut sql = String::from("INSERT INTO rec (id, name) VALUES ('rec_x', 'R');");
+    for (n, path) in (1..).zip(paths) {
+        let id = track(n);
+        sql += &format!(
+            "INSERT INTO asset (id, path, mtime, title) VALUES ('ast_{n}', '{path}', 0, 'T');
+             INSERT INTO rec (id, parent_id, position, asset_id)
+             VALUES ('{id}', 'rec_x', {n}, 'ast_{n}');"
+        );
+    }
+    let db = server.app.libraries.get(id.parse().unwrap()).unwrap();
+    let txn = db.write().await.unwrap();
+    txn.call(move |conn| conn.execute_batch(&sql))
         .await
         .unwrap();
-    assert_eq!(links, 0);
-    assert_eq!(app.ok("/nodes/mahler").await["id"], lib.mahler.to_string());
-}
+    txn.commit().await.unwrap();
 
-// ---- tags -----------------------------------------------------------------------------
-
-#[tokio::test]
-async fn tag_vocabulary() {
-    let app = App::new().await;
-    let t = app.create("/tags", json!({ "handle": "String Quartet", "category": "form", "description": "Work for string quartet" })).await;
-    assert_eq!(t["handles"], json!(["string_quartet"]));
-    assert_eq!(
-        t["tag"]["name"], "string quartet",
-        "name defaults to the handle with spaces"
-    );
-    assert_eq!(t["implies"], json!([]));
-    let sq = id(&t["tag"]);
-
-    let (s, v) = app
-        .rw(
-            Method::POST,
-            "/tags",
-            Some(json!({ "handle": "string_quartet", "category": "form" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::CONFLICT, "{v}");
-    assert!(
-        v["error"]
-            .as_str()
-            .unwrap()
-            .contains("already taken by tag"),
-        "{v}"
-    );
-    let (s, _) = app
-        .rw(
-            Method::POST,
-            "/tags",
-            Some(json!({ "handle": "???", "category": "form" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-    let (s, _) = app
-        .rw(
-            Method::POST,
-            "/tags",
-            Some(json!({ "handle": "x", "category": " " })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-
-    let chamber = id(&app
-        .create(
-            "/tags",
-            json!({ "handle": "chamber_music", "name": "chamber music", "category": "form" }),
-        )
-        .await["tag"]);
-    let classical = id(&app
-        .create(
-            "/tags",
-            json!({ "handle": "classical", "category": "genre" }),
-        )
-        .await["tag"]);
-    for (a, b) in [(&sq, &chamber), (&chamber, &classical)] {
-        let (s, v) = app
-            .rw(Method::PUT, &format!("/tags/{a}/implications/{b}"), None)
-            .await;
-        assert_eq!(s, StatusCode::OK, "{v}");
-        assert_eq!(v["tag_id"], *a);
-    }
-    // Idempotent, and cycles or self-implications are refused.
-    let (s, _) = app
-        .rw(
-            Method::PUT,
-            &format!("/tags/{sq}/implications/{chamber}"),
-            None,
-        )
-        .await;
-    assert_eq!(s, StatusCode::OK);
-    let (s, v) = app
-        .rw(
-            Method::PUT,
-            &format!("/tags/{classical}/implications/{sq}"),
-            None,
-        )
-        .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-    assert!(v["error"].as_str().unwrap().contains("cycle"), "{v}");
-    let (s, _) = app
-        .rw(Method::PUT, &format!("/tags/{sq}/implications/{sq}"), None)
-        .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-    let (s, _) = app
-        .rw(
-            Method::PUT,
-            &format!("/tags/{sq}/implications/tag_00000000000000000000000000"),
-            None,
-        )
-        .await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-
-    let full = app.ok(&format!("/tags/{chamber}")).await;
-    assert_eq!(full["implies"][0]["id"], classical);
-    assert_eq!(full["implied_by"][0]["id"], sq);
-
-    let list = app.ok("/tags").await;
-    assert_eq!(
-        names(&list),
-        ["chamber music", "string quartet", "classical"],
-        "by category then name"
-    );
-
-    let (s, v) = app.rw(Method::PUT, &format!("/tags/{sq}"), Some(json!({ "name": "string quartet", "category": "form", "description": "Two violins, viola, cello" }))).await;
-    assert_eq!(s, StatusCode::OK, "{v}");
-    assert_eq!(v["tag"]["description"], "Two violins, viola, cello");
-    assert_eq!(v["handles"], json!(["string_quartet"]));
-
-    // Aliases: an extra handle resolves to the same tag.
-    app.create(
-        &format!("/nodes/{sq}/handles"),
-        json!({ "handle": "Streichquartett" }),
-    )
-    .await;
-    assert_eq!(app.ok("/nodes/streichquartett").await["id"], sq);
-    assert_eq!(
-        app.ok(&format!("/tags/{sq}")).await["handles"],
-        json!(["string_quartet", "streichquartett"])
-    );
-
-    // Apply the tag to a comp by handle; effective tags show the chain.
-    let work = id(&app
-        .create("/comps", json!({ "name": "Quartet in F" }))
-        .await);
-    let (s, v) = app
-        .rw(
-            Method::PUT,
-            &format!("/nodes/{work}/tags/streichquartett"),
-            None,
-        )
-        .await;
-    assert_eq!(s, StatusCode::OK, "{v}");
-    assert_eq!(v["tag_id"], sq);
-    let tagging_id = id(&v);
-    let (s, v) = app
-        .rw(Method::PUT, &format!("/nodes/{work}/tags/{sq}"), None)
-        .await;
-    assert_eq!(s, StatusCode::OK);
-    assert_eq!(id(&v), tagging_id, "tagging twice returns the same tagging");
-    let tags = app.ok(&format!("/nodes/{work}/tags")).await;
-    let chain: Vec<(&str, bool, &str)> = tags
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|t| {
-            (
-                t["handle"].as_str().unwrap(),
-                t["implied"].as_bool().unwrap(),
-                t["via"].as_str().unwrap(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        chain,
-        [
-            ("chamber_music", true, sq.as_str()),
-            ("string_quartet", false, sq.as_str()),
-            ("classical", true, sq.as_str())
-        ]
-    );
-    let (s, v) = app
-        .rw(
-            Method::PUT,
-            &format!("/nodes/{work}/tags/mahler_no_such"),
-            None,
-        )
-        .await;
-    assert_eq!(s, StatusCode::NOT_FOUND, "{v}");
-    let (s, v) = app
-        .rw(Method::PUT, &format!("/nodes/{work}/tags/{work}"), None)
-        .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
-
-    // In use: cannot delete. Untag, then the implication still holds it. Then it can go.
-    let (s, v) = app.rw(Method::DELETE, &format!("/tags/{sq}"), None).await;
-    assert_eq!(s, StatusCode::CONFLICT, "{v}");
-    let (s, _) = app
-        .rw(
-            Method::DELETE,
-            &format!("/nodes/{work}/tags/chamber_music"),
-            None,
-        )
-        .await;
-    assert_eq!(
-        s,
-        StatusCode::NOT_FOUND,
-        "implied tags are not directly applied"
-    );
-    let (s, _) = app
-        .rw(
-            Method::DELETE,
-            &format!("/nodes/{work}/tags/string_quartet"),
-            None,
-        )
-        .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
-    assert_eq!(app.ok(&format!("/nodes/{work}/tags")).await, json!([]));
-    let (s, _) = app.rw(Method::DELETE, &format!("/tags/{sq}"), None).await;
-    assert_eq!(s, StatusCode::CONFLICT);
-    let (s, _) = app
-        .rw(
-            Method::DELETE,
-            &format!("/tags/{sq}/implications/{chamber}"),
-            None,
-        )
-        .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
-    let (s, _) = app
-        .rw(
-            Method::DELETE,
-            &format!("/tags/{sq}/implications/{chamber}"),
-            None,
-        )
-        .await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-    let (s, _) = app.rw(Method::DELETE, &format!("/tags/{sq}"), None).await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
-    let (s, _) = app.get("/nodes/string_quartet").await;
-    assert_eq!(s, StatusCode::NOT_FOUND, "handles go with the tag");
-}
-
-// ---- links ----------------------------------------------------------------------------
-
-#[tokio::test]
-async fn link_crud() {
-    let app = App::new().await;
-    let lib = library(&app).await;
-    let nilsson = app.person("Birgit Nilsson", "nilsson").await;
-
-    let l = app.create("/links", json!({ "kind": "sung_by", "on_id": lib.rec, "to_id": nilsson, "label": " Brünnhilde (soprano) " })).await;
-    assert_eq!(l["link"]["label"], "Brünnhilde (soprano)");
-    assert_eq!(l["on"]["kind"], "rec");
-    assert_eq!(l["to"]["handle"], "nilsson");
-    let link_id = id(&l["link"]);
-    assert_eq!(app.ok(&format!("/links/{link_id}")).await, l);
-
-    // Same kind, ends and label: refused. A different label: a different link.
-    let (s, v) = app.rw(Method::POST, "/links", Some(json!({ "kind": "sung_by", "on_id": lib.rec, "to_id": nilsson, "label": "Brünnhilde (soprano)" }))).await;
-    assert_eq!(s, StatusCode::CONFLICT, "{v}");
-    app.create(
-        "/links",
-        json!({ "kind": "sung_by", "on_id": lib.rec, "to_id": nilsson, "label": "Isolde" }),
-    )
-    .await;
-    let (s, _) = app
-        .rw(
-            Method::POST,
-            "/links",
-            Some(json!({ "kind": "conducted_by", "on_id": lib.rec, "to_id": lib.solti })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::CONFLICT, "the library already has that link");
-
-    let (s, v) = app
-        .rw(
-            Method::POST,
-            "/links",
-            Some(json!({ "kind": "Sung By", "on_id": lib.rec, "to_id": nilsson })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
-    let (s, _) = app
-        .rw(
-            Method::POST,
-            "/links",
-            Some(json!({ "kind": "sung_by", "on_id": lib.rec, "to_id": lib.rec })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-    let (s, v) = app.rw(Method::POST, "/links", Some(json!({ "kind": "sung_by", "on_id": lib.rec, "to_id": "psn_00000000000000000000000000" }))).await;
-    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
-    let (s, _) = app
-        .rw(
-            Method::POST,
-            "/links",
-            Some(json!({ "kind": "sung_by", "on_id": lib.rec, "to_id": "not-an-id" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
-
-    let (s, v) = app.rw(Method::PUT, &format!("/links/{link_id}"), Some(json!({ "kind": "sung_by", "on_id": lib.rec, "to_id": nilsson, "label": "Brünnhilde", "sort_order": "a0" }))).await;
-    assert_eq!(s, StatusCode::OK, "{v}");
-    assert_eq!(v["link"]["sort_order"], "a0");
-
-    // Seen from the rec: own links first, then the inherited composer.
-    let links = app.ok(&format!("/nodes/{}/links", lib.rec)).await;
-    let seen: Vec<(&str, &str, bool)> = links
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|l| {
-            (
-                l["kind"].as_str().unwrap(),
-                l["to"]["handle"].as_str().unwrap(),
-                l["inherited"].as_bool().unwrap(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        seen,
-        [
-            ("conducted_by", "solti", false),
-            ("sung_by", "nilsson", false),
-            ("sung_by", "nilsson", false),
-            ("composed_by", "mahler", true)
-        ]
-    );
-    // Seen from Mahler: the link is incoming.
-    let links = app.ok(&format!("/nodes/{}/links", lib.mahler)).await;
-    assert_eq!(links[0]["outgoing"], false);
-    assert_eq!(links[0]["on"]["id"], lib.symphony);
-
-    let (s, _) = app
-        .rw(Method::DELETE, &format!("/links/{link_id}"), None)
-        .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
-    let (s, _) = app
-        .rw(Method::DELETE, &format!("/links/{link_id}"), None)
-        .await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-}
-
-// ---- attributes -----------------------------------------------------------------------
-
-#[tokio::test]
-async fn attribute_crud() {
-    let app = App::new().await;
-    let lib = library(&app).await;
-
-    let p = app
-        .create(
-            "/attributes",
-            json!({ "node_id": lib.rec, "key": "label", "value": " Decca " }),
-        )
-        .await;
-    assert_eq!(p["value"], "Decca");
-    let (s, v) = app
-        .rw(
-            Method::POST,
-            "/attributes",
-            Some(json!({ "node_id": lib.rec, "key": "label", "value": "Decca" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::CONFLICT, "{v}");
-    app.create(
-        "/attributes",
-        json!({ "node_id": lib.rec, "key": "label", "value": "London" }),
-    )
-    .await;
-    let (s, _) = app
-        .rw(
-            Method::POST,
-            "/attributes",
-            Some(json!({ "node_id": lib.rec, "key": "Label", "value": "x" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-    let (s, _) = app
-        .rw(
-            Method::POST,
-            "/attributes",
-            Some(json!({ "node_id": lib.rec, "key": "label", "value": "" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-    let (s, _) = app.rw(Method::POST, "/attributes", Some(json!({ "node_id": "rec_00000000000000000000000000", "key": "label", "value": "x" }))).await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-
-    let pid = id(&p);
-    assert_eq!(app.ok(&format!("/attributes/{pid}")).await, p);
-    let (s, v) = app
-        .rw(
-            Method::PUT,
-            &format!("/attributes/{pid}"),
-            Some(json!({ "node_id": lib.rec, "key": "label", "value": "Decca Legends" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::OK, "{v}");
-
-    let props = app.ok(&format!("/nodes/{}/attributes", lib.rec)).await;
-    let seen: Vec<(&str, &str, bool)> = props
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| {
-            (
-                p["key"].as_str().unwrap(),
-                p["value"].as_str().unwrap(),
-                p["inherited"].as_bool().unwrap(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        seen,
-        [
-            ("composed", "1902", true),
-            ("key", "A minor", true),
-            ("key", "C-sharp minor", true),
-            ("label", "Decca Legends", false),
-            ("label", "London", false),
-            ("recorded", "1970", false)
-        ]
-    );
-
-    let (s, _) = app
-        .rw(Method::DELETE, &format!("/attributes/{pid}"), None)
-        .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
-    let (s, _) = app.get(&format!("/attributes/{pid}")).await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-}
-
-// ---- nodes and handles ----------------------------------------------------------------
-
-#[tokio::test]
-async fn node_lookup_and_handles() {
-    let app = App::new().await;
-    let lib = library(&app).await;
-
-    let n = app.ok("/nodes/Mahler").await;
-    assert_eq!(
-        n,
-        json!({ "id": lib.mahler.to_string(), "kind": "person", "name": "Gustav Mahler", "handle": "mahler" })
-    );
-    assert_eq!(
-        app.ok(&format!("/nodes/{}", lib.symphony)).await["kind"],
-        "comp"
-    );
-    let (s, _) = app.get("/nodes/nobody").await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-
-    let h = app
-        .create(
-            &format!("/nodes/{}/handles", lib.mahler),
-            json!({ "handle": "Mahler, Gustav" }),
-        )
-        .await;
-    assert_eq!(h["handle"], "mahler_gustav");
-    assert_eq!(
-        app.ok("/nodes/mahler_gustav").await["handle"],
-        "mahler",
-        "the first handle is the one shown"
-    );
-    let (s, v) = app
-        .rw(
-            Method::POST,
-            &format!("/nodes/{}/handles", lib.solti),
-            Some(json!({ "handle": "mahler" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::CONFLICT);
-    assert!(
-        v["error"].as_str().unwrap().contains("Gustav Mahler"),
-        "{v}"
-    );
-    let (s, _) = app
-        .rw(
-            Method::POST,
-            &format!("/nodes/{}/handles", lib.mahler),
-            Some(json!({ "handle": "mahler" })),
-        )
-        .await;
-    assert_eq!(
-        s,
-        StatusCode::CREATED,
-        "giving a thing a handle it already has is fine"
-    );
-    let (s, _) = app
-        .rw(
-            Method::POST,
-            "/nodes/psn_00000000000000000000000000/handles",
-            Some(json!({ "handle": "x" })),
-        )
-        .await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-
-    let (s, _) = app
-        .rw(
-            Method::DELETE,
-            &format!("/nodes/{}/handles/mahler_gustav", lib.mahler),
-            None,
-        )
-        .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
-    let (s, _) = app.get("/nodes/mahler_gustav").await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-    let (s, _) = app
-        .rw(
-            Method::DELETE,
-            &format!("/nodes/{}/handles/mahler_gustav", lib.mahler),
-            None,
-        )
-        .await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-
-    let detail = app.ok(&format!("/nodes/{}/detail", lib.mahler)).await;
-    assert_eq!(detail["handles"], json!(["mahler"]));
-    assert_eq!(detail["links"][0]["kind"], "composed_by");
-    let (s, _) = app
-        .get("/nodes/psn_00000000000000000000000000/detail")
-        .await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-    let _ = (
-        lib.tag_symphony,
-        lib.tag_orchestra,
-        lib.tag_classical,
-        lib.tag_live,
-    );
-}
-
-// ---- search ---------------------------------------------------------------------------
-
-#[tokio::test]
-async fn search_follows_the_knows_about_rule() {
-    let app = App::new().await;
-    let lib = library(&app).await;
-    let brahms = app.person("Johannes Brahms", "brahms").await;
-    let other = id(&app
-        .create("/comps", json!({ "name": "Symphony No. 4" }))
-        .await);
-    app.create(
-        "/links",
-        json!({ "kind": "composed_by", "on_id": other, "to_id": brahms }),
-    )
-    .await;
-    let (s, _) = app
-        .rw(Method::PUT, &format!("/nodes/{other}/tags/symphony"), None)
-        .await;
-    assert_eq!(s, StatusCode::OK);
-    app.create(
-        "/attributes",
-        json!({ "node_id": other, "key": "composed", "value": "1885" }),
-    )
-    .await;
-    app.create(
-        "/attributes",
-        json!({ "node_id": other, "key": "key", "value": "E minor" }),
-    )
-    .await;
-
-    let results = |v: &Value| -> Vec<String> {
-        v["results"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|r| {
-                format!(
-                    "{}:{}",
-                    r["kind"].as_str().unwrap(),
-                    r["name"].as_str().unwrap()
-                )
-            })
-            .collect()
+    let get = async |method: &str, library: &str, rest: String, range: Option<&str>| {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(url(&format!("/media/{library}/{rest}")));
+        if let Some(range) = range {
+            request = request.header("range", range);
+        }
+        let request = request.body(Body::empty()).unwrap();
+        let response = server.router.clone().oneshot(request).await.unwrap();
+        let (parts, body) = response.into_parts();
+        let body = body.collect().await.unwrap().to_bytes();
+        (parts, String::from_utf8(body.to_vec()).unwrap())
     };
+    let file = format!("{}/original.m4a", track(1));
 
-    // A person: the work linked to them, its parts, the rec performing it, and the person
-    // (who knows about themself).
-    let v = app.ok("/search?q=mahler").await;
-    assert_eq!(
-        results(&v),
-        [
-            "comp:Stürmisch bewegt",
-            "comp:Symphony No. 5",
-            "comp:Trauermarsch",
-            "person:Gustav Mahler",
-            "rec:Solti / Chicago Symphony, 1970"
-        ]
-    );
-    assert_eq!(
-        v["clauses"][0],
-        json!({ "kind": "thing", "term": "mahler", "negate": false })
-    );
-    // Two people: only the rec knows about both.
-    assert_eq!(
-        results(&app.ok("/search?q=mahler%20solti").await),
-        ["rec:Solti / Chicago Symphony, 1970"]
-    );
-    // A tag, through implication and inheritance; kind restricts.
-    assert_eq!(
-        results(&app.ok("/search?q=orchestra").await),
-        [
-            "comp:Stürmisch bewegt",
-            "comp:Symphony No. 4",
-            "comp:Symphony No. 5",
-            "comp:Trauermarsch",
-            "rec:Solti / Chicago Symphony, 1970"
-        ]
-    );
-    assert_eq!(
-        results(&app.ok("/search?q=orchestra&kind=rec").await),
-        ["rec:Solti / Chicago Symphony, 1970"]
-    );
-    assert_eq!(
-        results(&app.ok("/search?q=orchestra&kind=comp").await).len(),
-        4,
-        "movements carry their work's tags"
-    );
-    assert_eq!(
-        results(&app.ok("/search?q=orchestra%20-mahler&kind=comp").await),
-        ["comp:Symphony No. 4"]
-    );
-    // Attributes: text with quotes and case-insensitively, numeric comparison, inheritance.
-    assert_eq!(
-        results(&app.ok("/search?q=key%3D%22e%20minor%22").await),
-        ["comp:Symphony No. 4"]
-    );
-    assert_eq!(
-        results(&app.ok("/search?q=composed%3E%3D1900").await),
-        [
-            "comp:Stürmisch bewegt",
-            "comp:Symphony No. 5",
-            "comp:Trauermarsch",
-            "rec:Solti / Chicago Symphony, 1970"
-        ]
-    );
-    assert_eq!(
-        results(&app.ok("/search?q=composed%3C1900&kind=comp").await),
-        ["comp:Symphony No. 4"]
-    );
-    assert_eq!(
-        results(&app.ok("/search?q=recorded%3D1970").await),
-        ["rec:Solti / Chicago Symphony, 1970"]
-    );
-    // The movement's own key wins: searching the work's key does not find the second movement.
-    let v = app
-        .ok("/search?q=key%3D%22C-sharp%20minor%22&kind=comp")
+    // An empty library has no folder yet, and an admin can only choose one that's there
+    assert_eq!(get("GET", id, file.clone(), None).await.0.status, 404);
+    for bad in [
+        json!(music),
+        json!("music"),
+        json!(".."),
+        json!("Classical/.."),
+    ] {
+        let body = json!({"media_root_subpath": bad});
+        server.fails(400, "PATCH", &manage, &admin, body).await;
+    }
+    let body = json!({"media_root_subpath": "Classical/"});
+    let changed = server.ok("PATCH", &manage, &admin, body).await;
+    assert_eq!(changed["media_root_subpath"], "Classical");
+
+    let (all, body) = get("GET", id, file.clone(), None).await;
+    assert_eq!((all.status.as_u16(), body.as_str()), (200, "0123456789"));
+    assert_eq!(all.headers["content-type"], "audio/mp4");
+    assert_eq!(all.headers["accept-ranges"], "bytes");
+    for name in ["original", "original.x"] {
+        let (_, body) = get("GET", id, format!("{}/{name}", track(1)), None).await;
+        assert_eq!(body, "0123456789");
+    }
+    let (part, body) = get("GET", id, file.clone(), Some("bytes=2-4")).await;
+    assert_eq!((part.status.as_u16(), body.as_str()), (206, "234"));
+    assert_eq!(part.headers["content-range"], "bytes 2-4/10");
+    let (none, _) = get("GET", id, file.clone(), Some("bytes=50-")).await;
+    assert_eq!(none.status, 416);
+    let (head, body) = get("HEAD", id, file.clone(), None).await;
+    assert_eq!((head.status.as_u16(), body.as_str()), (200, ""));
+    assert_eq!(head.headers["content-length"], "10");
+
+    // Nor is there anything outside its folder, even in the media root
+    std::fs::write(root.join("a.m4a"), "x").unwrap();
+
+    // Nothing says what's wrong
+    let mut wrong = vec![
+        format!("{}/originals", track(1)),
+        format!("{}/transcode.mp3", track(1)),
+        format!("{}/flac-48000.flac", track(1)),
+        format!("{}/original.txt", track(4)),
+        "nonsense/original.m4a".into(),
+    ];
+    wrong.extend([2, 3, 9].map(|n| format!("{}/original.m4a", track(n))));
+    let expected = r#"{"error":"No such file"}"#;
+    for rest in wrong {
+        let (parts, body) = get("GET", id, rest.clone(), None).await;
+        assert_eq!(
+            (parts.status.as_u16(), body.as_str()),
+            (404, expected),
+            "{rest}"
+        );
+    }
+    for library in ["lib_00000000000000000000000009", "nonsense"] {
+        let (parts, body) = get("GET", library, file.clone(), None).await;
+        assert_eq!((parts.status.as_u16(), body.as_str()), (404, expected));
+    }
+
+    // A fork has its music in the same place, and keeps it when the first one's changes
+    let name = json!({"name": "Fork"});
+    let fork = server
+        .ok("POST", &format!("{manage}/fork"), &admin, name)
         .await;
-    let found: Vec<&str> = v["results"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|r| r["id"].as_str().unwrap())
-        .collect();
-    assert_eq!(found, [lib.symphony.as_str(), lib.movement1.as_str()]);
-    // A tag on the rec only.
-    assert_eq!(
-        results(&app.ok("/search?q=live").await),
-        ["rec:Solti / Chicago Symphony, 1970"]
-    );
-    assert_eq!(
-        results(&app.ok("/search?q=symphony%20-live&kind=rec").await),
-        Vec::<String>::new()
-    );
-    // Ids work as terms too.
-    assert_eq!(
-        results(
-            &app.ok(&format!("/search?q={}&kind=rec", lib.movement2))
-                .await
-        ),
-        ["rec:Solti / Chicago Symphony, 1970"]
-    );
+    assert_eq!(fork["media_root_subpath"], changed["media_root_subpath"]);
+    let (parts, _) = get("GET", fork["id"].as_str().unwrap(), file.clone(), None).await;
+    assert_eq!(parts.status, 200);
+    let reset = json!({"media_root_subpath": null});
+    let reset = server.ok("PATCH", &manage, &admin, reset).await;
+    assert_eq!(reset["media_root_subpath"], Value::Null);
+    assert_eq!(get("GET", id, file, None).await.0.status, 404);
+}
 
-    let (s, v) = app.get("/search?q=nobody").await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-    assert_eq!(v["error"], "unknown handle: nobody");
-    let (s, _) = app.get("/search?q=%20").await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-    let (s, _) = app.get("/search?q=mahler&kind=album").await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-    let (s, _) = app.call(Method::GET, "/search?q=mahler", None, None).await;
-    assert_eq!(s, StatusCode::UNAUTHORIZED);
+#[tokio::test]
+async fn says_what_players_do_as_it_happens() {
+    let (server, admin) = Server::with_admin().await;
+    let house = House::new(&["Den"]).await;
+    let off = json!({"value": false});
+    let discovery = "/admin/config/media_player.sonos.discovery";
+    server.ok("PUT", discovery, &admin, off).await;
+    let host = json!({"value": house.host()});
+    server
+        .ok(
+            "PUT",
+            "/admin/config/media_player.sonos.bootstrap_host",
+            &admin,
+            host,
+        )
+        .await;
+    let running = server.app.clone();
+    let running = tokio::spawn(async move { running.run().await });
+
+    let (_, reader) = server
+        .add_user(&admin, "reader", [false, true, false, false])
+        .await;
+    server
+        .fails(403, "GET", "/player/watch", &reader, Value::Null)
+        .await;
+    server
+        .fails(403, "GET", "/admin/media_player", &reader, Value::Null)
+        .await;
+    let request = Request::builder()
+        .uri(url("/player/watch"))
+        .header("authorization", format!("Bearer {admin}"))
+        .body(Body::empty())
+        .unwrap();
+    let response = server.router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.headers()["content-type"], "text/event-stream");
+    let mut body = response.into_body();
+    let mut heard = String::new();
+    let mut until = async |what: &str| {
+        let more = async {
+            while !heard.contains(what) {
+                let frame = body.frame().await.expect("it ended").unwrap();
+                heard += std::str::from_utf8(&frame.into_data().unwrap()).unwrap();
+            }
+        };
+        timeout(Duration::from_secs(5), more).await.expect(what);
+        std::mem::take(&mut heard)
+    };
+    until(
+        r#""kind":"players","players":[{"id":"sonos_RINCON_0","protocol_id":"sonos","name":"Den""#,
+    )
+    .await;
+    let volume = json!({"volume": 33});
+    server
+        .ok("PATCH", "/player/sonos_RINCON_0", &admin, volume)
+        .await;
+    let news = until(r#""volume":33"#).await;
+    assert!(news.contains(r#""kind":"player","player":{"#), "{news}");
+
+    let kinds = server
+        .ok("GET", "/admin/media_player", &admin, Value::Null)
+        .await;
+    assert_eq!(
+        (&kinds[0]["name"], &kinds[0]["state"]),
+        (&json!("Sonos"), &json!("running"))
+    );
+    assert_eq!(kinds[0]["players"][0]["name"], "Den");
+    server
+        .ok("POST", "/admin/media_player/restart", &admin, Value::Null)
+        .await;
+
+    // Nobody has to hang up first
+    server.app.shutdown.cancel();
+    let end = async { while body.frame().await.is_some() {} };
+    timeout(Duration::from_secs(5), end).await.unwrap();
+    running.await.unwrap();
 }

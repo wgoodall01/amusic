@@ -1,140 +1,157 @@
-//! One error type for every handler. Renders as JSON with the HTTP status inside.
+//! Errors and arguments, as HTTP has them.
 
+use crate::app::App;
+use crate::context::{Client, Ctx};
+use crate::error::Error;
+use crate::model::LibraryId;
 use axum::Json;
-use axum::http::{StatusCode, header};
+use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request};
+use axum::http::StatusCode;
+use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use std::convert::Infallible;
+use std::str::FromStr;
+use std::sync::Arc;
 use utoipa::ToSchema;
 
-use crate::ctx::ReadOnly;
-use crate::db::constraint_violation;
-use crate::model::NameError;
-use crate::model::queries::DeleteError;
+/// What a failed request returns: a status, and a message.
+#[derive(Debug)]
+pub struct ApiError(StatusCode, String);
 
-/// The body of every error response.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-pub struct ErrorBody {
-    /// The HTTP status, repeated.
-    #[schema(example = 404)]
-    pub status: u16,
-    /// What went wrong, for a person.
-    #[schema(example = "no comp cmp_01j5kq8x4v3nz9c0h2m6p7r8s0")]
+pub type ApiResult<T> = Result<T, ApiError>;
+
+/// What every failed request returns.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ErrorResponse {
     pub error: String,
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum ApiError {
-    /// The request does not make sense: bad id, missing field, invalid handle.
-    #[error("{0}")]
-    BadRequest(String),
-    /// No or invalid credential.
-    #[error("{0}")]
-    Unauthorized(String),
-    /// Valid credential, but it may not do this.
-    #[error("{0}")]
-    Forbidden(String),
-    #[error("{0}")]
-    NotFound(String),
-    /// A uniqueness or dependency rule refused the change.
-    #[error("{0}")]
-    Conflict(String),
-    #[error("internal error: {0}")]
-    Internal(#[from] anyhow::Error),
+impl ApiError {
+    pub fn new(code: StatusCode, message: impl Into<String>) -> Self {
+        Self(code, message.into())
+    }
 }
 
-impl ApiError {
-    pub fn not_found(what: &str, id: impl std::fmt::Display) -> Self {
-        ApiError::NotFound(format!("no {what} {id}"))
-    }
-
-    pub fn status(&self) -> StatusCode {
-        match self {
-            ApiError::BadRequest(_) => StatusCode::BAD_REQUEST,
-            ApiError::Unauthorized(_) => StatusCode::UNAUTHORIZED,
-            ApiError::Forbidden(_) => StatusCode::FORBIDDEN,
-            ApiError::NotFound(_) => StatusCode::NOT_FOUND,
-            ApiError::Conflict(_) => StatusCode::CONFLICT,
-            ApiError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
-        }
+impl From<Error> for ApiError {
+    fn from(error: Error) -> Self {
+        let code = match &error {
+            Error::Invalid(_) | Error::BadSetting(_) => StatusCode::BAD_REQUEST,
+            Error::NotLoggedIn | Error::WrongToken | Error::WrongLogin => StatusCode::UNAUTHORIZED,
+            Error::Forbidden(_) | Error::NotForApiKeys | Error::WrongPassword => {
+                StatusCode::FORBIDDEN
+            }
+            Error::NotFound(_) | Error::WrongResetCode => StatusCode::NOT_FOUND,
+            Error::BadLibrary(_)
+            | Error::AttrTaken
+            | Error::EmailTaken
+            | Error::UserDisabled
+            | Error::LastAdmin
+            | Error::AlreadySetUp
+            | Error::NotLeader
+            | Error::PlayerHasNoQueue
+            | Error::NoMusicFolder => StatusCode::CONFLICT,
+            Error::PlayerGone | Error::PlayerRefused => StatusCode::BAD_GATEWAY,
+            Error::Internal(error) => {
+                tracing::error!(error = format!("{error:#}"), "request failed");
+                return Self::new(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error");
+            }
+        };
+        Self::new(code, error.to_string())
     }
 }
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let status = self.status();
-        if let ApiError::Internal(err) = &self {
-            tracing::error!(error = ?err, "request failed");
-        }
-        let body = Json(ErrorBody {
-            status: status.as_u16(),
-            error: self.to_string(),
-        });
-        let mut response = (status, body).into_response();
-        if status == StatusCode::UNAUTHORIZED {
-            response.headers_mut().insert(
-                header::WWW_AUTHENTICATE,
-                header::HeaderValue::from_static("Bearer"),
-            );
-        }
-        response
+        let Self(code, error) = self;
+        (code, Json(ErrorResponse { error })).into_response()
     }
 }
 
-/// Constraint violations are the caller's problem (409); anything else from the database is ours.
-fn from_db(err: impl std::error::Error + Send + Sync + 'static) -> ApiError {
-    match constraint_violation(&err) {
-        Some(msg) => ApiError::Conflict(msg),
-        None => ApiError::Internal(err.into()),
+/// A handler that takes one needs a login. Take it first, so that nothing else is said to a
+/// stranger.
+impl FromRequestParts<Arc<App>> for Ctx {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, app: &Arc<App>) -> ApiResult<Self> {
+        Ok(Ctx::from_request(app.clone(), parts).await?)
     }
 }
 
-impl From<derepo::QueryError> for ApiError {
-    fn from(err: derepo::QueryError) -> Self {
-        match err {
-            derepo::QueryError::NotFound => ApiError::NotFound("not found".into()),
-            other => from_db(other),
-        }
+impl<S: Send + Sync> FromRequestParts<S> for Client {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Infallible> {
+        Ok(Client::from_request(parts))
     }
 }
 
-impl From<derepo::SaveError> for ApiError {
-    fn from(err: derepo::SaveError) -> Self {
-        match err {
-            derepo::SaveError::Validation(msg) => ApiError::BadRequest(msg),
-            other => from_db(other),
+/// `Json` for requests, with errors like all our others.
+pub struct Body<T>(pub T);
+
+impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for Body<T> {
+    type Rejection = ApiError;
+
+    async fn from_request(request: Request, state: &S) -> ApiResult<Self> {
+        match Json::from_request(request, state).await {
+            Ok(Json(body)) => Ok(Self(body)),
+            Err(e) => Err(ApiError::new(e.status(), e.body_text())),
         }
     }
 }
 
-impl From<derepo::sqlite::Error> for ApiError {
-    fn from(err: derepo::sqlite::Error) -> Self {
-        from_db(err)
-    }
-}
+/// `Query`, with errors like all our others.
+pub struct Params<T>(pub T);
 
-impl From<derepo::sqlite::rusqlite::Error> for ApiError {
-    fn from(err: derepo::sqlite::rusqlite::Error) -> Self {
-        from_db(err)
-    }
-}
+impl<T: DeserializeOwned, S: Send + Sync> FromRequestParts<S> for Params<T> {
+    type Rejection = ApiError;
 
-impl From<ReadOnly> for ApiError {
-    fn from(err: ReadOnly) -> Self {
-        ApiError::Forbidden(err.to_string())
-    }
-}
-
-impl From<NameError> for ApiError {
-    fn from(err: NameError) -> Self {
-        ApiError::BadRequest(err.to_string())
-    }
-}
-
-impl From<DeleteError> for ApiError {
-    fn from(err: DeleteError) -> Self {
-        match err {
-            DeleteError::InUse(msg) => ApiError::Conflict(msg),
-            DeleteError::Db(e) => from_db(e),
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> ApiResult<Self> {
+        match Query::from_request_parts(parts, state).await {
+            Ok(Query(params)) => Ok(Self(params)),
+            Err(e) => Err(ApiError::new(e.status(), e.body_text())),
         }
+    }
+}
+
+/// The id of a library, and of something in it.
+pub struct InLibrary<T>(pub LibraryId, pub T);
+
+impl<T: FromStr, S: Send + Sync> FromRequestParts<S> for InLibrary<T> {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> ApiResult<Self> {
+        let PathIds(library, id) = PathIds::from_request_parts(parts, state).await?;
+        Ok(Self(library, id))
+    }
+}
+
+/// Two ids in a path, in order.
+pub struct PathIds<A, B>(pub A, pub B);
+
+impl<A: FromStr, B: FromStr, S: Send + Sync> FromRequestParts<S> for PathIds<A, B> {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> ApiResult<Self> {
+        let path = Path::<(String, String)>::from_request_parts(parts, state).await;
+        let ids = path
+            .ok()
+            .and_then(|Path((a, b))| Some(Self(a.parse().ok()?, b.parse().ok()?)));
+        ids.ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "No such id"))
+    }
+}
+
+/// The id in a path. Something that can't be an id isn't found, like an id that doesn't exist.
+pub struct PathId<T>(pub T);
+
+impl<T: FromStr, S: Send + Sync> FromRequestParts<S> for PathId<T> {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> ApiResult<Self> {
+        let path = Path::<String>::from_request_parts(parts, state).await;
+        let id = path.ok().and_then(|Path(id)| id.parse().ok());
+        id.map(Self)
+            .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "No such id"))
     }
 }

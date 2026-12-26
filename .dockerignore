@@ -1,0 +1,14 @@
+# Only what the build needs
+*
+!package.json
+!bun.lock
+!Cargo.toml
+!Cargo.lock
+!Caddyfile
+!pkg
+!assets
+**/node_modules
+**/dist
+**/test-results
+**/.tanstack
+**/.DS_Store

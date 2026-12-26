@@ -1,0 +1,286 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["duckdb==1.5.2", "pyyaml"]
+# ///
+"""Make one batch of many that were written apart, so that everything in it is there once.
+
+    uv run prototype/merge_batches.py FOLDER OUT        FOLDER is what describe.py filled. Writes OUT.yaml and OUT.songs.jsonl
+
+Two recordings are one album if they have the same MusicBrainz release. Two works are the same if they have the same MusicBrainz entry, or the same name, composer and
+arranger. Two names are the same person if MusicBrainz credits one artist with both. What it can't tell,
+it prints: pairs of names that are a lot alike. Settle those in FOLDER/same.yaml, and run it again:
+
+    people: {Arnold Schoenberg: [Arnold Schönberg]}       the name to keep, and those that become it
+    works: {02/W5: [07/W1]}                        likewise, by batch and number
+"""
+import json, sys
+from collections import Counter
+from pathlib import Path
+
+import yaml
+
+import batch_yaml
+from batch_yaml import NONE, UNKNOWN, many, nodes, order
+from mbids import DB, MusicBrainz, plain
+
+PEOPLE = {"works": ("composer", "arranger", "librettist"), "recordings": ("artist", "conductor", "soloists", "groups", "artists")}
+PLAYED = ("recorded", "conductor", "soloists", "groups", "artists", "genre")
+number = lambda thing: str(thing["mb"]) if str(thing.get("mb") or "").isdigit() else None
+
+
+def tidy(rec):
+    """A recording with every track a dict, whose `plays` is a list."""
+    track = lambda v: {**(v if isinstance(v, dict) else {}), "plays": many(v.get("plays") if isinstance(v, dict) else v)}
+    return {**rec, "tracks": {k: track(v) if k.startswith("S") else tidy(v) for k, v in rec["tracks"].items()}}
+
+
+def load(folder):
+    """[(name, songs, document)], with every work, part and track a dict."""
+    out = []
+    for songs in sorted(folder.glob("*/songs.jsonl")):
+        doc, wrong = batch_yaml.read({p.name: p.read_text() for p in sorted((songs.parent / "batch").glob("*.yaml"))})
+        if wrong:
+            sys.exit(f"{songs.parent.name}: {wrong[0][2]}")
+        dicts = lambda things: {k: dict(v) if isinstance(v, dict) else {"name": v} for k, v in (things or {}).items()}
+        doc["works"] = dicts(doc.get("works"))
+        doc["recordings"] = {k: tidy(r) for k, r in (doc.get("recordings") or {}).items()}
+        for c in doc["works"].values():
+            c["parts"] = dicts(c.get("parts"))
+        out.append((songs.parent.name.split("-")[0], [json.loads(line) for line in songs.read_text().splitlines()], doc))
+    return out
+
+
+# People -----------------------------------------------------------------------
+
+def names_in(thing, field):
+    return [str(n) for n in (thing[field] if isinstance(thing.get(field), dict) else many(thing.get(field)))]
+
+
+def things(doc, section):
+    return [thing for _, thing in nodes(doc[section])] if section == "recordings" else doc[section].values()
+
+
+def everyone(batches):
+    count = Counter()
+    for _, _, doc in batches:
+        for section, fields in PEOPLE.items():
+            for thing in things(doc, section):
+                count.update(" ".join(n.split()) for f in fields for n in names_in(thing, f))
+    return count
+
+
+def same_people(count, credited, settled):
+    """{name: the name to use}. credited: {plain name: MBIDs}. settled: what a person decided."""
+    keep, by = {}, {}
+    for name in count:
+        ids = credited.get(plain(name), ())
+        by.setdefault(next(iter(ids)) if len(ids) == 1 else plain(name), []).append(name)
+    for names in by.values():
+        best = max(names, key=lambda n: (count[n], n))
+        keep |= {n: best for n in names}
+    for best, others in (settled or {}).items():
+        become = {keep.get(n, n) for n in (*many(others), best)}
+        keep = {k: best if v in become else v for k, v in keep.items()} | {best: best}
+    return keep
+
+
+def rename(batches, keep):
+    new = lambda n: keep[" ".join(str(n).split())]
+    for _, _, doc in batches:
+        for section, fields in PEOPLE.items():
+            for thing in things(doc, section):
+                for f in fields:
+                    v = thing.get(f)
+                    if isinstance(v, dict):
+                        thing[f] = {new(n): role for n, role in v.items()}
+                    elif many(v):
+                        thing[f] = list(dict.fromkeys(map(new, many(v))))
+
+
+# Works -----------------------------------------------------------------
+
+def children(work, id, above):
+    depth = above.count(".") + 1
+    return [p for p in sorted(work["parts"], key=order) if p.startswith(above + ".") and p.count(".") == depth]
+
+
+def fill(ours, theirs, at, say):
+    """Take over what we don't know. Say where the two disagree."""
+    for field, value in theirs.items():
+        if field in ("parts", "name", "notes") or value in (None, "", UNKNOWN):
+            continue
+        if ours.get(field) in (None, "", UNKNOWN) or field == "mb" and ours[field] == NONE:
+            ours[field] = value
+        elif sorted(map(str, many(ours[field]))) != sorted(map(str, many(value))) and value != NONE:
+            say(f"{at} {ours['name']}: {field} is {ours[field]}, and elsewhere {value}")
+    if isinstance(theirs.get("notes"), dict) and isinstance(ours.get("notes", {}), dict):
+        ours["notes"] = theirs["notes"] | ours.get("notes", {})
+    elif theirs.get("notes") and not ours.get("notes"):
+        ours["notes"] = theirs["notes"]
+
+
+def join(ours, a, theirs, b, played, say):
+    """Fit work b into a. Returns {b's ids: a's ids}. played: the parts of b that songs play."""
+    to = {b: a}
+
+    def walk(up_a, up_b):
+        have, left = children(ours, a, up_a), children(theirs, b, up_b)
+        free, alike = list(have), {}
+        for p in left:  # by name first, and what is left over by place, if there are as many
+            if hit := next((h for h in free if plain(ours["parts"][h]["name"]) == plain(theirs["parts"][p]["name"])), None):
+                alike[p] = hit
+                free.remove(hit)
+        if len(have) == len(left):
+            for p, h in zip(left, have):
+                if p not in alike and h in free:
+                    alike[p] = h
+                    say(f"{a} {ours['name']}: took {theirs['parts'][p]['name']} for {ours['parts'][h]['name']}, by its place")
+        for p in left:
+            if p not in alike:
+                if have and any(q == p or q.startswith(p + ".") for q in played):
+                    say(f"{a} {ours['name']}: has no part like {theirs['parts'][p]['name']}, so that is added at the end")
+                elif have:
+                    continue
+                n = len(children(ours, a, up_a)) + 1
+                alike[p] = f"{up_a}.{n}"
+                ours["parts"][alike[p]] = dict(theirs["parts"][p])
+            else:
+                fill(ours["parts"][alike[p]], theirs["parts"][p], alike[p], say)
+            to[p] = alike[p]
+            walk(alike[p], p)
+    fill(ours, theirs, a, say)
+    walk(a, b)
+    return to
+
+
+# Recordings --------------------------------------------------------------------
+
+def moved_to(rec, song, at, name):
+    """A recording with new numbers for its songs and what they play. Its parts get theirs at the end."""
+    return {**rec, "tracks": {song[k] if k in song else f"{name}/{k}": {**t, "plays": list(dict.fromkeys(p for old in t["plays"] for p in at(old)))} if k in song
+                              else moved_to(t, song, at, name) for k, t in rec["tracks"].items()}}
+
+
+def said(rec):
+    return {f: sorted(map(str, rec[f].items() if isinstance(rec[f], dict) else many(rec[f]))) for f in PLAYED if rec.get(f)}
+
+
+def add(ours, theirs, name):
+    """Put the tracks of a recording on another one of the same album. If other people play, each gets a part."""
+    if said(ours) != said(theirs):
+        for rec, key in ((ours, "ours"), (theirs, "theirs")):
+            if said(rec):
+                notes = rec.get("notes") if isinstance(rec.get("notes"), dict) else {}
+                part = {f: rec.pop(f) for f in PLAYED if f in rec} | {"tracks": rec["tracks"]}
+                if about := {f: notes.pop(f) for f in PLAYED if f in notes}:
+                    part["notes"] = about
+                rec["tracks"] = {f"{name}/{key}": part}
+    ours["tracks"] |= theirs["tracks"]
+    if tags := list(dict.fromkeys(many(ours.get("tags")) + many(theirs.get("tags")))):
+        ours["tags"] = tags
+
+
+def numbered(id, rec):
+    """Parts are R1.1 and R1.2, and a track that only plays something is written as that."""
+    tracks, n = {}, 0
+    for k, t in rec["tracks"].items():
+        if k.startswith("S"):
+            tracks[k] = t if set(t) - {"plays"} else t["plays"]
+        else:
+            n += 1
+            tracks[f"{id}.{n}"] = numbered(f"{id}.{n}", t)
+    return {**rec, "tracks": tracks}
+
+
+def merge(batches, settled=None, credited=None, say=print):
+    settled = settled or {}
+    count = everyone(batches)
+    keep = same_people(count, credited or {}, settled.get("people"))
+    rename(batches, keep)
+    songs = [s for _, rows, _ in batches for s in rows]
+    place = {s["song"]: f"S{i}" for i, s in enumerate(songs, 1)}
+    out = {"about": f"{len(batches)} batches: " + " ".join(str(d.get("about") or "") for _, _, d in batches), "works": {}, "recordings": {}, "skipped": {}}
+    works, recs, skipped = out["works"], out["recordings"], out["skipped"]
+    known, moved = {}, {}    # what identifies a work: its new id; (batch, id): new id
+    first = {other: best for best, others in (settled.get("works") or {}).items() for other in many(others)}
+    order_of = [(name, id, c) for name, _, doc in batches for id, c in doc["works"].items()]
+    # The fullest account of a work goes first, and the others are fitted into it
+    order_of.sort(key=lambda x: (f"{x[0]}/{x[1]}" in first, -len(x[2]["parts"])))
+    plays = {name: {p for _, t in nodes(doc["recordings"]) for p in t.get("plays", ())} for name, _, doc in batches}
+    for name, id, c in order_of:
+        c = {**c, "parts": dict(c["parts"])}
+        title = (plain(c["name"]), *sorted(plain(str(n)) for n in many(c.get("composer"))), "arranged by", *sorted(plain(str(n)) for n in many(c.get("arranger"))))
+        keys = [("mb", number(c))] * bool(number(c)) + [title] * bool(many(c.get("composer")))
+        hit = moved.get(tuple(first.get(f"{name}/{id}", "/").split("/"))) or next((known[k] for k in keys if k in known), None)
+        if hit and number(c) and number(works[hit]) and number(c) != number(works[hit]) and f"{name}/{id}" not in first:
+            hit = None     # of one name, but MusicBrainz tells them apart
+        if hit:
+            to = join(works[hit], hit, c, id, {p for p in plays[name] if p.split(".")[0] == id}, say)
+        else:
+            new = f"W{len(works) + 1}"
+            to = {id: new} | {p: new + p[len(id):] for p in c["parts"]}
+            works[new] = {**c, "parts": {to[p]: v for p, v in c["parts"].items()}}
+            hit = new
+        for k in keys:
+            known.setdefault(k, hit)
+        moved |= {(name, a): b for a, b in to.items()}
+
+    def plays_now(name, id):
+        """If another batch divides the work further, a track that played it whole plays all of its parts."""
+        def leaves(p):
+            below = children(works[p.split(".")[0]], p, p)
+            return [x for c in below for x in leaves(c)] or [p]
+        new = moved[name, id]
+        if (now := leaves(new)) != [new]:
+            say(f"{new} {works[new.split('.')[0]]['name']}: has parts elsewhere, so a track that played {new} now plays {', '.join(now)}")
+        return now
+
+    for name, rows, doc in batches:
+        song = {f"S{i}": place[s["song"]] for i, s in enumerate(rows, 1)}
+        for id, r in doc["recordings"].items():
+            r = moved_to(r, song, lambda p: plays_now(name, p), f"{name}/{id}")
+            if hit := next((x for x in recs.values() if number(r) and number(r) == number(x)), None):
+                say(f"{hit.get('name')}: {name}/{id} is on the same album, so they are one recording")
+                add(hit, r, f"{name}/{id}")
+            else:
+                recs[f"R{len(recs) + 1}"] = r
+        skipped |= {song[s]: why for s, why in (doc.get("skipped") or {}).items()}
+    out["recordings"] = {id: numbered(id, r) for id, r in recs.items()}
+    for c in works.values():
+        c["parts"] = {p: c["parts"][p] for p in sorted(c["parts"], key=order)}
+        if not c["parts"]:
+            del c["parts"]
+    return {k: v for k, v in out.items() if v}, songs, {k: v for k, v in keep.items() if k != v}
+
+
+def doubts(names):
+    """Pairs of names that could be one."""
+    from import_batch import alike
+    names = sorted(set(names))
+    return [(a, b) for i, a in enumerate(names) for b in names[i + 1:] if alike(a, b, words=True)]
+
+
+def main(folder, out):
+    batches = load(folder)
+    mb = MusicBrainz(DB) if DB.exists() else None
+    for _, _, doc in batches if mb else ():
+        for kind, section in (("work", "works"), ("release", "recordings")):
+            for thing in things(doc, section):
+                if number(thing):
+                    mb.entry(kind, int(number(thing)))
+    settled = yaml.safe_load((folder / "same.yaml").read_text()) if (folder / "same.yaml").exists() else {}
+    before = sum(len(d["works"]) for _, _, d in batches)
+    doc, songs, renamed = merge(batches, settled, mb.people if mb else {}, lambda text: print("look at:", text))
+    out.with_suffix(".yaml").write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False, width=140))
+    out.with_suffix(".songs.jsonl").write_text("".join(json.dumps(s, ensure_ascii=False) + "\n" for s in songs))
+    print(*(f"renamed: {a} -> {b}" for a, b in sorted(renamed.items())), sep="\n")
+    apart = {frozenset(pair) for pair in settled.get("different", [])}
+    people = {n for section, fields in PEOPLE.items() for t in things(doc, section) for f in fields for n in names_in(t, f)}
+    print(*(f"the same? {a} / {b}" for a, b in doubts(people) if frozenset((a, b)) not in apart), sep="\n")
+    print(f"{before} works became {len(doc['works'])}, with {len(doc['recordings'])} recordings of {len(songs)} songs")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    main(Path(sys.argv[1]), Path(sys.argv[2]))

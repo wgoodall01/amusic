@@ -1,0 +1,310 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["jsonschema", "pyyaml", "duckdb==1.5.2"]
+# ///
+"""Tests for import_batch.py.
+
+    uv run prototype/test_import.py
+"""
+import copy, json, re, sqlite3, subprocess, sys, tempfile, unittest
+from pathlib import Path
+
+import batch_yaml
+from import_batch import HERE, Batch, alike
+from vocabulary import load
+
+SONGS = [{"song": f"{n:016X}", "album": "A", "track": n, "name": f"Song {n}", "path": f"{n}.m4a", "ms": 1000} for n in range(1, 5)]
+TRACK = lambda n, *plays: {"song": f"{n:016X}", "plays": list(plays)}
+GOOD = {
+    "v": 1, "about": "A test.",
+    "tags": [{"kind": "person", "name": "Gustav Mahler", "sort_name": "Mahler, Gustav"}, {"kind": "group", "name": "Berlin Philharmonic"}],
+    "works": [{"ref": "m5", "name": "Symphony No. 5", "tags": ["type:symphony", "period:late romantic"],
+               "attrs": {"composer": "person:Gustav Mahler", "composed": "1902"}, "parts": [{"name": "Trauermarsch"}, {"name": "Sturm"}]}],
+    "recs": [{"name": "Mahler 5", "tags": [{"tag": "group:Berlin Philharmonic", "note": "a note"}], "attrs": {"recorded": "1973"},
+              "parts": [TRACK(1, "m5/1"), TRACK(2, "m5/2"), TRACK(3)]}],
+    "skip": [{"song": f"{4:016X}", "why": "Silence."}],
+}
+
+
+class Import(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.dir = Path(folder.name)
+        for song in SONGS:
+            (self.dir / song["path"]).touch()
+        self.db = sqlite3.connect(self.dir / "library.db")
+        self.addCleanup(self.db.close)
+        self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.executescript((HERE / "schema.sql").read_text())
+        load(self.db)
+        self.db.commit()
+
+    def check(self, spec):
+        batch = Batch(self.db, {s["song"]: dict(s) for s in SONGS}, self.dir)
+        batch.run(spec)
+        return batch
+
+    def finds(self, severity, message, change):
+        """Changing the good batch like this gives such a diagnostic."""
+        spec = copy.deepcopy(GOOD)
+        change(spec)
+        found = self.check(spec).found
+        self.db.rollback()
+        self.assertTrue(any(s == severity and re.search(message, m) for s, _, m in found), (message, found))
+
+    def test_good(self):
+        batch = self.check(GOOD)
+        self.assertEqual([m for _, _, m in batch.found], ['"Song 3" plays nothing. That is right for applause, talk and commentary, and nothing else'])
+        self.assertEqual(self.db.execute("SELECT path, c.name FROM rec t JOIN asset a ON a.id = asset_id LEFT JOIN rec_work ON rec_id = t.id LEFT JOIN work c ON c.id = work_id ORDER BY t.position").fetchall(),
+                         [("1.m4a", "Trauermarsch"), ("2.m4a", "Sturm"), ("3.m4a", None)])
+        self.assertEqual(self.db.execute("SELECT note FROM tagging WHERE note IS NOT NULL").fetchall(), [("a note",)])
+        self.assertIn("    note: group:Berlin Philharmonic: a note", batch.lines)
+        self.assertEqual(self.db.execute("SELECT name FROM rec WHERE parent_id IS NULL").fetchall(), [("Mahler 5",)])
+
+    def test_errors(self):
+        work, rec = lambda s: s["works"][0], lambda s: s["recs"][0]
+        for message, change in (
+            ("is not one of", lambda s: s["tags"][0].update(kind="form")),
+            ("Additional properties", lambda s: rec(s).update(artist="x")),
+            ("required property", lambda s: rec(s).pop("parts")),
+            ("should not be valid", lambda s: rec(s)["parts"][0].update(parts=[TRACK(4)])),
+            ("is missing", lambda s: s.pop("skip")),
+            ("used twice", lambda s: rec(s)["parts"].append(TRACK(1, "m5/1"))),
+            ("also used", lambda s: s["skip"].append({"song": f"{1:016X}", "why": "x"})),
+            ("no song", lambda s: rec(s)["parts"].append(TRACK(9))),
+            ("no work", lambda s: rec(s)["parts"][0].update(plays=["m6"])),
+            ("has 2 parts", lambda s: rec(s)["parts"][0].update(plays=["m5/3"])),
+            ("no work", lambda s: rec(s)["parts"][0].update(plays=["wrk_0000000000000000"])),
+            ("which has parts", lambda s: rec(s)["parts"][0].update(plays=["m5"])),
+            ("ref m5 is used twice", lambda s: s["works"].append(work(s))),
+            ("in this file twice", lambda s: s["tags"].append(s["tags"][0])),
+            ("Did you mean person:Gustav Mahler", lambda s: work(s)["attrs"].update(composer="person:Mahler")),
+            ("no attribute", lambda s: work(s)["attrs"].update(movement=1)),
+            ("does not apply", lambda s: work(s)["attrs"].update(recorded="1973")),
+            ("does not accept", lambda s: work(s)["attrs"].update(composer="live")),
+            ("wrong kind", lambda s: work(s)["attrs"].update(composed="1902-13")),
+            ("single value", lambda s: work(s)["attrs"].update(composed=["1902", "1903"])),
+            ("imply itself", lambda s: s["tags"].append({"name": "x", "implies": ["x"]})),
+        ):
+            with self.subTest(message):
+                self.finds("error", message, change)
+        (self.dir / "1.m4a").unlink()
+        self.finds("error", "no file", lambda s: None)
+
+    def test_warnings(self):
+        work, rec = lambda s: s["works"][0], lambda s: s["recs"][0]
+        for message, change in (
+            ("a lot like type:symphony, in the library", lambda s: s["tags"].append({"kind": "type", "name": "Symphonie"})),
+            ("a lot like person:Gustav Mahler, also new", lambda s: s["tags"].append({"kind": "person", "name": "Mahler"})),
+            ("nothing uses", lambda s: s["tags"].append({"name": "x"})),
+            ("already in the library", lambda s: s["tags"].append({"kind": "genre", "name": "jazz"})),
+            ("no sort_name", lambda s: s["tags"][0].pop("sort_name")),
+            ("implied by type:symphony", lambda s: work(s)["tags"].append("genre:classical")),
+            ("has no composer", lambda s: work(s)["attrs"].pop("composer")),
+            ("no composed date", lambda s: work(s)["attrs"].pop("composed")),
+            ("no period", lambda s: work(s)["tags"].pop()),
+            ("no type", lambda s: work(s)["tags"].pop(0)),
+            ("more than one key", lambda s: work(s)["tags"].extend(["key:C major", "key:D major"])),
+            ("already has a work called", lambda s: s["works"].append(work(s) | {"ref": "again"})),
+            ("no performers", lambda s: rec(s).pop("tags")),
+            ("no recorded date", lambda s: rec(s).pop("attrs")),
+            ("before Symphony No. 5 was composed", lambda s: rec(s)["attrs"].update(recorded="1899")),
+            ("Doesn't it belong on the work", lambda s: rec(s)["tags"].append("key:C major")),
+            ("no note to say why", lambda s: rec(s)["tags"].append("needs review")),
+            ("comes before it in", lambda s: (rec(s)["parts"][0].update(plays=["m5/2"]), rec(s)["parts"][1].update(plays=["m5/1"]))),
+            ("comes before the previous track", lambda s: rec(s)["parts"].reverse()),
+            ("again, after other tracks", lambda s: rec(s)["parts"].append(TRACK(4, "m5/2")) or s.pop("skip")),
+            ("another date or conductor", lambda s: rec(s)["parts"][0].update(attrs={"recorded": "1974"})),
+            ("said there", lambda s: rec(s)["parts"][0].update(attrs={"recorded": "1973"})),
+            ("Say it once", lambda s: [t.update(tags=["live"]) for t in rec(s)["parts"]]),
+            ("no track plays 1 part", lambda s: rec(s)["parts"][1].update(plays=[])),
+        ):
+            with self.subTest(message):
+                self.finds("warning", message, change)
+
+    def test_a_tree(self):
+        """What is said of the album holds for its parts, and the closest date counts."""
+        spec = copy.deepcopy(GOOD)
+        two, three = spec["recs"][0]["parts"][1:]
+        spec["recs"][0]["parts"][1:] = [{"attrs": {"recorded": "1974"}, "parts": [two, three]}]
+        messages = [m for _, _, m in self.check(spec).found]
+        self.assertEqual(len(messages), 1, messages)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM rec p JOIN rec c ON c.parent_id = p.id WHERE p.parent_id IS NOT NULL").fetchone(), (2,))
+
+    def test_a_second_batch(self):
+        self.check(GOOD)
+        batch = self.check(GOOD)
+        messages = "\n".join(m for _, _, m in batch.found)
+        for message in ("person:Gustav Mahler is already in the library", "already has a work called Symphony No. 5", '"Song 1" is already in the library'):
+            self.assertIn(message, messages)
+
+    def test_alike(self):
+        for a, b, words, same in (("Dvořák", "dvorak", 0, 1), ("Solti", "Georg Solti", 1, 1), ("Solti", "Georg Solti", 0, 0), ("Knappertbusch", "Knappertsbusch", 0, 1),
+                                  ("Symphony No. 5", "Symphony No. 6", 0, 0), ("horn", "harp", 0, 0), ("cantata", "toccata", 0, 0)):
+            self.assertEqual(alike(a, b, words=bool(words)), bool(same), (a, b))
+
+    def test_the_library_changes_only_with_yes_and_no_errors(self):
+        file = self.dir / "b.json"
+        file.with_suffix(".songs.jsonl").write_text("\n".join(map(json.dumps, SONGS)))
+
+        def run(spec, *args):
+            file.write_text(json.dumps(spec))
+            done = subprocess.run([sys.executable, HERE / "import_batch.py", file, "--library", self.dir / "library.db", "--media", self.dir, *args],
+                                  capture_output=True, text=True)
+            return done.returncode, self.db.execute("SELECT count(*) FROM work").fetchone()[0]
+        self.assertEqual(run(GOOD), (0, 0))
+        self.assertEqual(run(GOOD | {"skip": []}, "--yes"), (1, 0))
+        self.assertEqual(run(GOOD, "--yes"), (0, 3))
+        # The app's schema takes all of it, under its own names
+        subprocess.run(["uv", "run", HERE / "to_library.py", self.dir / "library.db", self.dir / "app", "Mine"], check=True, capture_output=True)
+        file, = (self.dir / "app").glob("lib_*.db")
+        app = sqlite3.connect(file)
+        self.addCleanup(app.close)
+        self.assertEqual(app.execute("SELECT attr FROM tagging WHERE attr IS NOT NULL ORDER BY 1").fetchall(), [("_composed",), ("_recorded",), ("composer",)])
+
+
+class Yaml(Import):
+    """The same, written as an agent writes it."""
+    TEXT = """
+about: A test.
+works:
+  W1:
+    name: Symphony No. 5
+    composer: Gustav Mahler
+    librettist: none
+    composed: 1902
+    type: symphony
+    period: late romantic
+    notes: {composed: Revised until 1911}
+    parts:
+      W1.1: Part One
+      W1.1.1: Trauermarsch
+      W1.1.2: {name: Sturm, key: A minor}
+recordings:
+  R1:
+    recorded: 1973-02
+    conductor: Herbert von Karajan
+    groups: Berlin Philharmonic
+    tracks: {S1: W1.1.1, S2: [W1.1.1, W1.1.2], S3: W1.1.2}
+skipped: {S4: Silence.}
+"""
+
+    def convert(self, *swaps):
+        text = self.TEXT
+        for a, b in swaps:
+            self.assertIn(a, text)
+            text = text.replace(a, b)
+        library = {(kind, name) for kind, name in self.db.execute("SELECT kind, name FROM tag")}
+        return batch_yaml.to_spec(text, SONGS, library)
+
+    def test_good(self):
+        spec, problems, _ = self.convert()
+        self.assertEqual(problems, [])
+        self.assertEqual(self.check(spec).found, [])
+        self.assertEqual(self.db.execute("SELECT name FROM rec").fetchall(), [("Symphony No. 5: Part One",), (None,), (None,), (None,)])
+        self.assertEqual(self.db.execute("SELECT c.name FROM rec_work p JOIN work c ON c.id = work_id JOIN rec t ON t.id = rec_id ORDER BY t.position, p.position").fetchall(),
+                         [("Trauermarsch",), ("Trauermarsch",), ("Sturm",), ("Sturm",)])
+        self.assertEqual(self.db.execute("SELECT value, note FROM tagging WHERE note IS NOT NULL").fetchall(), [("1902", "Revised until 1911")])
+
+    def test_errors(self):
+        for message, *swap in (
+            ("doesn't say who wrote the words", "    librettist: none\n", ""),
+            ("doesn't say when Symphony No. 5 was recorded", "    recorded: 1973-02\n", ""),
+            ("is there twice", "    composed: 1902\n", "    composed: 1902\n    composed: 1903\n"),
+            ("is not a part of anything", "W1.1.2: {", "W1.2.2: {"),
+            ("should be W1.1.2", "W1.1.2: {", "W1.1.3: {"),
+            ("isn't in works", "S1: W1.1.1", "S1: W1.4"),
+            ("1 songs are in no recording", "skipped: {S4: Silence.}", ""),
+            ("is used 2 times", "S4: Silence.", "S3: Silence."),
+            ("has no field of", "  R1:", "  R1:\n    of: W1"),
+            ("should be R1.1", "S3: W1.1.2", "R1.2: {tracks: {S3: W1.1.2}}"),
+            ("neither|is a song|A song is S1", "S3: W1.1.2", "S3: W1.1.2, X: W1.1.2"),
+            ("needs a name", "tracks: {S1: W1.1.1, S2: [W1.1.1, W1.1.2], S3: W1.1.2}", "tracks: {S1: none, S2: none, S3: none}"),
+            ("Quote a note", "{composed: Revised until 1911}", "{composed: Revised, until 1911}"),
+            ("not YAML", "about: A test.", "about: [A test."),
+        ):
+            with self.subTest(message):
+                self.assertTrue(any(s == "error" and re.search(message, m) for s, _, m in self.convert(swap)[1]), self.convert(swap)[1])
+
+    def test_a_cast_needs_no_roles(self):
+        spec, problems, _ = self.convert(("type: symphony", "type: opera"), ("    groups: Berlin", "    soloists: [Maria Callas, Tito Gobbi]\n    groups: Berlin"))
+        self.assertEqual(problems, [])
+        self.assertEqual(spec["recs"][0]["attrs"]["soloist"], ["person:Maria Callas", "person:Tito Gobbi"])
+
+    def test_traditional(self):
+        spec, problems, _ = self.convert(("composer: Gustav Mahler", "composer: traditional"), ("librettist: none", "librettist: traditional"))
+        self.assertEqual(problems, [])
+        self.assertIn("traditional", spec["works"][0]["tags"])
+        self.assertNotIn("composer", spec["works"][0]["attrs"])
+        self.assertNotIn("librettist", spec["works"][0]["attrs"])
+
+    def test_partial(self):
+        text = self.TEXT.replace("skipped: {S4: Silence.}", "")
+        spec, problems, _ = batch_yaml.to_spec(text, SONGS, {(kind, name) for kind, name in self.db.execute("SELECT kind, name FROM tag")}, partial=True)
+        self.assertEqual(problems, [])
+        batch = Batch(self.db, {s["song"]: dict(s) for s in SONGS}, self.dir, partial=True)
+        batch.run(spec)
+        self.assertEqual(batch.found, [])
+
+    def test_guide(self):
+        """The example in importing.md is right."""
+        pages = {f"{i}.yaml": part.split("```")[0] for i, part in enumerate((HERE / "importing.md").read_text().split("```yaml\n")[1:])}
+        self.assertEqual(len(pages), 4)
+        # They are parts of one batch, with some works left out
+        pages["9.yaml"] = "works:\n" + "".join(f"  {w}: {{name: {w}, composer: x, librettist: none, composed: 1900{parts}}}\n" for w, parts in (
+            ("W10", ", parts: {W10.1: a, W10.2: b}"), ("W11", ""), ("W12", ""), ("W13", ", parts: {W13.1: a, W13.2: b}"), ("W14", ", parts: {W14.1: a, W14.2: b}")))
+        songs = [{**SONGS[0], "song": f"{n:016X}"} for n in range(1, 21)]
+        spec, problems, _ = batch_yaml.to_spec(pages, songs, {(kind, name) for kind, name in self.db.execute("SELECT kind, name FROM tag")})
+        self.assertEqual([m[:28] for _, _, m in problems], ["has an mb, but there is no M"] * 3 + ["5 songs are in no recording:", "9 of 10 say when these peopl"])
+        self.assertEqual([r["name"] for r in spec["recs"]],
+                         ["Tosca", "How High the Moon", "How High the Moon", "Manhattan", "Blue Moon", "The Firm", "Turangalîla-symphonie / Quatuor pour la fin du temps"])
+        self.assertEqual([len(r.get("parts", ())) for r in spec["recs"]], [3, 0, 0, 0, 0, 4, 2])
+
+    def test_over_two_pages(self):
+        """A recording goes on in the next file with its tracks, and nothing else."""
+        one = self.TEXT.replace(", S3: W1.1.2}", "}").replace("skipped: {S4: Silence.}", "")
+        def problems(more):
+            return batch_yaml.to_spec({"1": one, "2": more + "\nskipped: {S4: Silence.}"}, SONGS, {tuple(t) for t in self.db.execute("SELECT kind, name FROM tag")})[:2]
+        spec, found = problems("recordings: {R1: {tracks: {S3: W1.1.2}}}")
+        self.assertEqual((len(spec["recs"][0]["parts"]), found), (3, []))
+        for more in ("{R1: {recorded: 1974, tracks: {S3: W1.1.2}}}", "{R1: {tracks: {S1: W1.1.2}}}"):
+            self.assertIn("write only its `tracks`", problems("recordings: " + more)[1][0][2])
+
+    def test_a_song_alone_is_a_track(self):
+        spec, *_ = self.convert(("S1: W1.1.1, S2: [W1.1.1, W1.1.2], S3: W1.1.2", "S1: {plays: W1.1.1, tags: live}"))
+        rec, = spec["recs"]
+        self.assertEqual((rec["name"], rec["song"], "live" in rec["tags"], rec["attrs"]["recorded"]), ("Symphony No. 5: Trauermarsch", SONGS[0]["song"], True, "1973-02"))
+
+    def test_musicbrainz(self):
+        """mb becomes an MBID, on the work and on whoever is credited there under the same name."""
+        class Fake:
+            people = {"gustav mahler": {"gid-mahler"}, "herbert von karajan": {"gid-1", "gid-2"}}
+            def entry(self, kind, id):
+                return {7: ("gid-5", ["Symphonie Nr. 5", "Symphony no. 5 in C-sharp minor"], {"gustav mahler"}),
+                        8: ("gid-x", ["Rusalka"], {"antonin dvorak"}), 9: ("gid-y", ["Symphony No. 5"], {"jean sibelius"})}.get(id)
+        def convert(mb):
+            text = self.TEXT.replace("    composed: 1902\n", f"    composed: 1902\n    mb: {mb}\n" if mb else "    composed: 1902\n")
+            songs = [{**SONGS[0], "mb_recording": "gid-r"}, *SONGS[1:]]
+            return batch_yaml.to_spec(text, songs, {(kind, name) for kind, name in self.db.execute("SELECT kind, name FROM tag")}, Fake())
+        for mb, severity, message in ((None, "error", "doesn't say which MusicBrainz entry"), (3, "error", "no work 3"), ("Mahler", "error", "is the number"), (8, "warning", "but mb 8 is Rusalka"), (9, "warning", "by someone else")):
+            with self.subTest(message):
+                self.assertTrue(any(s == severity and message in m for s, _, m in convert(mb)[1]), convert(mb)[1])
+        spec, problems, _ = convert(7)
+        self.assertEqual(problems, [])
+        self.assertEqual([p[:2] for p in convert("unknown")[1]], [("open", "mb")])
+        batch = self.check(spec)
+        batch.name_people(Fake.people)
+        self.assertEqual([m for _, _, m in batch.found], ["MusicBrainz has 2 people of this name on these works, so neither id is stored"])
+        self.assertEqual(self.db.execute("""SELECT substr(node_id, 1, 3), value FROM tagging JOIN attr a ON a.id = attr_id WHERE a.name = 'mbid' ORDER BY 1""").fetchall(),
+                         [("rec", "gid-r"), ("tag", "gid-mahler"), ("wrk", "gid-5")])
+
+    def test_anchors(self):
+        spec, problems, _ = self.convert(("works:", "shared:\n  p: &p {period: modern, type: symphony}\nworks:"),
+                                         ("    type: symphony\n    period: late romantic", "    <<: *p\n    period: romantic"))
+        self.assertEqual(problems, [])
+        self.assertEqual(spec["works"][0]["tags"], ["type:symphony", "period:romantic"])
+
+
+if __name__ == "__main__":
+    unittest.main()

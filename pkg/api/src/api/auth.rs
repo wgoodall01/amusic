@@ -1,141 +1,131 @@
-//! Authentication: the [`Context`] extractor, and the token endpoints.
-//!
-//! Every handler that takes a `ctx: Context` argument is authenticated: the extractor reads
-//! `Authorization: Bearer <token>`, accepts an API key from the config or a JWT from
-//! `POST /api/auth/token`, and hands the handler a context whose `access` is what that
-//! credential allows.
+//! Logging in and out. Most of these are for people who haven't logged in yet.
 
-use axum::extract::{FromRequestParts, State};
-use axum::http::header::AUTHORIZATION;
-use axum::http::request::Parts;
-use axum::{Json, http::HeaderMap};
-use chrono::{DateTime, Utc};
+use super::error::{ApiResult, Body, ErrorResponse, Params};
+use crate::app::App;
+use crate::context::{Client, Ctx};
+use crate::service::password_reset::{self, CompletePasswordReset, PasswordResetInfo};
+use crate::service::session::{self, CreateSession, NewSession};
+use crate::service::user::{self, FirstTimeSetup};
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
-use utoipa_axum::router::OpenApiRouter;
-use utoipa_axum::routes;
+use std::sync::Arc;
+use utoipa::{IntoParams, ToSchema};
 
-use super::error::{ApiError, ErrorBody};
-use crate::auth::{self, Principal};
-use crate::ctx::{Access, Context};
-
-fn bearer(headers: &HeaderMap) -> Result<&str, ApiError> {
-    let value = headers.get(AUTHORIZATION).ok_or_else(|| {
-        ApiError::Unauthorized(
-            "missing Authorization header; send `Authorization: Bearer <api key or token>`".into(),
-        )
-    })?;
-    let value = value
-        .to_str()
-        .map_err(|_| ApiError::Unauthorized("malformed Authorization header".into()))?;
-    value
-        .strip_prefix("Bearer ")
-        .or_else(|| value.strip_prefix("bearer "))
-        .map(str::trim)
-        .filter(|t| !t.is_empty())
-        .ok_or_else(|| {
-            ApiError::Unauthorized(
-                "Authorization header must be `Bearer <api key or token>`".into(),
-            )
-        })
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AuthMetadata {
+    /// Whether there are no users yet, so that it's time for the first-time setup.
+    pub needs_first_time_setup: bool,
 }
 
-fn principal(state: &Context, headers: &HeaderMap) -> Result<Principal, ApiError> {
-    let token = bearer(headers)?;
-    auth::authenticate(&state.config, &state.jwt, token)
-        .ok_or_else(|| ApiError::Unauthorized("invalid or expired credential".into()))
-}
-
-impl FromRequestParts<Context> for Context {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(
-        parts: &mut Parts,
-        state: &Context,
-    ) -> Result<Self, Self::Rejection> {
-        let principal = principal(state, &parts.headers)?;
-        Ok(state.with_access(principal.access))
-    }
-}
-
-#[derive(Debug, Clone, Deserialize, ToSchema)]
-pub struct TokenRequest {
-    #[schema(example = "dad")]
-    pub username: String,
-    #[schema(example = "hunter2")]
-    pub password: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct TokenResponse {
-    /// Send as `Authorization: Bearer <token>`.
-    pub token: String,
-    /// Always `Bearer`.
-    #[schema(example = "Bearer")]
-    pub token_type: String,
-    /// When the token stops working (12 hours after issue).
-    pub expires_at: DateTime<Utc>,
-    /// What the token may do.
-    pub access: Access,
-}
-
-/// Exchange a username and password for a bearer token.
-///
-/// The token is a JWT valid for 12 hours. Its access level is re-read from the config on
-/// every request, so demoting or removing a user takes effect immediately.
+/// What the login page should show
 #[utoipa::path(
-    post, path = "/auth/token", tag = "auth",
-    request_body = TokenRequest,
-    responses(
-        (status = 200, description = "A token", body = TokenResponse),
-        (status = 401, description = "Unknown user or wrong password", body = ErrorBody),
-    ),
+    get,
+    path = "/metadata",
+    tag = "Login",
+    operation_id = "auth_metadata_get",
     security(()),
+    responses((status = 200, body = AuthMetadata), (status = "default", body = ErrorResponse))
 )]
-async fn token(
-    State(state): State<Context>,
-    Json(req): Json<TokenRequest>,
-) -> Result<Json<TokenResponse>, ApiError> {
-    let principal = auth::login(&state.config, &req.username, &req.password)
-        .ok_or_else(|| ApiError::Unauthorized("unknown user or wrong password".into()))?;
-    let issued = state
-        .jwt
-        .issue(&principal.subject, principal.access)
-        .map_err(|e| ApiError::Internal(e.into()))?;
-    Ok(Json(TokenResponse {
-        token: issued.token,
-        token_type: "Bearer".into(),
-        expires_at: issued.expires_at,
-        access: principal.access,
+pub async fn metadata(State(app): State<Arc<App>>) -> ApiResult<Json<AuthMetadata>> {
+    let needs_first_time_setup = user::needs_first_time_setup(&app).await?;
+    Ok(Json(AuthMetadata {
+        needs_first_time_setup,
     }))
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct Whoami {
-    /// The username, or `api_key`.
-    #[schema(example = "dad")]
-    pub subject: String,
-    pub access: Access,
-}
-
-/// Who the caller is and what they may do. Useful for deciding whether to show edit controls.
+/// Creates the first user, an admin, and logs them in
+///
+/// Only works while there are no users.
 #[utoipa::path(
-    get, path = "/auth/me", tag = "auth",
-    responses(
-        (status = 200, body = Whoami),
-        (status = 401, description = "No or invalid credential", body = ErrorBody),
-    ),
+    post,
+    path = "/first_time_setup",
+    tag = "Login",
+    operation_id = "auth_first_time_setup",
+    security(()),
+    request_body = FirstTimeSetup,
+    responses((status = 200, body = NewSession), (status = "default", body = ErrorResponse))
 )]
-async fn me(State(state): State<Context>, headers: HeaderMap) -> Result<Json<Whoami>, ApiError> {
-    let p = principal(&state, &headers)?;
-    Ok(Json(Whoami {
-        subject: p.subject,
-        access: p.access,
-    }))
+pub async fn first_time_setup(
+    State(app): State<Arc<App>>,
+    client: Client,
+    Body(body): Body<FirstTimeSetup>,
+) -> ApiResult<Json<NewSession>> {
+    Ok(Json(user::first_time_setup(body, client, &app).await?))
 }
 
-pub fn router() -> OpenApiRouter<Context> {
-    OpenApiRouter::new()
-        .routes(routes!(token))
-        .routes(routes!(me))
+/// Logs in
+#[utoipa::path(
+    post,
+    path = "/session",
+    tag = "Login",
+    operation_id = "auth_session_create",
+    security(()),
+    request_body = CreateSession,
+    responses((status = 200, body = NewSession), (status = "default", body = ErrorResponse))
+)]
+pub async fn log_in(
+    State(app): State<Arc<App>>,
+    client: Client,
+    Body(body): Body<CreateSession>,
+) -> ApiResult<Json<NewSession>> {
+    Ok(Json(session::log_in(body, client, &app).await?))
+}
+
+/// Logs out
+#[utoipa::path(
+    delete,
+    path = "/session",
+    tag = "Login",
+    operation_id = "auth_session_delete",
+    responses((status = 204), (status = "default", body = ErrorResponse))
+)]
+pub async fn log_out(mut ctx: Ctx) -> ApiResult<StatusCode> {
+    session::log_out(&mut ctx).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ResetCode {
+    /// The `code` in the link.
+    pub code: String,
+}
+
+/// Whom a link to choose a password is for
+#[utoipa::path(
+    get,
+    path = "/password_reset",
+    tag = "Login",
+    operation_id = "auth_password_reset_get",
+    security(()),
+    params(ResetCode),
+    responses((status = 200, body = PasswordResetInfo), (status = "default", body = ErrorResponse))
+)]
+pub async fn get_password_reset(
+    State(app): State<Arc<App>>,
+    Params(reset): Params<ResetCode>,
+) -> ApiResult<Json<PasswordResetInfo>> {
+    Ok(Json(password_reset::get(&reset.code, &app).await?))
+}
+
+/// Chooses a password, with a link
+///
+/// Works once. Log in with it afterwards.
+#[utoipa::path(
+    post,
+    path = "/password_reset",
+    tag = "Login",
+    operation_id = "auth_password_reset_complete",
+    security(()),
+    request_body = CompletePasswordReset,
+    responses((status = 204), (status = "default", body = ErrorResponse))
+)]
+pub async fn complete_password_reset(
+    State(app): State<Arc<App>>,
+    Body(body): Body<CompletePasswordReset>,
+) -> ApiResult<StatusCode> {
+    password_reset::complete(body, &app).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A batch: metadata for some songs, to review and then import. See importing.md.",
+  "type": "object",
+  "required": ["v", "about", "recs"],
+  "additionalProperties": false,
+  "properties": {
+    "v": {"const": 1},
+    "about": {"$ref": "#/$defs/text", "description": "For the reviewer: what this is, and anything doubtful."},
+    "tags": {"type": "array", "items": {"$ref": "#/$defs/newTag"}, "description": "Tags to add to the vocabulary."},
+    "works": {"type": "array", "items": {"$ref": "#/$defs/work"}},
+    "recs": {"type": "array", "items": {"$ref": "#/$defs/rec", "required": ["name"]}},
+    "skip": {"type": "array", "items": {"$ref": "#/$defs/skip"}, "description": "Songs left out on purpose."}
+  },
+  "$defs": {
+    "text": {"type": "string", "pattern": "^\\S(.*\\S)?$"},
+    "prose": {"type": "string", "minLength": 1},
+    "ref": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "A name for use within this file."},
+    "workRef": {
+      "type": "string",
+      "pattern": "^([a-z0-9][a-z0-9-]*(/[1-9][0-9]*)*|wrk_[0-9A-Za-z]{16})$",
+      "description": "A work's ref, then the position of a part, and of a part of that: salome, kreisleriana/3, walkuere/1/2. Or the id of a work already in the library."
+    },
+    "songId": {"type": "string", "pattern": "^[0-9A-F]{16}$"},
+    "tagRef": {"$ref": "#/$defs/text", "description": "kind:name, as in person:Georg Solti. Just the name if the tag has no kind: live."},
+    "newTag": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["person", "group", "genre", "type", "period", "key", "instrument"]},
+        "name": {"$ref": "#/$defs/text"},
+        "sort_name": {"$ref": "#/$defs/text"},
+        "implies": {"type": "array", "items": {"$ref": "#/$defs/tagRef"}, "minItems": 1},
+        "notes": {"$ref": "#/$defs/prose"},
+        "tags": {"$ref": "#/$defs/tags"},
+        "attrs": {"$ref": "#/$defs/attrs"}
+      }
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {"$ref": "#/$defs/tagRef"},
+          {
+            "type": "object",
+            "required": ["tag", "note"],
+            "additionalProperties": false,
+            "properties": {"tag": {"$ref": "#/$defs/tagRef"}, "note": {"$ref": "#/$defs/prose"}}
+          }
+        ]
+      }
+    },
+    "attrs": {
+      "type": "object",
+      "description": "Attribute name to a value, or a list of them. If the attribute takes tags, a value is a tagRef.",
+      "additionalProperties": {
+        "anyOf": [{"$ref": "#/$defs/value"}, {"type": "array", "items": {"$ref": "#/$defs/value"}, "minItems": 1}]
+      }
+    },
+    "value": {
+      "anyOf": [
+        {"$ref": "#/$defs/text"},
+        {"type": "number"},
+        {
+          "type": "object",
+          "required": ["value", "note"],
+          "additionalProperties": false,
+          "properties": {"value": {"type": ["string", "number"]}, "note": {"$ref": "#/$defs/prose"}}
+        }
+      ]
+    },
+    "work": {
+      "type": "object",
+      "required": ["ref", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "ref": {"$ref": "#/$defs/ref"},
+        "name": {"$ref": "#/$defs/text"},
+        "notes": {"$ref": "#/$defs/prose"},
+        "tags": {"$ref": "#/$defs/tags"},
+        "attrs": {"$ref": "#/$defs/attrs"},
+        "parts": {"type": "array", "items": {"$ref": "#/$defs/part"}, "minItems": 1}
+      }
+    },
+    "part": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"$ref": "#/$defs/text"},
+        "notes": {"$ref": "#/$defs/prose"},
+        "tags": {"$ref": "#/$defs/tags"},
+        "attrs": {"$ref": "#/$defs/attrs"},
+        "parts": {"type": "array", "items": {"$ref": "#/$defs/part"}, "minItems": 1}
+      }
+    },
+    "rec": {
+      "type": "object",
+      "description": "An album, a set, a part of one, or a track. A track has a song, and all others have parts.",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"$ref": "#/$defs/text", "description": "Only needed at the top."},
+        "notes": {"$ref": "#/$defs/prose"},
+        "tags": {"$ref": "#/$defs/tags"},
+        "attrs": {"$ref": "#/$defs/attrs"},
+        "song": {"$ref": "#/$defs/songId"},
+        "plays": {"type": "array", "items": {"$ref": "#/$defs/workRef"}, "description": "The works it plays, in order. Empty for applause."},
+        "parts": {"type": "array", "items": {"$ref": "#/$defs/rec"}, "minItems": 1}
+      },
+      "if": {"required": ["song"]},
+      "then": {"required": ["plays"], "not": {"required": ["parts"]}},
+      "else": {"required": ["parts"], "not": {"required": ["plays"]}}
+    },
+    "skip": {
+      "type": "object",
+      "required": ["song", "why"],
+      "additionalProperties": false,
+      "properties": {"song": {"$ref": "#/$defs/songId"}, "why": {"$ref": "#/$defs/prose"}}
+    }
+  }
+}

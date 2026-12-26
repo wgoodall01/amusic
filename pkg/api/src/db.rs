@@ -1,222 +1,256 @@
-//! The catalog database: opening it, creating the schema, and helpers for hand-written SQL.
+//! SQLite databases: `amusic.db`, which holds users, API keys, permissions and settings, and the
+//! libraries, which `libraries.rs` manages.
 //!
-//! Tables and their indexes come from the derepo models ([`schema_ddl`]). What derepo
-//! cannot express, the `node_v` view, partial and expression indexes, and the span
-//! triggers, is in [`EXTRA_DDL`]. Everything is `IF NOT EXISTS`, so
-//! [`migrate`] is safe to run on every start.
+//! SQLite lets any number of transactions read at once, even while one writes. Only one can write at
+//! a time. Each needs a connection of its own, so there's one to write with, and a few to read with.
 
-use std::path::Path;
+use crate::error::Result;
+use anyhow::{Context, anyhow, ensure};
+use derepo::sqlite::rusqlite::{self, OpenFlags, TransactionBehavior};
+use derepo::sqlite::{self, Connection, Transaction};
+use derepo::{ColumnDef, ColumnMap, DatabaseError, Dialect, Executor, Sql};
+use std::marker::PhantomData;
+use std::ops::Deref;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use derepo::sqlite::Connection;
-use derepo::{DdlGenerator, Dialect};
-
-use crate::model::{
-    Attribute, Comp, Group, Handle, Link, Media, Person, Rec, Span, Tag, TagImplication, Tagging,
-};
-
-pub const CATALOG_FILE: &str = "catalog.sqlite3";
-
-pub type DbError = derepo::sqlite::Error;
-
-/// Schema that derepo's DDL generator cannot express.
-pub const EXTRA_DDL: &str = r#"
--- Every thing: id, kind, name, description. For lookup by id and for cascades.
-CREATE VIEW IF NOT EXISTS node_v AS
-SELECT id, 'comp'   AS kind, name, description FROM comp   UNION ALL
-SELECT id, 'rec'    AS kind, name, description FROM rec    UNION ALL
-SELECT id, 'span'   AS kind, name, description FROM span   UNION ALL
-SELECT id, 'media'  AS kind, name, description FROM media  UNION ALL
-SELECT id, 'person' AS kind, name, description FROM person UNION ALL
-SELECT id, 'group'  AS kind, name, description FROM grp    UNION ALL
-SELECT id, 'tag'    AS kind, name, description FROM tag;
-
--- Siblings have distinct sort_orders.
-CREATE UNIQUE INDEX IF NOT EXISTS comp_parent_sort ON comp(parent_id, sort_order) WHERE parent_id IS NOT NULL;
-
--- The same kind, ends and label are stored once.
-CREATE UNIQUE INDEX IF NOT EXISTS link_unique ON link(kind, on_id, to_id, COALESCE(label, ''));
-
--- Span invariants. "prev"/"next" mean the rec's neighbouring spans in sort_order.
-CREATE TRIGGER IF NOT EXISTS span_insert_check BEFORE INSERT ON span
-BEGIN
-  SELECT RAISE(ABORT, 'span: end_sample beyond media duration')
-   WHERE NEW.end_sample IS NOT NULL
-     AND NEW.end_sample > (SELECT duration_samples FROM media WHERE id = NEW.media_id);
-
-  SELECT RAISE(ABORT, 'span: not contiguous with previous span on the same media')
-   WHERE EXISTS (SELECT 1 FROM (SELECT media_id, end_sample FROM span WHERE rec_id = NEW.rec_id AND sort_order < NEW.sort_order ORDER BY sort_order DESC LIMIT 1) p
-                  WHERE p.media_id = NEW.media_id AND p.end_sample IS NOT NEW.start_sample);
-
-  SELECT RAISE(ABORT, 'span: not contiguous with next span on the same media')
-   WHERE EXISTS (SELECT 1 FROM (SELECT media_id, start_sample FROM span WHERE rec_id = NEW.rec_id AND sort_order > NEW.sort_order ORDER BY sort_order LIMIT 1) n
-                  WHERE n.media_id = NEW.media_id AND n.start_sample IS NOT NEW.end_sample);
-
-  SELECT RAISE(ABORT, 'span: a rec''s spans on one media must be consecutive')
-   WHERE EXISTS (SELECT 1 FROM span o WHERE o.rec_id = NEW.rec_id AND o.media_id = NEW.media_id)
-     AND NEW.media_id IS NOT (SELECT media_id FROM span WHERE rec_id = NEW.rec_id AND sort_order < NEW.sort_order ORDER BY sort_order DESC LIMIT 1)
-     AND NEW.media_id IS NOT (SELECT media_id FROM span WHERE rec_id = NEW.rec_id AND sort_order > NEW.sort_order ORDER BY sort_order LIMIT 1);
-
-  SELECT RAISE(ABORT, 'span: overlaps a span of another rec on the same media')
-   WHERE EXISTS (SELECT 1 FROM span o JOIN media m ON m.id = o.media_id
-                  WHERE o.media_id = NEW.media_id AND o.rec_id <> NEW.rec_id
-                    AND o.start_sample < COALESCE(NEW.end_sample, m.duration_samples, 9223372036854775807)
-                    AND COALESCE(o.end_sample, m.duration_samples, 9223372036854775807) > NEW.start_sample);
-END;
-
-CREATE TRIGGER IF NOT EXISTS span_geometry_immutable BEFORE UPDATE OF rec_id, sort_order, media_id, start_sample, end_sample ON span
-BEGIN
-  SELECT RAISE(ABORT, 'span: geometry is immutable; replace the rec''s spans wholesale');
-END;
-
-CREATE TRIGGER IF NOT EXISTS span_delete_check BEFORE DELETE ON span
-BEGIN
-  SELECT RAISE(ABORT, 'span: deleting this span would open a gap; delete from the ends')
-   WHERE OLD.media_id IS (SELECT media_id FROM span WHERE rec_id = OLD.rec_id AND sort_order < OLD.sort_order ORDER BY sort_order DESC LIMIT 1)
-     AND OLD.media_id IS (SELECT media_id FROM span WHERE rec_id = OLD.rec_id AND sort_order > OLD.sort_order ORDER BY sort_order LIMIT 1);
-END;
-"#;
-
-/// The complete schema: derepo-generated tables and indexes, then [`EXTRA_DDL`].
-pub fn schema_ddl() -> String {
-    let tables = DdlGenerator::new()
-        .add::<Comp>()
-        .add::<Rec>()
-        .add::<Media>()
-        .add::<Span>()
-        .add::<Person>()
-        .add::<Group>()
-        .add::<Tag>()
-        .add::<Handle>()
-        .add::<Link>()
-        .add::<Tagging>()
-        .add::<TagImplication>()
-        .add::<Attribute>()
-        .generate(Dialect::Sqlite);
-    format!("{tables}{EXTRA_DDL}")
+/// What's in a database. Transactions have it in their type, so that one in `amusic.db` can't be
+/// mixed up with one in a library.
+pub trait Schema: 'static {
+    /// For messages.
+    const NAME: &'static str;
+    /// In order. A database's `user_version` says how many of them it has had, so only add to the
+    /// end.
+    const MIGRATIONS: &'static [&'static str];
 }
 
-/// Open (or create) the catalog file. WAL, foreign keys on, busy timeout.
-pub async fn open(path: impl AsRef<Path>) -> Result<Connection, DbError> {
-    Connection::open(path).await
+pub enum AppSchema {}
+
+impl Schema for AppSchema {
+    const NAME: &'static str = "amusic.db";
+    const MIGRATIONS: &'static [&'static str] = &[
+        include_str!("../migrations/app/0001_iam.sql"),
+        include_str!("../migrations/app/0002_invites.sql"),
+        include_str!("../migrations/app/0003_no_triggers.sql"),
+        include_str!("../migrations/app/0004_library.sql"),
+    ];
 }
 
-/// A private in-memory catalog.
-pub async fn open_in_memory() -> Result<Connection, DbError> {
-    Connection::open_in_memory().await
+pub enum LibSchema {}
+
+impl Schema for LibSchema {
+    const NAME: &'static str = "the library";
+    const MIGRATIONS: &'static [&'static str] =
+        &[include_str!("../migrations/library/0001_library.sql")];
 }
 
-/// Create anything missing from the schema. Idempotent.
-pub async fn migrate(db: &Connection) -> Result<(), DbError> {
-    let ddl = schema_ddl();
-    db.call(move |conn| conn.execute_batch(&ddl))
-        .await
-        .map_err(DbError::Sqlite)
+pub type AppDb = Db<AppSchema>;
+pub type AppReadTxn = ReadTxn<AppSchema>;
+pub type AppWriteTxn<'a> = WriteTxn<'a, AppSchema>;
+
+pub type LibDb = Db<LibSchema>;
+pub type LibReadTxn = ReadTxn<LibSchema>;
+pub type LibWriteTxn<'a> = WriteTxn<'a, LibSchema>;
+
+/// How long to wait for a turn to write.
+const WRITE_TIMEOUT: Duration = Duration::from_millis(if cfg!(test) { 500 } else { 5000 });
+
+/// How many connections to keep for reading. More are opened when they're all busy, so that a read
+/// never waits for another.
+const SPARE_READERS: usize = 4;
+
+pub struct Db<S> {
+    path: PathBuf,
+    writer: Connection,
+    readers: Arc<Mutex<Vec<Connection>>>,
+    schema: PhantomData<fn() -> S>,
 }
 
-/// If `err` (or anything in its source chain) is a SQLite constraint violation, its message.
-pub fn constraint_violation(err: &(dyn std::error::Error + 'static)) -> Option<String> {
-    use derepo::sqlite::rusqlite;
-    // derepo's wrappers are `#[error(transparent)]`, so the rusqlite error is not always its
-    // own link in the source chain; look inside each wrapper too.
-    fn as_rusqlite<'a>(e: &'a (dyn std::error::Error + 'static)) -> Option<&'a rusqlite::Error> {
-        if let Some(e) = e.downcast_ref::<rusqlite::Error>() {
-            return Some(e);
-        }
-        if let Some(derepo::sqlite::Error::Sqlite(e)) = e.downcast_ref::<derepo::sqlite::Error>() {
-            return Some(e);
-        }
-        if let Some(derepo::DatabaseError::Sqlite(derepo::sqlite::Error::Sqlite(e))) =
-            e.downcast_ref::<derepo::DatabaseError>()
-        {
-            return Some(e);
-        }
-        None
-    }
-    let mut cur: Option<&(dyn std::error::Error + 'static)> = Some(err);
-    while let Some(e) = cur {
-        if let Some(rusqlite::Error::SqliteFailure(ffi, msg)) = as_rusqlite(e)
-            && ffi.code == rusqlite::ErrorCode::ConstraintViolation
-        {
-            return Some(msg.clone().unwrap_or_else(|| "constraint violation".into()));
-        }
-        cur = e.source();
-    }
-    None
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn schema_applies_twice() {
-        let db = open_in_memory().await.unwrap();
-        migrate(&db).await.unwrap();
-        migrate(&db).await.unwrap();
-        let tables: Vec<String> = db
-            .call(|conn| {
-                let mut s = conn.prepare("SELECT name FROM sqlite_master WHERE type IN ('table','view','trigger') ORDER BY name")?;
-                let v = s.query_map([], |r| r.get(0))?.collect::<Result<Vec<String>, _>>()?;
-                Ok::<_, derepo::sqlite::rusqlite::Error>(v)
-            })
+impl<S: Schema> Db<S> {
+    /// Opens a database, in a folder that has to exist. Creates and upgrades the file as needed.
+    pub async fn open(path: PathBuf) -> anyhow::Result<Self> {
+        let writer = Connection::open(&path)
             .await
-            .unwrap();
-        for t in [
-            "comp",
-            "rec",
-            "span",
-            "media",
-            "person",
-            "grp",
-            "tag",
-            "handle",
-            "link",
-            "tagging",
-            "tag_implication",
-            "attribute",
-            "node_v",
-            "span_insert_check",
-        ] {
-            assert!(tables.contains(&t.to_string()), "missing {t} in {tables:?}");
-        }
+            .with_context(|| format!("Failed to open {}", path.display()))?;
+        writer
+            .call(|conn| migrate(conn, S::MIGRATIONS))
+            .await
+            .with_context(|| format!("Failed to upgrade {}", path.display()))?;
+        Ok(Self {
+            path,
+            writer,
+            readers: Arc::default(),
+            schema: PhantomData,
+        })
     }
 
-    #[tokio::test]
-    async fn constraint_violations_are_recognised_through_derepo_wrappers() {
-        use crate::model::{Tag, TagId};
-        let db = open_in_memory().await.unwrap();
-        migrate(&db).await.unwrap();
-        let a = Tag {
-            id: TagId::new(),
-            name: "a".into(),
-            category: "c".into(),
-            description: None,
+    pub async fn read(&self) -> Result<ReadTxn<S>> {
+        let spare = self.readers.lock().unwrap().pop();
+        let conn = match spare {
+            Some(conn) => conn,
+            None => open_reader(self.path.clone()).await?,
         };
-        derepo::save(&a, &db).await.unwrap();
-        let err = db
-            .call(move |conn| {
-                conn.execute("INSERT INTO handle(id, handle, node_id) VALUES ('hdl_1', 'x', 'tag_1'), ('hdl_2', 'x', 'tag_2')", [])?;
-                Ok::<_, derepo::sqlite::rusqlite::Error>(())
-            })
-            .await
-            .unwrap_err();
-        assert!(constraint_violation(&err).unwrap().contains("UNIQUE"));
-        let save_err = derepo::SaveError::Database(derepo::DatabaseError::Sqlite(
-            derepo::sqlite::Error::Sqlite(err),
-        ));
-        assert!(constraint_violation(&save_err).is_some());
-        assert!(constraint_violation(&derepo::QueryError::NotFound).is_none());
+        // It would be one that writes, but SQLite makes it read on a connection that's read-only
+        let txn = conn.begin().await?;
+        let reader = Reader {
+            conn: Some(conn),
+            readers: self.readers.clone(),
+        };
+        Ok(ReadTxn {
+            txn,
+            _reader: Some(reader),
+            schema: PhantomData,
+        })
     }
 
-    #[test]
-    fn ddl_is_strict_and_text_keyed() {
-        let ddl = schema_ddl();
-        assert!(
-            ddl.contains(
-                "CREATE TABLE IF NOT EXISTS \"main\".\"comp\" (\n  \"id\" TEXT PRIMARY KEY"
+    pub async fn write<'a>(&self) -> Result<WriteTxn<'a, S>> {
+        let txn = tokio::time::timeout(WRITE_TIMEOUT, self.writer.begin()).await;
+        let txn = txn.map_err(|_| {
+            anyhow!(
+                "Waited too long to write to {}. Is one write inside another?",
+                S::NAME
             )
-        );
-        assert!(ddl.contains(") STRICT;"));
-        assert!(ddl.contains("\"kind\" TEXT NOT NULL"));
+        })??;
+        Ok(WriteTxn {
+            txn: ReadTxn {
+                txn,
+                _reader: None,
+                schema: PhantomData,
+            },
+            _held: Held(PhantomData),
+        })
+    }
+
+    /// Puts what it can in the file itself, instead of the `-wal` file beside it. It waits for a
+    /// write, but not for reads, which can keep some of it from moving.
+    pub async fn checkpoint(&self) -> Result<()> {
+        let sql = "PRAGMA wal_checkpoint(PASSIVE)";
+        let done = self.writer.call(|conn| conn.query_row(sql, [], |_| Ok(())));
+        Ok(done.await?)
+    }
+
+    /// Without this, it closes some time after it's dropped. The last connection to close leaves
+    /// everything in the file itself.
+    pub async fn close(self) -> Result<()> {
+        Ok(self.writer.close().await?)
     }
 }
+
+async fn open_reader(path: PathBuf) -> Result<Connection, sqlite::Error> {
+    Connection::open_with(move || {
+        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let conn = rusqlite::Connection::open_with_flags(path, flags)?;
+        conn.execute_batch("PRAGMA temp_store = MEMORY")?;
+        Ok(conn)
+    })
+    .await
+}
+
+fn migrate(conn: &mut rusqlite::Connection, migrations: &[&str]) -> anyhow::Result<()> {
+    // The container has no folder for temporary files
+    conn.execute_batch("PRAGMA temp_store = MEMORY")?;
+    let txn = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let done: u32 = txn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let done = done as usize;
+    ensure!(
+        done <= migrations.len(),
+        "It was made by a newer version of amusic"
+    );
+    for migration in &migrations[done..] {
+        txn.execute_batch(migration)?;
+    }
+    txn.pragma_update(None, "user_version", migrations.len() as u32)?;
+    txn.commit()?;
+    Ok(())
+}
+
+/// A connection on loan. It goes back when it's dropped.
+struct Reader {
+    conn: Option<Connection>,
+    readers: Arc<Mutex<Vec<Connection>>>,
+}
+
+impl Drop for Reader {
+    fn drop(&mut self) {
+        let mut readers = self.readers.lock().unwrap();
+        if readers.len() < SPARE_READERS {
+            readers.extend(self.conn.take());
+        }
+    }
+}
+
+/// A transaction that only reads. It sees the database as it was at its first read.
+pub struct ReadTxn<S> {
+    txn: Transaction,
+    _reader: Option<Reader>, // After txn, so that it's over when the connection goes back
+    schema: PhantomData<fn() -> S>,
+}
+
+/// A transaction that can also write. Dropping it undoes everything, unless there was a `commit`.
+/// It works wherever a `ReadTxn` does.
+///
+/// It borrows what it came from until it's dropped, so that there can't be another meanwhile.
+pub struct WriteTxn<'a, S> {
+    txn: ReadTxn<S>,
+    _held: Held<'a>,
+}
+
+struct Held<'a>(PhantomData<&'a mut ()>);
+
+/// Without this, the borrow would end at the transaction's last use, not when it's dropped.
+impl Drop for Held<'_> {
+    fn drop(&mut self) {}
+}
+
+impl<S> WriteTxn<'_, S> {
+    pub async fn commit(self) -> Result<()> {
+        Ok(self.txn.txn.commit().await?)
+    }
+}
+
+/// For `call`, which runs plain SQL.
+impl<S> Deref for ReadTxn<S> {
+    type Target = Transaction;
+
+    fn deref(&self) -> &Transaction {
+        &self.txn
+    }
+}
+
+impl<S> Deref for WriteTxn<'_, S> {
+    type Target = ReadTxn<S>;
+
+    fn deref(&self) -> &ReadTxn<S> {
+        &self.txn
+    }
+}
+
+/// For derepo's functions.
+macro_rules! executor {
+    ($txn:ty) => {
+        impl<'c, S: 'static> Executor<'c> for &'c $txn {
+            const DIALECT: Dialect = <&Transaction as Executor>::DIALECT;
+
+            fn fetch_all(
+                self,
+                sql: Sql,
+                columns: &'static [ColumnDef],
+            ) -> impl Future<Output = Result<Vec<ColumnMap>, DatabaseError>> + Send + 'c {
+                let txn: &Transaction = self;
+                txn.fetch_all(sql, columns)
+            }
+
+            fn execute(
+                self,
+                sql: Sql,
+            ) -> impl Future<Output = Result<u64, DatabaseError>> + Send + 'c {
+                let txn: &Transaction = self;
+                txn.execute(sql)
+            }
+        }
+    };
+}
+
+executor!(ReadTxn<S>);
+executor!(WriteTxn<'_, S>);

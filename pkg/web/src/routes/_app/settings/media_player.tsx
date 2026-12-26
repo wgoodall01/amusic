@@ -1,0 +1,167 @@
+import type { MediaPlayerInfo, PlayerInfo } from "@/api_client";
+import {
+  mutationAdminConfigReset,
+  mutationAdminMediaPlayerRestart,
+  mutationAdminConfigSet,
+  queryAdminConfigList,
+  queryAdminMediaPlayerList,
+} from "@/api_client/@tanstack/react-query.gen";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { onSubmit, Problem, TextField } from "@/form";
+import { duration } from "@/music";
+import { Section, Sections } from "@/page";
+import { doing } from "@/player";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
+
+export const Route = createFileRoute("/_app/settings/media_player")({ component: MediaPlayers });
+
+function MediaPlayers() {
+  const queryClient = useQueryClient();
+  const protocols = useQuery({ ...queryAdminMediaPlayerList(), refetchInterval: 2000 });
+  const restart = useMutation({
+    ...mutationAdminMediaPlayerRestart(),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryAdminMediaPlayerList().queryKey }),
+  });
+  return (
+    <>
+      <Problem error={protocols.error ?? restart.error} />
+      {protocols.isPending && <Skeleton className="h-40 w-full rounded-2xl" />}
+      <Sections>
+        {protocols.data?.map((protocol) => (
+          <Section key={protocol.protocol_id} title={protocol.name}>
+            <State protocol={protocol} />
+            <PlayerTable players={protocol.players} />
+            {protocol.protocol_id === "sonos" && <SonosBootstrapHost />}
+          </Section>
+        ))}
+      </Sections>
+      <Button
+        variant="outline"
+        className="self-start"
+        disabled={restart.isPending}
+        onClick={() => restart.mutate({})}
+      >
+        Restart All
+      </Button>
+    </>
+  );
+}
+
+const time = (date: string) =>
+  new Date(date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
+
+function State({ protocol }: { protocol: MediaPlayerInfo }) {
+  const { state, since, error, next_try_at } = protocol;
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 [&>dt]:text-muted-foreground">
+      <dt>Monitor</dt>
+      <dd>
+        {{ running: "Running", waiting: "Failed", stopped: "Stopped" }[state]} since {time(since)}
+      </dd>
+      {next_try_at && (
+        <>
+          <dt>Next try</dt>
+          <dd>{time(next_try_at)}</dd>
+        </>
+      )}
+      {error && (
+        <>
+          <dt>Last error</dt>
+          <dd className="wrap-anywhere">{error}</dd>
+        </>
+      )}
+    </dl>
+  );
+}
+
+function PlayerTable({ players }: { players: PlayerInfo[] }) {
+  if (players.length === 0) return <p className="text-muted-foreground">No players found.</p>;
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Name</TableHead>
+          <TableHead>State</TableHead>
+          <TableHead>Position</TableHead>
+          <TableHead>Volume</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {players.map((player) => {
+          const { id, name, grouped_to, status, volume, muted } = player;
+          const leader = players.find((other) => other.id === grouped_to);
+          return (
+            <TableRow key={id}>
+              <TableCell>
+                {name}
+                <span className="block text-xs text-muted-foreground">{id}</span>
+              </TableCell>
+              <TableCell className="whitespace-normal">
+                {grouped_to ? `Grouped to ${leader?.name ?? grouped_to}` : doing(player)}
+              </TableCell>
+              <TableCell className="tabular-nums">
+                {status?.current && duration(status.position_ms)}
+              </TableCell>
+              <TableCell className="tabular-nums">
+                {volume}
+                {muted && " (muted)"}
+              </TableCell>
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
+  );
+}
+
+const HOST = "media_player.sonos.bootstrap_host";
+
+function SonosBootstrapHost() {
+  const queryClient = useQueryClient();
+  const onSuccess = () => queryClient.invalidateQueries();
+  const set = useMutation({ ...mutationAdminConfigSet(), onSuccess });
+  const reset = useMutation({ ...mutationAdminConfigReset(), onSuccess });
+  const config = useQuery(queryAdminConfigList());
+  const entry = config.data?.find(({ id }) => id === HOST);
+  if (!entry) return <Problem error={config.error} />;
+  return (
+    <form
+      className="max-w-md space-y-4"
+      onSubmit={onSubmit((field) => {
+        const value = field("host").trim();
+        if (value) set.mutate({ path: { id: HOST }, body: { value } });
+        else reset.mutate({ path: { id: HOST } });
+      })}
+    >
+      <TextField
+        label="Speaker address"
+        name="host"
+        required={false}
+        defaultValue={typeof entry.value === "string" ? entry.value : ""}
+        placeholder="192.168.1.20"
+        autoComplete="off"
+        autoCapitalize="off"
+        spellCheck={false}
+      />
+      <p className="text-sm text-muted-foreground">
+        A firewall or a container’s network can hide the speakers from the server. If yours are
+        missing, enter the IP address of one of them. It knows the others.
+      </p>
+      <Problem error={set.error ?? reset.error} />
+      <Button type="submit" variant="outline" disabled={set.isPending || reset.isPending}>
+        Save
+      </Button>
+    </form>
+  );
+}
