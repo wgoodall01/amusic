@@ -837,6 +837,20 @@ const isNew = (queue: PlayerEntry[], n: number) => {
   return by(queue[n]) !== by(queue[n - 1]);
 };
 
+/** Fills as much of a line as has played of the track. */
+function Played({ on }: { on: LivePlayer }) {
+  const position = usePosition(on);
+  const length = on.status?.current?.duration_ms;
+  if (!length) return null;
+  return (
+    <div
+      data-testid="played"
+      className="h-full bg-primary"
+      style={{ width: `${(100 * position) / length}%` }}
+    />
+  );
+}
+
 /** On a phone, above the bar along the bottom. Leads to the player's page. */
 export function MiniPlayer() {
   const { allowed, all, chosen, connected, missing } = usePlayer();
@@ -846,8 +860,11 @@ export function MiniPlayer() {
   return (
     <div
       data-connected={connected || undefined}
-      className="flex items-center gap-2 border-b border-background bg-sidebar px-2 py-1 md:hidden"
+      className="relative flex items-center gap-2 border-b border-background bg-sidebar px-2 pt-1.5 pb-1 md:hidden"
     >
+      <div aria-hidden className="absolute inset-x-0 top-0 h-0.5 bg-primary/20">
+        {chosen && <Played on={chosen} />}
+      </div>
       <Link
         to="/player"
         className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"

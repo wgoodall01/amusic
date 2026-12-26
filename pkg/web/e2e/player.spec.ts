@@ -567,6 +567,9 @@ test("a phone has a small player that opens", async ({ page }) => {
   await expect(panel(page)).toBeHidden();
   const small = page.getByRole("link", { name: "Open the player" });
   await expect(small).toHaveText("Wes HerdDen");
+  // A quarter of the track has played
+  const played = (await page.getByTestId("played").boundingBox())!;
+  expect(played.width / 375).toBeCloseTo(0.25, 1);
   await page.getByRole("button", { name: "Pause" }).click();
   await expect.poll(() => told).toEqual([["sonos_den", "control", { kind: "pause" }]]);
 
