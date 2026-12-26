@@ -66,6 +66,8 @@ type Player = {
   choose: (id: string) => void;
   /** The chosen player is about to leave these, which it led. Then the one that takes over is chosen. */
   follow: (others: string[]) => void;
+  /** Whether one was ever chosen, which we know before we hear about any. */
+  remembered: boolean;
   play: (request: Request) => void;
   /** Whether it's beside the page, if there's room. */
   open: boolean;
@@ -184,6 +186,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     connected,
     all,
     chosen,
+    remembered: !!id,
     missing: (all && id && !chosen && name) || undefined,
     choose,
     follow: (others) => chosen && setLeft({ leader: chosen.id, others }),

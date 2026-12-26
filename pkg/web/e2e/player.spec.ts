@@ -570,6 +570,18 @@ test("a phone has a small player that opens", async ({ page }) => {
   // A quarter of the track has played
   const played = (await page.getByTestId("played").boundingBox())!;
   expect(played.width / 375).toBeCloseTo(0.25, 1);
+
+  // While it connects, it's as tall, so the page stays where it is
+  const height = async () => (await small.boundingBox())!.height;
+  const tall = await height();
+  streams[0]!.connect(false);
+  await expect(small).toHaveText("Connecting…");
+  expect(await height()).toBe(tall);
+  await page.reload();
+  await expect(small).toHaveText("Connecting…");
+  expect(await height()).toBe(tall);
+  streams[0]!.connect(true);
+  await expect(small).toHaveText("Wes HerdDen");
   await page.getByRole("button", { name: "Pause" }).click();
   await expect.poll(() => told).toEqual([["sonos_den", "control", { kind: "pause" }]]);
 

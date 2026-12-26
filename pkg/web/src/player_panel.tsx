@@ -854,10 +854,11 @@ function Played({ on }: { on: LivePlayer }) {
 
 /** On a phone, above the bar along the bottom. Leads to the player's page. */
 export function MiniPlayer() {
-  const { allowed, all, chosen, connected, missing } = usePlayer();
+  const { allowed, all, chosen, connected, missing, remembered } = usePlayer();
   const { control } = useChange();
   const here = useLocation({ select: ({ pathname }) => pathname === "/player" });
-  if (here || !allowed || !all || (all.length === 0 && !missing)) return null;
+  const any = all ? all.length > 0 || missing : remembered;
+  if (here || !allowed || !any) return null;
   return (
     <div
       data-connected={connected || undefined}
@@ -868,7 +869,7 @@ export function MiniPlayer() {
       </div>
       <Link
         to="/player"
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         aria-label="Open the player"
       >
         {connected ? (
@@ -883,7 +884,9 @@ export function MiniPlayer() {
             <span className="block truncate font-medium">
               {chosen.status?.current?.title ?? doing(chosen)}
             </span>
-            <span className="block truncate text-muted-foreground">{roomsOf(chosen, all)}</span>
+            <span className="block truncate text-muted-foreground">
+              {roomsOf(chosen, all ?? [])}
+            </span>
           </span>
         ) : (
           <span>{missing ? `${missing} isn’t on the network` : "Choose a player"}</span>
