@@ -112,32 +112,26 @@ function PlayerButton() {
   );
 }
 
-const isHome = ({ pathname }: { pathname: string }) =>
-  /^\/(library|profile|(lib_[^/]+\/)?settings)(\/|$)/.test(pathname);
-const logoClass =
-  "grid size-14 place-items-center rounded-2xl outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 data-active:bg-sidebar-primary/15";
-
 /** The logo, which opens `Home`: beside it, or on a phone, as a page. */
 function HomeButton() {
   const [open, setOpen] = useState(false);
-  const active = useLocation({ select: isHome });
-  const icon = <img src={logo} alt="" className="size-10 max-md:size-8" />;
+  const focus = "rounded-2xl outline-none focus-visible:ring-3 focus-visible:ring-sidebar-ring/50";
+  const icon = (
+    <span className="grid size-14 place-items-center rounded-2xl bg-background shadow-xs ring-1 ring-foreground/6 max-md:size-12">
+      <img src={logo} alt="" className="size-10 max-md:size-9" />
+    </span>
+  );
   return (
     <>
       <Link
         to="/library"
         aria-label="Menu"
-        data-active={active || undefined}
-        className={`${logoClass} md:hidden max-md:h-auto max-md:w-auto max-md:flex-1`}
+        className={`grid flex-1 place-items-center md:hidden ${focus}`}
       >
         {icon}
       </Link>
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger
-          aria-label="Menu"
-          data-active={active || open || undefined}
-          className={`${logoClass} self-center max-md:hidden`}
-        >
+        <PopoverTrigger aria-label="Menu" className={`self-center max-md:hidden ${focus}`}>
           {icon}
         </PopoverTrigger>
         <PopoverContent

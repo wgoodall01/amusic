@@ -61,7 +61,7 @@ export function Home({ close }: { close?: () => void }) {
           <Tile icon={GearIcon} label="Server Settings" link={{ to: "/settings" }} close={close} />
         )}
       </div>
-      <section className="space-y-2 border-t pt-4">
+      <section className="space-y-2">
         <h2 className="px-2 font-sans text-base font-medium">Libraries</h2>
         <Problem error={libraries.error} />
         {libraries.isPending && <Skeleton className="h-14 w-full" />}
