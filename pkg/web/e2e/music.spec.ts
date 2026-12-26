@@ -234,8 +234,8 @@ test("a work leads to its parts and recordings", async ({ page }) => {
 
   // The address has no other id than the library's and its own, and the page says where it is
   asked.length = 0;
-  await links(page, "Tracks").first().click();
-  await expect(page).toHaveURL(`${L}/cmp_scene`);
+  await expect(links(page, "Tracks")).toHaveCount(0);
+  await page.goto(`${L}/cmp_scene`);
   await expect(page.getByLabel("breadcrumb").getByRole("link")).toHaveText([
     "Die Walküre",
     "Akt I",

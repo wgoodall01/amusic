@@ -47,37 +47,44 @@ export function Rows({ children, label }: { children: ReactNode; label?: string 
   );
 }
 
-/** One line of a list, which leads to a page. */
+/** One line of a list. With `to`, it leads to a page. */
 export function Row(props: {
-  to: string;
-  /** The recording to choose on the page of a work. */
-  rec?: string;
+  to?: string;
   before?: ReactNode;
   title: ReactNode;
   detail?: ReactNode;
   after?: ReactNode;
 }) {
   const linkTo = useLinkTo();
+  const line = "flex min-h-14 items-center gap-4 px-4 py-2.5";
+  const content = (
+    <>
+      {props.before !== undefined && (
+        <span className="w-6 shrink-0 text-right text-muted-foreground tabular-nums">
+          {props.before}
+        </span>
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{props.title}</span>
+        {props.detail && (
+          <span className="block truncate text-sm text-muted-foreground">{props.detail}</span>
+        )}
+      </span>
+      <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{props.after}</span>
+    </>
+  );
   return (
     <li>
-      <Link
-        {...linkTo(props.to)}
-        state={{ rec: props.rec }}
-        className="flex min-h-14 items-center gap-4 px-4 py-2.5 outline-none hover:bg-muted/50 focus-visible:bg-muted active:bg-muted"
-      >
-        {props.before !== undefined && (
-          <span className="w-6 shrink-0 text-right text-muted-foreground tabular-nums">
-            {props.before}
-          </span>
-        )}
-        <span className="min-w-0 flex-1">
-          <span className="block font-medium">{props.title}</span>
-          {props.detail && (
-            <span className="block truncate text-sm text-muted-foreground">{props.detail}</span>
-          )}
-        </span>
-        <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{props.after}</span>
-      </Link>
+      {props.to ? (
+        <Link
+          {...linkTo(props.to)}
+          className={`${line} outline-none hover:bg-muted/50 focus-visible:bg-muted active:bg-muted`}
+        >
+          {content}
+        </Link>
+      ) : (
+        <div className={line}>{content}</div>
+      )}
     </li>
   );
 }
