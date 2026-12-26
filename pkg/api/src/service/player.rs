@@ -409,7 +409,7 @@ async fn items(play: &PlayOn, ctx: &Ctx) -> Result<(Vec<QueueItem>, usize)> {
     let has_folder = {
         let txn = ctx.read_app().await?;
         let known = repo::server_library::get(library, &txn).await?;
-        known.is_some_and(|known| known.media_dir.is_some())
+        known.is_some_and(|known| known.media_root_subpath.is_some())
     };
     let txn = ctx.read_library(library).await?;
     if !has_folder {

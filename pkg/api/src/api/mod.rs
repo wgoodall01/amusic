@@ -55,6 +55,7 @@ pub fn router() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(api_key::get, api_key::update, api_key::delete))
         .routes(routes!(config::list))
         .routes(routes!(config::set, config::reset))
+        .routes(routes!(system::server))
         .routes(routes!(player::kinds))
         .routes(routes!(player::restart))
         .routes(routes!(library::create))

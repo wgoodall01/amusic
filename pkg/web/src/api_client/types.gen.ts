@@ -294,9 +294,9 @@ export type Health = {
      */
     app_dir: HealthStatus;
     /**
-     * Whether the default folder for music can be read.
+     * Whether the folder for music can be read.
      */
-    media_dir: HealthStatus;
+    media_root: HealthStatus;
     /**
      * Healthy if everything below is.
      */
@@ -334,9 +334,10 @@ export type LibraryInfo = {
     id: LibraryId;
     library: null | Library;
     /**
-     * The folder on the server with its music. Null if an admin has to set it: nothing plays until then.
+     * The folder with its music, inside the server's media root. Empty for the root itself. Null if we
+     * don't know, and an admin has to set it: nothing plays until then.
      */
-    media_dir: string | null;
+    media_root_subpath: string | null;
     problem: null | LibraryProblem;
 };
 
@@ -475,9 +476,10 @@ export type PagedLibraryInfo = {
         id: LibraryId;
         library: null | Library;
         /**
-         * The folder on the server with its music. Null if an admin has to set it: nothing plays until then.
+         * The folder with its music, inside the server's media root. Empty for the root itself. Null if we
+         * don't know, and an admin has to set it: nothing plays until then.
          */
-        media_dir: string | null;
+        media_root_subpath: string | null;
         problem: null | LibraryProblem;
     }>;
 };
@@ -766,6 +768,17 @@ export type ReplaceLibrary = {
  */
 export type ResetKind = 'invite' | 'reset';
 
+/**
+ * The folders that the server was started with, as whole paths.
+ */
+export type ServerInfo = {
+    app_dir: string;
+    /**
+     * Each library's music is in here, or in a folder inside.
+     */
+    media_root: string;
+};
+
 export type SessionId = string;
 
 /**
@@ -930,9 +943,10 @@ export type UpdateLibrary = {
      */
     favorite?: boolean | null;
     /**
-     * The folder on the server with its music, as a whole path. Null for none.
+     * The folder with its music, inside the server's media root. Empty for the root itself, and null
+     * for none.
      */
-    media_dir?: string | null;
+    media_root_subpath?: string | null;
     name?: string | null;
 };
 
@@ -1452,6 +1466,25 @@ export type RestartMediaPlayersResponses = {
 };
 
 export type RestartMediaPlayersResponse = RestartMediaPlayersResponses[keyof RestartMediaPlayersResponses];
+
+export type GetServerData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/server';
+};
+
+export type GetServerErrors = {
+    default: ErrorResponse;
+};
+
+export type GetServerError = GetServerErrors[keyof GetServerErrors];
+
+export type GetServerResponses = {
+    200: ServerInfo;
+};
+
+export type GetServerResponse = GetServerResponses[keyof GetServerResponses];
 
 export type CreateUserData = {
     body: CreateUser;

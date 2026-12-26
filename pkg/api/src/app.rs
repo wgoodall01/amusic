@@ -1,5 +1,5 @@
 use crate::args::Args;
-use crate::config::{self, DefaultMediaDir, Setting, SettingInfo};
+use crate::config::{self, Setting, SettingInfo};
 use crate::db::{AppDb, AppReadTxn, AppWriteTxn, LibReadTxn};
 use crate::error::Result;
 use crate::libraries::Libraries;
@@ -8,7 +8,6 @@ use crate::player::Players;
 use crate::sonos::Sonos;
 use crate::{repo, service};
 use anyhow::{Context, bail};
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
@@ -65,15 +64,6 @@ impl App {
     /// A setting, such as `config::SessionExpiry`.
     pub async fn setting<T: Setting>(&self, txn: &AppReadTxn) -> Result<T> {
         config::read(txn).await
-    }
-
-    /// Where the music of a new library probably is.
-    pub async fn default_media_dir(&self) -> Result<PathBuf> {
-        let set: DefaultMediaDir = self.setting(&self.weird_read_app().await?).await?;
-        Ok(match set.get() {
-            Some(folder) => folder.into(),
-            None => std::path::absolute(&self.args.app_dir)?.with_file_name("media"),
-        })
     }
 
     /// Those from the command line.

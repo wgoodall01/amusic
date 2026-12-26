@@ -85,6 +85,6 @@ echo "== It's unhealthy without the music"
 start -v "$folders/app:/data/app" --health-interval 1s --health-start-period 0s
 expect '{{.State.Health.Status}}' unhealthy
 url="http://$(docker port "$id" 8080)"
-grep -q '"media_dir":"unhealthy"' <<<"$(curl -sS "$url/api/v1/health")" || fail "health doesn't say why"
+grep -q '"media_root":"unhealthy"' <<<"$(curl -sS "$url/api/v1/health")" || fail "health doesn't say why"
 
 echo "All passed"

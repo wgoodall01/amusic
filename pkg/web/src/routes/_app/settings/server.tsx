@@ -32,7 +32,7 @@ function Server() {
           <dt>Library folder</dt>
           <dd data-testid="app-dir">{report?.app_dir ?? health.status}</dd>
           <dt>Media folder</dt>
-          <dd data-testid="media-dir">{report?.media_dir ?? health.status}</dd>
+          <dd data-testid="media-root">{report?.media_root ?? health.status}</dd>
         </dl>
         <Button variant="outline" onClick={() => health.refetch()}>
           Check again

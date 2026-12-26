@@ -145,7 +145,7 @@ async fn health_checks_the_folders() {
 
     let dir = tempfile::tempdir().unwrap();
     let args = Args {
-        set: vec![("library.default_media_dir".into(), json!("/nowhere"))],
+        media_root: "/nowhere".into(),
         ..Args::test(dir.path())
     };
     let app = App::new(args).await.unwrap();
@@ -159,7 +159,7 @@ async fn health_checks_the_folders() {
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(
         body,
-        json!({"status": "unhealthy", "app_dir": "healthy", "media_dir": "unhealthy"})
+        json!({"status": "unhealthy", "app_dir": "healthy", "media_root": "unhealthy"})
     );
 }
 
@@ -987,15 +987,18 @@ async fn admins_manage_libraries() {
 #[tokio::test]
 async fn players_get_music_without_a_login() {
     let (server, admin) = Server::with_admin().await;
-    let music = tempfile::tempdir().unwrap();
-    let nfd = music.path().join("Dvor\u{30c}a\u{301}k");
-    std::fs::create_dir(&nfd).unwrap();
+    let info = server.ok("GET", "/admin/server", &admin, Value::Null).await;
+    let root = server.app.args.media_root.clone();
+    assert_eq!(info["media_root"], json!(root));
+    let music = root.join("Classical");
+    let nfd = music.join("Dvor\u{30c}a\u{301}k");
+    std::fs::create_dir_all(&nfd).unwrap();
     std::fs::write(nfd.join("a.M4A"), "0123456789").unwrap();
-    std::fs::write(music.path().join("notes.txt"), "secret").unwrap();
+    std::fs::write(music.join("notes.txt"), "secret").unwrap();
 
     let library = json!({"name": "One"});
     let library = server.ok("POST", "/admin/libraries", &admin, library).await;
-    assert_eq!(library["media_dir"], Value::Null);
+    assert_eq!(library["media_root_subpath"], Value::Null);
     let id = library["id"].as_str().unwrap();
     let manage = format!("/admin/libraries/{id}");
     let track = |n: u8| format!("trk_0000000000000000000000000{n}");
@@ -1037,13 +1040,18 @@ async fn players_get_music_without_a_login() {
 
     // An empty library has no folder yet, and an admin can only choose one that's there
     assert_eq!(get("GET", id, file.clone(), None).await.0.status, 404);
-    for bad in [json!("/nowhere/at/all"), json!("music"), json!("")] {
-        let body = json!({"media_dir": bad});
+    for bad in [
+        json!(music),
+        json!("music"),
+        json!(".."),
+        json!("Classical/.."),
+    ] {
+        let body = json!({"media_root_subpath": bad});
         server.fails(400, "PATCH", &manage, &admin, body).await;
     }
-    let body = json!({"media_dir": music.path()});
+    let body = json!({"media_root_subpath": "Classical/"});
     let changed = server.ok("PATCH", &manage, &admin, body).await;
-    assert_eq!(changed["media_dir"], json!(music.path()));
+    assert_eq!(changed["media_root_subpath"], "Classical");
 
     let (all, body) = get("GET", id, file.clone(), None).await;
     assert_eq!((all.status.as_u16(), body.as_str()), (200, "0123456789"));
@@ -1057,6 +1065,9 @@ async fn players_get_music_without_a_login() {
     let (head, body) = get("HEAD", id, file.clone(), None).await;
     assert_eq!((head.status.as_u16(), body.as_str()), (200, ""));
     assert_eq!(head.headers["content-length"], "10");
+
+    // Nor is there anything outside its folder, even in the media root
+    std::fs::write(root.join("a.m4a"), "x").unwrap();
 
     // Nothing says what's wrong
     let mut wrong = vec![
@@ -1085,12 +1096,12 @@ async fn players_get_music_without_a_login() {
     let fork = server
         .ok("POST", &format!("{manage}/fork"), &admin, name)
         .await;
-    assert_eq!(fork["media_dir"], changed["media_dir"]);
+    assert_eq!(fork["media_root_subpath"], changed["media_root_subpath"]);
     let (parts, _) = get("GET", fork["id"].as_str().unwrap(), file.clone(), None).await;
     assert_eq!(parts.status, 200);
-    let reset = json!({"media_dir": null});
+    let reset = json!({"media_root_subpath": null});
     let reset = server.ok("PATCH", &manage, &admin, reset).await;
-    assert_eq!(reset["media_dir"], Value::Null);
+    assert_eq!(reset["media_root_subpath"], Value::Null);
     assert_eq!(get("GET", id, file, None).await.0.status, 404);
 }
 

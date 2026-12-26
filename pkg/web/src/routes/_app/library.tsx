@@ -124,7 +124,7 @@ function LibraryItem(props: { info: LibraryInfo; others: LibraryInfo[]; admin: b
           {problem
             ? problems[problem]
             : library && `Created ${new Date(library.created_at).toLocaleDateString()}`}
-          {library && info.media_dir === null && " · Can’t play yet: set its music folder"}
+          {library && info.media_root_subpath === null && " · Can’t play yet: set its music folder"}
         </ItemDescription>
       </ItemContent>
       <ItemActions className="relative">

@@ -1170,7 +1170,7 @@ async fn a_new_library_looks_for_its_music() {
     let media = dir.path().join("media");
     let mut ctx = Ctx::test(&app);
     let library = new_library("L", &mut ctx).await;
-    let folder = async |ctx: &Ctx| library::get(library, ctx).await.unwrap().media_dir;
+    let folder = async |ctx: &Ctx| library::get(library, ctx).await.unwrap().media_root_subpath;
     let (txn, _) = ctx.write_library(library).await.unwrap();
     let sql = "INSERT INTO rec (id, name) VALUES ('rec_x', 'R');
         WITH RECURSIVE n(n) AS (SELECT 100 UNION ALL SELECT n + 1 FROM n WHERE n < 209)
@@ -1186,7 +1186,7 @@ async fn a_new_library_looks_for_its_music() {
     assert_eq!(folder(&ctx).await, None);
     add(150);
     library::refresh(&mut ctx).await.unwrap();
-    let found = media.to_str().map(String::from);
+    let found = Some(String::new());
     assert_eq!(folder(&ctx).await, found);
 
     // It has one now, so it stays, whatever happens to the music
@@ -1194,21 +1194,31 @@ async fn a_new_library_looks_for_its_music() {
     library::refresh(&mut ctx).await.unwrap();
     assert_eq!(folder(&ctx).await, found);
 
-    // The default can be somewhere else, and then it looks there at once
-    let none = UpdateLibrary {
-        media_dir: Some(None),
-        ..UpdateLibrary::default()
+    // It can also be in a folder of the media root, but only in one
+    let forget = async |ctx: &mut Ctx| {
+        let none = UpdateLibrary {
+            media_root_subpath: Some(None),
+            ..UpdateLibrary::default()
+        };
+        library::update(library, none, ctx).await.unwrap();
     };
-    library::update(library, none, &mut ctx).await.unwrap();
-    let other = dir.path().join("other");
-    std::fs::create_dir(&other).unwrap();
-    (100..151).for_each(|n| std::fs::write(other.join(format!("{n}.m4a")), "").unwrap());
-    let value = json!(other);
-    let id = "library.default_media_dir".to_string();
-    config::set(id, SetConfig { value }, &mut ctx)
-        .await
-        .unwrap();
-    assert_eq!(folder(&ctx).await.as_deref(), other.to_str());
+    let fill = |name: &str| {
+        let folder = media.join(name);
+        std::fs::create_dir(&folder).unwrap();
+        (100..151).for_each(|n| std::fs::write(folder.join(format!("{n}.m4a")), "").unwrap());
+    };
+    forget(&mut ctx).await;
+    fill("#recycle");
+    std::fs::create_dir(media.join("Other")).unwrap();
+    library::refresh(&mut ctx).await.unwrap();
+    assert_eq!(folder(&ctx).await, None);
+    fill("Opera");
+    library::refresh(&mut ctx).await.unwrap();
+    assert_eq!(folder(&ctx).await.as_deref(), Some("Opera"));
+    forget(&mut ctx).await;
+    fill("Opera 2");
+    library::refresh(&mut ctx).await.unwrap();
+    assert_eq!(folder(&ctx).await, None);
 
     // What we knew goes with it
     library::delete(library, &mut ctx).await.unwrap();
@@ -1220,7 +1230,7 @@ async fn a_new_library_looks_for_its_music() {
 #[tokio::test]
 async fn players_play_what_you_choose() {
     let house = House::new(&["Den", "Porch"]).await;
-    let (app, dir) = App::test_with(&house).await;
+    let (app, _dir) = App::test_with(&house).await;
     let mut ctx = Ctx::test(&app);
     let players = player::list(&ctx).await.unwrap();
     let names: Vec<_> = players.iter().map(|player| player.name.as_str()).collect();
@@ -1243,7 +1253,7 @@ async fn players_play_what_you_choose() {
     let refused = play(json!({"what": rec(1)}), &ctx).await;
     assert!(matches!(refused, Err(Error::NoMusicFolder)));
     let folder = UpdateLibrary {
-        media_dir: Some(dir.path().to_str().map(String::from)),
+        media_root_subpath: Some(Some(String::new())),
         ..UpdateLibrary::default()
     };
     library::update(library, folder, &mut ctx).await.unwrap();

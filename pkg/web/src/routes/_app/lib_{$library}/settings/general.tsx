@@ -1,5 +1,9 @@
 import type { LibraryInfo } from "@/api_client";
-import { mutationUpdateLibrary, queryGetLibrary } from "@/api_client/@tanstack/react-query.gen";
+import {
+  mutationUpdateLibrary,
+  queryGetLibrary,
+  queryGetServer,
+} from "@/api_client/@tanstack/react-query.gen";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -23,6 +27,7 @@ function General() {
   return (
     <Sections>
       <Details key={info.id} info={info} />
+      <MusicFolder key={`${info.id} folder`} info={info} />
       <Manage info={info} />
     </Sections>
   );
@@ -41,29 +46,65 @@ function Details({ info }: { info: LibraryInfo }) {
         onSubmit={onSubmit((field) =>
           update.mutate({
             path: { library_id: info.id },
-            body: { name: field("name"), media_dir: field("media_dir") || null },
+            body: { name: field("name") },
           })
         )}
       >
         <TextField label="Name" name="name" defaultValue={nameOf(info)} autoComplete="off" />
+        <Problem error={update.error} />
+        <div className="flex items-center gap-4">
+          <Button type="submit" disabled={update.isPending}>
+            Save
+          </Button>
+          {update.isSuccess && <p role="status">Saved.</p>}
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+function MusicFolder({ info }: { info: LibraryInfo }) {
+  const queryClient = useQueryClient();
+  const update = useMutation({
+    ...mutationUpdateLibrary(),
+    onSuccess: () => queryClient.invalidateQueries(),
+  });
+  const server = useQuery(queryGetServer());
+  return (
+    <Section title="Music">
+      <form
+        className="max-w-md space-y-4"
+        onSubmit={onSubmit((field) =>
+          update.mutate({
+            path: { library_id: info.id },
+            body: { media_root_subpath: field("folder") },
+          })
+        )}
+      >
+        {info.media_root_subpath === null && (
+          <p>
+            The server couldn’t find this library’s music. Nothing plays until you set its folder.
+          </p>
+        )}
         <Field>
           <TextField
             label="Music folder"
-            name="media_dir"
+            name="folder"
             required={false}
-            defaultValue={info.media_dir ?? ""}
+            defaultValue={info.media_root_subpath ?? ""}
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
           />
           <p className="text-sm text-muted-foreground">
-            The full path on the server. Nothing in this library plays without it.
+            A path inside <code className="wrap-anywhere">{server.data?.media_root}</code>. Leave it
+            empty to use that folder itself.
           </p>
         </Field>
-        <Problem error={update.error} />
+        <Problem error={update.error ?? server.error} />
         <div className="flex items-center gap-4">
           <Button type="submit" disabled={update.isPending}>
-            Save
+            Save Folder
           </Button>
           {update.isSuccess && <p role="status">Saved.</p>}
         </div>

@@ -86,7 +86,8 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   attributes are in `attr.rs`, and a library's own are in its `attr` table, with a slug that begins with `_`.
   Only build one in if code depends on it. Ids elsewhere are all `eid_*`, such as `eid_mb_work`.
 - A track's path is in Unicode NFC, from its library's music folder. The disk may spell it another way, so only
-  open one with `media_file::find`, which also keeps it in the folder.
+  open one with `media_file::find`, which also keeps it in
+  the media root. `ServerLibrary::path_from_root` puts the library's folder before the track's path.
 - A slug, and the kind of value, never change. The API returns values as they are, and the web app formats them
   with `GET /libraries/{library_id}/config`. Only search uses `display_format` here.
 - `admin` implies the other permissions, and a constraint makes sure. So only check for `admin`.

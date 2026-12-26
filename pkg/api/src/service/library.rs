@@ -28,9 +28,10 @@ pub struct LibraryInfo {
     pub problem: Option<LibraryProblem>,
     /// The one that the web app opens first, for everyone. There's one at most.
     pub favorite: bool,
-    /// The folder on the server with its music. Null if an admin has to set it: nothing plays until then.
+    /// The folder with its music, inside the server's media root. Empty for the root itself. Null if we
+    /// don't know, and an admin has to set it: nothing plays until then.
     #[schema(required)]
-    pub media_dir: Option<String>,
+    pub media_root_subpath: Option<String>,
 }
 
 impl LibraryInfo {
@@ -127,10 +128,11 @@ pub struct UpdateLibrary {
     pub name: Option<String>,
     /// True makes this the favorite, instead of any other.
     pub favorite: Option<bool>,
-    /// The folder on the server with its music, as a whole path. Null for none.
+    /// The folder with its music, inside the server's media root. Empty for the root itself, and null
+    /// for none.
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<String>)]
-    pub media_dir: Option<Option<String>>,
+    pub media_root_subpath: Option<Option<String>>,
 }
 
 pub async fn update(id: LibraryId, input: UpdateLibrary, ctx: &mut Ctx) -> Result<LibraryInfo> {
@@ -145,14 +147,12 @@ pub async fn update(id: LibraryId, input: UpdateLibrary, ctx: &mut Ctx) -> Resul
     if let Some(favorite) = input.favorite {
         set_favorite(id, favorite, ctx).await?;
     }
-    if let Some(folder) = input.media_dir {
-        if let Some(folder) = &folder {
-            let found = tokio::fs::metadata(folder).await;
-            if !Path::new(folder).is_absolute() || !found.is_ok_and(|found| found.is_dir()) {
-                return Err(Error::Invalid("There's no such folder on the server"));
-            }
-        }
-        set_media_dir(id, folder, ctx).await?;
+    if let Some(folder) = input.media_root_subpath {
+        let folder = match folder {
+            Some(folder) => Some(valid_folder(folder, ctx).await?),
+            None => None,
+        };
+        set_folder(id, folder, ctx).await?;
     }
     info(id, ctx).await
 }
@@ -167,33 +167,51 @@ async fn set_favorite(id: LibraryId, favorite: bool, ctx: &mut Ctx) -> Result<()
     txn.commit().await
 }
 
-async fn set_media_dir(id: LibraryId, media_dir: Option<String>, ctx: &mut Ctx) -> Result<()> {
+async fn valid_folder(folder: String, ctx: &Ctx) -> Result<String> {
+    let folder = media_file::clean(&folder).ok_or(Error::Invalid(
+        "The music folder has to be a path inside the media root, without a / at the start",
+    ))?;
+    let root = ctx.app().args.media_root.clone();
+    let looking = tokio::task::spawn_blocking(move || {
+        media_file::find_folder(&root, &folder).map(|found| found.map(|_| folder))
+    });
+    let found = looking.await.map_err(anyhow::Error::from)?;
+    let found = found.map_err(anyhow::Error::from)?;
+    found.ok_or(Error::Invalid("There's no such folder in the media root"))
+}
+
+async fn set_folder(id: LibraryId, folder: Option<String>, ctx: &mut Ctx) -> Result<()> {
     let (txn, ctx) = ctx.write_app().await?;
-    repo::server_library::save(&ServerLibrary { id, media_dir }, &txn, ctx).await?;
+    let library = ServerLibrary {
+        id,
+        media_root_subpath: folder,
+    };
+    repo::server_library::save(&library, &txn, ctx).await?;
     txn.commit().await
 }
 
 /// How many tracks to look for, to tell whether a library's music is in a folder.
 const SAMPLE: u32 = 100;
 
-/// Weird: the server does this as it starts. Looks in the default folder for the music of each library that has
-/// no folder yet, such as one that has just turned up. If most isn't there, an admin has to say where
-/// it is.
+/// Weird: the server does this as it starts. Looks for the music of each library of which we don't know
+/// where it is, such as one that has just turned up: in the media root, and then in each folder there. If
+/// it's in none, or in several, an admin has to say.
 pub async fn find_music(app: &App) -> Result<()> {
-    let folder = app.default_media_dir().await?;
     let mut looked = Vec::new();
     for id in app.libraries.ids() {
         let txn = app.weird_read_app().await?;
         let known = repo::server_library::get(id, &txn).await?;
-        if known.is_some_and(|known| known.media_dir.is_some()) {
+        if known.is_some_and(|known| known.media_root_subpath.is_some()) {
             continue;
         }
-        let found = is_music_in(&folder, id, app).await.unwrap_or_else(|error| {
+        let media_root_subpath = look_for_music(id, app).await.unwrap_or_else(|error| {
             tracing::warn!(%id, "couldn't look for a library's music: {error:#}");
-            false
+            None
         });
-        let media_dir = folder.to_str().filter(|_| found).map(String::from);
-        looked.push(ServerLibrary { id, media_dir });
+        looked.push(ServerLibrary {
+            id,
+            media_root_subpath,
+        });
     }
     if looked.is_empty() {
         return Ok(());
@@ -205,15 +223,39 @@ pub async fn find_music(app: &App) -> Result<()> {
     txn.commit().await
 }
 
-async fn is_music_in(folder: &Path, id: LibraryId, app: &App) -> Result<bool> {
+async fn look_for_music(id: LibraryId, app: &App) -> Result<Option<String>> {
     let txn = app.weird_read_library(id).await?;
     let paths = repo::track::first_paths(SAMPLE, &txn).await?;
-    let root = folder.to_path_buf();
-    let looking = tokio::task::spawn_blocking(move || {
-        let there = |path: &&String| matches!(media_file::find(&root, path), Ok(Some(_)));
-        paths.iter().filter(there).count() * 2 > paths.len()
+    let root = app.args.media_root.clone();
+    let looking = tokio::task::spawn_blocking(move || -> std::io::Result<_> {
+        if has_most(&root, "", &paths) {
+            return Ok(Some(String::new()));
+        }
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(&root)? {
+            let name = entry?.file_name();
+            // Hidden ones, and a NAS's own, such as its trash
+            let name = name
+                .to_str()
+                .filter(|name| !name.starts_with(['.', '#', '@']));
+            let folder = name.and_then(media_file::clean);
+            found.extend(folder.filter(|folder| has_most(&root, folder, &paths)));
+        }
+        Ok(found.pop().filter(|_| found.is_empty()))
     });
-    Ok(looking.await.map_err(anyhow::Error::from)?)
+    let found = looking.await.map_err(anyhow::Error::from)?;
+    Ok(found.map_err(anyhow::Error::from)?)
+}
+
+/// Whether more than half of the files are there.
+fn has_most(root: &Path, folder: &str, paths: &[String]) -> bool {
+    let is_missing = |path: &&String| {
+        let path = media_file::join(folder, path);
+        !matches!(media_file::find(root, &path), Ok(Some(_)))
+    };
+    // Enough to tell, since a missing one takes the longest
+    let enough = paths.len().div_ceil(2);
+    paths.iter().filter(is_missing).take(enough).count() < enough
 }
 
 /// Moves a library's file to the trash, from where only someone with access to the server's files
@@ -245,8 +287,8 @@ async fn publish(
     txn.commit().await?;
     draft.publish(id).await?;
     // A copy's tracks have the same paths, so its music is in the same place
-    let media_dir = info(copy_of.unwrap_or(id), ctx).await?.media_dir;
-    set_media_dir(id, media_dir, ctx).await?;
+    let folder = info(copy_of.unwrap_or(id), ctx).await?.media_root_subpath;
+    set_folder(id, folder, ctx).await?;
     info(id, ctx).await
 }
 
@@ -270,7 +312,7 @@ async fn info(id: LibraryId, ctx: &Ctx) -> Result<LibraryInfo> {
     let txn = ctx.read_app().await?;
     let known = repo::server_library::get(id, &txn).await?;
     Ok(LibraryInfo {
-        media_dir: known.and_then(|known| known.media_dir),
+        media_root_subpath: known.and_then(|known| known.media_root_subpath),
         id,
         favorite: ctx.app().setting::<FavoriteLibrary>(&txn).await?.0 == Some(id),
         library,

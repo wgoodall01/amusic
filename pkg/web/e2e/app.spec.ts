@@ -16,7 +16,7 @@ test("the web app shows what the API says", async ({ page, baseURL }) => {
   await page.getByRole("link", { name: "Server" }).click();
   await expect(page.getByTestId("version")).toHaveText(/^\d+\.\d+\.\d+$/);
   await expect(page.getByTestId("app-dir")).toHaveText("healthy");
-  await expect(page.getByTestId("media-dir")).toHaveText("healthy");
+  await expect(page.getByTestId("media-root")).toHaveText("healthy");
 
   const again = page.waitForResponse("**/api/v1/health");
   await page.getByRole("button", { name: "Check again" }).click();
@@ -30,14 +30,14 @@ test("the web app says which folder is unhealthy", async ({ page }) => {
   await page.route("**/api/v1/health", (route) =>
     route.fulfill({
       status: 503,
-      json: { status: "unhealthy", app_dir: "healthy", media_dir: "unhealthy" },
+      json: { status: "unhealthy", app_dir: "healthy", media_root: "unhealthy" },
     })
   );
   await logIn(page);
   await account(page, "Settings");
   await page.getByRole("link", { name: "Server" }).click();
   await expect(page.getByTestId("app-dir")).toHaveText("healthy");
-  await expect(page.getByTestId("media-dir")).toHaveText("unhealthy");
+  await expect(page.getByTestId("media-root")).toHaveText("unhealthy");
 });
 
 test("an address that isn't a file opens the web app", async ({ page }) => {

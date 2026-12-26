@@ -115,20 +115,24 @@ test("a library has settings of its own", async ({ page }) => {
   const name = page.getByLabel("Name", { exact: true });
   await expect(name).toHaveValue("Chamber");
   await name.fill("Chamber Music");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(name).toHaveValue("Chamber Music");
   await expect(page.getByRole("status")).toHaveText("Saved.");
 
   const folder = page.getByLabel("Music folder");
   await expect(folder).toHaveValue("");
-  await folder.fill("/nowhere/at/all");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("alert")).toHaveText("There's no such folder on the server");
-  await folder.fill("/usr");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status")).toHaveText("Saved.");
+  const missing = page.getByText("Nothing plays until you set its folder");
+  await expect(missing).toBeVisible();
+  await folder.fill("nowhere/at/all");
+  await page.getByRole("button", { name: "Save Folder" }).click();
+  await expect(page.getByRole("alert")).toHaveText("There's no such folder in the media root");
+  // The media root itself
+  await folder.fill("");
+  await page.getByRole("button", { name: "Save Folder" }).click();
+  await expect(missing).toBeHidden();
   await page.reload();
-  await expect(folder).toHaveValue("/usr");
+  await expect(folder).toHaveValue("");
+  await expect(missing).toBeHidden();
 
   await page.getByRole("button", { name: "Fork…" }).click();
   await page.getByRole("button", { name: "Fork", exact: true }).click();
@@ -216,7 +220,7 @@ test("the favorite library opens first", async ({ page }) => {
     library,
     problem: null,
     favorite: false,
-    media_dir: null,
+    media_root_subpath: null,
   };
   const opera = { ...jazz, id: "lib_opera", library: { ...library, name: "Opera" } };
   await page.route("**/api/v1/libraries/search?*", (route) =>

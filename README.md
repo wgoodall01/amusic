@@ -20,11 +20,10 @@ Install [mise](https://mise.jdx.dev), which gets every other tool at the right v
 mise install
 make dev                                     # http://localhost:3000, and the API's docs at /api/docs
 make dev HOST=::                             # for other devices on the network too, such as speakers
+make dev MEDIA_ROOT=/Volumes/Music           # with real music
 make lint test e2e                           # e2e is in a headless browser
 make e2e-docker                              # builds the container, and tests that
 ```
-
-For real music, set the music folder of a library under Library Setup → General.
 
 The web app calls the API with a client in `pkg/web/src/api_client`, which is generated and
 committed. After changing an endpoint, run `make codegen` and commit what changes. CI fails if you forget.
@@ -49,7 +48,8 @@ and arm64.
 
 - `/data/app` is where the app keeps its data. `--user` has to be someone who can write to it. The
   container won't start without it.
-- `/data/media` holds the music, in any arrangement. It's only read.
+- `/data/media` holds all the music, in any arrangement. The server only reads it, and never
+  reads music from anywhere else.
 
 ### Speakers
 
@@ -84,7 +84,6 @@ is invalid, the server logs an error and uses the default.
 |---|---|---|
 | `api.host` | the server's IP address | The name or IP address by which speakers reach the server. |
 | `api.port` | the server's port: 8080 in the container | The port that goes with it. |
-| `library.default_media_dir` | `media`, beside the app folder: `/data/media` in the container | Where the server looks for the music of a library that has no music folder yet. |
 | `library.favorite` | none | The id of the library that opens first. |
 | `media_player.sonos.bootstrap_host` | none | The IP address of any one Sonos speaker, if the server can't find them by itself. |
 | `media_player.sonos.discovery` | `true` | Whether to look for Sonos speakers on the network. |
@@ -96,6 +95,7 @@ What the server needs before it can read those is on its command line, which the
 | Argument | Default | |
 |---|---|---|
 | `--app-dir FOLDER` | required | Where it keeps its data. |
+| `--media-root FOLDER` | required | The folder that has all the music. |
 | `--listen ADDRESS:PORT` | `127.0.0.1:8000` | Where it listens. |
 | `--public-port PORT` | the port in `--listen` | The port of the web server in front of it. |
 | `--set ID=VALUE` | | Saves a setting before it starts. Can be repeated. |
@@ -126,10 +126,14 @@ What's said about the music is up to each library. A few attributes are built in
 MusicBrainz. The others, such as the conductor, are the library's own. A new library starts with some, and
 they can be changed under Library Setup → Attributes.
 
-Each library has a music folder, which its tracks' paths start from. When a new library file turns up, the
-server looks for its first 100 tracks in `library.default_media_dir`. If it finds more than half, that's the folder.
-Otherwise nothing in the library plays until an admin sets the folder under Library Setup → General, as a
-path that the server sees. A fork starts with the same folder.
+All music is in one folder, the media root. Each library's is there or in a folder inside, and its tracks'
+paths start from that folder. `library.media_root_subpath` in `amusic.db` says which: `Classical/Opera`, or
+`''` for the media root itself. It's `NULL` while the server doesn't know, and then nothing in the library
+plays.
+
+When a new library file turns up, the server looks for its first 100 tracks in the media root, and then in
+each folder directly inside. The one with more than half of them is the library's. If there's none, or
+several, an admin has to set it under Library Setup → General. A fork starts with the same folder.
 
 `GET /api/v1/media/{library_id}/{track_id}/original.m4a` is a track's file. It needs no login, because
 speakers can't log in: whoever knows the ids can get it.

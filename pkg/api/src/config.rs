@@ -14,7 +14,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::net::SocketAddr;
 use std::num::NonZeroU16;
-use std::path::Path;
 
 /// A type of its own for each setting. Its default is what an unset one has, and what fails to
 /// deserialize can't be saved.
@@ -27,7 +26,6 @@ pub trait Setting: Default + Serialize + DeserializeOwned {
 pub const SETTINGS: &[SettingInfo] = &[
     SettingInfo::of::<ApiHost>(),
     SettingInfo::of::<ApiPort>(),
-    SettingInfo::of::<DefaultMediaDir>(),
     SettingInfo::of::<FavoriteLibrary>(),
     SettingInfo::of::<SonosBootstrapHost>(),
     SettingInfo::of::<SonosDiscovery>(),
@@ -121,37 +119,6 @@ impl Setting for ApiPort {
     const NAME: &'static str = "Server port";
     const DESCRIPTION: &'static str = "The port on which speakers reach this server. If it's not set, \
         they get the one that the server was started with, which is 8080 in the container.";
-}
-
-/// `App::default_media_dir` knows what it is if it's not set.
-#[derive(Default, Serialize, Deserialize)]
-#[serde(try_from = "Option<String>")]
-pub struct DefaultMediaDir(Option<String>);
-
-impl DefaultMediaDir {
-    pub fn get(&self) -> Option<&Path> {
-        self.0.as_deref().map(Path::new)
-    }
-}
-
-impl TryFrom<Option<String>> for DefaultMediaDir {
-    type Error = &'static str;
-
-    fn try_from(folder: Option<String>) -> Result<Self, Self::Error> {
-        let folder = Self(folder);
-        if folder.get().is_some_and(|folder| !folder.is_absolute()) {
-            return Err("it has to be a whole path, such as /data/media");
-        }
-        Ok(folder)
-    }
-}
-
-impl Setting for DefaultMediaDir {
-    const ID: &'static str = "library.default_media_dir";
-    const NAME: &'static str = "Default music folder";
-    const DESCRIPTION: &'static str = "The folder on the server where it looks for the music of a library \
-        that has no music folder yet. If it's not set, that's the folder \"media\" beside the server's own, \
-        which is /data/media in the container.";
 }
 
 /// The library that the web app opens first. It may be gone.
@@ -311,11 +278,6 @@ mod tests {
         ] {
             assert!(check(&json!(bad)).is_err(), "{bad}");
         }
-        let check = SettingInfo::find("library.default_media_dir")
-            .unwrap()
-            .check;
-        assert_eq!(check(&json!("/music")), Ok(()));
-        assert!(check(&json!("music")).is_err());
         let check = SettingInfo::find("api.port").unwrap().check;
         assert_eq!(check(&json!(9000)), Ok(()));
         assert!(check(&json!(0)).is_err() && check(&json!(65536)).is_err());

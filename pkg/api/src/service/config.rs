@@ -1,15 +1,13 @@
 //! Settings, for admins. What there is, and which values are valid, is in `config.rs`.
 
 use crate::config::{
-    ApiHost, ApiPort, DefaultMediaDir, SETTINGS, Setting, SettingInfo, SonosBootstrapHost,
-    SonosDiscovery,
+    ApiHost, ApiPort, SETTINGS, Setting, SettingInfo, SonosBootstrapHost, SonosDiscovery,
 };
 use crate::context::{Ctx, Permission};
 use crate::db::AppWriteTxn;
 use crate::error::{Error, Result};
 use crate::model::ConfigRow;
 use crate::repo;
-use crate::service::library;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
@@ -94,7 +92,7 @@ pub async fn set(id: String, input: SetConfig, ctx: &mut Ctx) -> Result<ConfigEn
     let (txn, ctx) = ctx.write_app().await?;
     repo::config::save(&row, &txn, ctx).await?;
     txn.commit().await?;
-    changed(setting.id, ctx).await?;
+    changed(setting.id, ctx);
     Ok(ConfigEntry::new(setting, Some(row.value)))
 }
 
@@ -104,11 +102,12 @@ pub async fn reset(id: String, ctx: &mut Ctx) -> Result<()> {
     let (txn, ctx) = ctx.write_app().await?;
     repo::config::delete(&id, &txn, ctx).await?;
     txn.commit().await?;
-    changed(&id, ctx).await
+    changed(&id, ctx);
+    Ok(())
 }
 
 /// Most settings are read each time. This is for those that something has to be done about.
-async fn changed(id: &str, ctx: &Ctx) -> Result<()> {
+fn changed(id: &str, ctx: &Ctx) {
     let players = [
         ApiHost::ID,
         ApiPort::ID,
@@ -118,10 +117,6 @@ async fn changed(id: &str, ctx: &Ctx) -> Result<()> {
     if players.contains(&id) {
         ctx.app().players.restart();
     }
-    if id == DefaultMediaDir::ID {
-        library::find_music(ctx.app()).await?;
-    }
-    Ok(())
 }
 
 /// For a setting that has a place of its own in the app.

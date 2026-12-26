@@ -1,5 +1,8 @@
 .SUFFIXES: # No built-in rules
 
+# The folder that has all the music. For real music: make dev MEDIA_ROOT=/Volumes/Music
+MEDIA_ROOT ?= _data/media
+
 # Who can open the web app. For other devices on the network too: make dev HOST=::
 HOST ?= localhost
 
@@ -40,7 +43,8 @@ dev-api-build:
 .PHONY: dev-api-run
 dev-api-run:
 	watchexec --restart --no-vcs-ignore --watch-non-recursive target/debug --filter server -- \
-		target/debug/server --app-dir _data/app --public-port 3000
+		target/debug/server --app-dir _data/app --media-root "$(MEDIA_ROOT)" \
+		--public-port 3000
 
 .PHONY: dev-web
 dev-web: node_modules

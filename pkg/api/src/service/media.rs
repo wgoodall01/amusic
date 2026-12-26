@@ -28,15 +28,14 @@ pub async fn find(library: LibraryId, track: TrackId, name: &str, app: &App) -> 
     if name.strip_prefix("original.") != Some(extension) {
         return Err(missing());
     }
-    let root = {
+    let path = {
         let txn = app.weird_read_app().await?;
         let known = repo::server_library::get(library, &txn).await?;
-        PathBuf::from(
-            known
-                .and_then(|known| known.media_dir)
-                .ok_or_else(missing)?,
-        )
+        known
+            .and_then(|known| known.path_from_root(&path))
+            .ok_or_else(missing)?
     };
+    let root = app.args.media_root.clone();
     let found = tokio::task::spawn_blocking(move || media_file::find(&root, &path)).await;
     match found.map_err(anyhow::Error::from)?? {
         Some(path) => Ok(MediaFile { path, mime }),

@@ -15,11 +15,12 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::time::timeout;
 
 const COMMANDS: [&[&str]; 2] = [
-    // The music is in /data/media, which is where the server looks by itself
     &[
         "/bin/server",
         "--app-dir",
         "/data/app",
+        "--media-root",
+        "/data/media",
         "--public-port",
         "8080",
     ],

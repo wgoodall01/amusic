@@ -14,6 +14,12 @@ pub struct Args {
     #[arg(long, value_name = "FOLDER")]
     pub app_dir: PathBuf,
 
+    /// The folder that has all the music. The server only reads it, and nothing outside it.
+    ///
+    /// Each library has its music in here, or in a folder inside.
+    #[arg(long, value_name = "FOLDER")]
+    pub media_root: PathBuf,
+
     /// The address and port to listen on.
     #[arg(long, value_name = "ADDRESS:PORT", default_value = "127.0.0.1:8000")]
     pub listen: SocketAddr,
@@ -47,8 +53,10 @@ impl Args {
     pub fn test(dir: &std::path::Path) -> Self {
         let app_dir = dir.join("app");
         std::fs::create_dir_all(&app_dir).unwrap();
-        std::fs::create_dir_all(dir.join("media")).unwrap();
+        let media_root = dir.join("media");
+        std::fs::create_dir_all(&media_root).unwrap();
         Self {
+            media_root,
             app_dir,
             listen: ([127, 0, 0, 1], 0).into(),
             public_port: Some(8080),
@@ -65,10 +73,12 @@ mod tests {
     #[test]
     fn reads_the_command_line() {
         let parse = |args: &str| Args::try_parse_from(format!("server {args}").split(' '));
-        let args = parse("--app-dir /a").unwrap();
+        let args = parse("--app-dir /a --media-root /m").unwrap();
         assert_eq!(args.listen.to_string(), "127.0.0.1:8000");
         assert_eq!(args.public_port(), 8000);
-        let args = parse("--app-dir /a --public-port 3000 --set a.b=false --set c=d=e").unwrap();
+        let args =
+            parse("--app-dir /a --media-root /m --public-port 3000 --set a.b=false --set c=d=e")
+                .unwrap();
         assert_eq!(args.public_port(), 3000);
         let set = [("a.b".into(), json!(false)), ("c".into(), json!("d=e"))];
         assert_eq!(args.set, set);

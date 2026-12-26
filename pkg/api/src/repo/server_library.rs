@@ -14,10 +14,13 @@ pub async fn get(id: LibraryId, txn: &AppReadTxn) -> Result<Option<ServerLibrary
 
 /// Weird: the server does this as it starts. Adds a library, unless it's here already with a folder.
 pub async fn add(library: ServerLibrary, txn: &AppWriteTxn<'_>) -> Result<()> {
-    let ServerLibrary { id, media_dir } = library;
-    let sql = "INSERT INTO library (id, media_dir) VALUES (?, ?)
-               ON CONFLICT DO UPDATE SET media_dir = excluded.media_dir WHERE media_dir IS NULL";
-    txn.call(move |conn| conn.execute(sql, (id.to_string(), media_dir)))
+    let ServerLibrary {
+        id,
+        media_root_subpath,
+    } = library;
+    let sql = "INSERT INTO library (id, media_root_subpath) VALUES (?, ?)
+               ON CONFLICT DO UPDATE SET media_root_subpath = excluded.media_root_subpath WHERE media_root_subpath IS NULL";
+    txn.call(move |conn| conn.execute(sql, (id.to_string(), media_root_subpath)))
         .await?;
     Ok(())
 }

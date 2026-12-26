@@ -1,6 +1,7 @@
 //! The tables of `amusic.db` and of a library. What they mean is in `migrations/`.
 
 use crate::context::Permission;
+use crate::media_file;
 use chrono::{DateTime, Utc};
 use derepo::{Columns, Id, Model};
 use serde::{Deserialize, Serialize};
@@ -191,9 +192,17 @@ pub struct ConfigRow {
 pub struct ServerLibrary {
     #[derepo(pk)]
     pub id: LibraryId,
-    /// The folder on this server with its music, which its tracks' paths start from. None while we
-    /// don't know, and nothing plays until then.
-    pub media_dir: Option<String>,
+    /// The folder with its music, which its tracks' paths start from, inside the server's media root.
+    /// Empty for the root itself. None while we don't know, and nothing plays until then.
+    pub media_root_subpath: Option<String>,
+}
+
+impl ServerLibrary {
+    /// Where a track is, from the media root. None while we don't know.
+    pub fn path_from_root(&self, track: &str) -> Option<String> {
+        let folder = self.media_root_subpath.as_deref()?;
+        Some(media_file::join(folder, track))
+    }
 }
 
 /// What a library says about itself. Its id is the name of its file.
