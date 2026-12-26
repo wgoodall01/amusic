@@ -19,6 +19,7 @@ pub mod config;
 pub mod error;
 pub mod library;
 pub mod me;
+pub mod media;
 pub mod rec;
 pub mod release;
 pub mod system;
@@ -66,6 +67,7 @@ pub fn router() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(me::end_session))
         .routes(routes!(library::search))
         .routes(routes!(library::get))
+        .routes(routes!(media::get))
         .routes(routes!(attr::config))
         .routes(routes!(attr::create))
         .routes(routes!(attr::get, attr::update, attr::delete))

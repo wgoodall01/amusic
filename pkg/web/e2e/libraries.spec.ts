@@ -119,10 +119,23 @@ test("a library has settings of its own", async ({ page }) => {
   await expect(name).toHaveValue("Chamber Music");
   await expect(page.getByRole("status")).toHaveText("Saved.");
 
+  const folder = page.getByLabel("Music folder");
+  await expect(folder).toHaveValue("");
+  await folder.fill("/nowhere/at/all");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("alert")).toHaveText("There's no such folder on the server");
+  await folder.fill("/usr");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved.");
+  await page.reload();
+  await expect(folder).toHaveValue("/usr");
+
   await page.getByRole("button", { name: "Fork…" }).click();
   await page.getByRole("button", { name: "Fork", exact: true }).click();
   await expect(page).toHaveURL("/library");
   await expect(item(page, "Chamber Music (fork)")).toBeVisible();
+  // It has the same music folder. Other libraries have none
+  await expect(item(page, "Chamber Music (fork)")).not.toContainText("set its music folder");
 
   await page.getByRole("link", { name: "Chamber Music", exact: true }).click();
   await account(page, "Library Setup");
@@ -198,7 +211,13 @@ test("a library with a problem doesn't hide the others", async ({ page }) => {
 test("the favorite library opens first", async ({ page }) => {
   // Not a real one, because it would be the favorite in the other tests too
   const library = { name: "Jazz", created_at: "2026-12-25T00:00:00Z", forked_from: null };
-  const jazz = { id: "lib_01j5kq8x4v3nz9c0h2m6p7r8s0", library, problem: null, favorite: false };
+  const jazz = {
+    id: "lib_01j5kq8x4v3nz9c0h2m6p7r8s0",
+    library,
+    problem: null,
+    favorite: false,
+    media_dir: null,
+  };
   const opera = { ...jazz, id: "lib_opera", library: { ...library, name: "Opera" } };
   await page.route("**/api/v1/libraries/search?*", (route) =>
     route.fulfill({ json: { records: [opera, jazz], next_cursor: null } })

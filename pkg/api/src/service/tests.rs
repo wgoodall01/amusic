@@ -1159,3 +1159,39 @@ async fn music_needs_permission_to_read() {
         tag::get(library, nth("tag", 1), &ctx),
     );
 }
+
+#[tokio::test]
+async fn a_new_library_looks_for_its_music() {
+    let (app, dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let library = new_library("L", &mut ctx).await;
+    let folder = async |ctx: &Ctx| library::get(library, ctx).await.unwrap().media_dir;
+    let (txn, _) = ctx.write_library(library).await.unwrap();
+    let sql = "INSERT INTO rec (id, name) VALUES ('rec_x', 'R');
+        WITH RECURSIVE n(n) AS (SELECT 100 UNION ALL SELECT n + 1 FROM n WHERE n < 209)
+        INSERT INTO track (id, rec_id, position, path, mtime, title)
+        SELECT 'trk_00000000000000000000000' || n, 'rec_x', n, n || '.m4a', 0, 'T' FROM n";
+    txn.call(move |conn| conn.execute_batch(sql)).await.unwrap();
+    txn.commit().await.unwrap();
+    let add = |n: u8| std::fs::write(dir.path().join(format!("{n}.m4a")), "").unwrap();
+
+    // Half of the first 100 isn't enough, and the others don't count
+    (100..150).chain(200..210).for_each(add);
+    library::refresh(&mut ctx).await.unwrap();
+    assert_eq!(folder(&ctx).await, None);
+    add(150);
+    library::refresh(&mut ctx).await.unwrap();
+    let found = dir.path().to_str().map(String::from);
+    assert_eq!(folder(&ctx).await, found);
+
+    // It has one now, so it stays, whatever happens to the music
+    (100..151).for_each(|n| std::fs::remove_file(dir.path().join(format!("{n}.m4a"))).unwrap());
+    library::refresh(&mut ctx).await.unwrap();
+    assert_eq!(folder(&ctx).await, found);
+
+    // What we knew goes with it
+    library::delete(library, &mut ctx).await.unwrap();
+    let txn = ctx.read_app().await.unwrap();
+    let known = repo::server_library::get(library, &txn).await.unwrap();
+    assert!(known.is_none());
+}

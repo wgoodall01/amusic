@@ -14,6 +14,7 @@ pub mod attr;
 pub mod comp;
 pub mod config;
 pub mod library;
+pub mod media;
 pub mod password_reset;
 pub mod rec;
 pub mod release;
@@ -25,11 +26,19 @@ pub mod user;
 
 use crate::error::{Error, Result};
 use rand::distr::{Alphanumeric, SampleString};
+use serde::{Deserialize, Deserializer};
 
 /// A secret of 40 characters, prefix included.
 fn new_secret(prefix: &str) -> String {
     let random = Alphanumeric.sample_string(&mut rand::rng(), 40 - prefix.len());
     format!("{prefix}{random}")
+}
+
+/// Tells null, which is a new value, from what's absent, and stays the same.
+fn nullable<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+    from: D,
+) -> Result<Option<Option<T>>, D::Error> {
+    Option::deserialize(from).map(Some)
 }
 
 fn valid_name(name: &str) -> Result<String> {

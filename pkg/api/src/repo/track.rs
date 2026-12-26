@@ -3,7 +3,7 @@ use crate::context::Ctx;
 use crate::db::LibReadTxn;
 use crate::error::Result;
 use crate::model::{CompId, RecId, TrackId};
-use derepo::sqlite::rusqlite::{Params, Statement};
+use derepo::sqlite::rusqlite::{OptionalExtension, Params, Statement};
 
 pub struct TrackRow {
     pub id: TrackId,
@@ -11,6 +11,27 @@ pub struct TrackRow {
     pub title: String,
     pub duration_ms: Option<i64>,
     pub comps: Vec<CompId>,
+}
+
+/// Weird: players can't log in. The path of a track's file, from the library's music folder.
+pub async fn path(id: TrackId, txn: &LibReadTxn) -> Result<Option<String>> {
+    let found = txn.call(move |conn| {
+        let mut query = conn.prepare_cached("SELECT path FROM track WHERE id = ?")?;
+        query
+            .query_row([id.to_string()], |row| row.get(0))
+            .optional()
+    });
+    Ok(found.await?)
+}
+
+/// Weird: the server does this as it starts. The paths of the first few tracks.
+pub async fn first_paths(limit: u32, txn: &LibReadTxn) -> Result<Vec<String>> {
+    let found = txn.call(move |conn| {
+        let mut query = conn.prepare_cached("SELECT path FROM track ORDER BY id LIMIT ?")?;
+        let paths = query.query_map([limit], |row| row.get(0))?;
+        paths.collect::<derepo::sqlite::rusqlite::Result<_>>()
+    });
+    Ok(found.await?)
 }
 
 /// In order.

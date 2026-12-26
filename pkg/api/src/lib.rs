@@ -8,6 +8,7 @@ pub mod env;
 pub mod error;
 pub mod http_server;
 pub mod libraries;
+pub mod media_file;
 pub mod model;
 pub mod page;
 pub mod password;

@@ -80,6 +80,14 @@ What's said about the music is up to each library. A few attributes are built in
 MusicBrainz. The others, such as the conductor, are the library's own. A new library starts with some, and
 they can be changed under Library Setup → Attributes.
 
+Each library has a music folder, which its tracks' paths start from. When a new library file turns up, the
+server looks for its first 100 tracks in `MEDIA_DIR`. If it finds more than half, that's the folder.
+Otherwise nothing in the library plays until an admin sets the folder under Library Setup → General, as a
+path that the server sees. A fork starts with the same folder.
+
+`GET /api/v1/media/{library_id}/{track_id}/original.m4a` is a track's file. It needs no login, because
+speakers can't log in: whoever knows the ids can get it.
+
 The database code uses [derepo](https://crates.io/crates/derepo), with plain SQL where a join is
 better. Ids are derepo's, such as `usr_` and 26 characters, and sort by when they were made.
 

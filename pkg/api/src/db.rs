@@ -33,6 +33,7 @@ impl Schema for AppSchema {
         include_str!("../migrations/app/0001_iam.sql"),
         include_str!("../migrations/app/0002_invites.sql"),
         include_str!("../migrations/app/0003_no_triggers.sql"),
+        include_str!("../migrations/app/0004_library.sql"),
     ];
 }
 

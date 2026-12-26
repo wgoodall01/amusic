@@ -1,5 +1,6 @@
 //! The attributes of a library. It has the built-in ones, which nobody can change, and its own.
 
+use super::nullable;
 use super::valid_name;
 use crate::attr::{Attr, ListFormat, NodeKind, is_builtin};
 use crate::context::{Ctx, Permission};
@@ -7,7 +8,7 @@ use crate::db::LibReadTxn;
 use crate::error::{Error, Result};
 use crate::model::LibraryId;
 use crate::repo;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 /// What it takes to show what's in a library. The rest of the API returns values as they are.
@@ -92,13 +93,6 @@ pub struct UpdateAttr {
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<ListFormat>)]
     pub list_format: Option<Option<ListFormat>>,
-}
-
-/// Tells null, which is a new value, from what's absent, and stays the same.
-fn nullable<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
-    from: D,
-) -> Result<Option<Option<T>>, D::Error> {
-    Option::deserialize(from).map(Some)
 }
 
 pub async fn update(

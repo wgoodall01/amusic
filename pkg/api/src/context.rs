@@ -138,7 +138,7 @@ impl Ctx {
 
     /// Begins a transaction that reads a library, like `read_app`.
     pub async fn read_library(&self, id: LibraryId) -> Result<LibReadTxn> {
-        self.app.libraries.get(id)?.read().await
+        self.app.weird_read_library(id).await
     }
 
     /// Begins a transaction that writes to a library, like `write_app`. There can't be another

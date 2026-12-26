@@ -185,6 +185,17 @@ pub struct ConfigRow {
     pub value: serde_json::Value,
 }
 
+/// What this server knows about a library, in `amusic.db`.
+#[derive(Debug, Clone, Serialize, Deserialize, Model)]
+#[derepo(table = "library")]
+pub struct ServerLibrary {
+    #[derepo(pk)]
+    pub id: LibraryId,
+    /// The folder on this server with its music, which its tracks' paths start from. None while we
+    /// don't know, and nothing plays until then.
+    pub media_dir: Option<String>,
+}
+
 /// What a library says about itself. Its id is the name of its file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Columns, ToSchema)]
 pub struct Library {

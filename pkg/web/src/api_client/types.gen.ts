@@ -310,6 +310,10 @@ export type LibraryInfo = {
     favorite: boolean;
     id: LibraryId;
     library: null | Library;
+    /**
+     * The folder on the server with its music. Null if an admin has to set it: nothing plays until then.
+     */
+    media_dir: string | null;
     problem: null | LibraryProblem;
 };
 
@@ -426,6 +430,10 @@ export type PagedLibraryInfo = {
         favorite: boolean;
         id: LibraryId;
         library: null | Library;
+        /**
+         * The folder on the server with its music. Null if an admin has to set it: nothing plays until then.
+         */
+        media_dir: string | null;
         problem: null | LibraryProblem;
     }>;
 };
@@ -764,6 +772,10 @@ export type UpdateLibrary = {
      * True makes this the favorite, instead of any other.
      */
     favorite?: boolean | null;
+    /**
+     * The folder on the server with its music, as a whole path. Null for none.
+     */
+    media_dir?: string | null;
     name?: string | null;
 };
 
@@ -2036,6 +2048,36 @@ export type EndMySessionResponses = {
 };
 
 export type EndMySessionResponse = EndMySessionResponses[keyof EndMySessionResponses];
+
+export type GetMediaData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+        track_id: TrackId;
+        name: string;
+    };
+    query?: never;
+    url: '/api/v1/media/{library_id}/{track_id}/{name}';
+};
+
+export type GetMediaErrors = {
+    default: ErrorResponse;
+};
+
+export type GetMediaError = GetMediaErrors[keyof GetMediaErrors];
+
+export type GetMediaResponses = {
+    /**
+     * All of it
+     */
+    200: Array<number>;
+    /**
+     * The range asked for
+     */
+    206: Array<number>;
+};
+
+export type GetMediaResponse = GetMediaResponses[keyof GetMediaResponses];
 
 export type GetVersionData = {
     body?: never;

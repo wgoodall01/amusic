@@ -26,6 +26,7 @@ use utoipa_swagger_ui::SwaggerUi;
         (name = "API key", description = "Keys for programs"),
         (name = "Setting", description = "How the server behaves"),
         (name = "Library", description = "Collections of music, each in a file of its own"),
+        (name = "Media", description = "The music itself, for players"),
     ),
     modifiers(&BearerAuth),
     security(("bearer" = [])),

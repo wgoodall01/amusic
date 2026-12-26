@@ -1,9 +1,10 @@
 use crate::config::{Setting, SettingInfo};
-use crate::db::{AppDb, AppReadTxn, AppWriteTxn};
+use crate::db::{AppDb, AppReadTxn, AppWriteTxn, LibReadTxn};
 use crate::env::Env;
 use crate::error::Result;
 use crate::libraries::Libraries;
-use crate::repo;
+use crate::model::LibraryId;
+use crate::{repo, service};
 use std::sync::Arc;
 
 /// What lasts as long as the server does: its environment and its databases.
@@ -24,6 +25,7 @@ impl App {
             app_db,
         };
         app.log_bad_settings().await?;
+        service::library::find_music(&app).await?;
         Ok(Arc::new(app))
     }
 
@@ -36,6 +38,11 @@ impl App {
     /// called while there's another. This can, and then it fails after a few seconds.
     pub async fn weird_write_app(&self) -> Result<AppWriteTxn<'_>> {
         self.app_db.write().await
+    }
+
+    /// Weird: for players, which can't log in. Otherwise use `Ctx::read_library`.
+    pub async fn weird_read_library(&self, id: LibraryId) -> Result<LibReadTxn> {
+        self.libraries.get(id)?.read().await
     }
 
     /// A setting, such as `config::SessionExpiry`. It's the default if there's a value that isn't

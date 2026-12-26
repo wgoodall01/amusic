@@ -207,6 +207,7 @@ async fn everything_needs_a_login_unless_it_says_otherwise() {
         "firstTimeSetup",
         "getAuthMetadata",
         "getHealth",
+        "getMedia",
         "getPasswordReset",
         "getVersion",
     ];
@@ -979,4 +980,114 @@ async fn admins_manage_libraries() {
     fails(400, "POST", "/admin/libraries", json!({"name": " "})).await;
     fails(400, "GET", "/libraries/search?cursor=x", Value::Null).await;
     fails(400, "GET", "/libraries/search?limit=0", Value::Null).await;
+}
+
+#[tokio::test]
+async fn players_get_music_without_a_login() {
+    let (server, admin) = Server::with_admin().await;
+    let music = tempfile::tempdir().unwrap();
+    let nfd = music.path().join("Dvor\u{30c}a\u{301}k");
+    std::fs::create_dir(&nfd).unwrap();
+    std::fs::write(nfd.join("a.M4A"), "0123456789").unwrap();
+    std::fs::write(music.path().join("notes.txt"), "secret").unwrap();
+
+    let library = json!({"name": "One"});
+    let library = server.ok("POST", "/admin/libraries", &admin, library).await;
+    assert_eq!(library["media_dir"], Value::Null);
+    let id = library["id"].as_str().unwrap();
+    let manage = format!("/admin/libraries/{id}");
+    let track = |n: u8| format!("trk_0000000000000000000000000{n}");
+    let paths = [
+        "Dvo\u{159}\u{e1}k/a.M4A",
+        "gone.m4a",
+        "../a.m4a",
+        "notes.txt",
+    ];
+    let mut sql = String::from("INSERT INTO rec (id, name) VALUES ('rec_x', 'R');");
+    for (n, path) in (1..).zip(paths) {
+        let id = track(n);
+        sql += &format!(
+            "INSERT INTO track (id, rec_id, position, path, mtime, title)
+             VALUES ('{id}', 'rec_x', {n}, '{path}', 0, 'T');"
+        );
+    }
+    let db = server.app.libraries.get(id.parse().unwrap()).unwrap();
+    let txn = db.write().await.unwrap();
+    txn.call(move |conn| conn.execute_batch(&sql))
+        .await
+        .unwrap();
+    txn.commit().await.unwrap();
+
+    let get = async |method: &str, library: &str, rest: String, range: Option<&str>| {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(url(&format!("/media/{library}/{rest}")));
+        if let Some(range) = range {
+            request = request.header("range", range);
+        }
+        let request = request.body(Body::empty()).unwrap();
+        let response = server.router.clone().oneshot(request).await.unwrap();
+        let (parts, body) = response.into_parts();
+        let body = body.collect().await.unwrap().to_bytes();
+        (parts, String::from_utf8(body.to_vec()).unwrap())
+    };
+    let file = format!("{}/original.m4a", track(1));
+
+    // An empty library has no folder yet, and an admin can only choose one that's there
+    assert_eq!(get("GET", id, file.clone(), None).await.0.status, 404);
+    for bad in [json!("/nowhere/at/all"), json!("music"), json!("")] {
+        let body = json!({"media_dir": bad});
+        server.fails(400, "PATCH", &manage, &admin, body).await;
+    }
+    let body = json!({"media_dir": music.path()});
+    let changed = server.ok("PATCH", &manage, &admin, body).await;
+    assert_eq!(changed["media_dir"], json!(music.path()));
+
+    let (all, body) = get("GET", id, file.clone(), None).await;
+    assert_eq!((all.status.as_u16(), body.as_str()), (200, "0123456789"));
+    assert_eq!(all.headers["content-type"], "audio/mp4");
+    assert_eq!(all.headers["accept-ranges"], "bytes");
+    let (part, body) = get("GET", id, file.clone(), Some("bytes=2-4")).await;
+    assert_eq!((part.status.as_u16(), body.as_str()), (206, "234"));
+    assert_eq!(part.headers["content-range"], "bytes 2-4/10");
+    let (none, _) = get("GET", id, file.clone(), Some("bytes=50-")).await;
+    assert_eq!(none.status, 416);
+    let (head, body) = get("HEAD", id, file.clone(), None).await;
+    assert_eq!((head.status.as_u16(), body.as_str()), (200, ""));
+    assert_eq!(head.headers["content-length"], "10");
+
+    // Nothing says what's wrong
+    let mut wrong = vec![
+        format!("{}/original.mp3", track(1)),
+        format!("{}/flac-48000.flac", track(1)),
+        format!("{}/original.txt", track(4)),
+        "nonsense/original.m4a".into(),
+    ];
+    wrong.extend([2, 3, 9].map(|n| format!("{}/original.m4a", track(n))));
+    let expected = r#"{"error":"No such file"}"#;
+    for rest in wrong {
+        let (parts, body) = get("GET", id, rest.clone(), None).await;
+        assert_eq!(
+            (parts.status.as_u16(), body.as_str()),
+            (404, expected),
+            "{rest}"
+        );
+    }
+    for library in ["lib_00000000000000000000000009", "nonsense"] {
+        let (parts, body) = get("GET", library, file.clone(), None).await;
+        assert_eq!((parts.status.as_u16(), body.as_str()), (404, expected));
+    }
+
+    // A fork has its music in the same place, and keeps it when the first one's changes
+    let name = json!({"name": "Fork"});
+    let fork = server
+        .ok("POST", &format!("{manage}/fork"), &admin, name)
+        .await;
+    assert_eq!(fork["media_dir"], changed["media_dir"]);
+    let (parts, _) = get("GET", fork["id"].as_str().unwrap(), file.clone(), None).await;
+    assert_eq!(parts.status, 200);
+    let reset = json!({"media_dir": null});
+    let reset = server.ok("PATCH", &manage, &admin, reset).await;
+    assert_eq!(reset["media_dir"], Value::Null);
+    assert_eq!(get("GET", id, file, None).await.0.status, 404);
 }

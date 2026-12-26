@@ -26,6 +26,7 @@ pub mod password_reset;
 pub mod permission;
 pub mod rec;
 pub mod release;
+pub mod server_library;
 pub mod session;
 pub mod tag;
 pub mod tagging;

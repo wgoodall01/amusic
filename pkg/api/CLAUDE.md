@@ -15,6 +15,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 | `app.rs` | `App`, which lasts as long as the server: configuration, settings and databases. |
 | `context.rs` | `Ctx`, which lasts as long as a request: who is asking, and what they may do. |
 | `libraries.rs` | `Libraries`: the library files. The only code that adds, moves or removes one. |
+| `media_file.rs` | Finding a music file on the disk, however its name is spelled there. |
 | `model.rs` | A struct for each table, and the ids. |
 | `error.rs` | `Error`, which services and repos return. `api/error.rs` turns it into a status code. |
 | `attr.rs` | The built-in attributes, and how attributes show and sort. |
@@ -72,7 +73,8 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - Use derepo for simple reads and writes, and plain SQL through `txn.call` when a join is better.
 - To change a schema, add a file to its folder in `migrations/` and to the list in `db.rs`. Never edit one that has
   been released.
-- The files in `library/` are the list of libraries, and `amusic.db` has no record of them. If it refers
+- The files in `library/` are the list of libraries. The `library` table in `amusic.db` only has what this
+  server knows about each, which is where its music is. If anything else there refers
   to one, by id, that library may be gone.
 - An id in a library is only unique there: a fork has the same ones. Always pair it with the library's.
 - Read a setting with `app.setting::<SessionExpiry>(&txn)`. An invalid value in the table counts as absent, so
@@ -80,6 +82,8 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - What's said about something is a tagging, of an attribute by its slug, or of a plain tag. The built-in
   attributes are in `attr.rs`, and a library's own are in its `attr` table, with a slug that begins with `_`.
   Only build one in if code depends on it. Ids elsewhere are all `eid_*`, such as `eid_mb_work`.
+- A track's path is in Unicode NFC, from its library's music folder. The disk may spell it another way, so only
+  open one with `media_file::find`, which also keeps it in the folder.
 - A slug, and the kind of value, never change. The API returns values as they are, and the web app formats them
   with `GET /libraries/{library_id}/config`. Only search uses `display_format` here.
 - `admin` implies the other permissions, and a constraint makes sure. So only check for `admin`.
