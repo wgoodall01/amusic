@@ -121,6 +121,8 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - Each kind of player has a `monitor`, the only thing that reads from players. It finds them, and reports what
   they do as `Event`s. How it finds out is up to it. `Players` runs the monitors, begins them again when they
   fail, and keeps the last of what they said in memory, in `player/live.rs`. Services read that.
+- Players that call us do so at `/players/callback/{kind}/{token}`, without logging in. The token is random,
+  and stands for one subscription. Sonos speakers do. If they can't reach us, the monitor asks them instead.
 - A command changes a player and returns. It doesn't change what's in memory: the monitor sees what came of it.
 - `GET /players/changes` tells the web app what's different, as server-sent events. Each thing has a version, a
   `u16` that wraps around soon after the start. Compare two with `!=`, never with `<`.

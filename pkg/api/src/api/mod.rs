@@ -6,6 +6,7 @@ use crate::context::{Ctx, Permission};
 use axum::extract::{MatchedPath, Request, State};
 use axum::middleware::Next;
 use axum::response::Response;
+use axum::routing::any;
 use error::ApiResult;
 use std::sync::Arc;
 use utoipa_axum::router::OpenApiRouter;
@@ -74,6 +75,8 @@ pub fn router() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(player::list))
         .routes(routes!(player::changes))
         .routes(routes!(player::update))
+        // Not in the spec, which has no word for its method
+        .route(player::CALLBACK, any(player::callback))
         .routes(routes!(player::queue))
         .routes(routes!(player::play))
         .routes(routes!(player::control))

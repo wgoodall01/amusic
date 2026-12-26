@@ -246,6 +246,91 @@ async fn a_sleeping_speaker_leaves_and_comes_back() {
     server.until(|all| all.len() == 2).await;
 }
 
+#[tokio::test]
+async fn speakers_say_what_they_do() {
+    let house = House::new(&["Den", "Porch"]).await;
+    let (app, _dir) = App::test_listening(&house).await;
+    let server = Server { app, _dir };
+    // Four each, and one about the groups
+    let subscribed = async |expected: usize| {
+        let wait = async {
+            while house.inside().subscribers.len() != expected {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let done = timeout(Duration::from_secs(5), wait).await;
+        let now = house.inside().subscribers.clone();
+        assert!(done.is_ok(), "expected {expected}, not {now:#?}");
+    };
+    subscribed(9).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    // Nobody asks any more, and still we hear of it at once
+    house.inside().asked.clear();
+    let began = Instant::now();
+    house.inside().speakers[1].volume = 3;
+    house.inside().speakers[1].muted = true;
+    house.tell();
+    let all = server.until(|all| all[1].volume.unwrap().level == 3).await;
+    assert!(!all[1].volume.unwrap().muted, "the event didn't say that");
+    house.inside().speakers[0].state = "PLAYING";
+    house.tell();
+    let plays = |status: Status| status.state == PlayState::Playing;
+    server.until(|all| all[0].status().is_some_and(plays)).await;
+    assert!(began.elapsed() < Duration::from_secs(1));
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let asked = std::mem::take(&mut house.inside().asked);
+    assert_eq!(asked.get("GetZoneGroupState"), None, "{asked:?}");
+    assert_eq!(asked.get("GetVolume"), None, "{asked:?}");
+
+    // A member has nothing of its own to say but its volume
+    let grouping = server.sonos().grouping().unwrap();
+    grouping.join(&id(1), &id(0)).await.unwrap();
+    server
+        .until(|all| all[1].player.grouped_to == Some(id(0)))
+        .await;
+    subscribed(6).await;
+    server.sonos().play(&id(0), &items(3), 0).await.unwrap();
+    server.until_queue(vec![0, 1, 2]).await;
+
+    // Nobody else can say something for them
+    let refused = server.app.players.callback(KIND, "guess", "<x/>".into());
+    assert!(matches!(refused, Err(Error::NotFound(_))));
+    // What's no event does no harm
+    let callback = house
+        .inside()
+        .subscribers
+        .values()
+        .next()
+        .unwrap()
+        .2
+        .clone();
+    let token = callback.rsplit('/').next().unwrap();
+    server
+        .app
+        .players
+        .callback(KIND, token, "nonsense".into())
+        .unwrap();
+
+    server.app.shutdown.cancel();
+    subscribed(0).await;
+    assert_eq!(server.app.players.monitors()[0].error, None);
+}
+
+#[test]
+fn reads_events() {
+    let change = "<Event><InstanceID val=\"0\"><Volume channel=\"Master\" val=\"5\"/>\
+        <Volume channel=\"LF\" val=\"100\"/><CurrentTrackMetaData val=\"\"/></InstanceID></Event>";
+    let event = format!(
+        "<a><b><LastChange>{}</LastChange></b></a>",
+        soap::escape(change)
+    );
+    let event = soap::parse_event(&event).unwrap();
+    assert_eq!(event.number("Volume"), Some(5));
+    assert_eq!(event.get("CurrentTrackMetaData"), None);
+    assert!(event.has("CurrentTrackMetaData") && !event.has("Mute"));
+}
+
 #[test]
 fn reads_and_writes_times() {
     assert_eq!(soap::format_time(3_723_900), "1:02:03");

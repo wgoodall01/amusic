@@ -89,33 +89,49 @@ impl App {
     #[cfg(test)]
     pub async fn test() -> (Arc<Self>, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
-        let env = Env {
-            listen: ([127, 0, 0, 1], 0).into(),
-            app_dir: dir.path().into(),
-            media_dir: dir.path().into(),
-            public_port: Some(8080),
-            media_url: None,
-            sonos_discovery: false,
-        };
+        let env = Env::test(dir.path());
         (Self::new(env).await.unwrap(), dir)
     }
 
-    /// Follows these speakers, and has found them.
+    /// Follows these speakers, and has found them. They can't reach it.
     #[cfg(test)]
     pub async fn test_with(house: &crate::sonos::fake::House) -> (Arc<Self>, tempfile::TempDir) {
         let (app, dir) = Self::test().await;
-        let mut ctx = crate::context::Ctx::test(&app);
+        app.test_follow(house).await;
+        (app, dir)
+    }
+
+    /// The same, but it listens, so that they can tell it what they do.
+    #[cfg(test)]
+    pub async fn test_listening(
+        house: &crate::sonos::fake::House,
+    ) -> (Arc<Self>, tempfile::TempDir) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let env = Env {
+            public_port: listener.local_addr().ok().map(|address| address.port()),
+            ..Env::test(dir.path())
+        };
+        let app = Self::new(env).await.unwrap();
+        let server = crate::http_server::build_server(app.clone());
+        tokio::spawn(async move { axum::serve(listener, server).await });
+        app.test_follow(house).await;
+        (app, dir)
+    }
+
+    #[cfg(test)]
+    async fn test_follow(self: &Arc<Self>, house: &crate::sonos::fake::House) {
+        let mut ctx = crate::context::Ctx::test(self);
         let value = serde_json::json!(house.host());
         let host = service::config::SetConfig { value };
         let id = config::SonosBootstrapHost::ID.into();
         service::config::set(id, host, &mut ctx).await.unwrap();
-        let running = app.clone();
+        let running = self.clone();
         tokio::spawn(async move { running.run().await });
         let everyone = house.inside().speakers.len();
         let mut seen = crate::player::Seen::default();
-        while app.players.list().len() < everyone {
-            app.players.changes(&mut seen).await;
+        while self.players.list().len() < everyone {
+            self.players.changes(&mut seen).await;
         }
-        (app, dir)
     }
 }

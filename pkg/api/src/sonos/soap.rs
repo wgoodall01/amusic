@@ -14,7 +14,7 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 /// How speakers say that something has no value.
 const NONE: &str = "NOT_IMPLEMENTED";
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Service {
     AvTransport,
     ContentDirectory,
@@ -34,7 +34,17 @@ impl Service {
         }
     }
 
-    pub fn path(self) -> String {
+    /// Where to tell it something.
+    pub fn control(self) -> String {
+        format!("{}/Control", self.path())
+    }
+
+    /// Where to subscribe to what it does.
+    pub fn events(self) -> String {
+        format!("{}/Event", self.path())
+    }
+
+    fn path(self) -> String {
         let folder = match self {
             Self::AvTransport | Self::GroupRenderingControl | Self::RenderingControl => {
                 "/MediaRenderer"
@@ -42,7 +52,7 @@ impl Service {
             Self::ContentDirectory => "/MediaServer",
             Self::ZoneGroupTopology => "",
         };
-        format!("{folder}/{}/Control", self.name())
+        format!("{folder}/{}", self.name())
     }
 
     /// These are about one of a device's instances. A speaker only has number 0.
@@ -59,6 +69,11 @@ impl Answer {
     pub fn get(&self, name: &str) -> Option<&str> {
         let value = self.0.get(name)?.as_str();
         (!value.is_empty() && value != NONE).then_some(value)
+    }
+
+    /// Also if it's empty.
+    pub fn has(&self, name: &str) -> bool {
+        self.0.contains_key(name)
     }
 
     pub fn number(&self, name: &str) -> Option<usize> {
@@ -98,7 +113,7 @@ impl Client {
         body += &format!("</u:{action}></s:Body></s:Envelope>");
         let request = self
             .0
-            .post(format!("http://{speaker}{}", service.path()))
+            .post(format!("http://{speaker}{}", service.control()))
             .header("content-type", "text/xml; charset=\"utf-8\"")
             .header(
                 "soapaction",
@@ -124,6 +139,77 @@ impl Client {
         }
         Ok(answer?)
     }
+}
+
+/// For `Client::subscribe`.
+pub enum Subscribe<'a> {
+    /// The speaker sends events to this address.
+    To(&'a str),
+    /// Keeps the subscription with this id for longer.
+    Renew(&'a str),
+}
+
+impl Client {
+    /// Returns the subscription's id. The speaker sends an event right away, and then one for each
+    /// change, until `seconds` have passed.
+    pub async fn subscribe(
+        &self,
+        speaker: SocketAddr,
+        service: Service,
+        what: Subscribe<'_>,
+        seconds: u64,
+    ) -> Result<String> {
+        let request = self
+            .request("SUBSCRIBE", speaker, service)
+            .header("timeout", format!("Second-{seconds}"));
+        let request = match what {
+            Subscribe::To(url) => request
+                .header("callback", format!("<{url}>"))
+                .header("nt", "upnp:event"),
+            Subscribe::Renew(id) => request.header("sid", id),
+        };
+        let response = request.send().await.map_err(|_| Error::PlayerGone)?;
+        let id = response.headers().get("sid");
+        let id = id.and_then(|id| id.to_str().ok()).map(String::from);
+        id.filter(|_| response.status().is_success())
+            .ok_or(Error::PlayerRefused)
+    }
+
+    pub async fn unsubscribe(&self, speaker: SocketAddr, service: Service, id: &str) {
+        let request = self.request("UNSUBSCRIBE", speaker, service);
+        // Otherwise it ends by itself
+        let _ = request.header("sid", id).send().await;
+    }
+
+    fn request(
+        &self,
+        method: &str,
+        speaker: SocketAddr,
+        service: Service,
+    ) -> reqwest::RequestBuilder {
+        let method = reqwest::Method::from_bytes(method.as_bytes()).expect("it's a valid name");
+        let url = format!("http://{speaker}{}", service.events());
+        self.0.request(method, url)
+    }
+}
+
+/// What changed, by name. An event may be about only some of a service's values.
+pub fn parse_event(xml: &str) -> anyhow::Result<Answer> {
+    let event = parse(xml)?;
+    // Some services wrap theirs in another document, which has values of each channel, such as the
+    // left speaker of a pair
+    let Some(change) = event.get("LastChange") else {
+        return Ok(event);
+    };
+    let document = Document::parse(change)?;
+    let values = document.descendants().filter_map(|node| {
+        let is_main = node
+            .attribute("channel")
+            .is_none_or(|channel| channel == "Master");
+        let value = node.attribute("val").filter(|_| is_main)?;
+        Some((node.tag_name().name().to_string(), value.to_string()))
+    });
+    Ok(Answer(values.collect()))
 }
 
 pub(super) fn parse(xml: &str) -> anyhow::Result<Answer> {

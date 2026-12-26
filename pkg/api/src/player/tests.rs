@@ -1,6 +1,5 @@
 use super::live::State;
 use super::*;
-use crate::error::Error;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;

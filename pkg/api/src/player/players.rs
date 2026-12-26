@@ -220,6 +220,15 @@ impl Players {
         self.kinds.iter().map(info).collect()
     }
 
+    /// For the player that has this kind.
+    pub fn callback(&self, kind: &str, token: &str, body: String) -> Result<()> {
+        let mut kinds = self.kinds.iter().map(|kind| &kind.player);
+        let found = kinds.find(|player| player.kind() == kind);
+        found
+            .ok_or(Error::NotFound("callback"))?
+            .callback(token, body)
+    }
+
     /// Who to talk to about a player.
     pub fn of(&self, id: &PlayerId) -> Result<&dyn MediaPlayer> {
         let mut kinds = self.kinds.iter().map(|kind| kind.player.as_ref());

@@ -3,7 +3,8 @@
 use super::{QUEUE, soap};
 use axum::Router;
 use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, Method, StatusCode, Uri};
+use axum::response::{IntoResponse, Response};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -41,6 +42,10 @@ pub struct Inside {
     pub broken: Option<&'static str>,
     /// How often each action was asked for, also those that change nothing.
     pub asked: HashMap<String, usize>,
+    /// By the subscription's id: which speaker, the path of its service, and where to send events.
+    pub subscribers: HashMap<String, (usize, String, String)>,
+    /// How many there have ever been.
+    pub subscriptions: usize,
 }
 
 impl House {
@@ -51,6 +56,8 @@ impl House {
             log: Vec::new(),
             broken: None,
             asked: HashMap::new(),
+            subscribers: HashMap::new(),
+            subscriptions: 0,
         })));
         for (n, name) in names.iter().enumerate() {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -86,11 +93,60 @@ impl House {
     }
 }
 
+impl House {
+    /// Sends an event to everyone who subscribed, with all there is to say. Real ones do that by
+    /// themselves. Here, a test that changes something behind our back has to.
+    pub fn tell(&self) {
+        let inside = self.inside();
+        for (n, path, callback) in inside.subscribers.values() {
+            let body = inside.event(*n, path);
+            let notify = reqwest::Method::from_bytes(b"NOTIFY").unwrap();
+            let request = reqwest::Client::new().request(notify, callback).body(body);
+            tokio::spawn(request.send());
+        }
+    }
+
+    fn subscribe(&self, n: usize, method: &str, path: &str, headers: &HeaderMap) -> Response {
+        let mut inside = self.inside();
+        let known = headers
+            .get("sid")
+            .map(|id| id.to_str().unwrap().to_string());
+        if method == "UNSUBSCRIBE" {
+            inside.subscribers.remove(&known.unwrap());
+            return StatusCode::OK.into_response();
+        }
+        let id = match known {
+            Some(id) if inside.subscribers.contains_key(&id) => id,
+            Some(_) => return StatusCode::PRECONDITION_FAILED.into_response(),
+            None => {
+                inside.subscriptions += 1;
+                let id = format!("uuid:{}", inside.subscriptions);
+                let callback = headers["callback"].to_str().unwrap();
+                let callback = callback.trim_matches(['<', '>']).to_string();
+                let subscriber = (n, path.to_string(), callback);
+                inside.subscribers.insert(id.clone(), subscriber);
+                drop(inside);
+                self.tell();
+                id
+            }
+        };
+        [("sid", id)].into_response()
+    }
+}
+
 async fn answer(
     State((house, n)): State<(House, usize)>,
+    method: Method,
+    uri: Uri,
     headers: HeaderMap,
     body: String,
-) -> (StatusCode, String) {
+) -> Response {
+    if house.inside().speakers[n].silent {
+        std::future::pending::<()>().await;
+    }
+    if method != Method::POST {
+        return house.subscribe(n, method.as_str(), uri.path(), &headers);
+    }
     let action = headers["soapaction"].to_str().unwrap();
     let action = action
         .trim_matches('"')
@@ -98,9 +154,6 @@ async fn answer(
         .next()
         .unwrap()
         .to_string();
-    if house.inside().speakers[n].silent {
-        std::future::pending::<()>().await;
-    }
     let mut inside = house.inside();
     *inside.asked.entry(action.clone()).or_default() += 1;
     let done = if inside.broken == Some(&action) {
@@ -120,7 +173,14 @@ async fn answer(
             "<errorCode>701</errorCode>".to_string(),
         ),
     };
-    (status, format!("<Envelope><Body>{inner}</Body></Envelope>"))
+    drop(inside);
+    if !["Get", "Browse"]
+        .iter()
+        .any(|read| action.starts_with(read))
+    {
+        house.tell();
+    }
+    (status, format!("<Envelope><Body>{inner}</Body></Envelope>")).into_response()
 }
 
 type Values = Vec<(&'static str, String)>;
@@ -252,6 +312,37 @@ impl Inside {
             _ => return None,
         }
         Some(answer)
+    }
+
+    fn event(&self, n: usize, path: &str) -> String {
+        let me = &self.speakers[n];
+        let wrap = |values: String| {
+            let event = format!("<Event><InstanceID val=\"0\">{values}</InstanceID></Event>");
+            format!("<LastChange>{}</LastChange>", soap::escape(&event))
+        };
+        let values = match path.split('/').rev().nth(1).unwrap() {
+            // Real ones only say what changed
+            "RenderingControl" => wrap(format!(
+                "<Volume channel=\"Master\" val=\"{}\"/><Volume channel=\"LF\" val=\"100\"/>",
+                me.volume
+            )),
+            "AVTransport" => wrap(format!(
+                "<TransportState val=\"{}\"/><AVTransportURI val=\"{}\"/><AVTransportURIMetaData val=\"\"/>\
+                 <CurrentTransportActions val=\"Play, Pause, Next, X_DLNA_SeekTime\"/>",
+                me.state, me.uri
+            )),
+            "GroupRenderingControl" => format!("<GroupVolume>{}</GroupVolume>", me.volume),
+            "ContentDirectory" => format!(
+                "<ContainerUpdateIDs>Q:0,{}</ContainerUpdateIDs>",
+                me.version
+            ),
+            "ZoneGroupTopology" => {
+                let topology = soap::escape(&self.topology());
+                format!("<ZoneGroupState>{topology}</ZoneGroupState>")
+            }
+            other => panic!("there's no service {other}"),
+        };
+        format!("<propertyset><property>{values}</property></propertyset>")
     }
 
     fn topology(&self) -> String {

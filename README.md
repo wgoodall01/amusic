@@ -54,7 +54,9 @@ and arm64.
 ### Speakers
 
 The server looks for Sonos speakers when it starts, and every 10 minutes. An admin sees what it found in
-Settings → Media Players, and can make it start over. The speakers fetch the music from the server by themselves, so they have to be able to reach it.
+Settings → Media Players, and can make it start over. The speakers fetch the music from the server by
+themselves, and call it when something changes, so they have to be able to reach it. Give the server a
+fixed IP address: a queue on a speaker has that address in it, and stops working if it changes.
 
 `--network host` lets the server find them, and tells it the address to give them. Ports 8080 and 8000 have
 to be free. Without it, use `-p 8080:8080`, and:

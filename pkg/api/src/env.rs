@@ -61,6 +61,21 @@ impl Env {
 }
 
 #[cfg(test)]
+impl Env {
+    /// With everything in one folder.
+    pub fn test(dir: &std::path::Path) -> Self {
+        Self {
+            listen: ([127, 0, 0, 1], 0).into(),
+            app_dir: dir.into(),
+            media_dir: dir.into(),
+            public_port: Some(8080),
+            media_url: None,
+            sonos_discovery: false,
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

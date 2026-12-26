@@ -8,6 +8,7 @@ mod discovery;
 pub mod fake;
 mod monitor;
 mod soap;
+mod subscription;
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +28,7 @@ use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
+use subscription::Callbacks;
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -58,6 +60,8 @@ pub struct Sonos {
     dragged: Mutex<HashMap<String, Instant>>,
     /// Tells the monitor that a command changed something.
     poke: Poke,
+    /// Where the speakers' events go.
+    callbacks: Callbacks,
 }
 
 /// Where speakers get the music from. They can't open `localhost`.
@@ -67,12 +71,37 @@ enum MediaUrl {
     Port(u16),
 }
 
+#[derive(PartialEq, Eq)]
 struct Speaker {
     /// Its UUID.
     id: String,
     name: String,
     leader: String,
     address: SocketAddr,
+}
+
+/// What a leader plays, in its own words.
+struct Playing {
+    state: String,
+    uri: String,
+    about: String,
+    can: String,
+}
+
+impl Playing {
+    /// None if the event doesn't have all of it.
+    fn from_event(event: &Answer) -> Option<Self> {
+        let text = |name| {
+            let value = event.get(name).unwrap_or_default().to_string();
+            event.has(name).then_some(value)
+        };
+        Some(Self {
+            state: text("TransportState")?,
+            uri: text("AVTransportURI")?,
+            about: text("AVTransportURIMetaData")?,
+            can: text("CurrentTransportActions")?,
+        })
+    }
 }
 
 /// Some of a queue.
@@ -106,6 +135,7 @@ impl Sonos {
             filling: tokio::sync::Mutex::default(),
             dragged: Mutex::default(),
             poke: Poke::default(),
+            callbacks: Callbacks::default(),
         }
     }
 
@@ -293,55 +323,34 @@ impl Sonos {
         Ok(answer.number("CurrentVolume").unwrap_or(0).min(100) as u8)
     }
 
-    async fn status(&self, leader: &Speaker) -> Result<Status> {
-        let (transport, position, media, actions) = tokio::try_join!(
+    async fn playing(&self, leader: &Speaker) -> Result<Playing> {
+        let (transport, media, actions) = tokio::try_join!(
             self.transport(leader, "GetTransportInfo", &[]),
-            self.transport(leader, "GetPositionInfo", &[]),
             self.transport(leader, "GetMediaInfo", &[]),
             self.transport(leader, "GetCurrentTransportActions", &[]),
         )?;
-        let source = match media.get("CurrentURI") {
-            Some(uri) if uri.starts_with(QUEUE) => Source::Queue,
-            Some(uri) if uri.starts_with("x-sonos-htastream:") => Source::Tv,
-            Some(_) => Source::Other,
-            None => Source::Nothing,
-        };
-        let number = position.number("Track").unwrap_or(0);
-        let in_queue = source == Source::Queue;
-        let about = |answer: &Answer, name| {
-            let about = answer.get(name).map(soap::descriptions);
-            about.and_then(|all| all.into_iter().next())
-        };
-        let current = match source {
-            Source::Nothing => None,
-            Source::Queue if number == 0 => None,
-            _ => {
-                let mut entry = about(&position, "TrackMetaData").unwrap_or_default();
-                // Where a station has its name
-                if let Some(whole) = about(&media, "CurrentURIMetaData") {
-                    entry.album = entry.album.or(whole.title.clone());
-                    entry.title = entry.title.or(whole.title);
-                }
-                entry.url = position.get("TrackURI").unwrap_or_default().into();
-                let duration = position.get("TrackDuration").and_then(soap::parse_time);
-                entry.duration_ms = duration.filter(|ms| *ms > 0);
-                Some(entry)
-            }
-        };
-        let can = actions.get("Actions").unwrap_or_default();
-        Ok(Status {
-            state: match transport.get("CurrentTransportState") {
-                Some("PLAYING") => PlayState::Playing,
-                Some("PAUSED_PLAYBACK") => PlayState::Paused,
-                Some("TRANSITIONING") => PlayState::Loading,
-                _ => PlayState::Stopped,
-            },
-            source,
-            index: (in_queue && current.is_some()).then(|| number - 1),
-            current,
-            position_ms: position.get("RelTime").and_then(soap::parse_time),
-            can: can.split(',').filter_map(action_kind).collect(),
+        let text = |answer: &Answer, name| answer.get(name).unwrap_or_default().to_string();
+        Ok(Playing {
+            state: text(&transport, "CurrentTransportState"),
+            uri: text(&media, "CurrentURI"),
+            about: text(&media, "CurrentURIMetaData"),
+            can: text(&actions, "Actions"),
         })
+    }
+
+    async fn status(&self, leader: &Speaker) -> Result<Status> {
+        let position = self.transport(leader, "GetPositionInfo", &[]);
+        let (playing, position) = tokio::try_join!(self.playing(leader), position)?;
+        Ok(status(&playing, &position))
+    }
+
+    /// The same, if an event already said most of it.
+    async fn status_after(&self, leader: &Speaker, event: &Answer) -> Result<Status> {
+        let Some(playing) = Playing::from_event(event) else {
+            return self.status(leader).await;
+        };
+        let position = self.transport(leader, "GetPositionInfo", &[]).await?;
+        Ok(status(&playing, &position))
     }
 
     async fn queue(&self, leader: &Speaker) -> Result<Vec<QueueEntry>> {
@@ -368,6 +377,50 @@ impl Sonos {
     fn end_drags(&self) {
         let mut dragged = self.dragged.lock().unwrap_or_else(PoisonError::into_inner);
         dragged.clear();
+    }
+}
+
+fn status(playing: &Playing, position: &Answer) -> Status {
+    let source = match playing.uri.as_str() {
+        uri if uri.starts_with(QUEUE) => Source::Queue,
+        uri if uri.starts_with("x-sonos-htastream:") => Source::Tv,
+        "" => Source::Nothing,
+        _ => Source::Other,
+    };
+    let number = position.number("Track").unwrap_or(0);
+    let in_queue = source == Source::Queue;
+    let first = |xml: &str| soap::descriptions(xml).into_iter().next();
+    let current = match source {
+        Source::Nothing => None,
+        Source::Queue if number == 0 => None,
+        _ => {
+            let mut entry = position
+                .get("TrackMetaData")
+                .and_then(first)
+                .unwrap_or_default();
+            // Where a station has its name
+            if let Some(whole) = first(&playing.about) {
+                entry.album = entry.album.or(whole.title.clone());
+                entry.title = entry.title.or(whole.title);
+            }
+            entry.url = position.get("TrackURI").unwrap_or_default().into();
+            let duration = position.get("TrackDuration").and_then(soap::parse_time);
+            entry.duration_ms = duration.filter(|ms| *ms > 0);
+            Some(entry)
+        }
+    };
+    Status {
+        state: match playing.state.as_str() {
+            "PLAYING" => PlayState::Playing,
+            "PAUSED_PLAYBACK" => PlayState::Paused,
+            "TRANSITIONING" => PlayState::Loading,
+            _ => PlayState::Stopped,
+        },
+        source,
+        index: (in_queue && current.is_some()).then(|| number - 1),
+        current,
+        position_ms: position.get("RelTime").and_then(soap::parse_time),
+        can: playing.can.split(',').filter_map(action_kind).collect(),
     }
 }
 
@@ -421,6 +474,10 @@ impl MediaPlayer for Sonos {
 
     async fn monitor(&self, events: mpsc::Sender<Event>, stop: CancellationToken) -> Result<()> {
         monitor::run(self, &events, &stop).await
+    }
+
+    fn callback(&self, token: &str, body: String) -> Result<()> {
+        self.callbacks.pass_on(token, body)
     }
 
     async fn play(&self, leader: &PlayerId, items: &[QueueItem], start_at: usize) -> Result<()> {

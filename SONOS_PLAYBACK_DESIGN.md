@@ -164,9 +164,17 @@ If `TrackURI` is one of our media URLs, the ids in it say which track is playing
 restarts. Compare the path, not the host. Anything else, such as a TV or another app, shows as playing
 something else, with the title if there is one.
 
-The speaker has the queue, so its buttons and the Sonos app can skip too. Poll for changes, about once a
-second, and only while somebody is looking. UPnP has events (GENA), but they expire, need a callback, and
-don't include the position.
+The speaker has the queue, so its buttons and the Sonos app can skip too. So we subscribe to its
+events (GENA), and hear of a change in about 0.1 s:
+
+- `SUBSCRIBE` at a service's `/Event` address names a callback, which the speaker calls with `NOTIFY`. The
+  first event comes right away, and has every value. Later ones have only what changed.
+- A subscription ends after the time we ask for, unless we renew it. A speaker also drops one if it can't
+  deliver its events.
+- `AVTransport` doesn't say the position, so ask for that once after each of its events. In between, work it
+  out from the clock.
+- A member of a group only has a volume to report. The rest is up to its leader.
+- Until a speaker has reached our callback, poll every 2 seconds. After that, still look every 30 seconds.
 
 ## The media server
 

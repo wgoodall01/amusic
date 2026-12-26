@@ -10,7 +10,7 @@ mod players;
 #[cfg(test)]
 mod tests;
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 use async_trait::async_trait;
 pub use live::{Changes, Live, Seen};
 pub use players::{MonitorInfo, MonitorState, Players};
@@ -214,6 +214,12 @@ pub trait MediaPlayer: Send + Sync {
     ///
     /// Whoever runs this begins it again if it fails, or drops it if it takes too long to stop.
     async fn monitor(&self, events: mpsc::Sender<Event>, stop: CancellationToken) -> Result<()>;
+
+    /// Takes a request that somebody sent to `/players/callback/{kind}/{token}`. Players can't log in,
+    /// so this has to check the token, which only the player should know.
+    fn callback(&self, _token: &str, _body: String) -> Result<()> {
+        Err(Error::NotFound("callback"))
+    }
 
     /// Replaces the queue, and plays it from `start_at`.
     async fn play(&self, leader: &PlayerId, items: &[QueueItem], start_at: usize) -> Result<()>;

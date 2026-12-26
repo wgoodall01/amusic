@@ -7,9 +7,9 @@ use crate::service::player::{
     self, MediaPlayerInfo, PlayOn, PlayerChange, PlayerEntry, PlayerInfo, UpdatePlayer,
 };
 use axum::Json;
-use axum::extract::{Request, State};
-use axum::http::StatusCode;
+use axum::extract::{Path, Request, State};
 use axum::http::request::Parts;
+use axum::http::{Method, StatusCode};
 use axum::response::sse::{self, KeepAlive, Sse};
 use futures_util::stream::{self, Stream, StreamExt};
 use std::sync::Arc;
@@ -187,4 +187,21 @@ pub async fn update(
 ) -> ApiResult<StatusCode> {
     player::update(&id, body, &ctx).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Whatever a player that we follow wants to tell us, with `NOTIFY`.
+pub const CALLBACK: &str = "/players/callback/{kind}/{token}";
+
+/// Weird: players can't log in. The token stands for that.
+pub async fn callback(
+    State(app): State<Arc<App>>,
+    Path((kind, token)): Path<(String, String)>,
+    method: Method,
+    body: String,
+) -> ApiResult<StatusCode> {
+    if method.as_str() != "NOTIFY" {
+        return Ok(StatusCode::METHOD_NOT_ALLOWED);
+    }
+    app.players.callback(&kind, &token, body)?;
+    Ok(StatusCode::OK)
 }
