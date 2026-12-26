@@ -1,6 +1,6 @@
 import { Slider as SliderPrimitive } from "@base-ui/react/slider";
 import { cn } from "cn";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 function Slider({
   className,
@@ -9,11 +9,11 @@ function Slider({
   min = 0,
   max = 100,
   "aria-label": label,
-  handle = true,
+  inside,
   ...props
 }: SliderPrimitive.Root.Props & {
-  /** Without one, it's a thicker bar that can still be dragged. */
-  handle?: boolean;
+  /** What to show in the bar. Then it's thick, and has no handle, but can still be dragged. */
+  inside?: ReactNode;
 }) {
   // It glides to a new value, unless it's dragged there, or has only just appeared
   const [glides, setGlides] = useState(false);
@@ -31,7 +31,7 @@ function Slider({
       value={value}
       min={min}
       max={max}
-      thumbAlignment={handle ? "edge" : "center"}
+      thumbAlignment={inside ? "center" : "edge"}
       {...props}
     >
       <SliderPrimitive.Control className="group/slider relative flex min-h-9 w-full touch-none items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:min-h-40 data-vertical:w-auto data-vertical:flex-col">
@@ -39,17 +39,29 @@ function Slider({
           data-slot="slider-track"
           className={cn(
             "relative grow overflow-hidden rounded-2xl bg-input/90 select-none data-horizontal:h-1.5 data-horizontal:w-full data-vertical:h-full data-vertical:w-1",
-            !handle &&
-              "ring-ring/30 transition-[height] duration-150 group-has-focus-visible/slider:ring-4 data-horizontal:h-2 data-horizontal:data-dragging:h-3"
+            inside &&
+              "@container rounded-full ring-ring/30 group-has-focus-visible/slider:ring-4 data-horizontal:h-4"
           )}
         >
+          {inside && <div className="absolute inset-0">{inside}</div>}
           <SliderPrimitive.Indicator
             data-slot="slider-range"
             className={cn(
               "bg-primary select-none data-horizontal:h-full data-vertical:w-full",
+              inside && "overflow-hidden",
               glides && "transition-[width] duration-150 data-dragging:transition-none"
             )}
-          />
+          >
+            {/* The same again in another color, of which the filled part shows only what it covers */}
+            {inside && (
+              <div
+                aria-hidden
+                className="absolute inset-y-0 left-0 w-[100cqw] text-primary-foreground"
+              >
+                {inside}
+              </div>
+            )}
+          </SliderPrimitive.Indicator>
         </SliderPrimitive.Track>
         {Array.from({ length: _values.length }, (_, index) => (
           <SliderPrimitive.Thumb
@@ -59,7 +71,7 @@ function Slider({
             className={cn(
               "block size-5 shrink-0 rounded-2xl bg-white shadow-md ring-1 ring-black/10 transition-[color,box-shadow] duration-150 select-none not-dark:bg-clip-padding hover:ring-4 hover:ring-ring/30 focus-visible:ring-4 focus-visible:ring-ring/30 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50",
               glides && "not-data-dragging:transition-[color,box-shadow,inset-inline-start]",
-              !handle && "w-px opacity-0"
+              inside && "w-px opacity-0"
             )}
           />
         ))}

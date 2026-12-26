@@ -1,8 +1,17 @@
-import type { Action, PlayerEntry, PlayerInfo, UpdatePlayer } from "@/api_client";
+import type {
+  Action,
+  PlayerEntry,
+  PlayerInfo,
+  PlayerTrack,
+  Tagging,
+  UpdatePlayer,
+} from "@/api_client";
 import {
   mutationControlPlayer,
   mutationUpdatePlayer,
+  queryGetComp,
   queryGetPlayerQueue,
+  queryGetRec,
 } from "@/api_client/@tanstack/react-query.gen";
 import {
   AlertDialog,
@@ -15,12 +24,19 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from "@/components/ui/dropdown-menu";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Slider } from "@/components/ui/slider";
 import { CheckField, Problem, RadioCard } from "@/form";
+import { kinds } from "@/kind";
 import { duration, pageOf } from "@/music";
-import { doing, isPlaying, PlayerSummary, roomsOf, usePlayer, useSmall } from "@/player";
+import { doing, isPlaying, MoreMenu, PlayerSummary, roomsOf, usePlayer, useSmall } from "@/player";
 import type { LivePlayer } from "@/player_stream";
 import { usePermission } from "@/settings";
 import {
@@ -28,15 +44,18 @@ import {
   CaretUpIcon,
   PauseIcon,
   PlayIcon,
-  SkipBackIcon,
-  SkipForwardIcon,
+  RewindIcon,
+  FastForwardIcon,
   SpeakerHifiIcon,
   SpeakerHighIcon,
   SpeakerXIcon,
   SpinnerGapIcon,
+  UserSoundIcon,
+  PenNibIcon,
   XIcon,
+  type Icon,
 } from "@phosphor-icons/react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -263,15 +282,8 @@ function Now({ on }: { on: LivePlayer }) {
         </p>
       )}
       <div className="space-y-2">
-        <div className="flex items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <Position
-              on={on}
-              seek={(position_ms) => control(on.id, { kind: "seek", position_ms })}
-            />
-          </div>
-          <Transport on={on} control={(action) => void control(on.id, action)} />
-        </div>
+        <Position on={on} seek={(position_ms) => control(on.id, { kind: "seek", position_ms })} />
+        <Transport on={on} control={(action) => void control(on.id, action)} />
         <Volume on={on} />
       </div>
       <Problem error={error} />
@@ -365,26 +377,24 @@ function Position({ on, seek }: { on: LivePlayer; seek: (ms: number) => Promise<
   const length = on.status?.current?.duration_ms;
   if (!length) return null;
   return (
-    // The bar is level with the buttons beside it, and the times hang below
-    <div className="relative">
-      <Slider
-        aria-label="Position"
-        handle={false}
-        value={shown}
-        max={length}
-        step={1000}
-        disabled={!on.status?.can.includes("seek")}
-        onValueChange={(value) => drag(Number(value))}
-        onValueCommitted={(value) => {
-          drop(Number(value));
-          void seek(Math.round(Number(value))).then(() => sent(Number(value)));
-        }}
-      />
-      <div className="pointer-events-none absolute inset-x-0 top-6.5 flex justify-between text-xs text-muted-foreground tabular-nums">
-        <span>{duration(shown)}</span>
-        <span>{duration(length)}</span>
-      </div>
-    </div>
+    <Slider
+      aria-label="Position"
+      inside={
+        <div className="flex h-full items-center justify-between px-2.5 text-[0.6875rem] leading-none font-medium tabular-nums">
+          <span>{duration(shown)}</span>
+          <span>{duration(length)}</span>
+        </div>
+      }
+      value={shown}
+      max={length}
+      step={1000}
+      disabled={!on.status?.can.includes("seek")}
+      onValueChange={(value) => drag(Number(value))}
+      onValueCommitted={(value) => {
+        drop(Number(value));
+        void seek(Math.round(Number(value))).then(() => sent(Number(value)));
+      }}
+    />
   );
 }
 
@@ -392,10 +402,13 @@ function Transport({ on, control }: { on: LivePlayer; control: (action: Action) 
   const position = usePosition(on);
   const can = on.status?.can ?? [];
   const playing = isPlaying(on);
+  const track = on.status?.current?.track;
   // Near its beginning, it goes to the one before
   const restart = can.includes("seek") && (position > 3000 || !can.includes("previous"));
   return (
-    <div className="-mr-2 flex shrink-0 items-center gap-1">
+    // Its circle fills the button, and theirs don't, so this makes the gaps look the same
+    <div className="flex items-center">
+      <PlayPause on={on} control={control} className="mr-3.25 size-11 rounded-full" />
       <Button
         variant="ghost"
         className="size-11"
@@ -403,9 +416,8 @@ function Transport({ on, control }: { on: LivePlayer; control: (action: Action) 
         disabled={!restart && !can.includes("previous")}
         onClick={() => control(restart ? { kind: "seek", position_ms: 0 } : { kind: "previous" })}
       >
-        <SkipBackIcon weight="fill" className="size-6" />
+        <RewindIcon weight="light" className="size-7" />
       </Button>
-      <PlayPause on={on} control={control} className="size-11 rounded-full" />
       <Button
         variant="ghost"
         className="size-11"
@@ -413,9 +425,85 @@ function Transport({ on, control }: { on: LivePlayer; control: (action: Action) 
         disabled={!can.includes("next") || (!playing && !on.status?.current)}
         onClick={() => control({ kind: "next" })}
       >
-        <SkipForwardIcon weight="fill" className="size-6" />
+        <FastForwardIcon weight="light" className="size-7" />
       </Button>
+      {track && (
+        <div className="-mr-2 ml-auto">
+          <GoTo key={track.id} track={track} />
+        </div>
+      )}
     </div>
+  );
+}
+
+type Named = { id: string; name: string };
+
+/** Leads to the pages about a track from a library. */
+function GoTo({ track }: { track: PlayerTrack }) {
+  const { library_id, rec_id, comps } = track;
+  const rec = useQuery(queryGetRec({ path: { library_id, rec_id } })).data;
+  const played = useQueries({
+    queries: comps.map(({ id }) => queryGetComp({ path: { library_id, comp_id: id } })),
+  });
+  const composers = played
+    .flatMap(({ data }) => (data ? [...data.taggings, ...data.inherited] : []))
+    .filter(({ attr }) => attr === "composer");
+  // Soloists, conductors, orchestras, and those that aren't said to be anything
+  const artists = rec?.taggings.filter(
+    ({ tag }) => tag?.kind === "person" || tag?.kind === "group"
+  );
+  return (
+    <MoreMenu name="what’s playing">
+      <GoToItem
+        track={track}
+        what="Work"
+        icon={kinds.work.icon}
+        all={comps.map((c) => c.path[0] ?? c)}
+      />
+      <GoToItem
+        track={track}
+        what="Recording"
+        icon={kinds.rec.icon}
+        all={[{ id: rec_id, name: track.rec_name }]}
+      />
+      <GoToItem track={track} what="Composer" icon={PenNibIcon} all={tagsOf(composers)} />
+      <GoToItem track={track} what="Artist" icon={UserSoundIcon} all={tagsOf(artists)} />
+    </MoreMenu>
+  );
+}
+
+const tagsOf = (taggings: Tagging[] = []) => taggings.flatMap(({ tag }) => tag ?? []);
+
+/** If there are several, they're in a menu of their own. */
+function GoToItem(props: { track: PlayerTrack; what: string; icon: Icon; all: Named[] }) {
+  const { track, what, icon: Icon } = props;
+  const all = [...new Map(props.all.map((one) => [one.id, one])).values()];
+  const label = (
+    <>
+      <Icon /> Go to {what}
+    </>
+  );
+  // On a work's page, the recording that's playing is the chosen one
+  const link = ({ id }: Named) => (
+    <Link {...pageOf(track.library_id, id)} state={{ rec: track.rec_id }} />
+  );
+  if (all.length < 2)
+    return (
+      <DropdownMenuItem disabled={!all[0]} render={all[0] && link(all[0])}>
+        {label}
+      </DropdownMenuItem>
+    );
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>{label}</DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="max-w-64">
+        {all.map((one) => (
+          <DropdownMenuItem key={one.id} render={link(one)}>
+            {one.name}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   );
 }
 

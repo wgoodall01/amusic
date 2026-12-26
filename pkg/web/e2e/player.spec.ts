@@ -361,6 +361,76 @@ test("the bar without a handle can be dragged to another place in the track", as
   expect(Math.abs(position_ms - 121_000)).toBeLessThan(2000);
 });
 
+test("a menu leads to what's playing, if it's from a library", async ({ page }) => {
+  const players = [speaker("den", "Den", herd)];
+  await withPlayers(page, players);
+  const person = (id: string, name: string) => ({
+    attr: null,
+    tag: { id: `tag_${id}`, kind: "person", name, sort_name: null, notes: null },
+    value: null,
+    note: null,
+  });
+  let artists = [person("solti", "Georg Solti"), person("live", "Birgit Nilsson")];
+  await page.route(`**${L}/recs/rec_solti`, (route) =>
+    route.fulfill({
+      json: {
+        id: "rec_solti",
+        name: "Solti, 1965",
+        comps: [],
+        taggings: artists,
+        duration_ms: 1,
+        notes: null,
+        releases: [],
+        tracks: [],
+      },
+    })
+  );
+  // What's playing has composers from what it's part of
+  await page.route(`**${L}/comps/cmp_act`, (route) =>
+    route.fulfill({
+      json: {
+        id: "cmp_act",
+        name: "Akt I",
+        path: [{ id: "cmp_work", name: "Die Walküre" }],
+        taggings: [],
+        inherited: [{ ...person("wagner", "Richard Wagner"), attr: "composer" }],
+        notes: null,
+        parts: [],
+        recs: [],
+      },
+    })
+  );
+  await page.goto(`${L}/work`);
+  await page.getByRole("button", { name: "Player" }).click();
+  await panel(page).getByRole("radio").first().click();
+  const more = panel(page).getByRole("button", { name: "More about what’s playing" });
+  const go = (to: string) => page.getByRole("menuitem", { name: `Go to ${to}` });
+  for (const [to, url] of [
+    ["Work", /cmp_work/],
+    ["Recording", /rec_solti/],
+    ["Composer", /tag_wagner/],
+  ] as const) {
+    await more.click();
+    await go(to).click();
+    await expect(page).toHaveURL(url);
+  }
+  await more.click();
+  await go("Artist").click();
+  await page.getByRole("menuitem", { name: "Birgit Nilsson" }).click();
+  await expect(page).toHaveURL(/tag_live/);
+
+  artists = [];
+  await page.reload();
+  await more.click();
+  await expect(go("Composer")).toBeEnabled();
+  await expect(go("Artist")).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  players[0] = speaker("den", "Den", other);
+  await expect(panel(page).getByTestId("current")).toContainText("Yesterday");
+  await expect(more).toBeHidden();
+});
+
 test("the panel can be made wider, and long names fit in it", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 1024 });
   const long = "Donaudampfschifffahrtsgesellschaft".repeat(4);
