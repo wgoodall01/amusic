@@ -1,9 +1,10 @@
 //! Compositions. One without a parent is a work, and the others are parts of it.
 
+use crate::attr::{Attrs, COMPOSER, tag_sort_key};
 use crate::context::{Ctx, Permission};
 use crate::db::LibReadTxn;
 use crate::error::{Error, Result};
-use crate::model::{Comp, CompId, LibraryId, Tag, TagId, Tagging};
+use crate::model::{Comp, CompId, LibraryId, TagId, Tagging};
 use crate::page::{PageRef, Paged};
 use crate::repo;
 use crate::repo::tagging::Taggings;
@@ -25,11 +26,20 @@ pub struct CompInfo {
     pub name: String,
     /// What it's part of, from the work down. Empty if it is a work.
     pub path: Vec<CompRef>,
-    /// Its own, or else those of what it's part of.
-    pub composers: Vec<Tag>,
-    /// When it was composed: 1970, 1970-03 or 1970-03-26. Its own, or else that of what it's part of.
-    #[schema(required)]
-    pub composed: Option<String>,
+    /// What's said about it. What's said about the work it's part of isn't repeated here.
+    pub taggings: Vec<Tagging>,
+    /// For attributes that lists show, and that it has nothing for: what's said about the closest thing
+    /// that it's part of.
+    pub inherited: Vec<Tagging>,
+}
+
+/// A composition, and where it is.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct CompPath {
+    pub id: CompId,
+    pub name: String,
+    /// What it's part of, from the work down. Empty if it is a work.
+    pub path: Vec<CompRef>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -38,8 +48,6 @@ pub struct CompDetail {
     pub info: CompInfo,
     #[schema(required)]
     pub notes: Option<String>,
-    /// What's said about it. What's said about the work it's part of isn't repeated here.
-    pub taggings: Vec<Tagging>,
     /// Its parts, in order.
     pub parts: Vec<Part>,
     /// The recordings that have any of it, with the longest first.
@@ -60,7 +68,7 @@ pub struct Part {
 /// What to look for.
 #[derive(Default)]
 pub struct CompFilter {
-    /// Words from its name, its composers, its numbers, or the names of what it's part of.
+    /// Words from its name, its tags, its searchable attributes, or those of what it's part of.
     pub q: String,
     /// Has this tag, or one that implies it...
     pub tag_id: Option<TagId>,
@@ -104,14 +112,13 @@ pub async fn get(library: LibraryId, id: CompId, ctx: &Ctx) -> Result<CompDetail
     ctx.require_permission(&[Permission::Read]).await?;
     let txn = ctx.read_library(library).await?;
     let needed = repo::comp::with_parts(id, &txn, ctx).await?;
-    let mut comps = Comps::some(&needed, &txn, ctx).await?;
+    let comps = Comps::some(&needed, &txn, ctx).await?;
     let comp = comps.by_id.get(&id).ok_or(Error::NotFound("composition"))?;
     Ok(CompDetail {
         info: comps.info(id),
         notes: comp.notes.clone(),
         parts: comps.parts(id),
         recs: super::rec::of_comp(id, &needed, &txn, ctx).await?,
-        taggings: comps.taggings.remove(&id).unwrap_or_default(),
     })
 }
 
@@ -119,6 +126,7 @@ pub async fn get(library: LibraryId, id: CompId, ctx: &Ctx) -> Result<CompDetail
 pub(super) struct Comps {
     by_id: HashMap<CompId, Comp>,
     taggings: Taggings<CompId>,
+    attrs: Attrs,
 }
 
 impl Comps {
@@ -128,6 +136,7 @@ impl Comps {
         Ok(Self {
             by_id: all.into_iter().map(|comp| (comp.id, comp)).collect(),
             taggings: repo::tagging::of_all("cmp", txn, ctx).await?,
+            attrs: repo::attr::all(txn, ctx).await?,
         })
     }
 
@@ -137,6 +146,7 @@ impl Comps {
         Ok(Self {
             by_id: found.into_iter().map(|comp| (comp.id, comp)).collect(),
             taggings: repo::tagging::of(&found_ids, txn, ctx).await?,
+            attrs: repo::attr::all(txn, ctx).await?,
         })
     }
 
@@ -175,22 +185,37 @@ impl Comps {
     }
 
     pub(super) fn info(&self, id: CompId) -> CompInfo {
-        let mut path = self.path(id);
-        let composed = self.closest(&path, "composed");
-        let composers = self.closest(&path, "composer");
-        let comp = path.pop();
+        let mut above = self.path(id);
+        above.pop();
+        let taggings = self.taggings.get(&id).cloned().unwrap_or_default();
+        let mut inherited: Vec<Tagging> = Vec::new();
+        for attr in &self.attrs.0 {
+            let own = taggings.iter().any(|t| t.attr.as_ref() == Some(&attr.slug));
+            if !own && self.attrs.in_lists(&attr.slug) {
+                inherited.extend(self.closest(&above, &attr.slug).into_iter().cloned());
+            }
+        }
+        let CompPath { id, name, path } = self.info_path(id);
         CompInfo {
             id,
+            name,
+            path,
+            taggings,
+            inherited,
+        }
+    }
+
+    pub(super) fn info_path(&self, id: CompId) -> CompPath {
+        let mut path = self.path(id);
+        let comp = path.pop();
+        let above = path.iter().map(|comp| CompRef {
+            id: comp.id,
+            name: comp.name.clone(),
+        });
+        CompPath {
+            id,
             name: comp.map(|comp| comp.name.clone()).unwrap_or_default(),
-            path: path
-                .iter()
-                .map(|comp| CompRef {
-                    id: comp.id,
-                    name: comp.name.clone(),
-                })
-                .collect(),
-            composers: composers.iter().filter_map(|t| t.tag.clone()).collect(),
-            composed: composed.first().and_then(|t| t.value.clone()),
+            path: above.collect(),
         }
     }
 
@@ -261,15 +286,10 @@ impl Comps {
         let mut text = String::new();
         for comp in self.path(id) {
             text += &comp.name;
-            for tagging in self.taggings.get(&comp.id).into_iter().flatten() {
-                let word = match (tagging.attr.as_deref(), &tagging.tag, &tagging.value) {
-                    (Some("composer"), Some(tag), _) => &tag.name,
-                    (Some("nickname" | "opus_no" | "catalog_no"), _, Some(value)) => value,
-                    _ => continue,
-                };
-                text += " ";
-                text += word;
-            }
+            text += " ";
+            text += &self
+                .attrs
+                .text(self.taggings.get(&comp.id).map_or(&[], |all| all));
             text += " ";
         }
         text
@@ -278,9 +298,9 @@ impl Comps {
     /// By composer, work, and place in the work. What has no composer is last.
     pub(super) fn sort_key(&self, id: CompId) -> String {
         let path = self.path(id);
-        let composers = self.closest(&path, "composer");
+        let composers = self.closest(&path, COMPOSER);
         let composer = composers.first().and_then(|t| t.tag.as_ref());
-        let mut key = composer.map_or("~".into(), super::tag::sort_key);
+        let mut key = composer.map_or("~".into(), tag_sort_key);
         for comp in path {
             match comp.position {
                 None => key += &format!("\t{}\t{}", sort_key(&comp.name), comp.id),

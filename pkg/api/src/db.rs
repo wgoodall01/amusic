@@ -32,6 +32,7 @@ impl Schema for AppSchema {
     const MIGRATIONS: &'static [&'static str] = &[
         include_str!("../migrations/app/0001_iam.sql"),
         include_str!("../migrations/app/0002_invites.sql"),
+        include_str!("../migrations/app/0003_no_triggers.sql"),
     ];
 }
 
@@ -39,8 +40,10 @@ pub enum LibSchema {}
 
 impl Schema for LibSchema {
     const NAME: &'static str = "the library";
-    const MIGRATIONS: &'static [&'static str] =
-        &[include_str!("../migrations/library/0001_library.sql")];
+    const MIGRATIONS: &'static [&'static str] = &[
+        include_str!("../migrations/library/0001_library.sql"),
+        include_str!("../migrations/library/0002_attr.sql"),
+    ];
 }
 
 pub type AppDb = Db<AppSchema>;

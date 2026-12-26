@@ -29,7 +29,7 @@ function RecPage() {
       ))}
     >
       {rec.notes && <p>{rec.notes}</p>}
-      <Facts taggings={rec.taggings} mbKind="recording">
+      <Facts taggings={rec.taggings}>
         {rec.releases.length > 0 && (
           <Fact label="On">
             {rec.releases.map((release) => (

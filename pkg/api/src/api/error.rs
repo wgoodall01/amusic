@@ -44,6 +44,7 @@ impl From<Error> for ApiError {
             }
             Error::NotFound(_) | Error::WrongResetCode => StatusCode::NOT_FOUND,
             Error::BadLibrary(_)
+            | Error::AttrTaken
             | Error::EmailTaken
             | Error::UserDisabled
             | Error::LastAdmin

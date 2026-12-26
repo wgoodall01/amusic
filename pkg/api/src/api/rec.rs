@@ -15,7 +15,7 @@ pub struct SearchRecs {
     pub q: String,
     /// Only what has this tag, or one that implies it.
     pub tag_id: Option<TagId>,
-    /// With `tag_id`: only where the tag has this attr. Empty for tags without one.
+    /// With `tag_id`: only where the tag has this attribute, by its slug. Empty for tags without one.
     pub attr: Option<String>,
     /// Only what plays this, some of it, or something that it's part of.
     pub comp_id: Option<CompId>,

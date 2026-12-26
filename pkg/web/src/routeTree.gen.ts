@@ -35,6 +35,7 @@ import { Route as AppSettingsServerRouteImport } from './routes/_app/settings/se
 import { Route as AppSettingsUserRouteImport } from './routes/_app/settings/user'
 import { Route as AppSettingsUsr_Char123userChar125RouteImport } from './routes/_app/settings_/usr_{$user}'
 import { Route as AppLib_Char123libraryChar125SettingsIndexRouteImport } from './routes/_app/lib_{$library}/settings/index'
+import { Route as AppLib_Char123libraryChar125SettingsAttributeRouteImport } from './routes/_app/lib_{$library}/settings/attribute'
 import { Route as AppLib_Char123libraryChar125SettingsGeneralRouteImport } from './routes/_app/lib_{$library}/settings/general'
 
 const AppRoute = AppRouteImport.update({
@@ -179,6 +180,12 @@ const AppLib_Char123libraryChar125SettingsIndexRoute =
     path: '/',
     getParentRoute: () => AppLib_Char123libraryChar125SettingsRouteRoute,
   } as any)
+const AppLib_Char123libraryChar125SettingsAttributeRoute =
+  AppLib_Char123libraryChar125SettingsAttributeRouteImport.update({
+    id: '/attribute',
+    path: '/attribute',
+    getParentRoute: () => AppLib_Char123libraryChar125SettingsRouteRoute,
+  } as any)
 const AppLib_Char123libraryChar125SettingsGeneralRoute =
   AppLib_Char123libraryChar125SettingsGeneralRouteImport.update({
     id: '/general',
@@ -211,6 +218,7 @@ export interface FileRoutesByFullPath {
   '/settings/usr_{$user}': typeof AppSettingsUsr_Char123userChar125Route
   '/lib_{$library}/': typeof AppLib_Char123libraryChar125IndexRoute
   '/settings/': typeof AppSettingsIndexRoute
+  '/lib_{$library}/settings/attribute': typeof AppLib_Char123libraryChar125SettingsAttributeRoute
   '/lib_{$library}/settings/general': typeof AppLib_Char123libraryChar125SettingsGeneralRoute
   '/lib_{$library}/settings/': typeof AppLib_Char123libraryChar125SettingsIndexRoute
 }
@@ -236,6 +244,7 @@ export interface FileRoutesByTo {
   '/settings/usr_{$user}': typeof AppSettingsUsr_Char123userChar125Route
   '/lib_{$library}': typeof AppLib_Char123libraryChar125IndexRoute
   '/settings': typeof AppSettingsIndexRoute
+  '/lib_{$library}/settings/attribute': typeof AppLib_Char123libraryChar125SettingsAttributeRoute
   '/lib_{$library}/settings/general': typeof AppLib_Char123libraryChar125SettingsGeneralRoute
   '/lib_{$library}/settings': typeof AppLib_Char123libraryChar125SettingsIndexRoute
 }
@@ -266,6 +275,7 @@ export interface FileRoutesById {
   '/_app/settings_/usr_{$user}': typeof AppSettingsUsr_Char123userChar125Route
   '/_app/lib_{$library}/': typeof AppLib_Char123libraryChar125IndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
+  '/_app/lib_{$library}/settings/attribute': typeof AppLib_Char123libraryChar125SettingsAttributeRoute
   '/_app/lib_{$library}/settings/general': typeof AppLib_Char123libraryChar125SettingsGeneralRoute
   '/_app/lib_{$library}/settings/': typeof AppLib_Char123libraryChar125SettingsIndexRoute
 }
@@ -296,6 +306,7 @@ export interface FileRouteTypes {
     | '/settings/usr_{$user}'
     | '/lib_{$library}/'
     | '/settings/'
+    | '/lib_{$library}/settings/attribute'
     | '/lib_{$library}/settings/general'
     | '/lib_{$library}/settings/'
   fileRoutesByTo: FileRoutesByTo
@@ -321,6 +332,7 @@ export interface FileRouteTypes {
     | '/settings/usr_{$user}'
     | '/lib_{$library}'
     | '/settings'
+    | '/lib_{$library}/settings/attribute'
     | '/lib_{$library}/settings/general'
     | '/lib_{$library}/settings'
   id:
@@ -350,6 +362,7 @@ export interface FileRouteTypes {
     | '/_app/settings_/usr_{$user}'
     | '/_app/lib_{$library}/'
     | '/_app/settings/'
+    | '/_app/lib_{$library}/settings/attribute'
     | '/_app/lib_{$library}/settings/general'
     | '/_app/lib_{$library}/settings/'
   fileRoutesById: FileRoutesById
@@ -545,6 +558,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLib_Char123libraryChar125SettingsIndexRouteImport
       parentRoute: typeof AppLib_Char123libraryChar125SettingsRouteRoute
     }
+    '/_app/lib_{$library}/settings/attribute': {
+      id: '/_app/lib_{$library}/settings/attribute'
+      path: '/attribute'
+      fullPath: '/lib_{$library}/settings/attribute'
+      preLoaderRoute: typeof AppLib_Char123libraryChar125SettingsAttributeRouteImport
+      parentRoute: typeof AppLib_Char123libraryChar125SettingsRouteRoute
+    }
     '/_app/lib_{$library}/settings/general': {
       id: '/_app/lib_{$library}/settings/general'
       path: '/general'
@@ -556,12 +576,15 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppLib_Char123libraryChar125SettingsRouteRouteChildren {
+  AppLib_Char123libraryChar125SettingsAttributeRoute: typeof AppLib_Char123libraryChar125SettingsAttributeRoute
   AppLib_Char123libraryChar125SettingsGeneralRoute: typeof AppLib_Char123libraryChar125SettingsGeneralRoute
   AppLib_Char123libraryChar125SettingsIndexRoute: typeof AppLib_Char123libraryChar125SettingsIndexRoute
 }
 
 const AppLib_Char123libraryChar125SettingsRouteRouteChildren: AppLib_Char123libraryChar125SettingsRouteRouteChildren =
   {
+    AppLib_Char123libraryChar125SettingsAttributeRoute:
+      AppLib_Char123libraryChar125SettingsAttributeRoute,
     AppLib_Char123libraryChar125SettingsGeneralRoute:
       AppLib_Char123libraryChar125SettingsGeneralRoute,
     AppLib_Char123libraryChar125SettingsIndexRoute:

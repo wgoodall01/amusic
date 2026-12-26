@@ -12,6 +12,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 pub mod api_key;
+pub mod attr;
 pub mod auth;
 pub mod comp;
 pub mod config;
@@ -65,6 +66,9 @@ pub fn router() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(me::end_session))
         .routes(routes!(library::search))
         .routes(routes!(library::get))
+        .routes(routes!(attr::config))
+        .routes(routes!(attr::create))
+        .routes(routes!(attr::get, attr::update, attr::delete))
         .routes(routes!(comp::search))
         .routes(routes!(comp::get))
         .routes(routes!(rec::search))

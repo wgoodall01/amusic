@@ -244,11 +244,22 @@ pub struct Tag {
     pub notes: Option<String>,
 }
 
+/// Every kind of tag there is.
+pub const TAG_KINDS: [&str; 7] = [
+    "person",
+    "group",
+    "genre",
+    "type",
+    "period",
+    "key",
+    "instrument",
+];
+
 /// Something said about a comp, a rec, or anything else that takes tags. It has a tag or a value.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Tagging {
-    /// In what capacity, or what the value means: `composer`, `opus_no`. Null if the tag is simply
-    /// true of it.
+    /// The slug of an attribute, which says in what capacity, or what the value means: `composer`,
+    /// `_opus_no`. Null if the tag is simply true of it.
     #[schema(required)]
     pub attr: Option<String>,
     #[schema(required)]

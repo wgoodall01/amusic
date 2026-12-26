@@ -174,6 +174,8 @@ test("an admin issues API keys", async ({ page, request }) => {
     expect((await request.get("/api/v1/me", { headers })).status()).toBe(200);
     await row.getByRole("button", { name: `Delete ${name}` }).click();
     await page.getByRole("button", { name: "Delete", exact: true }).click();
+    // An open dialog hides the row too
+    await expect(page.getByRole("alertdialog")).toBeHidden();
     await expect(row).toHaveCount(0);
     expect((await request.get("/api/v1/me", { headers })).status()).toBe(401);
   }

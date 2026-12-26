@@ -1,6 +1,7 @@
 //! Recordings: one performance each, made of tracks.
 
-use super::comp::{CompInfo, Comps};
+use super::comp::{CompInfo, CompPath, Comps};
+use crate::attr::NodeKind;
 use crate::context::{Ctx, Permission};
 use crate::db::LibReadTxn;
 use crate::error::{Error, Result};
@@ -21,9 +22,7 @@ pub struct RecInfo {
     pub name: String,
     /// What it plays. If that's several parts of one work, the smallest part that has them all.
     pub comps: Vec<CompInfo>,
-    /// When it was recorded: 1970, 1970-03 or 1970-03-26.
-    #[schema(required)]
-    pub recorded: Option<String>,
+    pub taggings: Vec<Tagging>,
     #[schema(required)]
     pub duration_ms: Option<i64>,
 }
@@ -34,7 +33,6 @@ pub struct RecDetail {
     pub info: RecInfo,
     #[schema(required)]
     pub notes: Option<String>,
-    pub taggings: Vec<Tagging>,
     /// In order.
     pub tracks: Vec<TrackInfo>,
     /// The albums and such that it's on.
@@ -49,7 +47,7 @@ pub struct TrackInfo {
     #[schema(required)]
     pub duration_ms: Option<i64>,
     /// What it plays. Mostly one, but none for applause.
-    pub comps: Vec<CompInfo>,
+    pub comps: Vec<CompPath>,
 }
 
 /// As much of a recording as has to do with one composition.
@@ -79,7 +77,7 @@ pub struct CompTrack {
 /// What to look for.
 #[derive(Default)]
 pub struct RecFilter {
-    /// Words from its name, its tags, or what it plays.
+    /// Words from its name, its tags, its searchable attributes, or what it plays.
     pub q: String,
     /// Has this tag, or one that implies it...
     pub tag_id: Option<TagId>,
@@ -89,7 +87,7 @@ pub struct RecFilter {
     pub comp_id: Option<CompId>,
 }
 
-/// By what they play, in the order of works, and then by date.
+/// By what they play, in the order of works, and then by the attributes that lists show, such as the date.
 pub async fn search(
     library: LibraryId,
     filter: RecFilter,
@@ -127,14 +125,13 @@ pub async fn search(
     };
     let taggings = |rec: &RecRow| taggings.get(&rec.id).map_or(&[][..], |all| all);
 
+    let attrs = repo::attr::all(&txn, ctx).await?;
     let q = Query::new(&filter.q);
     let mut found = Vec::new();
     for rec in recs {
         let plays = comps.common(&rec.comps);
         if !q.is_empty() {
-            let tags = taggings(&rec).iter().filter_map(|t| t.tag.as_ref());
-            let mut text: Vec<_> = tags.map(|tag| tag.name.clone()).collect();
-            text.push(rec.name.clone());
+            let mut text = vec![rec.name.clone(), attrs.text(taggings(&rec))];
             text.extend(plays.iter().map(|comp| comps.text(*comp)));
             if !q.all_in(&text.join(" ")) {
                 continue;
@@ -148,8 +145,8 @@ pub async fn search(
             .first()
             .and_then(|comp| comps.path(*comp).first().map(|w| w.id));
         let work = work.map_or("~".into(), |work| comps.sort_key(work));
-        let recorded = recorded(taggings(rec)).unwrap_or("~".into());
-        format!("{work}\n{recorded}\t{}\t{}", sort_key(&rec.name), rec.id)
+        let shown = attrs.sort_key(NodeKind::Rec, taggings(rec));
+        format!("{work}\n{shown}{}\t{}", sort_key(&rec.name), rec.id)
     })?;
     let records = page.records.into_iter().map(|(rec, plays)| {
         let taggings = taggings(&rec);
@@ -176,17 +173,15 @@ pub async fn get(library: LibraryId, id: RecId, ctx: &Ctx) -> Result<RecDetail> 
         .collect();
     let comps = Comps::some(&plays, &txn, ctx).await?;
     let plays = comps.common(&plays);
-    let infos = |ids: &[CompId]| ids.iter().map(|comp| comps.info(*comp)).collect();
     Ok(RecDetail {
         info: RecInfo {
             id,
             name: rec.name,
-            comps: infos(&plays),
-            recorded: recorded(&taggings),
+            comps: plays.iter().map(|comp| comps.info(*comp)).collect(),
+            taggings,
             duration_ms: tracks.iter().map(|track| track.duration_ms).sum(),
         },
         notes: rec.notes,
-        taggings,
         releases: repo::release::of_rec(id, &txn, ctx).await?,
         tracks: tracks
             .into_iter()
@@ -194,7 +189,11 @@ pub async fn get(library: LibraryId, id: RecId, ctx: &Ctx) -> Result<RecDetail> 
                 id: track.id,
                 title: track.title,
                 duration_ms: track.duration_ms,
-                comps: infos(&track.comps),
+                comps: track
+                    .comps
+                    .iter()
+                    .map(|comp| comps.info_path(*comp))
+                    .collect(),
             })
             .collect(),
     })
@@ -265,14 +264,7 @@ fn info(rec: RecRow, plays: &[CompId], comps: &Comps, taggings: &[Tagging]) -> R
         id: rec.id,
         name: rec.name,
         comps: plays.iter().map(|comp| comps.info(*comp)).collect(),
-        recorded: recorded(taggings),
+        taggings: taggings.to_vec(),
         duration_ms: rec.duration_ms,
     }
-}
-
-fn recorded(taggings: &[Tagging]) -> Option<String> {
-    let mut all = taggings.iter();
-    all.find(|t| t.attr.as_deref() == Some("recorded"))?
-        .value
-        .clone()
 }

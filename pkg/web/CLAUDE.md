@@ -17,6 +17,7 @@ static files. There is no server rendering and no server code, so don't use TanS
 | `src/sessions.tsx`                | The list of someone's sessions, for admins and for Profile.           |
 | `src/auth.ts`                     | The session token: `useToken`, `setToken`, and logging out on a 401.  |
 | `src/sidebar.tsx`, `src/page.tsx` | What every page has around it.                                        |
+| `src/attrs.tsx`                   | The library's attributes, and how to show their values.               |
 | `src/music.tsx`                   | Rows, badges, facts and links for what's in a library.                |
 | `src/parts.tsx`                   | A work's recordings, and its parts with the tracks of the chosen one. |
 | `src/kind.ts`                     | The kinds of things in a library, with their names and icons.         |

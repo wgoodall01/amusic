@@ -10,6 +10,7 @@
 //!   their own. The exception is `password_reset`, whose links change a user before anybody logs in.
 
 pub mod api_key;
+pub mod attr;
 pub mod comp;
 pub mod config;
 pub mod library;

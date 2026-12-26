@@ -9,7 +9,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 |---|---|
 | `api/` | HTTP handlers. Take the request apart, call one service, return the result. |
 | `service/` | What the app does: rules, permission checks and transactions, by kind of thing. |
-| `repo/` | All the SQL, by table. Reads and writes, without any rules. |
+| `repo/` | All the SQL, by table. `validate` keeps what a table holds sensible, before every create and update. |
 | `env.rs` | `Env`: the environment variables that the server starts with. |
 | `config.rs` | Every setting in the `config` table: its id, name, type and default. |
 | `app.rs` | `App`, which lasts as long as the server: configuration, settings and databases. |
@@ -17,6 +17,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 | `libraries.rs` | `Libraries`: the library files. The only code that adds, moves or removes one. |
 | `model.rs` | A struct for each table, and the ids. |
 | `error.rs` | `Error`, which services and repos return. `api/error.rs` turns it into a status code. |
+| `attr.rs` | The built-in attributes, and how attributes show and sort. |
 | `text.rs` | How people search and sort: without accents, and with No. 2 before No. 10. |
 | `db.rs`, `page.rs`, `password.rs`, ... | Plumbing. |
 | `bin/` | `server`, `gen_openapi_spec`, and `container_init`, which is PID 1 in the container. |
@@ -61,7 +62,12 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 
 ## Database
 
-- Table names are singular. Tables are `STRICT`, with constraints for whatever SQLite can check.
+- Table names are singular. Tables are `STRICT`, with constraints for whatever SQLite can check in
+  a row. There are no triggers.
+- A rule that a constraint can't hold belongs in the table's repo, in a `validate` that every create and update
+  there calls. So nobody else can store something that breaks it.
+- `tagging.node_id` has no foreign key, since it can be of any kind. Whatever deletes a composition, recording,
+  track, release or tag must delete what's said about it, with `tagging::delete_with` or the like.
 - Ids are derepo's, with a tag for the kind of thing: `usr_...`, `api_...`.
 - Use derepo for simple reads and writes, and plain SQL through `txn.call` when a join is better.
 - To change a schema, add a file to its folder in `migrations/` and to the list in `db.rs`. Never edit one that has
@@ -71,6 +77,11 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - An id in a library is only unique there: a fork has the same ones. Always pair it with the library's.
 - Read a setting with `app.setting::<SessionExpiry>(&txn)`. An invalid value in the table counts as absent, so
   it gives the default. To add a setting, implement `Setting` in `config.rs` and list it in `SETTINGS`.
+- What's said about something is a tagging, of an attribute by its slug, or of a plain tag. The built-in
+  attributes are in `attr.rs`, and a library's own are in its `attr` table, with a slug that begins with `_`.
+  Only build one in if code depends on it. Ids elsewhere are all `eid_*`, such as `eid_mb_work`.
+- A slug, and the kind of value, never change. The API returns values as they are, and the web app formats them
+  with `GET /libraries/{library_id}/config`. Only search uses `display_format` here.
 - `admin` implies the other permissions, and a constraint makes sure. So only check for `admin`.
 - After a change that could take away the last admin who can log in, check
   `permission::any_admin_can_log_in` before you commit.

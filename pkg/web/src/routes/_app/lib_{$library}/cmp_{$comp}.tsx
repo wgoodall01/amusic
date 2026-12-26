@@ -1,7 +1,7 @@
 import { queryGetComp } from "@/api_client/@tanstack/react-query.gen";
 import { Problem } from "@/form";
 import { kinds } from "@/kind";
-import { Fact, Facts, Path, Section, TagBadge, useLibrary } from "@/music";
+import { Facts, Path, Section, useLibrary } from "@/music";
 import { Page } from "@/page";
 import { Parts, RecChoice, useChosenRec } from "@/parts";
 import { useQuery } from "@tanstack/react-query";
@@ -21,7 +21,6 @@ function CompPage() {
         <Problem error={error} />
       </main>
     );
-  const inherited = !comp.taggings.some((tagging) => tagging.attr === "composer");
   return (
     <Page
       kind={comp.path.length > 0 ? kinds.part : kinds.work}
@@ -29,15 +28,7 @@ function CompPage() {
       within={comp.path.length > 0 && <Path path={comp.path} rec={rec?.id} />}
     >
       {comp.notes && <p>{comp.notes}</p>}
-      <Facts taggings={comp.taggings} mbKind="work">
-        {inherited && comp.composers.length > 0 && (
-          <Fact label="Composer">
-            {comp.composers.map((tag) => (
-              <TagBadge key={tag.id} tag={tag} />
-            ))}
-          </Fact>
-        )}
-      </Facts>
+      <Facts taggings={[...comp.taggings, ...comp.inherited]} />
       {rec && (
         <Section title="Recordings">
           <RecChoice recs={comp.recs} chosen={rec} />

@@ -12,12 +12,18 @@ const tag = (id: string, kind: string | null, name: string, sort_name: string | 
 });
 const wagner = tag("wagner", "person", "Richard Wagner", "Wagner, Richard");
 const opera = tag("opera", "type", "opera");
+const said = (attr: string | null, of: object | null, value: string | null = null) => ({
+  attr,
+  tag: of,
+  value,
+  note: null,
+});
 const comp = (id: string, name: string, path: object[] = []) => ({
   id: `cmp_${id}`,
   name,
   path,
-  composers: [wagner],
-  composed: "1856",
+  taggings: path.length === 0 ? [said("composer", wagner), said("_composed", null, "1856")] : [],
+  inherited: path.length === 0 ? [] : [said("composer", wagner), said("_composed", null, "1856")],
 });
 const work = comp("work", "Die Walküre");
 const act = comp("act", "Akt I", [{ id: work.id, name: work.name }]);
@@ -26,21 +32,14 @@ const rec = {
   id: "rec_solti",
   name: "Solti, 1965",
   comps: [work],
-  recorded: "1965",
+  taggings: [said("_recorded", null, "1965")],
   duration_ms: 3_723_000,
 };
 const ring = {
   id: "rel_ring",
   name: "Der Ring",
-  artists: [wagner],
-  released: "1967",
+  taggings: [said("_artist", wagner), said("_released", null, "1967")],
 };
-const said = (attr: string | null, of: object | null, value: string | null = null) => ({
-  attr,
-  tag: of,
-  value,
-  note: null,
-});
 const track = (id: string, title: string, comps: object[]) => ({
   id: `trk_${id}`,
   title,
@@ -54,6 +53,32 @@ const played = (id: string, name: string, duration_ms: number, tracks: object[])
   duration_ms,
   tracks,
 });
+
+const attr = (slug: string, name: string, kind: string, more: object = {}) => ({
+  slug,
+  name,
+  kind,
+  applies_to: ["comp"],
+  tag_kinds: null,
+  single: false,
+  searchable: false,
+  display_format: null,
+  url_format: null,
+  list_format: null,
+  builtin: !slug.startsWith("_"),
+  ...more,
+});
+const listed = (sort: number, format = "{}") => ({ list_format: { format, sort } });
+const attrs = [
+  attr("composer", "Composer", "tag", listed(0)),
+  attr("eid_mb_work", "MusicBrainz Work", "text", { url_format: "https://example.com/work/{}" }),
+  attr("_composed", "Composed", "date", listed(1)),
+  attr("_nickname", "Nickname", "text"),
+  attr("_catalog_no", "Catalog number", "text", { display_format: "Cat. {}" }),
+  attr("_recorded", "Recorded", "date", listed(0)),
+  attr("_artist", "Artist", "tag", listed(0)),
+  attr("_released", "Released", "date", listed(1, "Out in {}")),
+];
 
 async function withMusic(page: Page) {
   const asked: URL[] = [];
@@ -70,6 +95,7 @@ async function withMusic(page: Page) {
         library: { name: "Opera", created_at: "2026-12-25T00:00:00Z", forked_from: null },
         problem: null,
       }),
+      "/config": () => ({ attrs }),
       "/comps/search": () => {
         if (q) return list(has([work, act, scene]));
         const second = url.searchParams.get("cursor") === "more";
@@ -79,15 +105,16 @@ async function withMusic(page: Page) {
         ...work,
         notes: null,
         taggings: [
-          said("composer", wagner),
-          said("catalog_no", null, "WWV 86B"),
+          ...work.taggings,
+          said("eid_mb_work", null, "a b"),
+          said("_catalog_no", null, "WWV 86B"),
           said(null, opera),
         ],
         parts: [
           {
             id: act.id,
             name: act.name,
-            taggings: [said("nickname", null, "Sturm")],
+            taggings: [said("_nickname", null, "Sturm")],
             parts: [
               { id: scene.id, name: scene.name, taggings: [said(null, opera)], parts: [] },
               { id: "cmp_two", name: "Szene 2", taggings: [], parts: [] },
@@ -105,12 +132,11 @@ async function withMusic(page: Page) {
           ]),
         ],
       }),
-      "/comps/cmp_scene": () => ({ ...scene, notes: null, taggings: [], parts: [], recs: [] }),
+      "/comps/cmp_scene": () => ({ ...scene, notes: null, parts: [], recs: [] }),
       "/recs/search": () => list([rec]),
       "/recs/rec_solti": () => ({
         ...rec,
         notes: null,
-        taggings: [said("recorded", null, "1965")],
         releases: [{ id: ring.id, name: ring.name, notes: null }],
         tracks: [
           track("1", "Wes Herd", [scene]),
@@ -122,7 +148,6 @@ async function withMusic(page: Page) {
       "/releases/rel_ring": () => ({
         ...ring,
         notes: null,
-        taggings: [said("artist", wagner), said("released", null, "1967")],
         recs: [rec],
       }),
       "/tags/search": () => {
@@ -131,7 +156,9 @@ async function withMusic(page: Page) {
         const found = all.filter((t) => kind === null || (t.kind ?? "") === kind);
         const composers = url.searchParams.get("attr") === "composer";
         return list(
-          found.filter((t) => !composers || t === wagner).map((t) => ({ ...t, uses: 1 }))
+          found
+            .filter((t) => !composers || t === wagner)
+            .map((t) => ({ ...t, taggings: [], uses: 1 }))
         );
       },
       "/tags/tag_live": () => ({
@@ -148,7 +175,7 @@ async function withMusic(page: Page) {
         implied_by: [],
         uses: [
           { on: "comp", attr: "composer", count: 1 },
-          { on: "release", attr: "artist", count: 1 },
+          { on: "release", attr: "_artist", count: 1 },
         ],
       }),
     };
@@ -192,6 +219,10 @@ test("a work leads to its parts and recordings", async ({ page }) => {
   const asked = await withMusic(page);
   await page.goto(`${L}/cmp_work`);
   await expect(page.getByRole("main")).toContainText("WWV 86B");
+  await expect(page.getByRole("main")).toContainText("Cat. WWV 86B");
+  const external = page.getByRole("list", { name: "Links" }).getByRole("link");
+  await expect(external).toHaveText(["MusicBrainz Work"]);
+  await expect(external).toHaveAttribute("href", "https://example.com/work/a%20b");
   // Every part at once, with what isn't true of the whole work
   const parts = page.getByRole("list", { name: "Parts" });
   await expect(parts.getByRole("listitem")).toHaveText([
@@ -252,7 +283,7 @@ test("releases are listed, and lead to what is on them", async ({ page }) => {
   await withMusic(page);
   await page.goto(L);
   await page.getByRole("link", { name: "Releases" }).click();
-  await expect(links(page, "Releases")).toHaveText([/Der RingRichard Wagner1967/]);
+  await expect(links(page, "Releases")).toHaveText([/Der RingRichard Wagner · Out in 1967/]);
   await page.getByRole("searchbox").fill("tosca");
   await expect(page.getByText("Nothing found.")).toBeVisible();
   await page.getByRole("searchbox").fill("ring");

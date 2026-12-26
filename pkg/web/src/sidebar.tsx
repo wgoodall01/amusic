@@ -8,7 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { kinds } from "@/kind";
-import { useAdmin } from "@/settings";
+import { usePermission } from "@/settings";
 import {
   DotsNineIcon,
   DotsThreeIcon,
@@ -129,7 +129,7 @@ function Item({ icon: Icon, label, link }: Place) {
 /** What's about the user, and the settings that they may change. */
 function Menu(props: { icon: Icon; label: string; library?: string; places?: Place[] }) {
   const { icon: Icon, label, library, places = [] } = props;
-  const admin = useAdmin();
+  const permission = usePermission();
   const navigate = useNavigate();
   const active = useLocation({
     select: ({ pathname }) =>
@@ -147,13 +147,13 @@ function Menu(props: { icon: Icon; label: string; library?: string; places?: Pla
     ...places,
     { icon: UserIcon, label: "Profile", link: linkOptions({ to: "/profile" }) },
   ];
-  if (admin && library)
+  if (permission?.write && library)
     all.push({
       icon: SlidersHorizontalIcon,
       label: "Library Setup",
       link: linkOptions({ to: "/lib_{$library}/settings", params: { library } }),
     });
-  if (admin)
+  if (permission?.admin)
     all.push({
       icon: GearIcon,
       label: "Settings",

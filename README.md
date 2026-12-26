@@ -76,6 +76,10 @@ setup, and authenticating itself.
 - `/data/app/library/lib_ID.db` is a library, with everything in it. Its tables are in
   [`pkg/api/migrations/library`](pkg/api/migrations/library).
 
+What's said about the music is up to each library. A few attributes are built in: the composer, and ids in
+MusicBrainz. The others, such as the conductor, are the library's own. A new library starts with some, and
+they can be changed under Library Setup → Attributes.
+
 The database code uses [derepo](https://crates.io/crates/derepo), with plain SQL where a join is
 better. Ids are derepo's, such as `usr_` and 26 characters, and sort by when they were made.
 

@@ -31,6 +31,8 @@ pub enum Error {
     #[error(transparent)]
     BadLibrary(LibraryProblem),
 
+    #[error("There's an attribute with that slug already")]
+    AttrTaken,
     #[error("Someone has that email already")]
     EmailTaken,
     #[error("The user is disabled. Enable them first")]

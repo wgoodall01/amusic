@@ -5,19 +5,28 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, type LinkProps } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-/** Whether the user is an admin. Undefined until we know. */
-export const useAdmin = () => useQuery(queryGetMe()).data?.permission.admin;
+/** What the user may do. Undefined until we know. An admin has all the others too. */
+export const usePermission = () => useQuery(queryGetMe()).data?.permission;
 
 /** The settings of the server, or of a library: tabs, and the page of one of them. */
-export function Settings({ title, tabs }: { title: string; tabs: ReactNode }) {
+export function Settings(props: { title: string; need: "admin" | "write"; tabs: ReactNode }) {
+  const { title, need, tabs } = props;
   const me = useQuery(queryGetMe());
+  const allowed = me.data?.permission[need];
   return (
     <Page title={title}>
       <Problem error={me.error} />
-      {me.data && !me.data.permission.admin && (
-        <Problem error={{ error: "Only an admin can change these." }} />
+      {allowed === false && (
+        <Problem
+          error={{
+            error:
+              need === "admin"
+                ? "Only an admin can change these."
+                : "You don’t have permission to change this library.",
+          }}
+        />
       )}
-      {me.data?.permission.admin && (
+      {allowed && (
         <>
           <nav aria-label={title} className="flex items-center border-b">
             {tabs}

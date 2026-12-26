@@ -1,4 +1,5 @@
 import { searchTags } from "@/api_client";
+import { useListed } from "@/attrs";
 import { Row, Rows, useLibrary } from "@/music";
 import { Page } from "@/page";
 import { Results, SearchBox, searchParams, usePages } from "@/search";
@@ -12,6 +13,7 @@ export const Route = createFileRoute("/_app/lib_{$library}/composer")({
 function Composers() {
   const { q } = Route.useSearch();
   const { library_id } = useLibrary();
+  const listed = useListed();
   const query = { q, attr: "composer" };
   const composers = usePages(
     ["tags", library_id, query],
@@ -35,6 +37,7 @@ function Composers() {
                 key={tag.id}
                 to={tag.id}
                 title={tag.sort_name ?? tag.name}
+                detail={listed(tag.taggings).join(" · ")}
                 after={`${tag.uses} ${tag.uses === 1 ? "work" : "works"}`}
               />
             ))}

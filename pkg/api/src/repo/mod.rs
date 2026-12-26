@@ -1,5 +1,8 @@
-//! All the SQL, with a module for each table. A repo only reads and writes: the rules and the
-//! permission checks are in `service`, which is all that should call these.
+//! All the SQL, with a module for each table. The permission checks and most rules are in `service`,
+//! which is all that should call these.
+//!
+//! What has to be true of the data itself, and is too much for a `CHECK`, is in a function called
+//! `validate`. Whatever creates or changes a row calls it first. There are no triggers.
 //!
 //! Functions take a transaction, and then a `Ctx`. One without a `Ctx` is Weird: it runs before
 //! anybody has logged in.
@@ -15,6 +18,7 @@ macro_rules! related_comps {
 }
 
 pub mod api_key;
+pub mod attr;
 pub mod comp;
 pub mod config;
 pub mod library;

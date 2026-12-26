@@ -15,7 +15,7 @@ pub struct SearchReleases {
     pub q: String,
     /// Only what has this tag, or one that implies it.
     pub tag_id: Option<TagId>,
-    /// With `tag_id`: only where the tag has this attr. Empty for tags without one.
+    /// With `tag_id`: only where the tag has this attribute, by its slug. Empty for tags without one.
     pub attr: Option<String>,
 }
 

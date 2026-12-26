@@ -1,4 +1,5 @@
 import type { CompRec, CompTrack, Part } from "@/api_client";
+import { isExternal, useAttrs, Value } from "@/attrs";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -9,7 +10,7 @@ import {
 import { RadioGroup } from "@/components/ui/radio-group";
 import { RadioCard } from "@/form";
 import { kinds } from "@/kind";
-import { attrLabel, duration, TagBadge, useLinkTo } from "@/music";
+import { duration, TagBadge, useLinkTo } from "@/music";
 import { ArrowSquareOutIcon, DotsThreeIcon } from "@phosphor-icons/react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -139,7 +140,12 @@ function TrackLine({ track }: { track: CompTrack }) {
 
 function PartLine(props: { part: Part; before?: number; missing: boolean; rec?: CompRec }) {
   const { part, before, missing, rec } = props;
-  const differs = part.taggings.filter(({ attr }) => attr !== "mbid");
+  const attrs = useAttrs();
+  const order = [...attrs.keys(), null];
+  const differs = part.taggings
+    .map((tagging) => ({ ...tagging, attr: attrs.get(tagging.attr ?? ""), slug: tagging.attr }))
+    .filter(({ attr }) => !isExternal(attr)) // These are on its own page
+    .sort((a, b) => order.indexOf(a.slug) - order.indexOf(b.slug));
   return (
     <div className="flex items-start gap-3">
       {before !== undefined && (
@@ -154,8 +160,8 @@ function PartLine(props: { part: Part; before?: number; missing: boolean; rec?: 
         <span className={before === undefined ? undefined : "font-medium"}>{part.name}</span>
         {differs.map(({ attr, tag, value }, n) => (
           <span key={n} className="flex items-baseline gap-1.5 text-sm text-muted-foreground">
-            {attr && attrLabel(attr)}
-            {tag ? <TagBadge tag={tag} /> : <span className="text-foreground">{value}</span>}
+            {attr?.name}
+            {tag ? <TagBadge tag={tag} /> : <Value attr={attr} value={value ?? ""} />}
           </span>
         ))}
       </div>

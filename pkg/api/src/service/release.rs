@@ -1,9 +1,10 @@
 //! Releases: albums and such, with recordings on them.
 
 use super::rec::{self, RecInfo};
+use crate::attr::NodeKind;
 use crate::context::{Ctx, Permission};
 use crate::error::{Error, Result};
-use crate::model::{LibraryId, Release, ReleaseId, Tag, TagId, Tagging};
+use crate::model::{LibraryId, Release, ReleaseId, TagId, Tagging};
 use crate::page::{PageRef, Paged};
 use crate::repo;
 use crate::text::{Query, sort_key};
@@ -14,11 +15,7 @@ use utoipa::ToSchema;
 pub struct ReleaseInfo {
     pub id: ReleaseId,
     pub name: String,
-    /// Whose name is on it.
-    pub artists: Vec<Tag>,
-    /// When it came out: 1970, 1970-03 or 1970-03-26.
-    #[schema(required)]
-    pub released: Option<String>,
+    pub taggings: Vec<Tagging>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -27,7 +24,6 @@ pub struct ReleaseDetail {
     pub info: ReleaseInfo,
     #[schema(required)]
     pub notes: Option<String>,
-    pub taggings: Vec<Tagging>,
     /// What's on it, in order.
     pub recs: Vec<RecInfo>,
 }
@@ -35,7 +31,7 @@ pub struct ReleaseDetail {
 /// What to look for.
 #[derive(Default)]
 pub struct ReleaseFilter {
-    /// Words from its name or its tags.
+    /// Words from its name, its tags, or its searchable attributes.
     pub q: String,
     /// Has this tag, or one that implies it...
     pub tag_id: Option<TagId>,
@@ -43,7 +39,7 @@ pub struct ReleaseFilter {
     pub attr: Option<String>,
 }
 
-/// In alphabetical order, and then by date.
+/// In alphabetical order, and then by the attributes that lists show, such as the artist.
 pub async fn search(
     library: LibraryId,
     filter: ReleaseFilter,
@@ -61,20 +57,18 @@ pub async fn search(
         Some(only) => repo::tagging::of(only, &txn, ctx).await?,
         None => repo::tagging::of_all("rel", &txn, ctx).await?,
     };
+    let attrs = repo::attr::all(&txn, ctx).await?;
     let q = Query::new(&filter.q);
     let mut found = Vec::new();
     for release in releases {
         let taggings = taggings.remove(&release.id).unwrap_or_default();
-        let tags = taggings.iter().filter_map(|t| t.tag.as_ref());
-        let mut text: Vec<_> = tags.map(|tag| tag.name.as_str()).collect();
-        text.push(&release.name);
-        if q.all_in(&text.join(" ")) {
-            found.push(info(&release, &taggings));
+        if q.all_in(&format!("{} {}", release.name, attrs.text(&taggings))) {
+            found.push(info(&release, taggings));
         }
     }
     page.sorted(found, |release| {
-        let released = release.released.as_deref().unwrap_or("~");
-        format!("{}\t{released}\t{}", sort_key(&release.name), release.id)
+        let shown = attrs.sort_key(NodeKind::Release, &release.taggings);
+        format!("{}\t{shown}{}", sort_key(&release.name), release.id)
     })
 }
 
@@ -87,22 +81,16 @@ pub async fn get(library: LibraryId, id: ReleaseId, ctx: &Ctx) -> Result<Release
     let taggings = taggings.remove(&id).unwrap_or_default();
     let recs = repo::release::recs(id, &txn, ctx).await?;
     Ok(ReleaseDetail {
-        info: info(&release, &taggings),
+        info: info(&release, taggings),
         notes: release.notes,
-        taggings,
         recs: rec::infos(&recs, &txn, ctx).await?,
     })
 }
 
-fn info(release: &Release, taggings: &[Tagging]) -> ReleaseInfo {
-    let with = |attr| {
-        let all = taggings.iter();
-        all.filter(move |t| t.attr.as_deref() == Some(attr))
-    };
+fn info(release: &Release, taggings: Vec<Tagging>) -> ReleaseInfo {
     ReleaseInfo {
         id: release.id,
         name: release.name.clone(),
-        artists: with("artist").filter_map(|t| t.tag.clone()).collect(),
-        released: with("released").find_map(|t| t.value.clone()),
+        taggings,
     }
 }

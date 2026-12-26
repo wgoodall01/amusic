@@ -1,4 +1,6 @@
-import type { CompInfo, CompRef, RecInfo, ReleaseInfo, Tag, Tagging } from "@/api_client";
+import type { AttrInfo, CompInfo, CompRef, RecInfo, ReleaseInfo, Tag, Tagging } from "@/api_client";
+import { isExternal, urlOf, useAttrs, useListed, Value } from "@/attrs";
+import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { Badge } from "@/components/ui/badge";
 import {
   Breadcrumb,
@@ -8,7 +10,7 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { Link, linkOptions, useParams, type LinkProps } from "@tanstack/react-router";
-import { Fragment, type ReactNode } from "react";
+import { Children, Fragment, type ReactNode } from "react";
 
 /** The library that we're in. */
 export function useLibrary() {
@@ -92,45 +94,33 @@ export function Row(props: {
 const names = (all: { name: string }[], separator: string) =>
   all.map(({ name }) => name).join(separator);
 
-/** Leaves out the composer with the id `by`, for a page of their own. */
+/** Doesn't say again that it has the tag with the id `by`, on that tag's page. */
 export function CompRow({ comp, by }: { comp: CompInfo; by?: string }) {
-  const composers = comp.composers.filter(({ id }) => id !== by);
-  const detail = [names(composers, ", "), names(comp.path, " › ")];
-  return (
-    <Row
-      to={comp.id}
-      title={comp.name}
-      detail={detail.filter(Boolean).join(" · ")}
-      after={comp.composed}
-    />
-  );
+  const listed = useListed();
+  const detail = [...listed([...comp.taggings, ...comp.inherited], by), names(comp.path, " › ")];
+  return <Row to={comp.id} title={comp.name} detail={detail.filter(Boolean).join(" · ")} />;
 }
 
-export function RecRow({ rec, before }: { rec: RecInfo; before?: ReactNode }) {
+export function RecRow({ rec, before, by }: { rec: RecInfo; before?: ReactNode; by?: string }) {
+  const listed = useListed();
   const comps = rec.comps.map((comp) => names([...comp.path, comp], " › ")).join(", ");
+  // Its name often has the year already
+  const more = listed(rec.taggings, by).filter((text) => !rec.name.includes(text));
   return (
     <Row
       to={rec.id}
       before={before}
       title={comps || rec.name}
-      detail={comps && rec.name}
+      detail={[...(comps ? [rec.name] : []), ...more].join(" · ")}
       after={duration(rec.duration_ms)}
     />
   );
 }
 
-/** Leaves out the artist with the id `by`, for a page of their own. */
 export function ReleaseRow({ release, by }: { release: ReleaseInfo; by?: string }) {
+  const listed = useListed();
   return (
-    <Row
-      to={release.id}
-      title={release.name}
-      detail={names(
-        release.artists.filter(({ id }) => id !== by),
-        ", "
-      )}
-      after={release.released}
-    />
+    <Row to={release.id} title={release.name} detail={listed(release.taggings, by).join(" · ")} />
   );
 }
 
@@ -182,54 +172,65 @@ export function Section(props: { title: string; count?: number; children: ReactN
   );
 }
 
-const labels: Record<string, string> = {
-  opus_no: "Opus",
-  catalog_no: "Catalog number",
-  mbid: "MusicBrainz",
-};
-
-/** An attr, as people say it. */
-export function attrLabel(attr: string) {
-  const words = attr.replaceAll("_", " ");
-  return labels[attr] ?? words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-/** What's said about something, by attr. Tags without one are last. */
+/** What's said about something, by attribute. Tags without one are last, and then links to other sites. */
 export function Facts({
   taggings,
-  mbKind,
   children,
 }: {
   taggings: Tagging[];
-  /** What MusicBrainz calls this kind of thing. */
-  mbKind: string;
   /** More facts: `Fact`s. */
   children?: ReactNode;
 }) {
+  const attrs = useAttrs();
   const byAttr = Map.groupBy(taggings, (tagging) => tagging.attr);
   const plain = byAttr.get(null);
-  if (taggings.length === 0 && !children) return null;
+  const said = [...attrs.values()].flatMap((attr) => {
+    const all = byAttr.get(attr.slug);
+    return all ? [{ attr, all }] : [];
+  });
+  const facts = said.filter(({ attr }) => !isExternal(attr));
+  const external = said.filter(({ attr }) => isExternal(attr));
   return (
-    <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-3">
-      {[...byAttr].map(
-        ([attr, all]) =>
-          attr && (
-            <Fact key={attr} label={attrLabel(attr)}>
+    <>
+      {(facts.length > 0 || plain || Children.toArray(children).length > 0) && (
+        <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-3">
+          {facts.map(({ attr, all }) => (
+            <Fact key={attr.slug} label={attr.name}>
               {all.map((tagging, n) => (
-                <Said key={n} tagging={tagging} mbKind={mbKind} />
+                <Said key={n} tagging={tagging} attr={attr} />
               ))}
             </Fact>
-          )
-      )}
-      {children}
-      {plain && (
-        <Fact label="Tags">
-          {plain.map((tagging, n) => (
-            <Said key={n} tagging={tagging} mbKind={mbKind} />
           ))}
-        </Fact>
+          {children}
+          {plain && (
+            <Fact label="Tags">
+              {plain.map((tagging, n) => (
+                <Said key={n} tagging={tagging} />
+              ))}
+            </Fact>
+          )}
+        </dl>
       )}
-    </dl>
+      {external.length > 0 && (
+        <ul aria-label="Links" className="flex flex-wrap gap-2">
+          {external.flatMap(({ attr, all }) =>
+            all.map(({ value, note }, n) => (
+              <li key={`${attr.slug} ${n}`}>
+                <Badge
+                  variant="outline"
+                  render={
+                    <a href={urlOf(attr, value ?? "")} target="_blank" rel="noreferrer">
+                      {note ? `${attr.name} (${note})` : attr.name}
+                      <ArrowSquareOutIcon data-icon="inline-end" />
+                    </a>
+                  }
+                />
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </>
   );
 }
 
@@ -242,29 +243,11 @@ export function Fact({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-function Said({
-  tagging: { attr, tag, value, note },
-  mbKind,
-}: {
-  tagging: Tagging;
-  mbKind: string;
-}) {
+function Said({ tagging: { tag, value, note }, attr }: { tagging: Tagging; attr?: AttrInfo }) {
   return (
     <>
       {tag && <TagBadge tag={tag} />}
-      {value &&
-        (attr === "mbid" ? (
-          <a
-            href={`https://musicbrainz.org/${mbKind}/${value}`}
-            target="_blank"
-            rel="noreferrer"
-            className="font-mono text-sm break-all text-primary underline-offset-4 hover:underline"
-          >
-            {value}
-          </a>
-        ) : (
-          <span>{value}</span>
-        ))}
+      {value && <Value attr={attr} value={value} />}
       {note && <span className="text-sm text-muted-foreground">{note}</span>}
     </>
   );

@@ -1,4 +1,5 @@
 use super::api_key::{self, CreateApiKey};
+use super::attr::{self, UpdateAttr};
 use super::comp::{self, CompFilter};
 use super::config::{self, SetConfig};
 use super::library::{
@@ -11,13 +12,16 @@ use super::session;
 use super::tag::{self, TagFilter, TagUseOn};
 use super::user::{self, CreateUser, FirstTimeSetup, SetPassword, UpdateUser};
 use crate::app::App;
+use crate::attr::{Attr, AttrKind, ListFormat, NodeKind};
 use crate::context::{Client, Ctx, Permission, Principal};
 use crate::db::{AppReadTxn, LibReadTxn};
 use crate::error::Error;
 use crate::libraries::LibraryProblem;
-use crate::model::{ApiKeyId, LibraryId, PermissionSet, SessionId, UserId};
+use crate::model::{ApiKeyId, CompId, LibraryId, PermissionSet, SessionId, TagId, Tagging, UserId};
 use crate::page::PageRef;
 use crate::repo;
+use crate::repo::tagging::{self, NewTagging};
+use derepo::sqlite::rusqlite::types::Value;
 
 const NONE: PermissionSet = PermissionSet {
     admin: false,
@@ -518,27 +522,256 @@ async fn only_admins_manage_libraries() {
     );
 }
 
-/// The schema has triggers that the version of SQLite we build with has to accept.
 #[tokio::test]
-async fn a_library_can_be_tagged() {
+async fn permissions_go_with_whose_they_are() {
     let (app, _dir) = App::test().await;
     let mut ctx = Ctx::test(&app);
-    let id = new_library("Main", &mut ctx).await;
-    add_comp(id, "a", &mut ctx).await;
-    let (txn, _) = ctx.write_library(id).await.unwrap();
-    let sql = "INSERT INTO tag(id, kind, name) VALUES
-           ('tag_symphony', 'type', 'symphony'), ('tag_classical', 'genre', 'classical');
-         INSERT INTO tag_implies VALUES ('tag_symphony', 'tag_classical');
-         INSERT INTO tagging(node_id, tag_id) VALUES ('cmp_a', 'tag_classical');
-         INSERT INTO tagging(node_id, tag_id) VALUES ('cmp_a', 'tag_symphony');";
-    txn.call(move |conn| conn.execute_batch(sql)).await.unwrap();
+    let count = async |ctx: &Ctx| {
+        let txn = ctx.read_app().await.unwrap();
+        let sql = "SELECT count(*) FROM permission";
+        let count = txn.call(move |conn| conn.query_row(sql, [], |row| row.get::<_, i64>(0)));
+        count.await.unwrap()
+    };
+    // Deleting a user needs another admin
+    let admin = CreateUser {
+        email: "ada@example.com".into(),
+        ..bob(PermissionSet::ADMIN)
+    };
+    user::create(admin, &mut ctx).await.unwrap();
+    let before = count(&ctx).await;
+    let bob = user::create(bob(READ), &mut ctx).await.unwrap().user.id;
+    let key = |owner| CreateApiKey {
+        name: "Key".into(),
+        owner,
+        permission: READ,
+    };
+    let first = api_key::create(key(Some(bob)), &mut ctx).await.unwrap();
+    api_key::create(key(Some(bob)), &mut ctx).await.unwrap();
+    assert_eq!(count(&ctx).await, before + 3);
+    api_key::delete(first.api_key.id, &mut ctx).await.unwrap();
+    assert_eq!(count(&ctx).await, before + 2);
+    user::delete(bob, &mut ctx).await.unwrap();
+    assert_eq!(count(&ctx).await, before);
+}
+
+#[tokio::test]
+async fn tags_are_said_once_and_as_narrowly_as_possible() {
+    let (app, _dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let library = with_music(&mut ctx).await;
+    let (txn, ctx) = ctx.write_library(library).await.unwrap();
+    let (symphony, classical, live) = (nth("tag", 2), nth("tag", 3), nth("tag", 5));
+    let say =
+        async |tag: TagId| tagging::add(said("cmp", 5, None, Some(tag), None), &txn, ctx).await;
     // The narrower one replaces the broader, and rules it out
-    let count = "SELECT count(*) FROM tagging";
-    let count = txn.call(move |conn| conn.query_row(count, [], |row| row.get::<_, i64>(0)));
-    assert_eq!(count.await.unwrap(), 1);
-    let sql = "INSERT INTO tagging(node_id, tag_id) VALUES ('cmp_a', 'tag_classical')";
-    let error = txn.call(move |conn| conn.execute(sql, [])).await;
-    assert!(error.unwrap_err().to_string().contains("already tagged"));
+    say(classical).await.unwrap();
+    say(symphony).await.unwrap();
+    fails!(Error::Invalid(_), say(classical), say(symphony));
+    say(live).await.unwrap();
+    let comp: CompId = nth("cmp", 5);
+    let all = tagging::of(&[comp], &txn, ctx).await.unwrap();
+    let names: Vec<_> = all[&comp]
+        .iter()
+        .map(|t| &t.tag.as_ref().unwrap().name)
+        .collect();
+    assert_eq!(names, ["symphony", "live"]);
+
+    // Nothing can lead back to itself
+    fails!(
+        Error::Invalid(_),
+        repo::tag::add_implies(live, live, &txn, ctx),
+        repo::tag::add_implies(classical, symphony, &txn, ctx),
+    );
+    repo::tag::add_implies(classical, live, &txn, ctx)
+        .await
+        .unwrap();
+    fails!(Error::Invalid(_), say(live));
+}
+
+fn said(
+    node: &str,
+    n: u8,
+    attr: Option<&str>,
+    tag_id: Option<TagId>,
+    value: Option<Value>,
+) -> NewTagging {
+    NewTagging {
+        node_id: format!("{node}_{ZEROS}{n}"),
+        attr: attr.map(String::from),
+        tag_id,
+        value,
+        note: None,
+    }
+}
+
+#[tokio::test]
+async fn an_attr_says_what_it_takes() {
+    let (app, _dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let library = with_music(&mut ctx).await;
+    let (txn, ctx) = ctx.write_library(library).await.unwrap();
+    let text = |text: &str| Some(Value::Text(text.into()));
+    let (person, genre) = (Some(nth("tag", 1)), Some(nth("tag", 3)));
+    for good in [
+        said("cmp", 5, Some("composer"), person, None),
+        said("cmp", 5, Some("_nickname"), None, text("Little")),
+        said("cmp", 5, Some("_nickname"), None, text("Big")),
+        said("cmp", 5, Some("_composed"), None, text("1970-03")),
+        said("trk", 1, Some("eid_mb_recording"), None, text("x")),
+        said("tag", 1, Some("_born"), None, text("1841-09-08")),
+    ] {
+        tagging::add(good, &txn, ctx).await.unwrap();
+    }
+    for bad in [
+        said("cmp", 5, None, None, text("x")),
+        said("cmp", 5, Some("composer"), None, None),
+        said("cmp", 9, None, genre, None),
+        said("rec", 1, Some("composer"), person, None),
+        said("cmp", 4, Some("composer"), genre, None),
+        said("cmp", 4, Some("composer"), None, text("x")),
+        said("cmp", 5, Some("_nickname"), None, text("Big")),
+        said("cmp", 5, Some("_composed"), None, text("1971")),
+        said("cmp", 4, Some("_composed"), None, text("1970-13")),
+        said("cmp", 4, Some("_composed"), None, text("1970-3-1")),
+        said("cmp", 4, Some("_nickname"), None, Some(Value::Integer(1))),
+    ] {
+        let why = format!("{bad:?}");
+        let result = tagging::add(bad, &txn, ctx).await;
+        assert!(matches!(result, Err(Error::Invalid(_))), "{why} {result:?}");
+    }
+    let unknown = said("cmp", 5, Some("_nope"), None, text("x"));
+    fails!(
+        Error::NotFound("attribute"),
+        tagging::add(unknown, &txn, ctx)
+    );
+}
+
+#[tokio::test]
+async fn attrs_are_built_in_or_the_librarys_own() {
+    let (app, _dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let library = with_music(&mut ctx).await;
+    let slugs = async |ctx: &Ctx| {
+        let attrs = attr::config(library, ctx).await.unwrap().attrs.into_iter();
+        let slugs = attrs.map(|info| (info.attr.slug, info.builtin));
+        slugs.collect::<Vec<_>>()
+    };
+    let all = slugs(&ctx).await;
+    assert_eq!(all[0], ("composer".into(), true));
+    assert!(all.contains(&("_conductor".into(), false)));
+    assert!(
+        all.iter()
+            .all(|(slug, builtin)| *builtin != slug.starts_with('_'))
+    );
+
+    let mood = Attr {
+        slug: "_mood".into(),
+        name: " Mood ".into(),
+        kind: AttrKind::Text,
+        applies_to: vec![NodeKind::Comp],
+        tag_kinds: None,
+        single: false,
+        searchable: true,
+        display_format: Some("so {}".into()),
+        url_format: None,
+        list_format: None,
+    };
+    let made = attr::create(library, mood.clone(), &mut ctx).await.unwrap();
+    assert_eq!((made.attr.name.as_str(), made.builtin), ("Mood", false));
+    assert_eq!(slugs(&ctx).await.last().unwrap().0, "_mood");
+    fails!(
+        Error::AttrTaken,
+        attr::create(library, mood.clone(), &mut ctx)
+    );
+    let with = |change: fn(&mut Attr)| {
+        let mut attr = mood.clone();
+        attr.slug = "_new".into();
+        change(&mut attr);
+        attr
+    };
+    for bad in [
+        with(|a| a.slug = "new".into()),
+        with(|a| a.slug = "_New".into()),
+        with(|a| a.slug = "__new".into()),
+        with(|a| a.slug = "_".into()),
+        with(|a| a.name = " ".into()),
+        with(|a| a.applies_to = vec![]),
+        with(|a| a.tag_kinds = Some(vec!["person".into()])),
+        with(|a| a.display_format = Some("so".into())),
+        with(|a| a.url_format = Some("javascript:{}".into())),
+        with(|a| a.kind = AttrKind::Tag),
+        with(|a| {
+            a.list_format = Some(ListFormat {
+                format: String::new(),
+                sort: 0,
+            })
+        }),
+    ] {
+        fails!(Error::Invalid(_), attr::create(library, bad, &mut ctx));
+    }
+
+    // Two moods, which a search finds as people see them
+    let (txn, inner) = ctx.write_library(library).await.unwrap();
+    for value in ["sad", "slow"] {
+        let new = said(
+            "cmp",
+            5,
+            Some("_mood"),
+            None,
+            Some(Value::Text(value.into())),
+        );
+        tagging::add(new, &txn, inner).await.unwrap();
+    }
+    txn.commit().await.unwrap();
+    let find = CompFilter {
+        q: "so sad".into(),
+        ..Default::default()
+    };
+    let found = comp::search(library, find, first_page(), &ctx)
+        .await
+        .unwrap();
+    assert_eq!(found.records.len(), 1);
+    assert_eq!(attr::get(library, "_mood", &ctx).await.unwrap().uses, 2);
+
+    // What's absent stays, and null doesn't
+    let input: UpdateAttr =
+        serde_json::from_str(r#"{"display_format": null, "applies_to": ["comp", "rec"]}"#).unwrap();
+    let info = attr::update(library, "_mood", input, &mut ctx)
+        .await
+        .unwrap();
+    assert_eq!(info.attr.display_format, None);
+    assert_eq!(info.attr.name, "Mood");
+    assert_eq!(info.attr.applies_to.len(), 2);
+    // It still has to allow what's there
+    let single = UpdateAttr {
+        single: Some(true),
+        ..Default::default()
+    };
+    let elsewhere = UpdateAttr {
+        applies_to: Some(vec![NodeKind::Rec]),
+        ..Default::default()
+    };
+    fails!(
+        Error::Invalid(_),
+        attr::update(library, "_mood", single, &mut ctx),
+        attr::update(library, "_mood", elsewhere, &mut ctx),
+        attr::update(library, "composer", UpdateAttr::default(), &mut ctx),
+        attr::delete(library, "composer", &mut ctx),
+    );
+
+    attr::delete(library, "_mood", &mut ctx).await.unwrap();
+    assert_eq!(slugs(&ctx).await, all);
+    let comp = comp::get(library, nth("cmp", 5), &ctx).await.unwrap();
+    assert!(comp.info.taggings.is_empty());
+
+    let mut reader = Ctx::test_as(&app, Principal::User(UserId::new()), READ);
+    assert_eq!(slugs(&reader).await, all);
+    fails!(
+        Error::Forbidden(Permission::Write),
+        attr::create(library, mood, &mut reader),
+        attr::update(library, "_born", UpdateAttr::default(), &mut reader),
+        attr::delete(library, "_born", &mut reader),
+    );
 }
 
 /// Two works by Dvořák, one with parts, one by nobody, and three recordings.
@@ -557,16 +790,13 @@ async fn with_music(ctx: &mut Ctx) -> LibraryId {
           ('tag_2', 'type', 'symphony', NULL, NULL), ('tag_3', 'genre', 'classical', NULL, NULL),
           ('tag_4', 'person', 'Bernard Zed', 'Zed, Bernard', NULL), ('tag_5', NULL, 'live', NULL, NULL);
         INSERT INTO tag_implies VALUES ('tag_2', 'tag_3');
-        INSERT INTO attr VALUES ('atr_1', 'composer', 'cmp', 'tag', 'person', 0),
-          ('atr_2', 'nickname', 'cmp', 'text', NULL, 0), ('atr_3', 'recorded', 'rec', 'date', NULL, 1),
-          ('atr_4', 'conductor', 'rec', 'tag', 'person', 0);
-        INSERT INTO tagging VALUES ('cmp_1', 'atr_1', 'tag_1', NULL, NULL),
-          ('cmp_4', 'atr_1', 'tag_1', NULL, NULL), ('cmp_1', NULL, 'tag_2', NULL, NULL),
-          ('cmp_1', 'atr_2', NULL, 'New World', NULL);
+        INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES ('cmp_1', 'composer', 'tag_1', NULL, NULL),
+          ('cmp_4', 'composer', 'tag_1', NULL, NULL), ('cmp_1', NULL, 'tag_2', NULL, NULL),
+          ('cmp_1', '_nickname', NULL, 'New World', NULL);
         INSERT INTO rec VALUES ('rec_1', 'Zed, 1990', NULL), ('rec_2', 'Zed, 1980', NULL),
           ('rec_3', 'Somebody', NULL);
-        INSERT INTO tagging VALUES ('rec_1', 'atr_3', NULL, '1990', NULL),
-          ('rec_2', 'atr_3', NULL, '1980-05', NULL), ('rec_1', 'atr_4', 'tag_4', NULL, NULL);
+        INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES ('rec_1', '_recorded', NULL, '1990', NULL),
+          ('rec_2', '_recorded', NULL, '1980-05', NULL), ('rec_1', '_conductor', 'tag_4', NULL, NULL);
         INSERT INTO track (id, rec_id, position, path, mtime, title, duration_ms) VALUES
           ('trk_1', 'rec_1', 0, '1', 0, 'I', 1000), ('trk_2', 'rec_1', 1, '2', 0, 'II', 2000),
           ('trk_3', 'rec_2', 0, '3', 0, 'II', NULL), ('trk_4', 'rec_3', 0, '4', 0, 'Largo', 5);
@@ -575,10 +805,8 @@ async fn with_music(ctx: &mut Ctx) -> LibraryId {
         INSERT INTO release VALUES ('rel_1', 'Nine', NULL), ('rel_2', 'Élan', NULL),
           ('rel_3', 'Nine', NULL);
         INSERT INTO release_rec VALUES ('rel_1', 0, 'rec_3'), ('rel_1', 1, 'rec_1');
-        INSERT INTO attr VALUES ('atr_5', 'artist', 'rel', 'tag', 'person', 0),
-          ('atr_6', 'released', 'rel', 'date', NULL, 1);
-        INSERT INTO tagging VALUES ('rel_1', 'atr_5', 'tag_4', NULL, NULL),
-          ('rel_1', 'atr_6', NULL, '1991', NULL), ('rel_3', 'atr_6', NULL, '1985', NULL);";
+        INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES ('rel_1', '_artist', 'tag_4', NULL, NULL),
+          ('rel_1', '_released', NULL, '1991', NULL), ('rel_3', '_released', NULL, '1985', NULL);";
     let mut whole = String::new();
     for (n, piece) in sql.split('_').enumerate() {
         whole += if n == 0 { "" } else { "_" };
@@ -591,6 +819,11 @@ async fn with_music(ctx: &mut Ctx) -> LibraryId {
         .unwrap();
     txn.commit().await.unwrap();
     id
+}
+
+fn value<'a>(taggings: &'a [Tagging], attr: &str) -> Option<&'a str> {
+    let found = taggings.iter().find(|t| t.attr.as_deref() == Some(attr))?;
+    found.value.as_deref()
 }
 
 const ZEROS: &str = "0000000000000000000000000";
@@ -655,12 +888,15 @@ async fn a_part_says_what_it_is_part_of() {
     assert!(work.info.path.is_empty());
     let parts: Vec<_> = work.parts.iter().map(|part| &part.name).collect();
     assert_eq!(parts, ["Adagio", "Largo"]);
-    assert_eq!(work.taggings.len(), 3);
+    assert_eq!(work.info.taggings.len(), 3);
 
     let part = comp::get(library, nth("cmp", 2), &ctx).await.unwrap();
     assert_eq!(part.info.path[0].name, "Symphony No. 9");
-    assert_eq!(part.info.composers[0].name, "Antonín Dvořák");
-    assert!(part.taggings.is_empty());
+    let composer = &part.info.inherited[0];
+    assert_eq!(composer.attr.as_deref(), Some("composer"));
+    assert_eq!(composer.tag.as_ref().unwrap().name, "Antonín Dvořák");
+    assert_eq!(part.info.inherited.len(), 1);
+    assert!(part.info.taggings.is_empty());
 
     fails!(
         Error::NotFound("composition"),
@@ -679,11 +915,11 @@ async fn a_work_has_all_its_parts_and_how_they_differ() {
     let sql = "
         INSERT INTO comp VALUES ('cmp_#6', 'cmp_#2', 1, 'b', NULL), ('cmp_#7', 'cmp_#2', 0, 'a', NULL),
           ('cmp_#8', 'cmp_#7', 0, 'aa', NULL);
-        INSERT INTO tagging VALUES ('cmp_#2', 'atr_#1', 'tag_#1', NULL, NULL),
-          ('cmp_#2', NULL, 'tag_#2', NULL, NULL), ('cmp_#2', 'atr_#2', NULL, 'Going Home', NULL),
-          ('cmp_#7', 'atr_#1', 'tag_#4', NULL, NULL), ('cmp_#7', NULL, 'tag_#5', NULL, NULL),
-          ('cmp_#8', 'atr_#1', 'tag_#1', NULL, NULL), ('cmp_#8', NULL, 'tag_#5', NULL, NULL),
-          ('cmp_#6', 'atr_#1', 'tag_#1', NULL, NULL), ('cmp_#6', 'atr_#1', 'tag_#4', NULL, NULL);";
+        INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES ('cmp_#2', 'composer', 'tag_#1', NULL, NULL),
+          ('cmp_#2', NULL, 'tag_#2', NULL, NULL), ('cmp_#2', '_nickname', NULL, 'Going Home', NULL),
+          ('cmp_#7', 'composer', 'tag_#4', NULL, NULL), ('cmp_#7', NULL, 'tag_#5', NULL, NULL),
+          ('cmp_#8', 'composer', 'tag_#1', NULL, NULL), ('cmp_#8', NULL, 'tag_#5', NULL, NULL),
+          ('cmp_#6', 'composer', 'tag_#1', NULL, NULL), ('cmp_#6', 'composer', 'tag_#4', NULL, NULL);";
     let sql = sql.replace('#', ZEROS);
     txn.call(move |conn| conn.execute_batch(&sql))
         .await
@@ -796,7 +1032,7 @@ async fn recs_say_what_they_play() {
     assert_eq!(names(&find(playing(3)).await), ["Zed, 1990"]);
     let conducted = RecFilter {
         tag_id: Some(nth("tag", 4)),
-        attr: Some("conductor".into()),
+        attr: Some("_conductor".into()),
         ..playing(1)
     };
     assert_eq!(names(&find(conducted).await), ["Zed, 1990"]);
@@ -807,7 +1043,7 @@ async fn recs_say_what_they_play() {
     assert_eq!(names(&find(q).await), ["Zed, 1990"]);
 
     let rec = rec::get(library, nth("rec", 1), &ctx).await.unwrap();
-    assert_eq!(rec.info.recorded.as_deref(), Some("1990"));
+    assert_eq!(value(&rec.info.taggings, "_recorded"), Some("1990"));
     assert_eq!(rec.releases[0].name, "Nine");
     let tracks: Vec<_> = rec.tracks.iter().map(|t| &t.comps[0].name).collect();
     assert_eq!(tracks, ["Adagio", "Largo"]);
@@ -826,28 +1062,36 @@ async fn releases_say_what_is_on_them() {
         let filter = ReleaseFilter {
             q: q.into(),
             tag_id: tag_id.map(|n| nth("tag", n)),
-            attr: tag_id.map(|_| "artist".into()),
+            attr: tag_id.map(|_| "_artist".into()),
         };
         let found = release::search(library, filter, first_page(), &ctx).await;
         let found = found.unwrap().records.into_iter();
-        found.map(|r| (r.name, r.released)).collect::<Vec<_>>()
+        found
+            .map(|r| {
+                let released = value(&r.taggings, "_released").map(String::from);
+                (r.name, released)
+            })
+            .collect::<Vec<_>>()
     };
     let elan = ("Élan".to_string(), None);
     let nine = |year: &str| ("Nine".to_string(), Some(year.to_string()));
     assert_eq!(
         find("", None).await,
-        [elan.clone(), nine("1985"), nine("1991")]
+        [elan.clone(), nine("1991"), nine("1985")] // One has an artist
     );
     assert_eq!(find("elan", None).await, [elan]);
     assert_eq!(find("nine zed", None).await, [nine("1991")]);
     assert_eq!(find("", Some(4)).await, [nine("1991")]);
 
     let nine = release::get(library, nth("rel", 1), &ctx).await.unwrap();
-    assert_eq!(nine.info.artists[0].name, "Bernard Zed");
+    assert_eq!(
+        nine.info.taggings[0].tag.as_ref().unwrap().name,
+        "Bernard Zed"
+    );
     let recs: Vec<_> = nine.recs.iter().map(|rec| &rec.name).collect();
     assert_eq!(recs, ["Somebody", "Zed, 1990"]);
     assert_eq!(nine.recs[1].comps[0].name, "Symphony No. 9");
-    assert_eq!(nine.recs[1].recorded.as_deref(), Some("1990"));
+    assert_eq!(value(&nine.recs[1].taggings, "_recorded"), Some("1990"));
     fails!(
         Error::NotFound("release"),
         release::get(library, nth("rel", 9), &ctx)

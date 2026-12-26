@@ -1,11 +1,12 @@
 //! Tags: people, genres, keys, and anything else there is to say about music.
 
+use crate::attr::tag_sort_key as sort_key;
 use crate::context::{Ctx, Permission};
 use crate::error::{Error, Result};
 use crate::model::{LibraryId, Tag, TagId, Tagging};
 use crate::page::{PageRef, Paged};
 use crate::repo;
-use crate::text::{self, Query};
+use crate::text::Query;
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -13,6 +14,8 @@ use utoipa::ToSchema;
 pub struct TagInfo {
     #[serde(flatten)]
     pub tag: Tag,
+    /// What's said about the tag itself, such as when a person was born.
+    pub taggings: Vec<Tagging>,
     /// How many compositions, recordings and releases have it, or a tag that implies it. If an attr was asked
     /// for, only those that have it with that.
     pub uses: i64,
@@ -35,7 +38,7 @@ pub struct TagDetail {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct TagUse {
     pub on: TagUseOn,
-    /// Null for where it's simply true.
+    /// The slug of an attribute. Null for where it's simply true.
     #[schema(required)]
     pub attr: Option<String>,
     pub count: i64,
@@ -75,9 +78,17 @@ pub async fn search(
         let kind = tag.kind.as_deref().unwrap_or("");
         filter.kind.as_ref().is_none_or(|k| k == kind) && q.all_in(&tag.name)
     });
-    let all = all.into_iter().map(|(tag, uses)| TagInfo { tag, uses });
-    page.sorted(all.collect(), |info| {
-        format!("{}\t{}", sort_key(&info.tag), info.tag.id)
+    let page = page.sorted(all, |(tag, _)| format!("{}\t{}", sort_key(tag), tag.id))?;
+    let ids: Vec<_> = page.records.iter().map(|(tag, _)| tag.id).collect();
+    let mut taggings = repo::tagging::of(&ids, &txn, ctx).await?;
+    let info = |(tag, uses): (Tag, i64)| TagInfo {
+        taggings: taggings.remove(&tag.id).unwrap_or_default(),
+        tag,
+        uses,
+    };
+    Ok(Paged {
+        records: page.records.into_iter().map(info).collect(),
+        next_cursor: page.next_cursor,
     })
 }
 
@@ -90,7 +101,9 @@ pub async fn get(library: LibraryId, id: TagId, ctx: &Ctx) -> Result<TagDetail> 
     let mut implied_by = repo::tag::implying(id, &txn, ctx).await?;
     implies.sort_by_cached_key(sort_key);
     implied_by.sort_by_cached_key(sort_key);
-    let uses = repo::tagging::count(id, &txn, ctx).await?;
+    let mut uses = repo::tagging::count(id, &txn, ctx).await?;
+    let attrs = repo::attr::all(&txn, ctx).await?;
+    uses.sort_by_key(|(node, attr, _)| (node.clone(), attrs.position(attr.as_deref())));
     Ok(TagDetail {
         tag: tag.ok_or(Error::NotFound("tag"))?,
         taggings: taggings.remove(&id).unwrap_or_default(),
@@ -109,8 +122,4 @@ pub async fn get(library: LibraryId, id: TagId, ctx: &Ctx) -> Result<TagDetail> 
             })
             .collect(),
     })
-}
-
-pub(super) fn sort_key(tag: &Tag) -> String {
-    text::sort_key(tag.sort_name.as_ref().unwrap_or(&tag.name))
 }

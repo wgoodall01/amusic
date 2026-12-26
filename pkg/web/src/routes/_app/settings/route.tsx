@@ -15,6 +15,7 @@ function ServerSettings() {
   return (
     <Settings
       title="Settings"
+      need="admin"
       tabs={
         <>
           <Tab link={linkOptions({ to: "/settings/user" })}>Users</Tab>

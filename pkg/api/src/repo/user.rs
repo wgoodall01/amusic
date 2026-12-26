@@ -51,6 +51,11 @@ pub async fn save(user: &User, txn: &AppWriteTxn<'_>, _ctx: &Ctx) -> Result<()> 
 
 /// Their password, reset link, sessions, API keys and permission go too.
 pub async fn delete(user: &User, txn: &AppWriteTxn<'_>, _ctx: &Ctx) -> Result<()> {
+    // Their API keys go by themselves, but the permissions of those don't
+    let id = user.id.to_string();
+    let sql = "DELETE FROM permission
+                WHERE principal = ?1 OR principal IN (SELECT id FROM api_key WHERE owner = ?1)";
+    txn.call(move |conn| conn.execute(sql, [id])).await?;
     Ok(derepo::delete(user, txn).await?)
 }
 

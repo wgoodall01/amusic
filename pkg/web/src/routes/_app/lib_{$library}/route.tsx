@@ -1,4 +1,4 @@
-import { queryGetLibrary } from "@/api_client/@tanstack/react-query.gen";
+import { queryGetLibrary, queryGetLibraryConfig } from "@/api_client/@tanstack/react-query.gen";
 import { Problem } from "@/form";
 import { problems } from "@/libraries";
 import { useQuery } from "@tanstack/react-query";
@@ -10,12 +10,15 @@ export const Route = createFileRoute("/_app/lib_{$library}")({ component: InLibr
 function InLibrary() {
   const library_id = `lib_${Route.useParams().library}`;
   const library = useQuery(queryGetLibrary({ path: { library_id } }));
+  // For `useAttrs`, which every page needs
+  const config = useQuery(queryGetLibraryConfig({ path: { library_id } }));
   const problem = library.data?.problem;
-  if (library.error || problem)
+  const error = library.error ?? (problem ? { error: problems[problem] } : config.error);
+  if (error)
     return (
       <main className="p-4 md:p-8">
-        <Problem error={library.error ?? { error: problems[problem!] }} />
+        <Problem error={error} />
       </main>
     );
-  return library.data && <Outlet />;
+  return library.data && config.data && <Outlet />;
 }

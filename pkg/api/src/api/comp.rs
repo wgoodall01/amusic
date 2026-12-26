@@ -10,13 +10,13 @@ use utoipa::IntoParams;
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct SearchComps {
-    /// Words from its name, its composers, its numbers, or the names of what it's part of. Without it
-    /// or a tag, only whole works.
+    /// Words from its name, its tags, its searchable attributes, or those of what it's part of.
+    /// Without it or a tag, only whole works.
     #[serde(default)]
     pub q: String,
     /// Only what has this tag, or one that implies it.
     pub tag_id: Option<TagId>,
-    /// With `tag_id`: only where the tag has this attr. Empty for tags without one.
+    /// With `tag_id`: only where the tag has this attribute, by its slug. Empty for tags without one.
     pub attr: Option<String>,
 }
 

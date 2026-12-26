@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CompletePasswordResetData, CompletePasswordResetErrors, CompletePasswordResetResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateLibraryData, CreateLibraryErrors, CreateLibraryResponses, CreatePasswordResetData, CreatePasswordResetErrors, CreatePasswordResetResponses, CreateSessionData, CreateSessionErrors, CreateSessionResponses, CreateUserData, CreateUserErrors, CreateUserResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteLibraryData, DeleteLibraryErrors, DeleteLibraryResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, EndMySessionData, EndMySessionErrors, EndMySessionResponses, EndMySessionsData, EndMySessionsErrors, EndMySessionsResponses, EndUserSessionData, EndUserSessionErrors, EndUserSessionResponses, EndUserSessionsData, EndUserSessionsErrors, EndUserSessionsResponses, FirstTimeSetupData, FirstTimeSetupErrors, FirstTimeSetupResponses, ForkLibraryData, ForkLibraryErrors, ForkLibraryResponses, GetApiKeyData, GetApiKeyErrors, GetApiKeyResponses, GetAuthMetadataData, GetAuthMetadataErrors, GetAuthMetadataResponses, GetCompData, GetCompErrors, GetCompResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetLibraryData, GetLibraryErrors, GetLibraryResponses, GetMeData, GetMeErrors, GetMeResponses, GetPasswordResetData, GetPasswordResetErrors, GetPasswordResetResponses, GetRecData, GetRecErrors, GetRecResponses, GetReleaseData, GetReleaseErrors, GetReleaseResponses, GetTagData, GetTagErrors, GetTagResponses, GetUserData, GetUserErrors, GetUserResponses, GetVersionData, GetVersionResponses, ListConfigData, ListConfigErrors, ListConfigResponses, ListMySessionsData, ListMySessionsErrors, ListMySessionsResponses, ListUserSessionsData, ListUserSessionsErrors, ListUserSessionsResponses, RefreshLibrariesData, RefreshLibrariesErrors, RefreshLibrariesResponses, RemoveUserPasswordData, RemoveUserPasswordErrors, RemoveUserPasswordResponses, ReplaceLibraryData, ReplaceLibraryErrors, ReplaceLibraryResponses, ResetConfigData, ResetConfigErrors, ResetConfigResponses, SearchApiKeysData, SearchApiKeysErrors, SearchApiKeysResponses, SearchCompsData, SearchCompsErrors, SearchCompsResponses, SearchLibrariesData, SearchLibrariesErrors, SearchLibrariesResponses, SearchRecsData, SearchRecsErrors, SearchRecsResponses, SearchReleasesData, SearchReleasesErrors, SearchReleasesResponses, SearchTagsData, SearchTagsErrors, SearchTagsResponses, SearchUsersData, SearchUsersErrors, SearchUsersResponses, SetConfigData, SetConfigErrors, SetConfigResponses, SetMyPasswordData, SetMyPasswordErrors, SetMyPasswordResponses, SetUserPasswordData, SetUserPasswordErrors, SetUserPasswordResponses, UpdateApiKeyData, UpdateApiKeyErrors, UpdateApiKeyResponses, UpdateLibraryData, UpdateLibraryErrors, UpdateLibraryResponses, UpdateMeData, UpdateMeErrors, UpdateMeResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses } from './types.gen';
+import type { CompletePasswordResetData, CompletePasswordResetErrors, CompletePasswordResetResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateAttrData, CreateAttrErrors, CreateAttrResponses, CreateLibraryData, CreateLibraryErrors, CreateLibraryResponses, CreatePasswordResetData, CreatePasswordResetErrors, CreatePasswordResetResponses, CreateSessionData, CreateSessionErrors, CreateSessionResponses, CreateUserData, CreateUserErrors, CreateUserResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteAttrData, DeleteAttrErrors, DeleteAttrResponses, DeleteLibraryData, DeleteLibraryErrors, DeleteLibraryResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, EndMySessionData, EndMySessionErrors, EndMySessionResponses, EndMySessionsData, EndMySessionsErrors, EndMySessionsResponses, EndUserSessionData, EndUserSessionErrors, EndUserSessionResponses, EndUserSessionsData, EndUserSessionsErrors, EndUserSessionsResponses, FirstTimeSetupData, FirstTimeSetupErrors, FirstTimeSetupResponses, ForkLibraryData, ForkLibraryErrors, ForkLibraryResponses, GetApiKeyData, GetApiKeyErrors, GetApiKeyResponses, GetAttrData, GetAttrErrors, GetAttrResponses, GetAuthMetadataData, GetAuthMetadataErrors, GetAuthMetadataResponses, GetCompData, GetCompErrors, GetCompResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetLibraryConfigData, GetLibraryConfigErrors, GetLibraryConfigResponses, GetLibraryData, GetLibraryErrors, GetLibraryResponses, GetMeData, GetMeErrors, GetMeResponses, GetPasswordResetData, GetPasswordResetErrors, GetPasswordResetResponses, GetRecData, GetRecErrors, GetRecResponses, GetReleaseData, GetReleaseErrors, GetReleaseResponses, GetTagData, GetTagErrors, GetTagResponses, GetUserData, GetUserErrors, GetUserResponses, GetVersionData, GetVersionResponses, ListConfigData, ListConfigErrors, ListConfigResponses, ListMySessionsData, ListMySessionsErrors, ListMySessionsResponses, ListUserSessionsData, ListUserSessionsErrors, ListUserSessionsResponses, RefreshLibrariesData, RefreshLibrariesErrors, RefreshLibrariesResponses, RemoveUserPasswordData, RemoveUserPasswordErrors, RemoveUserPasswordResponses, ReplaceLibraryData, ReplaceLibraryErrors, ReplaceLibraryResponses, ResetConfigData, ResetConfigErrors, ResetConfigResponses, SearchApiKeysData, SearchApiKeysErrors, SearchApiKeysResponses, SearchCompsData, SearchCompsErrors, SearchCompsResponses, SearchLibrariesData, SearchLibrariesErrors, SearchLibrariesResponses, SearchRecsData, SearchRecsErrors, SearchRecsResponses, SearchReleasesData, SearchReleasesErrors, SearchReleasesResponses, SearchTagsData, SearchTagsErrors, SearchTagsResponses, SearchUsersData, SearchUsersErrors, SearchUsersResponses, SetConfigData, SetConfigErrors, SetConfigResponses, SetMyPasswordData, SetMyPasswordErrors, SetMyPasswordResponses, SetUserPasswordData, SetUserPasswordErrors, SetUserPasswordResponses, UpdateApiKeyData, UpdateApiKeyErrors, UpdateApiKeyResponses, UpdateAttrData, UpdateAttrErrors, UpdateAttrResponses, UpdateLibraryData, UpdateLibraryErrors, UpdateLibraryResponses, UpdateMeData, UpdateMeErrors, UpdateMeResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -370,6 +370,50 @@ export const getLibrary = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
+ * Creates an attribute, with a slug that begins with an underscore
+ */
+export const createAttr = <ThrowOnError extends boolean = false>(options: Options<CreateAttrData, ThrowOnError>): RequestResult<CreateAttrResponses, CreateAttrErrors, ThrowOnError> => (options.client ?? client).post<CreateAttrResponses, CreateAttrErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/libraries/{library_id}/attrs',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Deletes an attribute that isn't built in, and everything said with it
+ */
+export const deleteAttr = <ThrowOnError extends boolean = false>(options: Options<DeleteAttrData, ThrowOnError>): RequestResult<DeleteAttrResponses, DeleteAttrErrors, ThrowOnError> => (options.client ?? client).delete<DeleteAttrResponses, DeleteAttrErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/libraries/{library_id}/attrs/{slug}',
+    ...options
+});
+
+/**
+ * Gets an attribute, and how much it's used
+ */
+export const getAttr = <ThrowOnError extends boolean = false>(options: Options<GetAttrData, ThrowOnError>): RequestResult<GetAttrResponses, GetAttrErrors, ThrowOnError> => (options.client ?? client).get<GetAttrResponses, GetAttrErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/libraries/{library_id}/attrs/{slug}',
+    ...options
+});
+
+/**
+ * Changes an attribute that isn't built in. What's absent stays the same
+ */
+export const updateAttr = <ThrowOnError extends boolean = false>(options: Options<UpdateAttrData, ThrowOnError>): RequestResult<UpdateAttrResponses, UpdateAttrErrors, ThrowOnError> => (options.client ?? client).patch<UpdateAttrResponses, UpdateAttrErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/libraries/{library_id}/attrs/{slug}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Finds compositions in a library, in alphabetical order by composer and name
  */
 export const searchComps = <ThrowOnError extends boolean = false>(options: Options<SearchCompsData, ThrowOnError>): RequestResult<SearchCompsResponses, SearchCompsErrors, ThrowOnError> => (options.client ?? client).get<SearchCompsResponses, SearchCompsErrors, ThrowOnError>({
@@ -384,6 +428,15 @@ export const searchComps = <ThrowOnError extends boolean = false>(options: Optio
 export const getComp = <ThrowOnError extends boolean = false>(options: Options<GetCompData, ThrowOnError>): RequestResult<GetCompResponses, GetCompErrors, ThrowOnError> => (options.client ?? client).get<GetCompResponses, GetCompErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/libraries/{library_id}/comps/{comp_id}',
+    ...options
+});
+
+/**
+ * Gets what it takes to show what's in a library, such as its attributes
+ */
+export const getLibraryConfig = <ThrowOnError extends boolean = false>(options: Options<GetLibraryConfigData, ThrowOnError>): RequestResult<GetLibraryConfigResponses, GetLibraryConfigErrors, ThrowOnError> => (options.client ?? client).get<GetLibraryConfigResponses, GetLibraryConfigErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/libraries/{library_id}/config',
     ...options
 });
 

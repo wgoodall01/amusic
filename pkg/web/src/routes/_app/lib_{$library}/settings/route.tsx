@@ -1,4 +1,4 @@
-import { Settings, Tab } from "@/settings";
+import { Settings, Tab, usePermission } from "@/settings";
 import { createFileRoute, linkOptions } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_app/lib_{$library}/settings")({
@@ -7,11 +7,22 @@ export const Route = createFileRoute("/_app/lib_{$library}/settings")({
 
 function LibrarySettings() {
   const params = Route.useParams();
+  const admin = usePermission()?.admin;
   return (
     <Settings
       title="Library Setup"
+      need="write"
       tabs={
-        <Tab link={linkOptions({ to: "/lib_{$library}/settings/general", params })}>General</Tab>
+        <>
+          {admin && (
+            <Tab link={linkOptions({ to: "/lib_{$library}/settings/general", params })}>
+              General
+            </Tab>
+          )}
+          <Tab link={linkOptions({ to: "/lib_{$library}/settings/attribute", params })}>
+            Attributes
+          </Tab>
+        </>
       }
     />
   );

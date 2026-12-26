@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { completePasswordReset, createApiKey, createLibrary, createPasswordReset, createSession, createUser, deleteApiKey, deleteLibrary, deleteSession, deleteUser, endMySession, endMySessions, endUserSession, endUserSessions, firstTimeSetup, forkLibrary, getApiKey, getAuthMetadata, getComp, getHealth, getLibrary, getMe, getPasswordReset, getRec, getRelease, getTag, getUser, getVersion, listConfig, listMySessions, listUserSessions, type Options, refreshLibraries, removeUserPassword, replaceLibrary, resetConfig, searchApiKeys, searchComps, searchLibraries, searchRecs, searchReleases, searchTags, searchUsers, setConfig, setMyPassword, setUserPassword, updateApiKey, updateLibrary, updateMe, updateUser } from '../sdk.gen';
-import type { CompletePasswordResetData, CompletePasswordResetError, CompletePasswordResetResponse, CreateApiKeyData, CreateApiKeyError, CreateApiKeyResponse, CreateLibraryData, CreateLibraryError, CreateLibraryResponse, CreatePasswordResetData, CreatePasswordResetError, CreatePasswordResetResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, CreateUserData, CreateUserError, CreateUserResponse, DeleteApiKeyData, DeleteApiKeyError, DeleteApiKeyResponse, DeleteLibraryData, DeleteLibraryError, DeleteLibraryResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteUserData, DeleteUserError, DeleteUserResponse, EndMySessionData, EndMySessionError, EndMySessionResponse, EndMySessionsData, EndMySessionsError, EndMySessionsResponse, EndUserSessionData, EndUserSessionError, EndUserSessionResponse, EndUserSessionsData, EndUserSessionsError, EndUserSessionsResponse, FirstTimeSetupData, FirstTimeSetupError, FirstTimeSetupResponse, ForkLibraryData, ForkLibraryError, ForkLibraryResponse, GetApiKeyData, GetApiKeyError, GetApiKeyResponse, GetAuthMetadataData, GetAuthMetadataError, GetAuthMetadataResponse, GetCompData, GetCompError, GetCompResponse, GetHealthData, GetHealthError, GetHealthResponse, GetLibraryData, GetLibraryError, GetLibraryResponse, GetMeData, GetMeError, GetMeResponse, GetPasswordResetData, GetPasswordResetError, GetPasswordResetResponse, GetRecData, GetRecError, GetRecResponse, GetReleaseData, GetReleaseError, GetReleaseResponse, GetTagData, GetTagError, GetTagResponse, GetUserData, GetUserError, GetUserResponse, GetVersionData, GetVersionResponse, ListConfigData, ListConfigError, ListConfigResponse, ListMySessionsData, ListMySessionsError, ListMySessionsResponse, ListUserSessionsData, ListUserSessionsError, ListUserSessionsResponse, RefreshLibrariesData, RefreshLibrariesError, RefreshLibrariesResponse, RemoveUserPasswordData, RemoveUserPasswordError, RemoveUserPasswordResponse, ReplaceLibraryData, ReplaceLibraryError, ReplaceLibraryResponse, ResetConfigData, ResetConfigError, ResetConfigResponse, SearchApiKeysData, SearchApiKeysError, SearchApiKeysResponse, SearchCompsData, SearchCompsError, SearchCompsResponse, SearchLibrariesData, SearchLibrariesError, SearchLibrariesResponse, SearchRecsData, SearchRecsError, SearchRecsResponse, SearchReleasesData, SearchReleasesError, SearchReleasesResponse, SearchTagsData, SearchTagsError, SearchTagsResponse, SearchUsersData, SearchUsersError, SearchUsersResponse, SetConfigData, SetConfigError, SetConfigResponse, SetMyPasswordData, SetMyPasswordError, SetMyPasswordResponse, SetUserPasswordData, SetUserPasswordError, SetUserPasswordResponse, UpdateApiKeyData, UpdateApiKeyError, UpdateApiKeyResponse, UpdateLibraryData, UpdateLibraryError, UpdateLibraryResponse, UpdateMeData, UpdateMeError, UpdateMeResponse, UpdateUserData, UpdateUserError, UpdateUserResponse } from '../types.gen';
+import { completePasswordReset, createApiKey, createAttr, createLibrary, createPasswordReset, createSession, createUser, deleteApiKey, deleteAttr, deleteLibrary, deleteSession, deleteUser, endMySession, endMySessions, endUserSession, endUserSessions, firstTimeSetup, forkLibrary, getApiKey, getAttr, getAuthMetadata, getComp, getHealth, getLibrary, getLibraryConfig, getMe, getPasswordReset, getRec, getRelease, getTag, getUser, getVersion, listConfig, listMySessions, listUserSessions, type Options, refreshLibraries, removeUserPassword, replaceLibrary, resetConfig, searchApiKeys, searchComps, searchLibraries, searchRecs, searchReleases, searchTags, searchUsers, setConfig, setMyPassword, setUserPassword, updateApiKey, updateAttr, updateLibrary, updateMe, updateUser } from '../sdk.gen';
+import type { CompletePasswordResetData, CompletePasswordResetError, CompletePasswordResetResponse, CreateApiKeyData, CreateApiKeyError, CreateApiKeyResponse, CreateAttrData, CreateAttrError, CreateAttrResponse, CreateLibraryData, CreateLibraryError, CreateLibraryResponse, CreatePasswordResetData, CreatePasswordResetError, CreatePasswordResetResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, CreateUserData, CreateUserError, CreateUserResponse, DeleteApiKeyData, DeleteApiKeyError, DeleteApiKeyResponse, DeleteAttrData, DeleteAttrError, DeleteAttrResponse, DeleteLibraryData, DeleteLibraryError, DeleteLibraryResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteUserData, DeleteUserError, DeleteUserResponse, EndMySessionData, EndMySessionError, EndMySessionResponse, EndMySessionsData, EndMySessionsError, EndMySessionsResponse, EndUserSessionData, EndUserSessionError, EndUserSessionResponse, EndUserSessionsData, EndUserSessionsError, EndUserSessionsResponse, FirstTimeSetupData, FirstTimeSetupError, FirstTimeSetupResponse, ForkLibraryData, ForkLibraryError, ForkLibraryResponse, GetApiKeyData, GetApiKeyError, GetApiKeyResponse, GetAttrData, GetAttrError, GetAttrResponse, GetAuthMetadataData, GetAuthMetadataError, GetAuthMetadataResponse, GetCompData, GetCompError, GetCompResponse, GetHealthData, GetHealthError, GetHealthResponse, GetLibraryConfigData, GetLibraryConfigError, GetLibraryConfigResponse, GetLibraryData, GetLibraryError, GetLibraryResponse, GetMeData, GetMeError, GetMeResponse, GetPasswordResetData, GetPasswordResetError, GetPasswordResetResponse, GetRecData, GetRecError, GetRecResponse, GetReleaseData, GetReleaseError, GetReleaseResponse, GetTagData, GetTagError, GetTagResponse, GetUserData, GetUserError, GetUserResponse, GetVersionData, GetVersionResponse, ListConfigData, ListConfigError, ListConfigResponse, ListMySessionsData, ListMySessionsError, ListMySessionsResponse, ListUserSessionsData, ListUserSessionsError, ListUserSessionsResponse, RefreshLibrariesData, RefreshLibrariesError, RefreshLibrariesResponse, RemoveUserPasswordData, RemoveUserPasswordError, RemoveUserPasswordResponse, ReplaceLibraryData, ReplaceLibraryError, ReplaceLibraryResponse, ResetConfigData, ResetConfigError, ResetConfigResponse, SearchApiKeysData, SearchApiKeysError, SearchApiKeysResponse, SearchCompsData, SearchCompsError, SearchCompsResponse, SearchLibrariesData, SearchLibrariesError, SearchLibrariesResponse, SearchRecsData, SearchRecsError, SearchRecsResponse, SearchReleasesData, SearchReleasesError, SearchReleasesResponse, SearchTagsData, SearchTagsError, SearchTagsResponse, SearchUsersData, SearchUsersError, SearchUsersResponse, SetConfigData, SetConfigError, SetConfigResponse, SetMyPasswordData, SetMyPasswordError, SetMyPasswordResponse, SetUserPasswordData, SetUserPasswordError, SetUserPasswordResponse, UpdateApiKeyData, UpdateApiKeyError, UpdateApiKeyResponse, UpdateAttrData, UpdateAttrError, UpdateAttrResponse, UpdateLibraryData, UpdateLibraryError, UpdateLibraryResponse, UpdateMeData, UpdateMeError, UpdateMeResponse, UpdateUserData, UpdateUserError, UpdateUserResponse } from '../types.gen';
 
 /**
  * Creates the first user, an admin, and logs them in
@@ -755,6 +755,75 @@ export const queryGetLibrary = (options: Options<GetLibraryData>) => queryOption
     queryKey: getLibraryQueryKey(options)
 });
 
+/**
+ * Creates an attribute, with a slug that begins with an underscore
+ */
+export const mutationCreateAttr = (options?: Partial<Options<CreateAttrData>>): UseMutationOptions<CreateAttrResponse, CreateAttrError, Options<CreateAttrData>> => {
+    const mutationOptions: UseMutationOptions<CreateAttrResponse, CreateAttrError, Options<CreateAttrData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createAttr({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Deletes an attribute that isn't built in, and everything said with it
+ */
+export const mutationDeleteAttr = (options?: Partial<Options<DeleteAttrData>>): UseMutationOptions<DeleteAttrResponse, DeleteAttrError, Options<DeleteAttrData>> => {
+    const mutationOptions: UseMutationOptions<DeleteAttrResponse, DeleteAttrError, Options<DeleteAttrData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteAttr({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getAttrQueryKey = (options: Options<GetAttrData>) => createQueryKey('getAttr', options);
+
+/**
+ * Gets an attribute, and how much it's used
+ */
+export const queryGetAttr = (options: Options<GetAttrData>) => queryOptions<GetAttrResponse, GetAttrError, GetAttrResponse, ReturnType<typeof getAttrQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getAttr({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getAttrQueryKey(options)
+});
+
+/**
+ * Changes an attribute that isn't built in. What's absent stays the same
+ */
+export const mutationUpdateAttr = (options?: Partial<Options<UpdateAttrData>>): UseMutationOptions<UpdateAttrResponse, UpdateAttrError, Options<UpdateAttrData>> => {
+    const mutationOptions: UseMutationOptions<UpdateAttrResponse, UpdateAttrError, Options<UpdateAttrData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateAttr({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
 export const searchCompsQueryKey = (options: Options<SearchCompsData>) => createQueryKey('searchComps', options);
 
 /**
@@ -819,6 +888,24 @@ export const queryGetComp = (options: Options<GetCompData>) => queryOptions<GetC
         return data;
     },
     queryKey: getCompQueryKey(options)
+});
+
+export const getLibraryConfigQueryKey = (options: Options<GetLibraryConfigData>) => createQueryKey('getLibraryConfig', options);
+
+/**
+ * Gets what it takes to show what's in a library, such as its attributes
+ */
+export const queryGetLibraryConfig = (options: Options<GetLibraryConfigData>) => queryOptions<GetLibraryConfigResponse, GetLibraryConfigError, GetLibraryConfigResponse, ReturnType<typeof getLibraryConfigQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getLibraryConfig({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getLibraryConfigQueryKey(options)
 });
 
 export const searchRecsQueryKey = (options: Options<SearchRecsData>) => createQueryKey('searchRecs', options);

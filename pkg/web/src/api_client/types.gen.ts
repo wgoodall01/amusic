@@ -28,6 +28,66 @@ export type ApiKeyOwner = {
     name: string;
 };
 
+/**
+ * What can be said about something.
+ */
+export type Attr = {
+    /**
+     * What it can be said about.
+     */
+    applies_to: Array<NodeKind>;
+    /**
+     * How to show the value, which goes where the `{}` is: "Op. {}". Null for the value alone.
+     */
+    display_format: string | null;
+    /**
+     * What it takes, which never changes either.
+     */
+    kind: AttrKind;
+    list_format: null | ListFormat;
+    /**
+     * For people: "Opus number".
+     */
+    name: string;
+    /**
+     * Whether a search looks in it.
+     */
+    searchable: boolean;
+    /**
+     * Whether something can have only one.
+     */
+    single: boolean;
+    /**
+     * Tells it apart from the others in its library, and never changes: `composer`. Those that aren't
+     * built in begin with an underscore: `_opus_no`.
+     */
+    slug: string;
+    /**
+     * Which kinds of tag it takes: `person`, `group`. Null for any.
+     */
+    tag_kinds: Array<string> | null;
+    /**
+     * A link to show it as, with the value where the `{}` is.
+     */
+    url_format: string | null;
+};
+
+export type AttrDetail = AttrInfo & {
+    /**
+     * How many tags and values have been said with it.
+     */
+    uses: number;
+};
+
+export type AttrInfo = Attr & {
+    /**
+     * Built in to the app, so that it can't be changed.
+     */
+    builtin: boolean;
+};
+
+export type AttrKind = 'tag' | 'text' | 'number' | 'date';
+
 export type AuthMetadata = {
     /**
      * Whether there are no users yet, so that it's time for the first-time setup.
@@ -45,23 +105,32 @@ export type CompDetail = CompInfo & {
      * The recordings that have any of it, with the longest first.
      */
     recs: Array<CompRec>;
+};
+
+export type CompId = string;
+
+export type CompInfo = {
+    id: CompId;
+    /**
+     * For attributes that lists show, and that it has nothing for: what's said about the closest thing
+     * that it's part of.
+     */
+    inherited: Array<Tagging>;
+    name: string;
+    /**
+     * What it's part of, from the work down. Empty if it is a work.
+     */
+    path: Array<CompRef>;
     /**
      * What's said about it. What's said about the work it's part of isn't repeated here.
      */
     taggings: Array<Tagging>;
 };
 
-export type CompId = string;
-
-export type CompInfo = {
-    /**
-     * When it was composed: 1970, 1970-03 or 1970-03-26. Its own, or else that of what it's part of.
-     */
-    composed: string | null;
-    /**
-     * Its own, or else those of what it's part of.
-     */
-    composers: Array<Tag>;
+/**
+ * A composition, and where it is.
+ */
+export type CompPath = {
     id: CompId;
     name: string;
     /**
@@ -222,6 +291,16 @@ export type Library = {
     name: string;
 };
 
+/**
+ * What it takes to show what's in a library. The rest of the API returns values as they are.
+ */
+export type LibraryConfig = {
+    /**
+     * The built-in ones first, in the order to show them.
+     */
+    attrs: Array<AttrInfo>;
+};
+
 export type LibraryId = string;
 
 export type LibraryInfo = {
@@ -238,6 +317,17 @@ export type LibraryInfo = {
  * Why a library can't be used.
  */
 export type LibraryProblem = 'not_a_library' | 'newer' | 'damaged';
+
+export type ListFormat = {
+    /**
+     * The value, or the name of the tag, goes where the `{}` is.
+     */
+    format: string;
+    /**
+     * The lowest is first. Lists are in this order too, after what they're mainly sorted by.
+     */
+    sort: number;
+};
 
 /**
  * Who is asking.
@@ -275,6 +365,11 @@ export type NewSession = {
     token: string;
 };
 
+/**
+ * Something that can have tags and values.
+ */
+export type NodeKind = 'comp' | 'rec' | 'track' | 'release' | 'tag';
+
 export type PagedApiKeyInfo = {
     /**
      * Null on the last page.
@@ -301,20 +396,21 @@ export type PagedCompInfo = {
      */
     next_cursor: string | null;
     records: Array<{
-        /**
-         * When it was composed: 1970, 1970-03 or 1970-03-26. Its own, or else that of what it's part of.
-         */
-        composed: string | null;
-        /**
-         * Its own, or else those of what it's part of.
-         */
-        composers: Array<Tag>;
         id: CompId;
+        /**
+         * For attributes that lists show, and that it has nothing for: what's said about the closest thing
+         * that it's part of.
+         */
+        inherited: Array<Tagging>;
         name: string;
         /**
          * What it's part of, from the work down. Empty if it is a work.
          */
         path: Array<CompRef>;
+        /**
+         * What's said about it. What's said about the work it's part of isn't repeated here.
+         */
+        taggings: Array<Tagging>;
     }>;
 };
 
@@ -350,10 +446,7 @@ export type PagedRecInfo = {
          * Mostly who performs it, and when.
          */
         name: string;
-        /**
-         * When it was recorded: 1970, 1970-03 or 1970-03-26.
-         */
-        recorded: string | null;
+        taggings: Array<Tagging>;
     }>;
 };
 
@@ -363,16 +456,9 @@ export type PagedReleaseInfo = {
      */
     next_cursor: string | null;
     records: Array<{
-        /**
-         * Whose name is on it.
-         */
-        artists: Array<Tag>;
         id: ReleaseId;
         name: string;
-        /**
-         * When it came out: 1970, 1970-03 or 1970-03-26.
-         */
-        released: string | null;
+        taggings: Array<Tagging>;
     }>;
 };
 
@@ -382,6 +468,10 @@ export type PagedTagInfo = {
      */
     next_cursor: string | null;
     records: Array<Tag & {
+        /**
+         * What's said about the tag itself, such as when a person was born.
+         */
+        taggings: Array<Tagging>;
         /**
          * How many compositions, recordings and releases have it, or a tag that implies it. If an attr was asked
          * for, only those that have it with that.
@@ -459,7 +549,6 @@ export type RecDetail = RecInfo & {
      * The albums and such that it's on.
      */
     releases: Array<Release>;
-    taggings: Array<Tagging>;
     /**
      * In order.
      */
@@ -479,10 +568,7 @@ export type RecInfo = {
      * Mostly who performs it, and when.
      */
     name: string;
-    /**
-     * When it was recorded: 1970, 1970-03 or 1970-03-26.
-     */
-    recorded: string | null;
+    taggings: Array<Tagging>;
 };
 
 export type Release = {
@@ -497,22 +583,14 @@ export type ReleaseDetail = ReleaseInfo & {
      * What's on it, in order.
      */
     recs: Array<RecInfo>;
-    taggings: Array<Tagging>;
 };
 
 export type ReleaseId = string;
 
 export type ReleaseInfo = {
-    /**
-     * Whose name is on it.
-     */
-    artists: Array<Tag>;
     id: ReleaseId;
     name: string;
-    /**
-     * When it came out: 1970, 1970-03 or 1970-03-26.
-     */
-    released: string | null;
+    taggings: Array<Tagging>;
 };
 
 export type ReplaceLibrary = {
@@ -612,6 +690,10 @@ export type TagId = string;
 
 export type TagInfo = Tag & {
     /**
+     * What's said about the tag itself, such as when a person was born.
+     */
+    taggings: Array<Tagging>;
+    /**
      * How many compositions, recordings and releases have it, or a tag that implies it. If an attr was asked
      * for, only those that have it with that.
      */
@@ -620,7 +702,7 @@ export type TagInfo = Tag & {
 
 export type TagUse = {
     /**
-     * Null for where it's simply true.
+     * The slug of an attribute. Null for where it's simply true.
      */
     attr: string | null;
     count: number;
@@ -634,8 +716,8 @@ export type TagUseOn = 'comp' | 'rec' | 'release';
  */
 export type Tagging = {
     /**
-     * In what capacity, or what the value means: `composer`, `opus_no`. Null if the tag is simply
-     * true of it.
+     * The slug of an attribute, which says in what capacity, or what the value means: `composer`,
+     * `_opus_no`. Null if the tag is simply true of it.
      */
     attr: string | null;
     note: string | null;
@@ -649,7 +731,7 @@ export type TrackInfo = {
     /**
      * What it plays. Mostly one, but none for applause.
      */
-    comps: Array<CompInfo>;
+    comps: Array<CompPath>;
     duration_ms: number | null;
     id: TrackId;
     /**
@@ -661,6 +743,20 @@ export type TrackInfo = {
 export type UpdateApiKey = {
     name?: string | null;
     permission?: null | Permission;
+};
+
+/**
+ * Everything but its slug and its kind, which can't change.
+ */
+export type UpdateAttr = {
+    applies_to?: Array<NodeKind> | null;
+    display_format?: string | null;
+    list_format?: null | ListFormat;
+    name?: string | null;
+    searchable?: boolean | null;
+    single?: boolean | null;
+    tag_kinds?: Array<string> | null;
+    url_format?: string | null;
 };
 
 export type UpdateLibrary = {
@@ -1456,6 +1552,93 @@ export type GetLibraryResponses = {
 
 export type GetLibraryResponse = GetLibraryResponses[keyof GetLibraryResponses];
 
+export type CreateAttrData = {
+    body: Attr;
+    path: {
+        library_id: LibraryId;
+    };
+    query?: never;
+    url: '/api/v1/libraries/{library_id}/attrs';
+};
+
+export type CreateAttrErrors = {
+    default: ErrorResponse;
+};
+
+export type CreateAttrError = CreateAttrErrors[keyof CreateAttrErrors];
+
+export type CreateAttrResponses = {
+    200: AttrInfo;
+};
+
+export type CreateAttrResponse = CreateAttrResponses[keyof CreateAttrResponses];
+
+export type DeleteAttrData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/libraries/{library_id}/attrs/{slug}';
+};
+
+export type DeleteAttrErrors = {
+    default: ErrorResponse;
+};
+
+export type DeleteAttrError = DeleteAttrErrors[keyof DeleteAttrErrors];
+
+export type DeleteAttrResponses = {
+    204: void;
+};
+
+export type DeleteAttrResponse = DeleteAttrResponses[keyof DeleteAttrResponses];
+
+export type GetAttrData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/libraries/{library_id}/attrs/{slug}';
+};
+
+export type GetAttrErrors = {
+    default: ErrorResponse;
+};
+
+export type GetAttrError = GetAttrErrors[keyof GetAttrErrors];
+
+export type GetAttrResponses = {
+    200: AttrDetail;
+};
+
+export type GetAttrResponse = GetAttrResponses[keyof GetAttrResponses];
+
+export type UpdateAttrData = {
+    body: UpdateAttr;
+    path: {
+        library_id: LibraryId;
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/libraries/{library_id}/attrs/{slug}';
+};
+
+export type UpdateAttrErrors = {
+    default: ErrorResponse;
+};
+
+export type UpdateAttrError = UpdateAttrErrors[keyof UpdateAttrErrors];
+
+export type UpdateAttrResponses = {
+    200: AttrInfo;
+};
+
+export type UpdateAttrResponse = UpdateAttrResponses[keyof UpdateAttrResponses];
+
 export type SearchCompsData = {
     body?: never;
     path: {
@@ -1463,8 +1646,8 @@ export type SearchCompsData = {
     };
     query?: {
         /**
-         * Words from its name, its composers, its numbers, or the names of what it's part of. Without it
-         * or a tag, only whole works.
+         * Words from its name, its tags, its searchable attributes, or those of what it's part of.
+         * Without it or a tag, only whole works.
          */
         q?: string;
         /**
@@ -1472,7 +1655,7 @@ export type SearchCompsData = {
          */
         tag_id?: TagId;
         /**
-         * With `tag_id`: only where the tag has this attr. Empty for tags without one.
+         * With `tag_id`: only where the tag has this attribute, by its slug. Empty for tags without one.
          */
         attr?: string;
         /**
@@ -1521,6 +1704,27 @@ export type GetCompResponses = {
 
 export type GetCompResponse = GetCompResponses[keyof GetCompResponses];
 
+export type GetLibraryConfigData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+    };
+    query?: never;
+    url: '/api/v1/libraries/{library_id}/config';
+};
+
+export type GetLibraryConfigErrors = {
+    default: ErrorResponse;
+};
+
+export type GetLibraryConfigError = GetLibraryConfigErrors[keyof GetLibraryConfigErrors];
+
+export type GetLibraryConfigResponses = {
+    200: LibraryConfig;
+};
+
+export type GetLibraryConfigResponse = GetLibraryConfigResponses[keyof GetLibraryConfigResponses];
+
 export type SearchRecsData = {
     body?: never;
     path: {
@@ -1536,7 +1740,7 @@ export type SearchRecsData = {
          */
         tag_id?: TagId;
         /**
-         * With `tag_id`: only where the tag has this attr. Empty for tags without one.
+         * With `tag_id`: only where the tag has this attribute, by its slug. Empty for tags without one.
          */
         attr?: string;
         /**
@@ -1604,7 +1808,7 @@ export type SearchReleasesData = {
          */
         tag_id?: TagId;
         /**
-         * With `tag_id`: only where the tag has this attr. Empty for tags without one.
+         * With `tag_id`: only where the tag has this attribute, by its slug. Empty for tags without one.
          */
         attr?: string;
         /**
@@ -1668,7 +1872,7 @@ export type SearchTagsData = {
          */
         kind?: string;
         /**
-         * Only what's used with this attr: `composer`.
+         * Only what's used with this attribute, by its slug: `composer`.
          */
         attr?: string;
         /**

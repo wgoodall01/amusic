@@ -15,7 +15,7 @@ pub struct SearchTags {
     pub q: String,
     /// What it is: `person`, `genre`. Empty for tags without a kind.
     pub kind: Option<String>,
-    /// Only what's used with this attr: `composer`.
+    /// Only what's used with this attribute, by its slug: `composer`.
     pub attr: Option<String>,
 }
 

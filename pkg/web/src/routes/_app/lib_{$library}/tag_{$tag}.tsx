@@ -1,5 +1,6 @@
 import { searchComps, searchRecs, searchReleases, type TagUse } from "@/api_client";
 import { queryGetTag } from "@/api_client/@tanstack/react-query.gen";
+import { useAttrs } from "@/attrs";
 import { Problem } from "@/form";
 import { tagKind } from "@/kind";
 import {
@@ -33,7 +34,7 @@ function TagPage() {
   return (
     <Page kind={tagKind(tag.kind)} title={tag.name}>
       {tag.notes && <p>{tag.notes}</p>}
-      <Facts taggings={tag.taggings} mbKind="artist">
+      <Facts taggings={tag.taggings}>
         {tag.implies.length > 0 && (
           <Fact label="Part of">
             {tag.implies.map((other) => (
@@ -62,9 +63,10 @@ function Use({ use, tag_id }: { use: TagUse; tag_id: string }) {
   const { library_id } = useLibrary();
   const query = { tag_id, attr: use.attr ?? "", limit: 25 };
   const title = things[use.on];
+  const attr = useAttrs().get(use.attr ?? "");
   const List = { comp: Comps, rec: Recs, release: Releases }[use.on];
   return (
-    <Section title={use.attr ? `${title} as ${use.attr}` : title} count={use.count}>
+    <Section title={attr ? `${title} as ${attr.name.toLowerCase()}` : title} count={use.count}>
       <List library_id={library_id} query={query} />
     </Section>
   );
@@ -98,7 +100,7 @@ function Recs({ library_id, query }: ListProps) {
       {(all) => (
         <Rows>
           {all.map((rec) => (
-            <RecRow key={rec.id} rec={rec} />
+            <RecRow key={rec.id} rec={rec} by={query.tag_id} />
           ))}
         </Rows>
       )}

@@ -1,5 +1,6 @@
 pub mod api;
 pub mod app;
+pub mod attr;
 pub mod config;
 pub mod context;
 pub mod db;

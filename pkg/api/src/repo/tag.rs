@@ -1,7 +1,7 @@
 use super::id;
 use crate::context::Ctx;
-use crate::db::LibReadTxn;
-use crate::error::Result;
+use crate::db::{LibReadTxn, LibWriteTxn};
+use crate::error::{Error, Result};
 use crate::model::{Tag, TagId};
 use derepo::Model;
 use derepo::sqlite::rusqlite::Row;
@@ -33,7 +33,7 @@ pub async fn uses(attr: Option<String>, txn: &LibReadTxn, _ctx: &Ctx) -> Result<
                  SELECT n.id, count(DISTINCT g.node_id)
                    FROM narrower n CROSS JOIN tagging g ON g.tag_id = n.tag_id
                   WHERE substr(g.node_id, 1, 3) IN ('cmp', 'rec', 'rel')
-                    AND (?1 IS NULL OR g.attr_id = (SELECT id FROM attr WHERE name = ?1))
+                    AND (?1 IS NULL OR g.attr = ?1)
                   GROUP BY n.id)
              SELECT t.*, coalesce(u.uses, 0) AS uses FROM tag t LEFT JOIN used u ON u.id = t.id
               WHERE ?1 IS NULL OR u.uses > 0",
@@ -65,4 +65,41 @@ async fn related(sql: &'static str, tag: TagId, txn: &LibReadTxn, _ctx: &Ctx) ->
         query.query_and_then([tag.to_string()], from_row)?.collect()
     });
     Ok(found.await?)
+}
+
+/// Whether a tag can imply another. That can't lead back to where it began.
+pub async fn validate_implies(
+    tag: TagId,
+    implies: TagId,
+    txn: &LibReadTxn,
+    _ctx: &Ctx,
+) -> Result<()> {
+    let params = (tag.to_string(), implies.to_string());
+    let circular = txn.call(move |conn| {
+        conn.query_row(
+            "WITH RECURSIVE up(id) AS (
+               SELECT ?2 UNION SELECT i.implies_id FROM up JOIN tag_implies i ON i.tag_id = up.id)
+             SELECT EXISTS (SELECT 1 FROM up WHERE id = ?1)",
+            params,
+            |row| row.get(0),
+        )
+    });
+    if circular.await? {
+        return Err(Error::Invalid("A tag can't imply itself"));
+    }
+    Ok(())
+}
+
+/// Makes a tag imply a broader one.
+pub async fn add_implies(
+    tag: TagId,
+    implies: TagId,
+    txn: &LibWriteTxn<'_>,
+    ctx: &Ctx,
+) -> Result<()> {
+    validate_implies(tag, implies, txn, ctx).await?;
+    let sql = "INSERT INTO tag_implies (tag_id, implies_id) VALUES (?, ?)";
+    let params = (tag.to_string(), implies.to_string());
+    txn.call(move |conn| conn.execute(sql, params)).await?;
+    Ok(())
 }

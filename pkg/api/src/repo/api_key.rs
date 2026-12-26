@@ -38,6 +38,9 @@ pub async fn save(key: &ApiKey, txn: &AppWriteTxn<'_>, _ctx: &Ctx) -> Result<()>
 
 /// Its permission goes too.
 pub async fn delete(key: &ApiKey, txn: &AppWriteTxn<'_>, _ctx: &Ctx) -> Result<()> {
+    let id = key.id.to_string();
+    let sql = "DELETE FROM permission WHERE principal = ?";
+    txn.call(move |conn| conn.execute(sql, [id])).await?;
     Ok(derepo::delete(key, txn).await?)
 }
 

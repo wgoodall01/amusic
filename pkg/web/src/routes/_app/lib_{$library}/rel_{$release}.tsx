@@ -23,7 +23,7 @@ function ReleasePage() {
   return (
     <Page kind={kinds.release} title={release.name}>
       {release.notes && <p>{release.notes}</p>}
-      <Facts taggings={release.taggings} mbKind="release" />
+      <Facts taggings={release.taggings} />
       <Section title="Recordings">
         <Rows label="Recordings">
           {release.recs.map((rec, n) => (

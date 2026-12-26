@@ -138,6 +138,48 @@ test("a library has settings of its own", async ({ page }) => {
   await expect(item(page, "Chamber Music")).toHaveCount(0);
 });
 
+test("a library has attributes of its own", async ({ page }) => {
+  await logIn(page);
+  await create(page, "Brass");
+  await page.getByRole("link", { name: "Brass" }).click();
+  await account(page, "Library Setup");
+  await page.getByRole("link", { name: "Attributes" }).click();
+  const own = page.getByRole("list", { name: "Attributes" }).getByRole("listitem");
+  const builtIn = page.getByRole("list", { name: "Built in" }).getByRole("listitem");
+  await expect(own.filter({ hasText: "_conductor" })).toBeVisible();
+  await expect(builtIn.filter({ hasText: "MusicBrainz Work" })).toBeVisible();
+  await expect(builtIn.getByRole("button")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "New attribute" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Éditions Nº");
+  await expect(dialog.getByLabel("Slug")).toHaveValue("_editions_n");
+  await dialog.getByLabel("Slug").fill("_conductor");
+  await dialog.getByRole("checkbox", { name: "Works" }).click();
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await dialog.getByLabel("Slug").fill("_edition");
+  await dialog.getByRole("checkbox", { name: "Show in lists" }).click();
+  await dialog.getByLabel("List format").fill("Ed. {}");
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await expect(dialog).toBeHidden();
+  const edition = own.filter({ hasText: "_edition" });
+  await expect(edition).toContainText("Text · Works · In lists");
+
+  await edition.getByRole("button", { name: /^Edit/ }).click();
+  await expect(dialog.getByLabel("Slug")).toHaveCount(0);
+  await dialog.getByLabel("Name").fill("Edition");
+  await dialog.getByRole("checkbox", { name: "Show in lists" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(edition).toHaveText(/^Edition_editionText · Works$/);
+
+  await edition.getByRole("button", { name: "Delete Edition" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("Nothing uses it.");
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  await expect(edition).toHaveCount(0);
+});
+
 test("a library with a problem doesn't hide the others", async ({ page }) => {
   await page.route("**/api/v1/libraries/search?*", (route) => {
     const library = { name: "Fine", created_at: "2026-12-25T00:00:00Z", forked_from: null };
@@ -163,7 +205,9 @@ test("the favorite library opens first", async ({ page }) => {
   );
   await page.route(`**/api/v1/{,admin/}libraries/${jazz.id}{,/**}`, (route) => {
     if (route.request().method() === "PATCH") Object.assign(jazz, route.request().postDataJSON());
-    const list = route.request().url().includes("/search");
+    const url = route.request().url();
+    if (url.endsWith("/config")) return route.fulfill({ json: { attrs: [] } });
+    const list = url.includes("/search");
     return route.fulfill({ json: list ? { records: [], next_cursor: null } : jazz });
   });
   await logIn(page);
