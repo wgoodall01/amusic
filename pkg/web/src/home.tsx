@@ -55,6 +55,12 @@ export function Home({ close }: { close?: () => void }) {
 
   return (
     <div className="space-y-4">
+      <div>
+        <Row icon={UserIcon} label="Profile" link={{ to: "/profile" }} close={close} />
+        {permission?.admin && (
+          <Row icon={GearIcon} label="Server Settings" link={{ to: "/settings" }} close={close} />
+        )}
+      </div>
       <section className="space-y-2">
         <h2 className="px-2 font-sans text-base font-medium">Libraries</h2>
         <Problem error={libraries.error} />
@@ -85,12 +91,6 @@ export function Home({ close }: { close?: () => void }) {
           </button>
         )}
       </section>
-      <div>
-        <Row icon={UserIcon} label="Profile" link={{ to: "/profile" }} close={close} />
-        {permission?.admin && (
-          <Row icon={GearIcon} label="Server Settings" link={{ to: "/settings" }} close={close} />
-        )}
-      </div>
       <Dialog open={creating} onOpenChange={setCreating}>
         {creating && <CreateDialog close={() => setCreating(false)} />}
       </Dialog>
