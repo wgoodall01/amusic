@@ -1,5 +1,8 @@
 import type { Related } from "@/api_client";
-import { queryGetRecRelated, queryGetWorkRelated } from "@/api_client/@tanstack/react-query.gen";
+import {
+  queryLibraryRecRelatedGet,
+  queryLibraryWorkRelatedGet,
+} from "@/api_client/@tanstack/react-query.gen";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -56,11 +59,11 @@ export function GoTo(props: {
   const library_id = props.library_id ?? `lib_${library}`;
   const isWork = id.startsWith("wrk_");
   const ofWork = useQuery({
-    ...queryGetWorkRelated({ path: { library_id, work_id: id } }),
+    ...queryLibraryWorkRelatedGet({ path: { library_id, work_id: id } }),
     enabled: isWork,
   });
   const ofRec = useQuery({
-    ...queryGetRecRelated({ path: { library_id, rec_id: id } }),
+    ...queryLibraryRecRelatedGet({ path: { library_id, rec_id: id } }),
     enabled: !isWork,
   });
   const related: Related | undefined = isWork ? ofWork.data : ofRec.data;

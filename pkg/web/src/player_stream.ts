@@ -1,5 +1,5 @@
-import { watchPlayers, type PlayerChange, type PlayerInfo } from "@/api_client";
-import { queryGetMe, queryGetPlayerQueue } from "@/api_client/@tanstack/react-query.gen";
+import { playerWatch, type PlayerChange, type PlayerInfo } from "@/api_client";
+import { queryMeGet, queryPlayerQueueGet } from "@/api_client/@tanstack/react-query.gen";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
@@ -27,7 +27,7 @@ export function usePlayerStream(allowed: boolean): Heard {
     const stop = new AbortController();
     const hear = (change: PlayerChange) => {
       if (change.kind === "queue") {
-        const query = queryGetPlayerQueue({ path: { player_id: change.player_id } });
+        const query = queryPlayerQueueGet({ path: { player_id: change.player_id } });
         void queryClient.invalidateQueries({ queryKey: query.queryKey });
         return;
       }
@@ -48,7 +48,7 @@ export function usePlayerStream(allowed: boolean): Heard {
         if (stop.signal.aborted) return;
         setHeard(({ all }) => ({ all, connected: false }));
         // If that's because the session is over, this finds out, and leads to the login
-        void queryClient.invalidateQueries({ queryKey: queryGetMe().queryKey });
+        void queryClient.invalidateQueries({ queryKey: queryMeGet().queryKey });
         await new Promise((done) => setTimeout(done, 1000));
       }
     }
@@ -69,7 +69,7 @@ async function listen(hear: (change: PlayerChange) => void, stop: AbortSignal) {
   const timer = setInterval(check, 5000);
   document.addEventListener("visibilitychange", check);
   try {
-    const { stream } = await watchPlayers({
+    const { stream } = await playerWatch({
       signal: AbortSignal.any([stop, hangUp.signal]),
       sseMaxRetryAttempts: 1,
       onSseEvent: () => (last = Date.now()),

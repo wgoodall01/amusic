@@ -1,5 +1,5 @@
 import type { LibraryInfo } from "@/api_client";
-import { mutationUpdateLibrary } from "@/api_client/@tanstack/react-query.gen";
+import { mutationAdminLibraryUpdate } from "@/api_client/@tanstack/react-query.gen";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -171,7 +171,7 @@ function More(props: { info: LibraryInfo; others: LibraryInfo[]; close?: () => v
   const permission = usePermission();
   const queryClient = useQueryClient();
   const update = useMutation({
-    ...mutationUpdateLibrary(),
+    ...mutationAdminLibraryUpdate(),
     onSettled: () => queryClient.invalidateQueries(),
   });
   const [action, setAction] = useState<"replace" | "delete">();

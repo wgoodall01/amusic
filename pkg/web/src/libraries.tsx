@@ -1,11 +1,11 @@
 import type { ErrorResponse, LibraryInfo, LibraryProblem } from "@/api_client";
 import {
-  mutationCreateLibrary,
-  mutationDeleteLibrary,
-  mutationForkLibrary,
-  mutationReplaceLibrary,
-  queryGetLibrary,
-  querySearchLibraries,
+  mutationAdminLibraryCreate,
+  mutationAdminLibraryDelete,
+  mutationAdminLibraryFork,
+  mutationAdminLibraryReplaceWith,
+  queryLibraryGet,
+  queryLibrarySearch,
 } from "@/api_client/@tanstack/react-query.gen";
 import {
   AlertDialogAction,
@@ -38,7 +38,7 @@ export const problems: Record<LibraryProblem, string> = {
 
 export const nameOf = ({ id, library }: LibraryInfo) => library?.name ?? id;
 
-export const useLibraries = () => useQuery(querySearchLibraries({ query: { limit: 200 } }));
+export const useLibraries = () => useQuery(queryLibrarySearch({ query: { limit: 200 } }));
 
 /** What to do when a change is done: show it, and close the dialog. `first` is for leaving a page that
  * won't be there any more. */
@@ -52,7 +52,7 @@ export function useDone(close: () => void, first?: () => Promise<void>) {
 }
 
 export function CreateDialog({ close }: { close: () => void }) {
-  const create = useMutation({ ...mutationCreateLibrary(), onSuccess: useDone(close) });
+  const create = useMutation({ ...mutationAdminLibraryCreate(), onSuccess: useDone(close) });
   return (
     <NameDialog
       title="New Library"
@@ -72,7 +72,7 @@ export function useCurrentLibrary() {
   }, [library]);
   const current = library ?? sessionStorage.getItem("library") ?? undefined;
   const { isError } = useQuery({
-    ...queryGetLibrary({ path: { library_id: `lib_${current}` } }),
+    ...queryLibraryGet({ path: { library_id: `lib_${current}` } }),
     enabled: !!current,
   });
   return library ?? (isError ? undefined : current);
@@ -81,7 +81,7 @@ export function useCurrentLibrary() {
 type ForOne = { info: LibraryInfo; close: () => void; onDone?: () => Promise<void> };
 
 export function ForkDialog({ info, close, onDone }: ForOne) {
-  const fork = useMutation({ ...mutationForkLibrary(), onSuccess: useDone(close, onDone) });
+  const fork = useMutation({ ...mutationAdminLibraryFork(), onSuccess: useDone(close, onDone) });
   return (
     <NameDialog
       title={`Fork ${nameOf(info)}`}
@@ -128,7 +128,10 @@ export function ReplaceDialog(props: {
 }) {
   const { info, others } = props;
   const [source, setSource] = useState<string>();
-  const replace = useMutation({ ...mutationReplaceLibrary(), onSuccess: useDone(props.close) });
+  const replace = useMutation({
+    ...mutationAdminLibraryReplaceWith(),
+    onSuccess: useDone(props.close),
+  });
   return (
     <DialogContent>
       <DialogHeader>
@@ -162,7 +165,10 @@ export function ReplaceDialog(props: {
 }
 
 export function DeleteDialog({ info, close, onDone }: ForOne) {
-  const remove = useMutation({ ...mutationDeleteLibrary(), onSuccess: useDone(close, onDone) });
+  const remove = useMutation({
+    ...mutationAdminLibraryDelete(),
+    onSuccess: useDone(close, onDone),
+  });
   return (
     <AlertDialogContent>
       <AlertDialogHeader>

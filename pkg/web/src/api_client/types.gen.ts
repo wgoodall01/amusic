@@ -1157,45 +1157,45 @@ export type WorkTrack = {
     work_ids: Array<WorkId>;
 };
 
-export type FirstTimeSetupData = {
+export type AuthFirstTimeSetupData = {
     body: FirstTimeSetup;
     path?: never;
     query?: never;
     url: '/api/auth/first_time_setup';
 };
 
-export type FirstTimeSetupErrors = {
+export type AuthFirstTimeSetupErrors = {
     default: ErrorResponse;
 };
 
-export type FirstTimeSetupError = FirstTimeSetupErrors[keyof FirstTimeSetupErrors];
+export type AuthFirstTimeSetupError = AuthFirstTimeSetupErrors[keyof AuthFirstTimeSetupErrors];
 
-export type FirstTimeSetupResponses = {
+export type AuthFirstTimeSetupResponses = {
     200: NewSession;
 };
 
-export type FirstTimeSetupResponse = FirstTimeSetupResponses[keyof FirstTimeSetupResponses];
+export type AuthFirstTimeSetupResponse = AuthFirstTimeSetupResponses[keyof AuthFirstTimeSetupResponses];
 
-export type GetAuthMetadataData = {
+export type AuthMetadataGetData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/auth/metadata';
 };
 
-export type GetAuthMetadataErrors = {
+export type AuthMetadataGetErrors = {
     default: ErrorResponse;
 };
 
-export type GetAuthMetadataError = GetAuthMetadataErrors[keyof GetAuthMetadataErrors];
+export type AuthMetadataGetError = AuthMetadataGetErrors[keyof AuthMetadataGetErrors];
 
-export type GetAuthMetadataResponses = {
+export type AuthMetadataGetResponses = {
     200: AuthMetadata;
 };
 
-export type GetAuthMetadataResponse = GetAuthMetadataResponses[keyof GetAuthMetadataResponses];
+export type AuthMetadataGetResponse = AuthMetadataGetResponses[keyof AuthMetadataGetResponses];
 
-export type GetPasswordResetData = {
+export type AuthPasswordResetGetData = {
     body?: never;
     path?: never;
     query: {
@@ -1207,95 +1207,95 @@ export type GetPasswordResetData = {
     url: '/api/auth/password_reset';
 };
 
-export type GetPasswordResetErrors = {
+export type AuthPasswordResetGetErrors = {
     default: ErrorResponse;
 };
 
-export type GetPasswordResetError = GetPasswordResetErrors[keyof GetPasswordResetErrors];
+export type AuthPasswordResetGetError = AuthPasswordResetGetErrors[keyof AuthPasswordResetGetErrors];
 
-export type GetPasswordResetResponses = {
+export type AuthPasswordResetGetResponses = {
     200: PasswordResetInfo;
 };
 
-export type GetPasswordResetResponse = GetPasswordResetResponses[keyof GetPasswordResetResponses];
+export type AuthPasswordResetGetResponse = AuthPasswordResetGetResponses[keyof AuthPasswordResetGetResponses];
 
-export type CompletePasswordResetData = {
+export type AuthPasswordResetCompleteData = {
     body: CompletePasswordReset;
     path?: never;
     query?: never;
     url: '/api/auth/password_reset';
 };
 
-export type CompletePasswordResetErrors = {
+export type AuthPasswordResetCompleteErrors = {
     default: ErrorResponse;
 };
 
-export type CompletePasswordResetError = CompletePasswordResetErrors[keyof CompletePasswordResetErrors];
+export type AuthPasswordResetCompleteError = AuthPasswordResetCompleteErrors[keyof AuthPasswordResetCompleteErrors];
 
-export type CompletePasswordResetResponses = {
+export type AuthPasswordResetCompleteResponses = {
     204: void;
 };
 
-export type CompletePasswordResetResponse = CompletePasswordResetResponses[keyof CompletePasswordResetResponses];
+export type AuthPasswordResetCompleteResponse = AuthPasswordResetCompleteResponses[keyof AuthPasswordResetCompleteResponses];
 
-export type DeleteSessionData = {
+export type AuthSessionDeleteData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/auth/session';
 };
 
-export type DeleteSessionErrors = {
+export type AuthSessionDeleteErrors = {
     default: ErrorResponse;
 };
 
-export type DeleteSessionError = DeleteSessionErrors[keyof DeleteSessionErrors];
+export type AuthSessionDeleteError = AuthSessionDeleteErrors[keyof AuthSessionDeleteErrors];
 
-export type DeleteSessionResponses = {
+export type AuthSessionDeleteResponses = {
     204: void;
 };
 
-export type DeleteSessionResponse = DeleteSessionResponses[keyof DeleteSessionResponses];
+export type AuthSessionDeleteResponse = AuthSessionDeleteResponses[keyof AuthSessionDeleteResponses];
 
-export type CreateSessionData = {
+export type AuthSessionCreateData = {
     body: CreateSession;
     path?: never;
     query?: never;
     url: '/api/auth/session';
 };
 
-export type CreateSessionErrors = {
+export type AuthSessionCreateErrors = {
     default: ErrorResponse;
 };
 
-export type CreateSessionError = CreateSessionErrors[keyof CreateSessionErrors];
+export type AuthSessionCreateError = AuthSessionCreateErrors[keyof AuthSessionCreateErrors];
 
-export type CreateSessionResponses = {
+export type AuthSessionCreateResponses = {
     200: NewSession;
 };
 
-export type CreateSessionResponse = CreateSessionResponses[keyof CreateSessionResponses];
+export type AuthSessionCreateResponse = AuthSessionCreateResponses[keyof AuthSessionCreateResponses];
 
-export type CreateApiKeyData = {
+export type AdminApiKeyCreateData = {
     body: CreateApiKey;
     path?: never;
     query?: never;
     url: '/api/v1/admin/api_key';
 };
 
-export type CreateApiKeyErrors = {
+export type AdminApiKeyCreateErrors = {
     default: ErrorResponse;
 };
 
-export type CreateApiKeyError = CreateApiKeyErrors[keyof CreateApiKeyErrors];
+export type AdminApiKeyCreateError = AdminApiKeyCreateErrors[keyof AdminApiKeyCreateErrors];
 
-export type CreateApiKeyResponses = {
+export type AdminApiKeyCreateResponses = {
     200: CreatedApiKey;
 };
 
-export type CreateApiKeyResponse = CreateApiKeyResponses[keyof CreateApiKeyResponses];
+export type AdminApiKeyCreateResponse = AdminApiKeyCreateResponses[keyof AdminApiKeyCreateResponses];
 
-export type SearchApiKeysData = {
+export type AdminApiKeySearchData = {
     body?: never;
     path?: never;
     query?: {
@@ -1315,19 +1315,19 @@ export type SearchApiKeysData = {
     url: '/api/v1/admin/api_key/search';
 };
 
-export type SearchApiKeysErrors = {
+export type AdminApiKeySearchErrors = {
     default: ErrorResponse;
 };
 
-export type SearchApiKeysError = SearchApiKeysErrors[keyof SearchApiKeysErrors];
+export type AdminApiKeySearchError = AdminApiKeySearchErrors[keyof AdminApiKeySearchErrors];
 
-export type SearchApiKeysResponses = {
+export type AdminApiKeySearchResponses = {
     200: PagedApiKeyInfo;
 };
 
-export type SearchApiKeysResponse = SearchApiKeysResponses[keyof SearchApiKeysResponses];
+export type AdminApiKeySearchResponse = AdminApiKeySearchResponses[keyof AdminApiKeySearchResponses];
 
-export type DeleteApiKeyData = {
+export type AdminApiKeyDeleteData = {
     body?: never;
     path: {
         id: ApiKeyId;
@@ -1336,19 +1336,19 @@ export type DeleteApiKeyData = {
     url: '/api/v1/admin/api_key/{id}';
 };
 
-export type DeleteApiKeyErrors = {
+export type AdminApiKeyDeleteErrors = {
     default: ErrorResponse;
 };
 
-export type DeleteApiKeyError = DeleteApiKeyErrors[keyof DeleteApiKeyErrors];
+export type AdminApiKeyDeleteError = AdminApiKeyDeleteErrors[keyof AdminApiKeyDeleteErrors];
 
-export type DeleteApiKeyResponses = {
+export type AdminApiKeyDeleteResponses = {
     204: void;
 };
 
-export type DeleteApiKeyResponse = DeleteApiKeyResponses[keyof DeleteApiKeyResponses];
+export type AdminApiKeyDeleteResponse = AdminApiKeyDeleteResponses[keyof AdminApiKeyDeleteResponses];
 
-export type GetApiKeyData = {
+export type AdminApiKeyGetData = {
     body?: never;
     path: {
         id: ApiKeyId;
@@ -1357,19 +1357,19 @@ export type GetApiKeyData = {
     url: '/api/v1/admin/api_key/{id}';
 };
 
-export type GetApiKeyErrors = {
+export type AdminApiKeyGetErrors = {
     default: ErrorResponse;
 };
 
-export type GetApiKeyError = GetApiKeyErrors[keyof GetApiKeyErrors];
+export type AdminApiKeyGetError = AdminApiKeyGetErrors[keyof AdminApiKeyGetErrors];
 
-export type GetApiKeyResponses = {
+export type AdminApiKeyGetResponses = {
     200: ApiKeyInfo;
 };
 
-export type GetApiKeyResponse = GetApiKeyResponses[keyof GetApiKeyResponses];
+export type AdminApiKeyGetResponse = AdminApiKeyGetResponses[keyof AdminApiKeyGetResponses];
 
-export type UpdateApiKeyData = {
+export type AdminApiKeyUpdateData = {
     body: UpdateApiKey;
     path: {
         id: ApiKeyId;
@@ -1378,38 +1378,38 @@ export type UpdateApiKeyData = {
     url: '/api/v1/admin/api_key/{id}';
 };
 
-export type UpdateApiKeyErrors = {
+export type AdminApiKeyUpdateErrors = {
     default: ErrorResponse;
 };
 
-export type UpdateApiKeyError = UpdateApiKeyErrors[keyof UpdateApiKeyErrors];
+export type AdminApiKeyUpdateError = AdminApiKeyUpdateErrors[keyof AdminApiKeyUpdateErrors];
 
-export type UpdateApiKeyResponses = {
+export type AdminApiKeyUpdateResponses = {
     200: ApiKeyInfo;
 };
 
-export type UpdateApiKeyResponse = UpdateApiKeyResponses[keyof UpdateApiKeyResponses];
+export type AdminApiKeyUpdateResponse = AdminApiKeyUpdateResponses[keyof AdminApiKeyUpdateResponses];
 
-export type ListConfigData = {
+export type AdminConfigListData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/admin/config';
 };
 
-export type ListConfigErrors = {
+export type AdminConfigListErrors = {
     default: ErrorResponse;
 };
 
-export type ListConfigError = ListConfigErrors[keyof ListConfigErrors];
+export type AdminConfigListError = AdminConfigListErrors[keyof AdminConfigListErrors];
 
-export type ListConfigResponses = {
+export type AdminConfigListResponses = {
     200: Array<ConfigEntry>;
 };
 
-export type ListConfigResponse = ListConfigResponses[keyof ListConfigResponses];
+export type AdminConfigListResponse = AdminConfigListResponses[keyof AdminConfigListResponses];
 
-export type ResetConfigData = {
+export type AdminConfigResetData = {
     body?: never;
     path: {
         id: string;
@@ -1418,19 +1418,19 @@ export type ResetConfigData = {
     url: '/api/v1/admin/config/{id}';
 };
 
-export type ResetConfigErrors = {
+export type AdminConfigResetErrors = {
     default: ErrorResponse;
 };
 
-export type ResetConfigError = ResetConfigErrors[keyof ResetConfigErrors];
+export type AdminConfigResetError = AdminConfigResetErrors[keyof AdminConfigResetErrors];
 
-export type ResetConfigResponses = {
+export type AdminConfigResetResponses = {
     204: void;
 };
 
-export type ResetConfigResponse = ResetConfigResponses[keyof ResetConfigResponses];
+export type AdminConfigResetResponse = AdminConfigResetResponses[keyof AdminConfigResetResponses];
 
-export type SetConfigData = {
+export type AdminConfigSetData = {
     body: SetConfig;
     path: {
         id: string;
@@ -1439,76 +1439,76 @@ export type SetConfigData = {
     url: '/api/v1/admin/config/{id}';
 };
 
-export type SetConfigErrors = {
+export type AdminConfigSetErrors = {
     default: ErrorResponse;
 };
 
-export type SetConfigError = SetConfigErrors[keyof SetConfigErrors];
+export type AdminConfigSetError = AdminConfigSetErrors[keyof AdminConfigSetErrors];
 
-export type SetConfigResponses = {
+export type AdminConfigSetResponses = {
     200: ConfigEntry;
 };
 
-export type SetConfigResponse = SetConfigResponses[keyof SetConfigResponses];
+export type AdminConfigSetResponse = AdminConfigSetResponses[keyof AdminConfigSetResponses];
 
-export type GetFfmpegData = {
+export type AdminFfmpegGetData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/admin/ffmpeg';
 };
 
-export type GetFfmpegErrors = {
+export type AdminFfmpegGetErrors = {
     default: ErrorResponse;
 };
 
-export type GetFfmpegError = GetFfmpegErrors[keyof GetFfmpegErrors];
+export type AdminFfmpegGetError = AdminFfmpegGetErrors[keyof AdminFfmpegGetErrors];
 
-export type GetFfmpegResponses = {
+export type AdminFfmpegGetResponses = {
     200: FfmpegInfo;
 };
 
-export type GetFfmpegResponse = GetFfmpegResponses[keyof GetFfmpegResponses];
+export type AdminFfmpegGetResponse = AdminFfmpegGetResponses[keyof AdminFfmpegGetResponses];
 
-export type CreateLibraryData = {
+export type AdminLibraryCreateData = {
     body: CreateLibrary;
     path?: never;
     query?: never;
     url: '/api/v1/admin/library';
 };
 
-export type CreateLibraryErrors = {
+export type AdminLibraryCreateErrors = {
     default: ErrorResponse;
 };
 
-export type CreateLibraryError = CreateLibraryErrors[keyof CreateLibraryErrors];
+export type AdminLibraryCreateError = AdminLibraryCreateErrors[keyof AdminLibraryCreateErrors];
 
-export type CreateLibraryResponses = {
+export type AdminLibraryCreateResponses = {
     200: LibraryInfo;
 };
 
-export type CreateLibraryResponse = CreateLibraryResponses[keyof CreateLibraryResponses];
+export type AdminLibraryCreateResponse = AdminLibraryCreateResponses[keyof AdminLibraryCreateResponses];
 
-export type RefreshLibrariesData = {
+export type AdminLibraryRefreshData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/admin/library/refresh';
 };
 
-export type RefreshLibrariesErrors = {
+export type AdminLibraryRefreshErrors = {
     default: ErrorResponse;
 };
 
-export type RefreshLibrariesError = RefreshLibrariesErrors[keyof RefreshLibrariesErrors];
+export type AdminLibraryRefreshError = AdminLibraryRefreshErrors[keyof AdminLibraryRefreshErrors];
 
-export type RefreshLibrariesResponses = {
+export type AdminLibraryRefreshResponses = {
     204: void;
 };
 
-export type RefreshLibrariesResponse = RefreshLibrariesResponses[keyof RefreshLibrariesResponses];
+export type AdminLibraryRefreshResponse = AdminLibraryRefreshResponses[keyof AdminLibraryRefreshResponses];
 
-export type DeleteLibraryData = {
+export type AdminLibraryDeleteData = {
     body?: never;
     path: {
         library_id: LibraryId;
@@ -1517,19 +1517,19 @@ export type DeleteLibraryData = {
     url: '/api/v1/admin/library/{library_id}';
 };
 
-export type DeleteLibraryErrors = {
+export type AdminLibraryDeleteErrors = {
     default: ErrorResponse;
 };
 
-export type DeleteLibraryError = DeleteLibraryErrors[keyof DeleteLibraryErrors];
+export type AdminLibraryDeleteError = AdminLibraryDeleteErrors[keyof AdminLibraryDeleteErrors];
 
-export type DeleteLibraryResponses = {
+export type AdminLibraryDeleteResponses = {
     204: void;
 };
 
-export type DeleteLibraryResponse = DeleteLibraryResponses[keyof DeleteLibraryResponses];
+export type AdminLibraryDeleteResponse = AdminLibraryDeleteResponses[keyof AdminLibraryDeleteResponses];
 
-export type UpdateLibraryData = {
+export type AdminLibraryUpdateData = {
     body: UpdateLibrary;
     path: {
         library_id: LibraryId;
@@ -1538,19 +1538,19 @@ export type UpdateLibraryData = {
     url: '/api/v1/admin/library/{library_id}';
 };
 
-export type UpdateLibraryErrors = {
+export type AdminLibraryUpdateErrors = {
     default: ErrorResponse;
 };
 
-export type UpdateLibraryError = UpdateLibraryErrors[keyof UpdateLibraryErrors];
+export type AdminLibraryUpdateError = AdminLibraryUpdateErrors[keyof AdminLibraryUpdateErrors];
 
-export type UpdateLibraryResponses = {
+export type AdminLibraryUpdateResponses = {
     200: LibraryInfo;
 };
 
-export type UpdateLibraryResponse = UpdateLibraryResponses[keyof UpdateLibraryResponses];
+export type AdminLibraryUpdateResponse = AdminLibraryUpdateResponses[keyof AdminLibraryUpdateResponses];
 
-export type ForkLibraryData = {
+export type AdminLibraryForkData = {
     body: ForkLibrary;
     path: {
         library_id: LibraryId;
@@ -1559,19 +1559,19 @@ export type ForkLibraryData = {
     url: '/api/v1/admin/library/{library_id}/fork';
 };
 
-export type ForkLibraryErrors = {
+export type AdminLibraryForkErrors = {
     default: ErrorResponse;
 };
 
-export type ForkLibraryError = ForkLibraryErrors[keyof ForkLibraryErrors];
+export type AdminLibraryForkError = AdminLibraryForkErrors[keyof AdminLibraryForkErrors];
 
-export type ForkLibraryResponses = {
+export type AdminLibraryForkResponses = {
     200: LibraryInfo;
 };
 
-export type ForkLibraryResponse = ForkLibraryResponses[keyof ForkLibraryResponses];
+export type AdminLibraryForkResponse = AdminLibraryForkResponses[keyof AdminLibraryForkResponses];
 
-export type ReplaceLibraryData = {
+export type AdminLibraryReplaceWithData = {
     body: ReplaceLibrary;
     path: {
         library_id: LibraryId;
@@ -1580,95 +1580,95 @@ export type ReplaceLibraryData = {
     url: '/api/v1/admin/library/{library_id}/replace_with';
 };
 
-export type ReplaceLibraryErrors = {
+export type AdminLibraryReplaceWithErrors = {
     default: ErrorResponse;
 };
 
-export type ReplaceLibraryError = ReplaceLibraryErrors[keyof ReplaceLibraryErrors];
+export type AdminLibraryReplaceWithError = AdminLibraryReplaceWithErrors[keyof AdminLibraryReplaceWithErrors];
 
-export type ReplaceLibraryResponses = {
+export type AdminLibraryReplaceWithResponses = {
     200: LibraryInfo;
 };
 
-export type ReplaceLibraryResponse = ReplaceLibraryResponses[keyof ReplaceLibraryResponses];
+export type AdminLibraryReplaceWithResponse = AdminLibraryReplaceWithResponses[keyof AdminLibraryReplaceWithResponses];
 
-export type ListMediaPlayersData = {
+export type AdminMediaPlayerListData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/admin/media_player';
 };
 
-export type ListMediaPlayersErrors = {
+export type AdminMediaPlayerListErrors = {
     default: ErrorResponse;
 };
 
-export type ListMediaPlayersError = ListMediaPlayersErrors[keyof ListMediaPlayersErrors];
+export type AdminMediaPlayerListError = AdminMediaPlayerListErrors[keyof AdminMediaPlayerListErrors];
 
-export type ListMediaPlayersResponses = {
+export type AdminMediaPlayerListResponses = {
     200: Array<MediaPlayerInfo>;
 };
 
-export type ListMediaPlayersResponse = ListMediaPlayersResponses[keyof ListMediaPlayersResponses];
+export type AdminMediaPlayerListResponse = AdminMediaPlayerListResponses[keyof AdminMediaPlayerListResponses];
 
-export type RestartMediaPlayersData = {
+export type AdminMediaPlayerRestartData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/admin/media_player/restart';
 };
 
-export type RestartMediaPlayersErrors = {
+export type AdminMediaPlayerRestartErrors = {
     default: ErrorResponse;
 };
 
-export type RestartMediaPlayersError = RestartMediaPlayersErrors[keyof RestartMediaPlayersErrors];
+export type AdminMediaPlayerRestartError = AdminMediaPlayerRestartErrors[keyof AdminMediaPlayerRestartErrors];
 
-export type RestartMediaPlayersResponses = {
+export type AdminMediaPlayerRestartResponses = {
     204: void;
 };
 
-export type RestartMediaPlayersResponse = RestartMediaPlayersResponses[keyof RestartMediaPlayersResponses];
+export type AdminMediaPlayerRestartResponse = AdminMediaPlayerRestartResponses[keyof AdminMediaPlayerRestartResponses];
 
-export type GetServerData = {
+export type AdminServerGetData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/admin/server';
 };
 
-export type GetServerErrors = {
+export type AdminServerGetErrors = {
     default: ErrorResponse;
 };
 
-export type GetServerError = GetServerErrors[keyof GetServerErrors];
+export type AdminServerGetError = AdminServerGetErrors[keyof AdminServerGetErrors];
 
-export type GetServerResponses = {
+export type AdminServerGetResponses = {
     200: ServerInfo;
 };
 
-export type GetServerResponse = GetServerResponses[keyof GetServerResponses];
+export type AdminServerGetResponse = AdminServerGetResponses[keyof AdminServerGetResponses];
 
-export type CreateUserData = {
+export type AdminUserCreateData = {
     body: CreateUser;
     path?: never;
     query?: never;
     url: '/api/v1/admin/user';
 };
 
-export type CreateUserErrors = {
+export type AdminUserCreateErrors = {
     default: ErrorResponse;
 };
 
-export type CreateUserError = CreateUserErrors[keyof CreateUserErrors];
+export type AdminUserCreateError = AdminUserCreateErrors[keyof AdminUserCreateErrors];
 
-export type CreateUserResponses = {
+export type AdminUserCreateResponses = {
     200: UserInfo;
 };
 
-export type CreateUserResponse = CreateUserResponses[keyof CreateUserResponses];
+export type AdminUserCreateResponse = AdminUserCreateResponses[keyof AdminUserCreateResponses];
 
-export type SearchUsersData = {
+export type AdminUserSearchData = {
     body?: never;
     path?: never;
     query?: {
@@ -1688,19 +1688,19 @@ export type SearchUsersData = {
     url: '/api/v1/admin/user/search';
 };
 
-export type SearchUsersErrors = {
+export type AdminUserSearchErrors = {
     default: ErrorResponse;
 };
 
-export type SearchUsersError = SearchUsersErrors[keyof SearchUsersErrors];
+export type AdminUserSearchError = AdminUserSearchErrors[keyof AdminUserSearchErrors];
 
-export type SearchUsersResponses = {
+export type AdminUserSearchResponses = {
     200: PagedUserInfo;
 };
 
-export type SearchUsersResponse = SearchUsersResponses[keyof SearchUsersResponses];
+export type AdminUserSearchResponse = AdminUserSearchResponses[keyof AdminUserSearchResponses];
 
-export type DeleteUserData = {
+export type AdminUserDeleteData = {
     body?: never;
     path: {
         id: UserId;
@@ -1709,19 +1709,19 @@ export type DeleteUserData = {
     url: '/api/v1/admin/user/{id}';
 };
 
-export type DeleteUserErrors = {
+export type AdminUserDeleteErrors = {
     default: ErrorResponse;
 };
 
-export type DeleteUserError = DeleteUserErrors[keyof DeleteUserErrors];
+export type AdminUserDeleteError = AdminUserDeleteErrors[keyof AdminUserDeleteErrors];
 
-export type DeleteUserResponses = {
+export type AdminUserDeleteResponses = {
     204: void;
 };
 
-export type DeleteUserResponse = DeleteUserResponses[keyof DeleteUserResponses];
+export type AdminUserDeleteResponse = AdminUserDeleteResponses[keyof AdminUserDeleteResponses];
 
-export type GetUserData = {
+export type AdminUserGetData = {
     body?: never;
     path: {
         id: UserId;
@@ -1730,19 +1730,19 @@ export type GetUserData = {
     url: '/api/v1/admin/user/{id}';
 };
 
-export type GetUserErrors = {
+export type AdminUserGetErrors = {
     default: ErrorResponse;
 };
 
-export type GetUserError = GetUserErrors[keyof GetUserErrors];
+export type AdminUserGetError = AdminUserGetErrors[keyof AdminUserGetErrors];
 
-export type GetUserResponses = {
+export type AdminUserGetResponses = {
     200: UserInfo;
 };
 
-export type GetUserResponse = GetUserResponses[keyof GetUserResponses];
+export type AdminUserGetResponse = AdminUserGetResponses[keyof AdminUserGetResponses];
 
-export type UpdateUserData = {
+export type AdminUserUpdateData = {
     body: UpdateUser;
     path: {
         id: UserId;
@@ -1751,19 +1751,19 @@ export type UpdateUserData = {
     url: '/api/v1/admin/user/{id}';
 };
 
-export type UpdateUserErrors = {
+export type AdminUserUpdateErrors = {
     default: ErrorResponse;
 };
 
-export type UpdateUserError = UpdateUserErrors[keyof UpdateUserErrors];
+export type AdminUserUpdateError = AdminUserUpdateErrors[keyof AdminUserUpdateErrors];
 
-export type UpdateUserResponses = {
+export type AdminUserUpdateResponses = {
     200: UserInfo;
 };
 
-export type UpdateUserResponse = UpdateUserResponses[keyof UpdateUserResponses];
+export type AdminUserUpdateResponse = AdminUserUpdateResponses[keyof AdminUserUpdateResponses];
 
-export type RemoveUserPasswordData = {
+export type AdminUserPasswordRemoveData = {
     body?: never;
     path: {
         id: UserId;
@@ -1777,19 +1777,19 @@ export type RemoveUserPasswordData = {
     url: '/api/v1/admin/user/{id}/password';
 };
 
-export type RemoveUserPasswordErrors = {
+export type AdminUserPasswordRemoveErrors = {
     default: ErrorResponse;
 };
 
-export type RemoveUserPasswordError = RemoveUserPasswordErrors[keyof RemoveUserPasswordErrors];
+export type AdminUserPasswordRemoveError = AdminUserPasswordRemoveErrors[keyof AdminUserPasswordRemoveErrors];
 
-export type RemoveUserPasswordResponses = {
+export type AdminUserPasswordRemoveResponses = {
     204: void;
 };
 
-export type RemoveUserPasswordResponse = RemoveUserPasswordResponses[keyof RemoveUserPasswordResponses];
+export type AdminUserPasswordRemoveResponse = AdminUserPasswordRemoveResponses[keyof AdminUserPasswordRemoveResponses];
 
-export type SetUserPasswordData = {
+export type AdminUserPasswordSetData = {
     body: SetPassword;
     path: {
         id: UserId;
@@ -1798,19 +1798,19 @@ export type SetUserPasswordData = {
     url: '/api/v1/admin/user/{id}/password';
 };
 
-export type SetUserPasswordErrors = {
+export type AdminUserPasswordSetErrors = {
     default: ErrorResponse;
 };
 
-export type SetUserPasswordError = SetUserPasswordErrors[keyof SetUserPasswordErrors];
+export type AdminUserPasswordSetError = AdminUserPasswordSetErrors[keyof AdminUserPasswordSetErrors];
 
-export type SetUserPasswordResponses = {
+export type AdminUserPasswordSetResponses = {
     204: void;
 };
 
-export type SetUserPasswordResponse = SetUserPasswordResponses[keyof SetUserPasswordResponses];
+export type AdminUserPasswordSetResponse = AdminUserPasswordSetResponses[keyof AdminUserPasswordSetResponses];
 
-export type CreatePasswordResetData = {
+export type AdminUserPasswordResetCreateData = {
     body?: never;
     path: {
         id: UserId;
@@ -1819,19 +1819,19 @@ export type CreatePasswordResetData = {
     url: '/api/v1/admin/user/{id}/password_reset';
 };
 
-export type CreatePasswordResetErrors = {
+export type AdminUserPasswordResetCreateErrors = {
     default: ErrorResponse;
 };
 
-export type CreatePasswordResetError = CreatePasswordResetErrors[keyof CreatePasswordResetErrors];
+export type AdminUserPasswordResetCreateError = AdminUserPasswordResetCreateErrors[keyof AdminUserPasswordResetCreateErrors];
 
-export type CreatePasswordResetResponses = {
+export type AdminUserPasswordResetCreateResponses = {
     200: NewPasswordReset;
 };
 
-export type CreatePasswordResetResponse = CreatePasswordResetResponses[keyof CreatePasswordResetResponses];
+export type AdminUserPasswordResetCreateResponse = AdminUserPasswordResetCreateResponses[keyof AdminUserPasswordResetCreateResponses];
 
-export type EndUserSessionsData = {
+export type AdminUserSessionEndAllData = {
     body?: never;
     path: {
         id: UserId;
@@ -1840,19 +1840,19 @@ export type EndUserSessionsData = {
     url: '/api/v1/admin/user/{id}/session';
 };
 
-export type EndUserSessionsErrors = {
+export type AdminUserSessionEndAllErrors = {
     default: ErrorResponse;
 };
 
-export type EndUserSessionsError = EndUserSessionsErrors[keyof EndUserSessionsErrors];
+export type AdminUserSessionEndAllError = AdminUserSessionEndAllErrors[keyof AdminUserSessionEndAllErrors];
 
-export type EndUserSessionsResponses = {
+export type AdminUserSessionEndAllResponses = {
     204: void;
 };
 
-export type EndUserSessionsResponse = EndUserSessionsResponses[keyof EndUserSessionsResponses];
+export type AdminUserSessionEndAllResponse = AdminUserSessionEndAllResponses[keyof AdminUserSessionEndAllResponses];
 
-export type ListUserSessionsData = {
+export type AdminUserSessionListData = {
     body?: never;
     path: {
         id: UserId;
@@ -1861,19 +1861,19 @@ export type ListUserSessionsData = {
     url: '/api/v1/admin/user/{id}/session';
 };
 
-export type ListUserSessionsErrors = {
+export type AdminUserSessionListErrors = {
     default: ErrorResponse;
 };
 
-export type ListUserSessionsError = ListUserSessionsErrors[keyof ListUserSessionsErrors];
+export type AdminUserSessionListError = AdminUserSessionListErrors[keyof AdminUserSessionListErrors];
 
-export type ListUserSessionsResponses = {
+export type AdminUserSessionListResponses = {
     200: Array<SessionInfo>;
 };
 
-export type ListUserSessionsResponse = ListUserSessionsResponses[keyof ListUserSessionsResponses];
+export type AdminUserSessionListResponse = AdminUserSessionListResponses[keyof AdminUserSessionListResponses];
 
-export type EndUserSessionData = {
+export type AdminUserSessionEndData = {
     body?: never;
     path: {
         user_id: UserId;
@@ -1883,44 +1883,44 @@ export type EndUserSessionData = {
     url: '/api/v1/admin/user/{user_id}/session/{id}';
 };
 
-export type EndUserSessionErrors = {
+export type AdminUserSessionEndErrors = {
     default: ErrorResponse;
 };
 
-export type EndUserSessionError = EndUserSessionErrors[keyof EndUserSessionErrors];
+export type AdminUserSessionEndError = AdminUserSessionEndErrors[keyof AdminUserSessionEndErrors];
 
-export type EndUserSessionResponses = {
+export type AdminUserSessionEndResponses = {
     204: void;
 };
 
-export type EndUserSessionResponse = EndUserSessionResponses[keyof EndUserSessionResponses];
+export type AdminUserSessionEndResponse = AdminUserSessionEndResponses[keyof AdminUserSessionEndResponses];
 
-export type GetHealthData = {
+export type HealthGetData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/health';
 };
 
-export type GetHealthErrors = {
+export type HealthGetErrors = {
     /**
      * Something is wrong
      */
     503: Health;
 };
 
-export type GetHealthError = GetHealthErrors[keyof GetHealthErrors];
+export type HealthGetError = HealthGetErrors[keyof HealthGetErrors];
 
-export type GetHealthResponses = {
+export type HealthGetResponses = {
     /**
      * Healthy
      */
     200: Health;
 };
 
-export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
+export type HealthGetResponse = HealthGetResponses[keyof HealthGetResponses];
 
-export type SearchLibrariesData = {
+export type LibrarySearchData = {
     body?: never;
     path?: never;
     query?: {
@@ -1940,19 +1940,19 @@ export type SearchLibrariesData = {
     url: '/api/v1/library/search';
 };
 
-export type SearchLibrariesErrors = {
+export type LibrarySearchErrors = {
     default: ErrorResponse;
 };
 
-export type SearchLibrariesError = SearchLibrariesErrors[keyof SearchLibrariesErrors];
+export type LibrarySearchError = LibrarySearchErrors[keyof LibrarySearchErrors];
 
-export type SearchLibrariesResponses = {
+export type LibrarySearchResponses = {
     200: PagedLibraryInfo;
 };
 
-export type SearchLibrariesResponse = SearchLibrariesResponses[keyof SearchLibrariesResponses];
+export type LibrarySearchResponse = LibrarySearchResponses[keyof LibrarySearchResponses];
 
-export type GetLibraryData = {
+export type LibraryGetData = {
     body?: never;
     path: {
         library_id: LibraryId;
@@ -1961,19 +1961,19 @@ export type GetLibraryData = {
     url: '/api/v1/library/{library_id}';
 };
 
-export type GetLibraryErrors = {
+export type LibraryGetErrors = {
     default: ErrorResponse;
 };
 
-export type GetLibraryError = GetLibraryErrors[keyof GetLibraryErrors];
+export type LibraryGetError = LibraryGetErrors[keyof LibraryGetErrors];
 
-export type GetLibraryResponses = {
+export type LibraryGetResponses = {
     200: LibraryInfo;
 };
 
-export type GetLibraryResponse = GetLibraryResponses[keyof GetLibraryResponses];
+export type LibraryGetResponse = LibraryGetResponses[keyof LibraryGetResponses];
 
-export type CreateAttrData = {
+export type LibraryAttrCreateData = {
     body: Attr;
     path: {
         library_id: LibraryId;
@@ -1982,19 +1982,19 @@ export type CreateAttrData = {
     url: '/api/v1/library/{library_id}/attr';
 };
 
-export type CreateAttrErrors = {
+export type LibraryAttrCreateErrors = {
     default: ErrorResponse;
 };
 
-export type CreateAttrError = CreateAttrErrors[keyof CreateAttrErrors];
+export type LibraryAttrCreateError = LibraryAttrCreateErrors[keyof LibraryAttrCreateErrors];
 
-export type CreateAttrResponses = {
+export type LibraryAttrCreateResponses = {
     200: AttrInfo;
 };
 
-export type CreateAttrResponse = CreateAttrResponses[keyof CreateAttrResponses];
+export type LibraryAttrCreateResponse = LibraryAttrCreateResponses[keyof LibraryAttrCreateResponses];
 
-export type DeleteAttrData = {
+export type LibraryAttrDeleteData = {
     body?: never;
     path: {
         library_id: LibraryId;
@@ -2004,19 +2004,19 @@ export type DeleteAttrData = {
     url: '/api/v1/library/{library_id}/attr/{slug}';
 };
 
-export type DeleteAttrErrors = {
+export type LibraryAttrDeleteErrors = {
     default: ErrorResponse;
 };
 
-export type DeleteAttrError = DeleteAttrErrors[keyof DeleteAttrErrors];
+export type LibraryAttrDeleteError = LibraryAttrDeleteErrors[keyof LibraryAttrDeleteErrors];
 
-export type DeleteAttrResponses = {
+export type LibraryAttrDeleteResponses = {
     204: void;
 };
 
-export type DeleteAttrResponse = DeleteAttrResponses[keyof DeleteAttrResponses];
+export type LibraryAttrDeleteResponse = LibraryAttrDeleteResponses[keyof LibraryAttrDeleteResponses];
 
-export type GetAttrData = {
+export type LibraryAttrGetData = {
     body?: never;
     path: {
         library_id: LibraryId;
@@ -2026,19 +2026,19 @@ export type GetAttrData = {
     url: '/api/v1/library/{library_id}/attr/{slug}';
 };
 
-export type GetAttrErrors = {
+export type LibraryAttrGetErrors = {
     default: ErrorResponse;
 };
 
-export type GetAttrError = GetAttrErrors[keyof GetAttrErrors];
+export type LibraryAttrGetError = LibraryAttrGetErrors[keyof LibraryAttrGetErrors];
 
-export type GetAttrResponses = {
+export type LibraryAttrGetResponses = {
     200: AttrDetail;
 };
 
-export type GetAttrResponse = GetAttrResponses[keyof GetAttrResponses];
+export type LibraryAttrGetResponse = LibraryAttrGetResponses[keyof LibraryAttrGetResponses];
 
-export type UpdateAttrData = {
+export type LibraryAttrUpdateData = {
     body: UpdateAttr;
     path: {
         library_id: LibraryId;
@@ -2048,19 +2048,19 @@ export type UpdateAttrData = {
     url: '/api/v1/library/{library_id}/attr/{slug}';
 };
 
-export type UpdateAttrErrors = {
+export type LibraryAttrUpdateErrors = {
     default: ErrorResponse;
 };
 
-export type UpdateAttrError = UpdateAttrErrors[keyof UpdateAttrErrors];
+export type LibraryAttrUpdateError = LibraryAttrUpdateErrors[keyof LibraryAttrUpdateErrors];
 
-export type UpdateAttrResponses = {
+export type LibraryAttrUpdateResponses = {
     200: AttrInfo;
 };
 
-export type UpdateAttrResponse = UpdateAttrResponses[keyof UpdateAttrResponses];
+export type LibraryAttrUpdateResponse = LibraryAttrUpdateResponses[keyof LibraryAttrUpdateResponses];
 
-export type GetLibraryConfigData = {
+export type LibraryConfigGetData = {
     body?: never;
     path: {
         library_id: LibraryId;
@@ -2069,19 +2069,19 @@ export type GetLibraryConfigData = {
     url: '/api/v1/library/{library_id}/config';
 };
 
-export type GetLibraryConfigErrors = {
+export type LibraryConfigGetErrors = {
     default: ErrorResponse;
 };
 
-export type GetLibraryConfigError = GetLibraryConfigErrors[keyof GetLibraryConfigErrors];
+export type LibraryConfigGetError = LibraryConfigGetErrors[keyof LibraryConfigGetErrors];
 
-export type GetLibraryConfigResponses = {
+export type LibraryConfigGetResponses = {
     200: LibraryConfig;
 };
 
-export type GetLibraryConfigResponse = GetLibraryConfigResponses[keyof GetLibraryConfigResponses];
+export type LibraryConfigGetResponse = LibraryConfigGetResponses[keyof LibraryConfigGetResponses];
 
-export type SearchRecsData = {
+export type LibraryRecSearchData = {
     body?: never;
     path: {
         library_id: LibraryId;
@@ -2111,19 +2111,19 @@ export type SearchRecsData = {
     url: '/api/v1/library/{library_id}/rec/search';
 };
 
-export type SearchRecsErrors = {
+export type LibraryRecSearchErrors = {
     default: ErrorResponse;
 };
 
-export type SearchRecsError = SearchRecsErrors[keyof SearchRecsErrors];
+export type LibraryRecSearchError = LibraryRecSearchErrors[keyof LibraryRecSearchErrors];
 
-export type SearchRecsResponses = {
+export type LibraryRecSearchResponses = {
     200: PagedRecInfo;
 };
 
-export type SearchRecsResponse = SearchRecsResponses[keyof SearchRecsResponses];
+export type LibraryRecSearchResponse = LibraryRecSearchResponses[keyof LibraryRecSearchResponses];
 
-export type GetRecData = {
+export type LibraryRecGetData = {
     body?: never;
     path: {
         library_id: LibraryId;
@@ -2133,19 +2133,19 @@ export type GetRecData = {
     url: '/api/v1/library/{library_id}/rec/{rec_id}';
 };
 
-export type GetRecErrors = {
+export type LibraryRecGetErrors = {
     default: ErrorResponse;
 };
 
-export type GetRecError = GetRecErrors[keyof GetRecErrors];
+export type LibraryRecGetError = LibraryRecGetErrors[keyof LibraryRecGetErrors];
 
-export type GetRecResponses = {
+export type LibraryRecGetResponses = {
     200: RecDetail;
 };
 
-export type GetRecResponse = GetRecResponses[keyof GetRecResponses];
+export type LibraryRecGetResponse = LibraryRecGetResponses[keyof LibraryRecGetResponses];
 
-export type GetRecRelatedData = {
+export type LibraryRecRelatedGetData = {
     body?: never;
     path: {
         library_id: LibraryId;
@@ -2155,19 +2155,19 @@ export type GetRecRelatedData = {
     url: '/api/v1/library/{library_id}/rec/{rec_id}/related';
 };
 
-export type GetRecRelatedErrors = {
+export type LibraryRecRelatedGetErrors = {
     default: ErrorResponse;
 };
 
-export type GetRecRelatedError = GetRecRelatedErrors[keyof GetRecRelatedErrors];
+export type LibraryRecRelatedGetError = LibraryRecRelatedGetErrors[keyof LibraryRecRelatedGetErrors];
 
-export type GetRecRelatedResponses = {
+export type LibraryRecRelatedGetResponses = {
     200: Related;
 };
 
-export type GetRecRelatedResponse = GetRecRelatedResponses[keyof GetRecRelatedResponses];
+export type LibraryRecRelatedGetResponse = LibraryRecRelatedGetResponses[keyof LibraryRecRelatedGetResponses];
 
-export type SearchTagsData = {
+export type LibraryTagSearchData = {
     body?: never;
     path: {
         library_id: LibraryId;
@@ -2197,19 +2197,19 @@ export type SearchTagsData = {
     url: '/api/v1/library/{library_id}/tag/search';
 };
 
-export type SearchTagsErrors = {
+export type LibraryTagSearchErrors = {
     default: ErrorResponse;
 };
 
-export type SearchTagsError = SearchTagsErrors[keyof SearchTagsErrors];
+export type LibraryTagSearchError = LibraryTagSearchErrors[keyof LibraryTagSearchErrors];
 
-export type SearchTagsResponses = {
+export type LibraryTagSearchResponses = {
     200: PagedTagInfo;
 };
 
-export type SearchTagsResponse = SearchTagsResponses[keyof SearchTagsResponses];
+export type LibraryTagSearchResponse = LibraryTagSearchResponses[keyof LibraryTagSearchResponses];
 
-export type GetTagData = {
+export type LibraryTagGetData = {
     body?: never;
     path: {
         library_id: LibraryId;
@@ -2219,19 +2219,19 @@ export type GetTagData = {
     url: '/api/v1/library/{library_id}/tag/{tag_id}';
 };
 
-export type GetTagErrors = {
+export type LibraryTagGetErrors = {
     default: ErrorResponse;
 };
 
-export type GetTagError = GetTagErrors[keyof GetTagErrors];
+export type LibraryTagGetError = LibraryTagGetErrors[keyof LibraryTagGetErrors];
 
-export type GetTagResponses = {
+export type LibraryTagGetResponses = {
     200: TagDetail;
 };
 
-export type GetTagResponse = GetTagResponses[keyof GetTagResponses];
+export type LibraryTagGetResponse = LibraryTagGetResponses[keyof LibraryTagGetResponses];
 
-export type SearchWorksData = {
+export type LibraryWorkSearchData = {
     body?: never;
     path: {
         library_id: LibraryId;
@@ -2262,19 +2262,19 @@ export type SearchWorksData = {
     url: '/api/v1/library/{library_id}/work/search';
 };
 
-export type SearchWorksErrors = {
+export type LibraryWorkSearchErrors = {
     default: ErrorResponse;
 };
 
-export type SearchWorksError = SearchWorksErrors[keyof SearchWorksErrors];
+export type LibraryWorkSearchError = LibraryWorkSearchErrors[keyof LibraryWorkSearchErrors];
 
-export type SearchWorksResponses = {
+export type LibraryWorkSearchResponses = {
     200: PagedWorkInfo;
 };
 
-export type SearchWorksResponse = SearchWorksResponses[keyof SearchWorksResponses];
+export type LibraryWorkSearchResponse = LibraryWorkSearchResponses[keyof LibraryWorkSearchResponses];
 
-export type GetWorkData = {
+export type LibraryWorkGetData = {
     body?: never;
     path: {
         library_id: LibraryId;
@@ -2284,19 +2284,19 @@ export type GetWorkData = {
     url: '/api/v1/library/{library_id}/work/{work_id}';
 };
 
-export type GetWorkErrors = {
+export type LibraryWorkGetErrors = {
     default: ErrorResponse;
 };
 
-export type GetWorkError = GetWorkErrors[keyof GetWorkErrors];
+export type LibraryWorkGetError = LibraryWorkGetErrors[keyof LibraryWorkGetErrors];
 
-export type GetWorkResponses = {
+export type LibraryWorkGetResponses = {
     200: WorkDetail;
 };
 
-export type GetWorkResponse = GetWorkResponses[keyof GetWorkResponses];
+export type LibraryWorkGetResponse = LibraryWorkGetResponses[keyof LibraryWorkGetResponses];
 
-export type GetWorkRelatedData = {
+export type LibraryWorkRelatedGetData = {
     body?: never;
     path: {
         library_id: LibraryId;
@@ -2306,114 +2306,114 @@ export type GetWorkRelatedData = {
     url: '/api/v1/library/{library_id}/work/{work_id}/related';
 };
 
-export type GetWorkRelatedErrors = {
+export type LibraryWorkRelatedGetErrors = {
     default: ErrorResponse;
 };
 
-export type GetWorkRelatedError = GetWorkRelatedErrors[keyof GetWorkRelatedErrors];
+export type LibraryWorkRelatedGetError = LibraryWorkRelatedGetErrors[keyof LibraryWorkRelatedGetErrors];
 
-export type GetWorkRelatedResponses = {
+export type LibraryWorkRelatedGetResponses = {
     200: Related;
 };
 
-export type GetWorkRelatedResponse = GetWorkRelatedResponses[keyof GetWorkRelatedResponses];
+export type LibraryWorkRelatedGetResponse = LibraryWorkRelatedGetResponses[keyof LibraryWorkRelatedGetResponses];
 
-export type GetMeData = {
+export type MeGetData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/me';
 };
 
-export type GetMeErrors = {
+export type MeGetErrors = {
     default: ErrorResponse;
 };
 
-export type GetMeError = GetMeErrors[keyof GetMeErrors];
+export type MeGetError = MeGetErrors[keyof MeGetErrors];
 
-export type GetMeResponses = {
+export type MeGetResponses = {
     200: Me;
 };
 
-export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
+export type MeGetResponse = MeGetResponses[keyof MeGetResponses];
 
-export type UpdateMeData = {
+export type MeUpdateData = {
     body: UpdateMe;
     path?: never;
     query?: never;
     url: '/api/v1/me';
 };
 
-export type UpdateMeErrors = {
+export type MeUpdateErrors = {
     default: ErrorResponse;
 };
 
-export type UpdateMeError = UpdateMeErrors[keyof UpdateMeErrors];
+export type MeUpdateError = MeUpdateErrors[keyof MeUpdateErrors];
 
-export type UpdateMeResponses = {
+export type MeUpdateResponses = {
     200: Me;
 };
 
-export type UpdateMeResponse = UpdateMeResponses[keyof UpdateMeResponses];
+export type MeUpdateResponse = MeUpdateResponses[keyof MeUpdateResponses];
 
-export type SetMyPasswordData = {
+export type MePasswordSetData = {
     body: SetMyPassword;
     path?: never;
     query?: never;
     url: '/api/v1/me/password';
 };
 
-export type SetMyPasswordErrors = {
+export type MePasswordSetErrors = {
     default: ErrorResponse;
 };
 
-export type SetMyPasswordError = SetMyPasswordErrors[keyof SetMyPasswordErrors];
+export type MePasswordSetError = MePasswordSetErrors[keyof MePasswordSetErrors];
 
-export type SetMyPasswordResponses = {
+export type MePasswordSetResponses = {
     204: void;
 };
 
-export type SetMyPasswordResponse = SetMyPasswordResponses[keyof SetMyPasswordResponses];
+export type MePasswordSetResponse = MePasswordSetResponses[keyof MePasswordSetResponses];
 
-export type EndMySessionsData = {
+export type MeSessionEndAllData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/me/session';
 };
 
-export type EndMySessionsErrors = {
+export type MeSessionEndAllErrors = {
     default: ErrorResponse;
 };
 
-export type EndMySessionsError = EndMySessionsErrors[keyof EndMySessionsErrors];
+export type MeSessionEndAllError = MeSessionEndAllErrors[keyof MeSessionEndAllErrors];
 
-export type EndMySessionsResponses = {
+export type MeSessionEndAllResponses = {
     204: void;
 };
 
-export type EndMySessionsResponse = EndMySessionsResponses[keyof EndMySessionsResponses];
+export type MeSessionEndAllResponse = MeSessionEndAllResponses[keyof MeSessionEndAllResponses];
 
-export type ListMySessionsData = {
+export type MeSessionListData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/me/session';
 };
 
-export type ListMySessionsErrors = {
+export type MeSessionListErrors = {
     default: ErrorResponse;
 };
 
-export type ListMySessionsError = ListMySessionsErrors[keyof ListMySessionsErrors];
+export type MeSessionListError = MeSessionListErrors[keyof MeSessionListErrors];
 
-export type ListMySessionsResponses = {
+export type MeSessionListResponses = {
     200: Array<SessionInfo>;
 };
 
-export type ListMySessionsResponse = ListMySessionsResponses[keyof ListMySessionsResponses];
+export type MeSessionListResponse = MeSessionListResponses[keyof MeSessionListResponses];
 
-export type EndMySessionData = {
+export type MeSessionEndData = {
     body?: never;
     path: {
         id: SessionId;
@@ -2422,19 +2422,19 @@ export type EndMySessionData = {
     url: '/api/v1/me/session/{id}';
 };
 
-export type EndMySessionErrors = {
+export type MeSessionEndErrors = {
     default: ErrorResponse;
 };
 
-export type EndMySessionError = EndMySessionErrors[keyof EndMySessionErrors];
+export type MeSessionEndError = MeSessionEndErrors[keyof MeSessionEndErrors];
 
-export type EndMySessionResponses = {
+export type MeSessionEndResponses = {
     204: void;
 };
 
-export type EndMySessionResponse = EndMySessionResponses[keyof EndMySessionResponses];
+export type MeSessionEndResponse = MeSessionEndResponses[keyof MeSessionEndResponses];
 
-export type GetMediaData = {
+export type MediaGetData = {
     body?: never;
     path: {
         library_id: LibraryId;
@@ -2445,13 +2445,13 @@ export type GetMediaData = {
     url: '/api/v1/media/{library_id}/{track_id}/{name}';
 };
 
-export type GetMediaErrors = {
+export type MediaGetErrors = {
     default: ErrorResponse;
 };
 
-export type GetMediaError = GetMediaErrors[keyof GetMediaErrors];
+export type MediaGetError = MediaGetErrors[keyof MediaGetErrors];
 
-export type GetMediaResponses = {
+export type MediaGetResponses = {
     /**
      * All of it. It has no length if it's still being made
      */
@@ -2462,47 +2462,47 @@ export type GetMediaResponses = {
     206: Array<number>;
 };
 
-export type GetMediaResponse = GetMediaResponses[keyof GetMediaResponses];
+export type MediaGetResponse = MediaGetResponses[keyof MediaGetResponses];
 
-export type ListPlayersData = {
+export type PlayerListData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/player';
 };
 
-export type ListPlayersErrors = {
+export type PlayerListErrors = {
     default: ErrorResponse;
 };
 
-export type ListPlayersError = ListPlayersErrors[keyof ListPlayersErrors];
+export type PlayerListError = PlayerListErrors[keyof PlayerListErrors];
 
-export type ListPlayersResponses = {
+export type PlayerListResponses = {
     200: Array<PlayerInfo>;
 };
 
-export type ListPlayersResponse = ListPlayersResponses[keyof ListPlayersResponses];
+export type PlayerListResponse = PlayerListResponses[keyof PlayerListResponses];
 
-export type WatchPlayersData = {
+export type PlayerWatchData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/player/watch';
 };
 
-export type WatchPlayersErrors = {
+export type PlayerWatchErrors = {
     default: ErrorResponse;
 };
 
-export type WatchPlayersError = WatchPlayersErrors[keyof WatchPlayersErrors];
+export type PlayerWatchError = PlayerWatchErrors[keyof PlayerWatchErrors];
 
-export type WatchPlayersResponses = {
+export type PlayerWatchResponses = {
     200: PlayerChange;
 };
 
-export type WatchPlayersResponse = WatchPlayersResponses[keyof WatchPlayersResponses];
+export type PlayerWatchResponse = PlayerWatchResponses[keyof PlayerWatchResponses];
 
-export type UpdatePlayerData = {
+export type PlayerUpdateData = {
     body: UpdatePlayer;
     path: {
         player_id: PlayerId;
@@ -2511,19 +2511,19 @@ export type UpdatePlayerData = {
     url: '/api/v1/player/{player_id}';
 };
 
-export type UpdatePlayerErrors = {
+export type PlayerUpdateErrors = {
     default: ErrorResponse;
 };
 
-export type UpdatePlayerError = UpdatePlayerErrors[keyof UpdatePlayerErrors];
+export type PlayerUpdateError = PlayerUpdateErrors[keyof PlayerUpdateErrors];
 
-export type UpdatePlayerResponses = {
+export type PlayerUpdateResponses = {
     204: void;
 };
 
-export type UpdatePlayerResponse = UpdatePlayerResponses[keyof UpdatePlayerResponses];
+export type PlayerUpdateResponse = PlayerUpdateResponses[keyof PlayerUpdateResponses];
 
-export type ControlPlayerData = {
+export type PlayerControlData = {
     body: Action;
     path: {
         player_id: PlayerId;
@@ -2532,19 +2532,19 @@ export type ControlPlayerData = {
     url: '/api/v1/player/{player_id}/control';
 };
 
-export type ControlPlayerErrors = {
+export type PlayerControlErrors = {
     default: ErrorResponse;
 };
 
-export type ControlPlayerError = ControlPlayerErrors[keyof ControlPlayerErrors];
+export type PlayerControlError = PlayerControlErrors[keyof PlayerControlErrors];
 
-export type ControlPlayerResponses = {
+export type PlayerControlResponses = {
     204: void;
 };
 
-export type ControlPlayerResponse = ControlPlayerResponses[keyof ControlPlayerResponses];
+export type PlayerControlResponse = PlayerControlResponses[keyof PlayerControlResponses];
 
-export type PlayData = {
+export type PlayerPlayData = {
     body: PlayOn;
     path: {
         player_id: PlayerId;
@@ -2553,19 +2553,19 @@ export type PlayData = {
     url: '/api/v1/player/{player_id}/play';
 };
 
-export type PlayErrors = {
+export type PlayerPlayErrors = {
     default: ErrorResponse;
 };
 
-export type PlayError = PlayErrors[keyof PlayErrors];
+export type PlayerPlayError = PlayerPlayErrors[keyof PlayerPlayErrors];
 
-export type PlayResponses = {
+export type PlayerPlayResponses = {
     204: void;
 };
 
-export type PlayResponse = PlayResponses[keyof PlayResponses];
+export type PlayerPlayResponse = PlayerPlayResponses[keyof PlayerPlayResponses];
 
-export type GetPlayerQueueData = {
+export type PlayerQueueGetData = {
     body?: never;
     path: {
         player_id: PlayerId;
@@ -2574,49 +2574,49 @@ export type GetPlayerQueueData = {
     url: '/api/v1/player/{player_id}/queue';
 };
 
-export type GetPlayerQueueErrors = {
+export type PlayerQueueGetErrors = {
     default: ErrorResponse;
 };
 
-export type GetPlayerQueueError = GetPlayerQueueErrors[keyof GetPlayerQueueErrors];
+export type PlayerQueueGetError = PlayerQueueGetErrors[keyof PlayerQueueGetErrors];
 
-export type GetPlayerQueueResponses = {
+export type PlayerQueueGetResponses = {
     200: Array<PlayerEntry>;
 };
 
-export type GetPlayerQueueResponse = GetPlayerQueueResponses[keyof GetPlayerQueueResponses];
+export type PlayerQueueGetResponse = PlayerQueueGetResponses[keyof PlayerQueueGetResponses];
 
-export type ListTracksToPlayData = {
+export type TracksToPlayListData = {
     body: PlayOn;
     path?: never;
     query?: never;
     url: '/api/v1/tracks_to_play';
 };
 
-export type ListTracksToPlayErrors = {
+export type TracksToPlayListErrors = {
     default: ErrorResponse;
 };
 
-export type ListTracksToPlayError = ListTracksToPlayErrors[keyof ListTracksToPlayErrors];
+export type TracksToPlayListError = TracksToPlayListErrors[keyof TracksToPlayListErrors];
 
-export type ListTracksToPlayResponses = {
+export type TracksToPlayListResponses = {
     200: TracksToPlay;
 };
 
-export type ListTracksToPlayResponse = ListTracksToPlayResponses[keyof ListTracksToPlayResponses];
+export type TracksToPlayListResponse = TracksToPlayListResponses[keyof TracksToPlayListResponses];
 
-export type GetVersionData = {
+export type VersionGetData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/version';
 };
 
-export type GetVersionResponses = {
+export type VersionGetResponses = {
     /**
      * The version
      */
     200: Version;
 };
 
-export type GetVersionResponse = GetVersionResponses[keyof GetVersionResponses];
+export type VersionGetResponse = VersionGetResponses[keyof VersionGetResponses];

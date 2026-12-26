@@ -1,4 +1,4 @@
-import { searchRecs } from "@/api_client";
+import { libraryRecSearch } from "@/api_client";
 import { Rows, useLibrary } from "@/music";
 import { Page } from "@/page";
 import { RecRow } from "@/rows";
@@ -16,7 +16,7 @@ function Recs() {
   const recs = usePages(
     ["recs", library_id, q],
     (page, signal) =>
-      searchRecs({ path: { library_id }, query: { q, ...page }, signal, throwOnError: true }),
+      libraryRecSearch({ path: { library_id }, query: { q, ...page }, signal, throwOnError: true }),
     { keepPrevious: true }
   );
   return (

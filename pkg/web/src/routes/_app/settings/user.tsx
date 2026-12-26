@@ -1,4 +1,4 @@
-import { searchUsers, type UserInfo } from "@/api_client";
+import { adminUserSearch, type UserInfo } from "@/api_client";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import {
@@ -33,7 +33,7 @@ export const Route = createFileRoute("/_app/settings/user")({ component: Users }
 function Users() {
   const [inviting, setInviting] = useState(false);
   const users = usePages(["users"], (page, signal) =>
-    searchUsers({ query: page, signal, throwOnError: true })
+    adminUserSearch({ query: page, signal, throwOnError: true })
   );
   return (
     <>

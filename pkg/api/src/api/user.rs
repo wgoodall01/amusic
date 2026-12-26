@@ -25,7 +25,7 @@ pub struct SearchUsers {
     get,
     path = "/user/search",
     tag = "User",
-    operation_id = "searchUsers",
+    operation_id = "admin_user_search",
     params(SearchUsers, PageRef),
     responses((status = 200, body = Paged<UserInfo>), (status = "default", body = ErrorResponse))
 )]
@@ -42,7 +42,7 @@ pub async fn search(
     get,
     path = "/user/{id}",
     tag = "User",
-    operation_id = "getUser",
+    operation_id = "admin_user_get",
     params(("id" = UserId, Path)),
     responses((status = 200, body = UserInfo), (status = "default", body = ErrorResponse))
 )]
@@ -55,7 +55,7 @@ pub async fn get(ctx: Ctx, PathId(id): PathId<UserId>) -> ApiResult<Json<UserInf
     post,
     path = "/user",
     tag = "User",
-    operation_id = "createUser",
+    operation_id = "admin_user_create",
     request_body = CreateUser,
     responses((status = 200, body = UserInfo), (status = "default", body = ErrorResponse))
 )]
@@ -68,7 +68,7 @@ pub async fn create(mut ctx: Ctx, Body(body): Body<CreateUser>) -> ApiResult<Jso
     patch,
     path = "/user/{id}",
     tag = "User",
-    operation_id = "updateUser",
+    operation_id = "admin_user_update",
     params(("id" = UserId, Path)),
     request_body = UpdateUser,
     responses((status = 200, body = UserInfo), (status = "default", body = ErrorResponse))
@@ -86,7 +86,7 @@ pub async fn update(
     delete,
     path = "/user/{id}",
     tag = "User",
-    operation_id = "deleteUser",
+    operation_id = "admin_user_delete",
     params(("id" = UserId, Path)),
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]
@@ -100,7 +100,7 @@ pub async fn delete(mut ctx: Ctx, PathId(id): PathId<UserId>) -> ApiResult<Statu
     post,
     path = "/user/{id}/password",
     tag = "User",
-    operation_id = "setUserPassword",
+    operation_id = "admin_user_password_set",
     params(("id" = UserId, Path)),
     request_body = SetPassword,
     responses((status = 204), (status = "default", body = ErrorResponse))
@@ -127,7 +127,7 @@ pub struct RemovePassword {
     delete,
     path = "/user/{id}/password",
     tag = "User",
-    operation_id = "removeUserPassword",
+    operation_id = "admin_user_password_remove",
     params(("id" = UserId, Path), RemovePassword),
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]
@@ -147,7 +147,7 @@ pub async fn remove_password(
     post,
     path = "/user/{id}/password_reset",
     tag = "User",
-    operation_id = "createPasswordReset",
+    operation_id = "admin_user_password_reset_create",
     params(("id" = UserId, Path)),
     responses((status = 200, body = NewPasswordReset), (status = "default", body = ErrorResponse))
 )]
@@ -163,7 +163,7 @@ pub async fn create_password_reset(
     get,
     path = "/user/{id}/session",
     tag = "User",
-    operation_id = "listUserSessions",
+    operation_id = "admin_user_session_list",
     params(("id" = UserId, Path)),
     responses((status = 200, body = Vec<SessionInfo>), (status = "default", body = ErrorResponse))
 )]
@@ -176,7 +176,7 @@ pub async fn sessions(ctx: Ctx, PathId(id): PathId<UserId>) -> ApiResult<Json<Ve
     delete,
     path = "/user/{id}/session",
     tag = "User",
-    operation_id = "endUserSessions",
+    operation_id = "admin_user_session_end_all",
     params(("id" = UserId, Path)),
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]
@@ -190,7 +190,7 @@ pub async fn end_sessions(mut ctx: Ctx, PathId(id): PathId<UserId>) -> ApiResult
     delete,
     path = "/user/{user_id}/session/{id}",
     tag = "User",
-    operation_id = "endUserSession",
+    operation_id = "admin_user_session_end",
     params(("user_id" = UserId, Path), ("id" = SessionId, Path)),
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]

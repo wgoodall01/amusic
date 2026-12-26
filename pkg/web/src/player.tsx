@@ -1,6 +1,6 @@
 import { GoTo, MoreMenu } from "@/menu";
 import {
-  play as playThere,
+  playerPlay as playThere,
   type ErrorResponse,
   type Playable,
   type PlayerInfo,
@@ -8,7 +8,7 @@ import {
   type StartAt,
   type When,
 } from "@/api_client";
-import { queryGetPlayerQueue } from "@/api_client/@tanstack/react-query.gen";
+import { queryPlayerQueueGet } from "@/api_client/@tanstack/react-query.gen";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -183,7 +183,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   async function whyAsk(on: PlayerInfo) {
     if (isLive(on)) return on.status?.source === "tv" ? "It’s playing the TV." : `${doing(on)}.`;
     const queue = await queryClient
-      .fetchQuery(queryGetPlayerQueue({ path: { player_id: on.id } }))
+      .fetchQuery(queryPlayerQueueGet({ path: { player_id: on.id } }))
       .catch(() => []); // Then playing fails too, and says why
     const others = queue.filter(({ track }) => !track).length;
     return (

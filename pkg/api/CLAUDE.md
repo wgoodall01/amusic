@@ -99,8 +99,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 ## Endpoints
 
 - **Names are in `snake_case`, everywhere in the API**: paths, parameters, JSON fields and enum values. It's
-  `/api_key` and `/password_reset`, never `/api-key`. Only an
-  `operation_id` is in camel case, since it names a function in the web client. A test checks this.
+  `/api_key` and `/password_reset`, never `/api-key`. A test checks this.
 - Resources are singular: `GET /{resource}/search`, `POST /{resource}`, and `GET`,
   `PATCH` and `DELETE /{resource}/{id}`. In a `PATCH`, what's absent stays the same.
 - What's in a library is under `/library/{library_id}/`.
@@ -122,7 +121,9 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - A field that says which variant something is, is called `kind`, not `type`.
 - Take `Ctx` as the first argument of a handler, so that a stranger learns nothing but "log in". A public
   endpoint has no `Ctx` and says `security(())`. A test fails if the two don't agree.
-- Every operation has a unique `operation_id`, such as `searchUsers`, which names it in the web client.
+- Every operation has a unique `operation_id`: its path without the parameters, then a verb if the path doesn't
+  end in one, such as `admin_user_search` and `library_work_get`. That way a sorted list keeps related ones
+  together. The web client's functions get their names from it, in camel case (`adminUserSearch`). A test checks this.
 - Take arguments with `Body`, `Params` and `PathId`, not axum's own, so that all errors look the same.
 - List new handlers in `api::router`, and run `make codegen`.
 

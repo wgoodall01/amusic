@@ -1,4 +1,4 @@
-import { searchTags } from "@/api_client";
+import { libraryTagSearch } from "@/api_client";
 import { Section, TagBadge, useLibrary } from "@/music";
 import { Page } from "@/page";
 import { Results, SearchBox, searchParams, usePages } from "@/search";
@@ -38,7 +38,7 @@ function Kind({ kind, title }: { kind: string; title: string }) {
   const tags = usePages(
     ["tags", library_id, query],
     (page, signal) =>
-      searchTags({
+      libraryTagSearch({
         path: { library_id },
         query: { ...query, ...page },
         signal,

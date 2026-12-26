@@ -21,7 +21,7 @@ pub struct SearchApiKeys {
     get,
     path = "/api_key/search",
     tag = "API key",
-    operation_id = "searchApiKeys",
+    operation_id = "admin_api_key_search",
     params(SearchApiKeys, PageRef),
     responses((status = 200, body = Paged<ApiKeyInfo>), (status = "default", body = ErrorResponse))
 )]
@@ -38,7 +38,7 @@ pub async fn search(
     get,
     path = "/api_key/{id}",
     tag = "API key",
-    operation_id = "getApiKey",
+    operation_id = "admin_api_key_get",
     params(("id" = ApiKeyId, Path)),
     responses((status = 200, body = ApiKeyInfo), (status = "default", body = ErrorResponse))
 )]
@@ -51,7 +51,7 @@ pub async fn get(ctx: Ctx, PathId(id): PathId<ApiKeyId>) -> ApiResult<Json<ApiKe
     post,
     path = "/api_key",
     tag = "API key",
-    operation_id = "createApiKey",
+    operation_id = "admin_api_key_create",
     request_body = CreateApiKey,
     responses((status = 200, body = CreatedApiKey), (status = "default", body = ErrorResponse))
 )]
@@ -67,7 +67,7 @@ pub async fn create(
     patch,
     path = "/api_key/{id}",
     tag = "API key",
-    operation_id = "updateApiKey",
+    operation_id = "admin_api_key_update",
     params(("id" = ApiKeyId, Path)),
     request_body = UpdateApiKey,
     responses((status = 200, body = ApiKeyInfo), (status = "default", body = ErrorResponse))
@@ -85,7 +85,7 @@ pub async fn update(
     delete,
     path = "/api_key/{id}",
     tag = "API key",
-    operation_id = "deleteApiKey",
+    operation_id = "admin_api_key_delete",
     params(("id" = ApiKeyId, Path)),
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]

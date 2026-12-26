@@ -1,8 +1,8 @@
-import { searchApiKeys, type ApiKeyInfo, type Permission } from "@/api_client";
+import { adminApiKeySearch, type ApiKeyInfo, type Permission } from "@/api_client";
 import {
-  mutationCreateApiKey,
-  mutationDeleteApiKey,
-  querySearchUsers,
+  mutationAdminApiKeyCreate,
+  mutationAdminApiKeyDelete,
+  queryAdminUserSearch,
 } from "@/api_client/@tanstack/react-query.gen";
 import {
   AlertDialog,
@@ -57,7 +57,7 @@ function ApiKeys() {
   const [issuing, setIssuing] = useState(false);
   const [deleting, setDeleting] = useState<ApiKeyInfo>();
   const keys = usePages(["api_keys"], (page, signal) =>
-    searchApiKeys({ query: page, signal, throwOnError: true })
+    adminApiKeySearch({ query: page, signal, throwOnError: true })
   );
   return (
     <>
@@ -134,9 +134,9 @@ function IssueDialog({ close }: { close: () => void }) {
     write: false,
     play: true,
   });
-  const users = useQuery(querySearchUsers({ query: { limit: 200 } }));
+  const users = useQuery(queryAdminUserSearch({ query: { limit: 200 } }));
   const create = useMutation({
-    ...mutationCreateApiKey(),
+    ...mutationAdminApiKeyCreate(),
     onSuccess: () => queryClient.invalidateQueries(),
   });
   const owners = [
@@ -203,7 +203,7 @@ function IssueDialog({ close }: { close: () => void }) {
 }
 
 function DeleteDialog({ apiKey, close }: { apiKey: ApiKeyInfo; close: () => void }) {
-  const remove = useMutation({ ...mutationDeleteApiKey(), onSuccess: useDone(close) });
+  const remove = useMutation({ ...mutationAdminApiKeyDelete(), onSuccess: useDone(close) });
   return (
     <AlertDialogContent>
       <AlertDialogHeader>

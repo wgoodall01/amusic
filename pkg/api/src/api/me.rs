@@ -13,7 +13,7 @@ use axum::http::StatusCode;
     get,
     path = "/me",
     tag = "Me",
-    operation_id = "getMe",
+    operation_id = "me_get",
     responses((status = 200, body = Me), (status = "default", body = ErrorResponse))
 )]
 pub async fn get(ctx: Ctx) -> ApiResult<Json<Me>> {
@@ -25,7 +25,7 @@ pub async fn get(ctx: Ctx) -> ApiResult<Json<Me>> {
     patch,
     path = "/me",
     tag = "Me",
-    operation_id = "updateMe",
+    operation_id = "me_update",
     request_body = UpdateMe,
     responses((status = 200, body = Me), (status = "default", body = ErrorResponse))
 )]
@@ -38,7 +38,7 @@ pub async fn update(mut ctx: Ctx, Body(body): Body<UpdateMe>) -> ApiResult<Json<
     post,
     path = "/me/password",
     tag = "Me",
-    operation_id = "setMyPassword",
+    operation_id = "me_password_set",
     request_body = SetMyPassword,
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]
@@ -52,7 +52,7 @@ pub async fn set_password(mut ctx: Ctx, Body(body): Body<SetMyPassword>) -> ApiR
     get,
     path = "/me/session",
     tag = "Me",
-    operation_id = "listMySessions",
+    operation_id = "me_session_list",
     responses((status = 200, body = Vec<SessionInfo>), (status = "default", body = ErrorResponse))
 )]
 pub async fn sessions(ctx: Ctx) -> ApiResult<Json<Vec<SessionInfo>>> {
@@ -64,7 +64,7 @@ pub async fn sessions(ctx: Ctx) -> ApiResult<Json<Vec<SessionInfo>>> {
     delete,
     path = "/me/session",
     tag = "Me",
-    operation_id = "endMySessions",
+    operation_id = "me_session_end_all",
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]
 pub async fn end_sessions(mut ctx: Ctx) -> ApiResult<StatusCode> {
@@ -77,7 +77,7 @@ pub async fn end_sessions(mut ctx: Ctx) -> ApiResult<StatusCode> {
     delete,
     path = "/me/session/{id}",
     tag = "Me",
-    operation_id = "endMySession",
+    operation_id = "me_session_end",
     params(("id" = SessionId, Path)),
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]

@@ -1,9 +1,9 @@
 import type { Attr, AttrInfo } from "@/api_client";
 import {
-  mutationCreateAttr,
-  mutationDeleteAttr,
-  mutationUpdateAttr,
-  queryGetAttr,
+  mutationLibraryAttrCreate,
+  mutationLibraryAttrDelete,
+  mutationLibraryAttrUpdate,
+  queryLibraryAttrGet,
 } from "@/api_client/@tanstack/react-query.gen";
 import { attrKinds, nodeKinds, tagKinds, useAttrs } from "@/attrs";
 import {
@@ -153,8 +153,8 @@ function EditDialog({ old, close }: { old?: AttrInfo; close: () => void }) {
   const [attr, setAttr] = useState<Attr>(old ?? blank);
   const [ownSlug, setOwnSlug] = useState(false);
   const change = (some: Partial<Attr>) => setAttr((attr) => ({ ...attr, ...some }));
-  const create = useMutation({ ...mutationCreateAttr(), onSuccess: useDone(close) });
-  const update = useMutation({ ...mutationUpdateAttr(), onSuccess: useDone(close) });
+  const create = useMutation({ ...mutationLibraryAttrCreate(), onSuccess: useDone(close) });
+  const update = useMutation({ ...mutationLibraryAttrUpdate(), onSuccess: useDone(close) });
 
   function save() {
     const { slug, kind, ...rest } = {
@@ -356,8 +356,8 @@ function Choices<T extends string>(props: {
 function DeleteDialog({ attr: { slug, name }, close }: { attr: AttrInfo; close: () => void }) {
   const { library_id } = useLibrary();
   const path = { library_id, slug };
-  const { data, error } = useQuery(queryGetAttr({ path }));
-  const remove = useMutation({ ...mutationDeleteAttr(), onSuccess: useDone(close) });
+  const { data, error } = useQuery(queryLibraryAttrGet({ path }));
+  const remove = useMutation({ ...mutationLibraryAttrDelete(), onSuccess: useDone(close) });
   return (
     <AlertDialogContent>
       <AlertDialogHeader>

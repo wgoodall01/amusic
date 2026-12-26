@@ -1,11 +1,11 @@
 import type { NewPasswordReset, Permission, UserInfo, UserState } from "@/api_client";
 import {
-  mutationCreatePasswordReset,
-  mutationCreateUser,
-  mutationDeleteUser,
-  mutationRemoveUserPassword,
-  mutationSetUserPassword,
-  mutationUpdateUser,
+  mutationAdminUserPasswordResetCreate,
+  mutationAdminUserCreate,
+  mutationAdminUserDelete,
+  mutationAdminUserPasswordRemove,
+  mutationAdminUserPasswordSet,
+  mutationAdminUserUpdate,
 } from "@/api_client/@tanstack/react-query.gen";
 import {
   AlertDialogAction,
@@ -122,9 +122,9 @@ export function InviteDialog({ close }: { close: () => void }) {
   const [method, setMethod] = useState("link");
   const queryClient = useQueryClient();
   const done = useDone(close);
-  const link = useMutation(mutationCreatePasswordReset());
+  const link = useMutation(mutationAdminUserPasswordResetCreate());
   const create = useMutation({
-    ...mutationCreateUser(),
+    ...mutationAdminUserCreate(),
     onSuccess: (user) => {
       if (user.state !== "invited") return done();
       link.mutate({ path: { id: user.id } });
@@ -195,7 +195,7 @@ export function InviteDialog({ close }: { close: () => void }) {
 }
 
 export function LinkDialog({ user, close }: { user: UserInfo; close: () => void }) {
-  const create = useMutation(mutationCreatePasswordReset());
+  const create = useMutation(mutationAdminUserPasswordResetCreate());
   return (
     <DialogContent>
       <DialogHeader>
@@ -231,8 +231,8 @@ export const linkName = (user: UserInfo) =>
 export function PasswordDialog({ user, close }: { user: UserInfo; close: () => void }) {
   const [removing, setRemoving] = useState(false);
   const onSuccess = useDone(close);
-  const set = useMutation({ ...mutationSetUserPassword(), onSuccess });
-  const remove = useMutation({ ...mutationRemoveUserPassword(), onSuccess });
+  const set = useMutation({ ...mutationAdminUserPasswordSet(), onSuccess });
+  const remove = useMutation({ ...mutationAdminUserPasswordRemove(), onSuccess });
   const path = { id: user.id };
 
   if (removing)
@@ -311,7 +311,7 @@ export function PasswordDialog({ user, close }: { user: UserInfo; close: () => v
 }
 
 export function DisableDialog({ user, close }: { user: UserInfo; close: () => void }) {
-  const update = useMutation({ ...mutationUpdateUser(), onSuccess: useDone(close) });
+  const update = useMutation({ ...mutationAdminUserUpdate(), onSuccess: useDone(close) });
   return (
     <AlertDialogContent>
       <AlertDialogHeader>
@@ -342,7 +342,7 @@ export function DeleteUserDialog(props: {
   onDeleted: () => void;
 }) {
   const { user } = props;
-  const remove = useMutation({ ...mutationDeleteUser(), onSuccess: props.onDeleted });
+  const remove = useMutation({ ...mutationAdminUserDelete(), onSuccess: props.onDeleted });
   return (
     <AlertDialogContent>
       <AlertDialogHeader>

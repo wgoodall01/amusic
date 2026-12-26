@@ -27,7 +27,7 @@ const CHECK_LOGIN: Duration = Duration::from_secs(60);
     get,
     path = "/player",
     tag = "Player",
-    operation_id = "listPlayers",
+    operation_id = "player_list",
     responses((status = 200, body = Vec<PlayerInfo>), (status = "default", body = ErrorResponse))
 )]
 pub async fn list(ctx: Ctx) -> ApiResult<Json<Vec<PlayerInfo>>> {
@@ -42,7 +42,7 @@ pub async fn list(ctx: Ctx) -> ApiResult<Json<Vec<PlayerInfo>>> {
     get,
     path = "/player/watch",
     tag = "Player",
-    operation_id = "watchPlayers",
+    operation_id = "player_watch",
     responses(
         (status = 200, content_type = "text/event-stream", body = PlayerChange),
         (status = "default", body = ErrorResponse),
@@ -100,7 +100,7 @@ impl Listener {
     get,
     path = "/media_player",
     tag = "Player",
-    operation_id = "listMediaPlayers",
+    operation_id = "admin_media_player_list",
     responses((status = 200, body = Vec<MediaPlayerInfo>), (status = "default", body = ErrorResponse))
 )]
 pub async fn protocols(ctx: Ctx) -> ApiResult<Json<Vec<MediaPlayerInfo>>> {
@@ -112,7 +112,7 @@ pub async fn protocols(ctx: Ctx) -> ApiResult<Json<Vec<MediaPlayerInfo>>> {
     post,
     path = "/media_player/restart",
     tag = "Player",
-    operation_id = "restartMediaPlayers",
+    operation_id = "admin_media_player_restart",
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]
 pub async fn restart(ctx: Ctx) -> ApiResult<StatusCode> {
@@ -125,7 +125,7 @@ pub async fn restart(ctx: Ctx) -> ApiResult<StatusCode> {
     get,
     path = "/player/{player_id}/queue",
     tag = "Player",
-    operation_id = "getPlayerQueue",
+    operation_id = "player_queue_get",
     params(("player_id" = PlayerId, Path)),
     responses((status = 200, body = Vec<PlayerEntry>), (status = "default", body = ErrorResponse))
 )]
@@ -138,7 +138,7 @@ pub async fn queue(ctx: Ctx, PathId(id): PathId<PlayerId>) -> ApiResult<Json<Vec
     post,
     path = "/player/{player_id}/play",
     tag = "Player",
-    operation_id = "play",
+    operation_id = "player_play",
     params(("player_id" = PlayerId, Path)),
     request_body = PlayOn,
     responses((status = 204), (status = "default", body = ErrorResponse))
@@ -159,7 +159,7 @@ pub async fn play(
     post,
     path = "/tracks_to_play",
     tag = "Player",
-    operation_id = "listTracksToPlay",
+    operation_id = "tracks_to_play_list",
     request_body = PlayOn,
     responses((status = 200, body = TracksToPlay), (status = "default", body = ErrorResponse))
 )]
@@ -172,7 +172,7 @@ pub async fn tracks_to_play(ctx: Ctx, Body(body): Body<PlayOn>) -> ApiResult<Jso
     post,
     path = "/player/{player_id}/control",
     tag = "Player",
-    operation_id = "controlPlayer",
+    operation_id = "player_control",
     params(("player_id" = PlayerId, Path)),
     request_body = Action,
     responses((status = 204), (status = "default", body = ErrorResponse))
@@ -191,7 +191,7 @@ pub async fn control(
     patch,
     path = "/player/{player_id}",
     tag = "Player",
-    operation_id = "updatePlayer",
+    operation_id = "player_update",
     params(("player_id" = PlayerId, Path)),
     request_body = UpdatePlayer,
     responses((status = 204), (status = "default", body = ErrorResponse))

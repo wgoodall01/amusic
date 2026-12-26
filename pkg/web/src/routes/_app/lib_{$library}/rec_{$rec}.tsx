@@ -1,5 +1,5 @@
 import type { RecDetail, RecPart } from "@/api_client";
-import { queryGetRec } from "@/api_client/@tanstack/react-query.gen";
+import { queryLibraryRecGet } from "@/api_client/@tanstack/react-query.gen";
 import { Problem } from "@/form";
 import { kinds } from "@/kind";
 import { GoTo, MoreMenu } from "@/menu";
@@ -20,7 +20,7 @@ const FEW = 3;
 function RecPage() {
   const rec_id = `rec_${Route.useParams().rec}`;
   const { library_id } = useLibrary();
-  const { data: rec, error } = useQuery(queryGetRec({ path: { library_id, rec_id } }));
+  const { data: rec, error } = useQuery(queryLibraryRecGet({ path: { library_id, rec_id } }));
   if (!rec)
     return (
       <main className="p-4 md:p-8">

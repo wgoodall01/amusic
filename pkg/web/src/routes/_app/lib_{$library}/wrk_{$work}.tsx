@@ -1,4 +1,4 @@
-import { queryGetWork } from "@/api_client/@tanstack/react-query.gen";
+import { queryLibraryWorkGet } from "@/api_client/@tanstack/react-query.gen";
 import { Problem } from "@/form";
 import { kinds } from "@/kind";
 import { Facts, Path, Section, useLibrary } from "@/music";
@@ -14,7 +14,7 @@ export const Route = createFileRoute("/_app/lib_{$library}/wrk_{$work}")({ compo
 function WorkPage() {
   const work_id = `wrk_${Route.useParams().work}`;
   const { library_id } = useLibrary();
-  const { data: work, error } = useQuery(queryGetWork({ path: { library_id, work_id } }));
+  const { data: work, error } = useQuery(queryLibraryWorkGet({ path: { library_id, work_id } }));
   const rec = useChosenRec(work?.recs ?? []);
   if (!work)
     return (

@@ -9,7 +9,7 @@ use axum::http::StatusCode;
     get,
     path = "/config",
     tag = "Setting",
-    operation_id = "listConfig",
+    operation_id = "admin_config_list",
     responses((status = 200, body = Vec<ConfigEntry>), (status = "default", body = ErrorResponse))
 )]
 pub async fn list(ctx: Ctx) -> ApiResult<Json<Vec<ConfigEntry>>> {
@@ -21,7 +21,7 @@ pub async fn list(ctx: Ctx) -> ApiResult<Json<Vec<ConfigEntry>>> {
     put,
     path = "/config/{id}",
     tag = "Setting",
-    operation_id = "setConfig",
+    operation_id = "admin_config_set",
     params(("id" = String, Path, example = "session.expiry_ms")),
     request_body = SetConfig,
     responses((status = 200, body = ConfigEntry), (status = "default", body = ErrorResponse))
@@ -39,7 +39,7 @@ pub async fn set(
     delete,
     path = "/config/{id}",
     tag = "Setting",
-    operation_id = "resetConfig",
+    operation_id = "admin_config_reset",
     params(("id" = String, Path, example = "session.expiry_ms")),
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]

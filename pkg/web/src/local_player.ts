@@ -1,5 +1,5 @@
 import {
-  listTracksToPlay,
+  tracksToPlayList,
   type Action,
   type ActionKind,
   type ErrorResponse,
@@ -353,7 +353,7 @@ function setLoudness() {
 export async function playHere(body: PlayOn) {
   const adds = body.when === "next" || body.when === "last";
   const mine = adds ? turn : ++turn;
-  const { data } = await listTracksToPlay({ body, throwOnError: true });
+  const { data } = await tracksToPlayList({ body, throwOnError: true });
   if (adds) {
     const place = body.when === "next" && queue.length > 0 ? index + 1 : queue.length;
     setQueue(queue.toSpliced(place, 0, ...data.entries));

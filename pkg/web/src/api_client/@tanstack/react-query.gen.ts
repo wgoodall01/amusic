@@ -3,18 +3,18 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { completePasswordReset, controlPlayer, createApiKey, createAttr, createLibrary, createPasswordReset, createSession, createUser, deleteApiKey, deleteAttr, deleteLibrary, deleteSession, deleteUser, endMySession, endMySessions, endUserSession, endUserSessions, firstTimeSetup, forkLibrary, getApiKey, getAttr, getAuthMetadata, getFfmpeg, getHealth, getLibrary, getLibraryConfig, getMe, getMedia, getPasswordReset, getPlayerQueue, getRec, getRecRelated, getServer, getTag, getUser, getVersion, getWork, getWorkRelated, listConfig, listMediaPlayers, listMySessions, listPlayers, listTracksToPlay, listUserSessions, type Options, play, refreshLibraries, removeUserPassword, replaceLibrary, resetConfig, restartMediaPlayers, searchApiKeys, searchLibraries, searchRecs, searchTags, searchUsers, searchWorks, setConfig, setMyPassword, setUserPassword, updateApiKey, updateAttr, updateLibrary, updateMe, updatePlayer, updateUser } from '../sdk.gen';
-import type { CompletePasswordResetData, CompletePasswordResetError, CompletePasswordResetResponse, ControlPlayerData, ControlPlayerError, ControlPlayerResponse, CreateApiKeyData, CreateApiKeyError, CreateApiKeyResponse, CreateAttrData, CreateAttrError, CreateAttrResponse, CreateLibraryData, CreateLibraryError, CreateLibraryResponse, CreatePasswordResetData, CreatePasswordResetError, CreatePasswordResetResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, CreateUserData, CreateUserError, CreateUserResponse, DeleteApiKeyData, DeleteApiKeyError, DeleteApiKeyResponse, DeleteAttrData, DeleteAttrError, DeleteAttrResponse, DeleteLibraryData, DeleteLibraryError, DeleteLibraryResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteUserData, DeleteUserError, DeleteUserResponse, EndMySessionData, EndMySessionError, EndMySessionResponse, EndMySessionsData, EndMySessionsError, EndMySessionsResponse, EndUserSessionData, EndUserSessionError, EndUserSessionResponse, EndUserSessionsData, EndUserSessionsError, EndUserSessionsResponse, FirstTimeSetupData, FirstTimeSetupError, FirstTimeSetupResponse, ForkLibraryData, ForkLibraryError, ForkLibraryResponse, GetApiKeyData, GetApiKeyError, GetApiKeyResponse, GetAttrData, GetAttrError, GetAttrResponse, GetAuthMetadataData, GetAuthMetadataError, GetAuthMetadataResponse, GetFfmpegData, GetFfmpegError, GetFfmpegResponse, GetHealthData, GetHealthError, GetHealthResponse, GetLibraryConfigData, GetLibraryConfigError, GetLibraryConfigResponse, GetLibraryData, GetLibraryError, GetLibraryResponse, GetMeData, GetMediaData, GetMediaError, GetMediaResponse, GetMeError, GetMeResponse, GetPasswordResetData, GetPasswordResetError, GetPasswordResetResponse, GetPlayerQueueData, GetPlayerQueueError, GetPlayerQueueResponse, GetRecData, GetRecError, GetRecRelatedData, GetRecRelatedError, GetRecRelatedResponse, GetRecResponse, GetServerData, GetServerError, GetServerResponse, GetTagData, GetTagError, GetTagResponse, GetUserData, GetUserError, GetUserResponse, GetVersionData, GetVersionResponse, GetWorkData, GetWorkError, GetWorkRelatedData, GetWorkRelatedError, GetWorkRelatedResponse, GetWorkResponse, ListConfigData, ListConfigError, ListConfigResponse, ListMediaPlayersData, ListMediaPlayersError, ListMediaPlayersResponse, ListMySessionsData, ListMySessionsError, ListMySessionsResponse, ListPlayersData, ListPlayersError, ListPlayersResponse, ListTracksToPlayData, ListTracksToPlayError, ListTracksToPlayResponse, ListUserSessionsData, ListUserSessionsError, ListUserSessionsResponse, PlayData, PlayError, PlayResponse, RefreshLibrariesData, RefreshLibrariesError, RefreshLibrariesResponse, RemoveUserPasswordData, RemoveUserPasswordError, RemoveUserPasswordResponse, ReplaceLibraryData, ReplaceLibraryError, ReplaceLibraryResponse, ResetConfigData, ResetConfigError, ResetConfigResponse, RestartMediaPlayersData, RestartMediaPlayersError, RestartMediaPlayersResponse, SearchApiKeysData, SearchApiKeysError, SearchApiKeysResponse, SearchLibrariesData, SearchLibrariesError, SearchLibrariesResponse, SearchRecsData, SearchRecsError, SearchRecsResponse, SearchTagsData, SearchTagsError, SearchTagsResponse, SearchUsersData, SearchUsersError, SearchUsersResponse, SearchWorksData, SearchWorksError, SearchWorksResponse, SetConfigData, SetConfigError, SetConfigResponse, SetMyPasswordData, SetMyPasswordError, SetMyPasswordResponse, SetUserPasswordData, SetUserPasswordError, SetUserPasswordResponse, UpdateApiKeyData, UpdateApiKeyError, UpdateApiKeyResponse, UpdateAttrData, UpdateAttrError, UpdateAttrResponse, UpdateLibraryData, UpdateLibraryError, UpdateLibraryResponse, UpdateMeData, UpdateMeError, UpdateMeResponse, UpdatePlayerData, UpdatePlayerError, UpdatePlayerResponse, UpdateUserData, UpdateUserError, UpdateUserResponse } from '../types.gen';
+import { adminApiKeyCreate, adminApiKeyDelete, adminApiKeyGet, adminApiKeySearch, adminApiKeyUpdate, adminConfigList, adminConfigReset, adminConfigSet, adminFfmpegGet, adminLibraryCreate, adminLibraryDelete, adminLibraryFork, adminLibraryRefresh, adminLibraryReplaceWith, adminLibraryUpdate, adminMediaPlayerList, adminMediaPlayerRestart, adminServerGet, adminUserCreate, adminUserDelete, adminUserGet, adminUserPasswordRemove, adminUserPasswordResetCreate, adminUserPasswordSet, adminUserSearch, adminUserSessionEnd, adminUserSessionEndAll, adminUserSessionList, adminUserUpdate, authFirstTimeSetup, authMetadataGet, authPasswordResetComplete, authPasswordResetGet, authSessionCreate, authSessionDelete, healthGet, libraryAttrCreate, libraryAttrDelete, libraryAttrGet, libraryAttrUpdate, libraryConfigGet, libraryGet, libraryRecGet, libraryRecRelatedGet, libraryRecSearch, librarySearch, libraryTagGet, libraryTagSearch, libraryWorkGet, libraryWorkRelatedGet, libraryWorkSearch, mediaGet, meGet, mePasswordSet, meSessionEnd, meSessionEndAll, meSessionList, meUpdate, type Options, playerControl, playerList, playerPlay, playerQueueGet, playerUpdate, tracksToPlayList, versionGet } from '../sdk.gen';
+import type { AdminApiKeyCreateData, AdminApiKeyCreateError, AdminApiKeyCreateResponse, AdminApiKeyDeleteData, AdminApiKeyDeleteError, AdminApiKeyDeleteResponse, AdminApiKeyGetData, AdminApiKeyGetError, AdminApiKeyGetResponse, AdminApiKeySearchData, AdminApiKeySearchError, AdminApiKeySearchResponse, AdminApiKeyUpdateData, AdminApiKeyUpdateError, AdminApiKeyUpdateResponse, AdminConfigListData, AdminConfigListError, AdminConfigListResponse, AdminConfigResetData, AdminConfigResetError, AdminConfigResetResponse, AdminConfigSetData, AdminConfigSetError, AdminConfigSetResponse, AdminFfmpegGetData, AdminFfmpegGetError, AdminFfmpegGetResponse, AdminLibraryCreateData, AdminLibraryCreateError, AdminLibraryCreateResponse, AdminLibraryDeleteData, AdminLibraryDeleteError, AdminLibraryDeleteResponse, AdminLibraryForkData, AdminLibraryForkError, AdminLibraryForkResponse, AdminLibraryRefreshData, AdminLibraryRefreshError, AdminLibraryRefreshResponse, AdminLibraryReplaceWithData, AdminLibraryReplaceWithError, AdminLibraryReplaceWithResponse, AdminLibraryUpdateData, AdminLibraryUpdateError, AdminLibraryUpdateResponse, AdminMediaPlayerListData, AdminMediaPlayerListError, AdminMediaPlayerListResponse, AdminMediaPlayerRestartData, AdminMediaPlayerRestartError, AdminMediaPlayerRestartResponse, AdminServerGetData, AdminServerGetError, AdminServerGetResponse, AdminUserCreateData, AdminUserCreateError, AdminUserCreateResponse, AdminUserDeleteData, AdminUserDeleteError, AdminUserDeleteResponse, AdminUserGetData, AdminUserGetError, AdminUserGetResponse, AdminUserPasswordRemoveData, AdminUserPasswordRemoveError, AdminUserPasswordRemoveResponse, AdminUserPasswordResetCreateData, AdminUserPasswordResetCreateError, AdminUserPasswordResetCreateResponse, AdminUserPasswordSetData, AdminUserPasswordSetError, AdminUserPasswordSetResponse, AdminUserSearchData, AdminUserSearchError, AdminUserSearchResponse, AdminUserSessionEndAllData, AdminUserSessionEndAllError, AdminUserSessionEndAllResponse, AdminUserSessionEndData, AdminUserSessionEndError, AdminUserSessionEndResponse, AdminUserSessionListData, AdminUserSessionListError, AdminUserSessionListResponse, AdminUserUpdateData, AdminUserUpdateError, AdminUserUpdateResponse, AuthFirstTimeSetupData, AuthFirstTimeSetupError, AuthFirstTimeSetupResponse, AuthMetadataGetData, AuthMetadataGetError, AuthMetadataGetResponse, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetGetData, AuthPasswordResetGetError, AuthPasswordResetGetResponse, AuthSessionCreateData, AuthSessionCreateError, AuthSessionCreateResponse, AuthSessionDeleteData, AuthSessionDeleteError, AuthSessionDeleteResponse, HealthGetData, HealthGetError, HealthGetResponse, LibraryAttrCreateData, LibraryAttrCreateError, LibraryAttrCreateResponse, LibraryAttrDeleteData, LibraryAttrDeleteError, LibraryAttrDeleteResponse, LibraryAttrGetData, LibraryAttrGetError, LibraryAttrGetResponse, LibraryAttrUpdateData, LibraryAttrUpdateError, LibraryAttrUpdateResponse, LibraryConfigGetData, LibraryConfigGetError, LibraryConfigGetResponse, LibraryGetData, LibraryGetError, LibraryGetResponse, LibraryRecGetData, LibraryRecGetError, LibraryRecGetResponse, LibraryRecRelatedGetData, LibraryRecRelatedGetError, LibraryRecRelatedGetResponse, LibraryRecSearchData, LibraryRecSearchError, LibraryRecSearchResponse, LibrarySearchData, LibrarySearchError, LibrarySearchResponse, LibraryTagGetData, LibraryTagGetError, LibraryTagGetResponse, LibraryTagSearchData, LibraryTagSearchError, LibraryTagSearchResponse, LibraryWorkGetData, LibraryWorkGetError, LibraryWorkGetResponse, LibraryWorkRelatedGetData, LibraryWorkRelatedGetError, LibraryWorkRelatedGetResponse, LibraryWorkSearchData, LibraryWorkSearchError, LibraryWorkSearchResponse, MediaGetData, MediaGetError, MediaGetResponse, MeGetData, MeGetError, MeGetResponse, MePasswordSetData, MePasswordSetError, MePasswordSetResponse, MeSessionEndAllData, MeSessionEndAllError, MeSessionEndAllResponse, MeSessionEndData, MeSessionEndError, MeSessionEndResponse, MeSessionListData, MeSessionListError, MeSessionListResponse, MeUpdateData, MeUpdateError, MeUpdateResponse, PlayerControlData, PlayerControlError, PlayerControlResponse, PlayerListData, PlayerListError, PlayerListResponse, PlayerPlayData, PlayerPlayError, PlayerPlayResponse, PlayerQueueGetData, PlayerQueueGetError, PlayerQueueGetResponse, PlayerUpdateData, PlayerUpdateError, PlayerUpdateResponse, TracksToPlayListData, TracksToPlayListError, TracksToPlayListResponse, VersionGetData, VersionGetResponse } from '../types.gen';
 
 /**
  * Creates the first user, an admin, and logs them in
  *
  * Only works while there are no users.
  */
-export const mutationFirstTimeSetup = (options?: Partial<Options<FirstTimeSetupData>>): UseMutationOptions<FirstTimeSetupResponse, FirstTimeSetupError, Options<FirstTimeSetupData>> => {
-    const mutationOptions: UseMutationOptions<FirstTimeSetupResponse, FirstTimeSetupError, Options<FirstTimeSetupData>> = {
+export const mutationAuthFirstTimeSetup = (options?: Partial<Options<AuthFirstTimeSetupData>>): UseMutationOptions<AuthFirstTimeSetupResponse, AuthFirstTimeSetupError, Options<AuthFirstTimeSetupData>> => {
+    const mutationOptions: UseMutationOptions<AuthFirstTimeSetupResponse, AuthFirstTimeSetupError, Options<AuthFirstTimeSetupData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await firstTimeSetup({
+            const { data } = await authFirstTimeSetup({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -58,14 +58,14 @@ const createQueryKey = <TOptions extends Options>(id: string, options?: TOptions
     return [params];
 };
 
-export const getAuthMetadataQueryKey = (options?: Options<GetAuthMetadataData>) => createQueryKey('getAuthMetadata', options);
+export const authMetadataGetQueryKey = (options?: Options<AuthMetadataGetData>) => createQueryKey('authMetadataGet', options);
 
 /**
  * What the login page should show
  */
-export const queryGetAuthMetadata = (options?: Options<GetAuthMetadataData>) => queryOptions<GetAuthMetadataResponse, GetAuthMetadataError, GetAuthMetadataResponse, ReturnType<typeof getAuthMetadataQueryKey>>({
+export const queryAuthMetadataGet = (options?: Options<AuthMetadataGetData>) => queryOptions<AuthMetadataGetResponse, AuthMetadataGetError, AuthMetadataGetResponse, ReturnType<typeof authMetadataGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getAuthMetadata({
+        const { data } = await authMetadataGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -73,17 +73,17 @@ export const queryGetAuthMetadata = (options?: Options<GetAuthMetadataData>) => 
         });
         return data;
     },
-    queryKey: getAuthMetadataQueryKey(options)
+    queryKey: authMetadataGetQueryKey(options)
 });
 
-export const getPasswordResetQueryKey = (options: Options<GetPasswordResetData>) => createQueryKey('getPasswordReset', options);
+export const authPasswordResetGetQueryKey = (options: Options<AuthPasswordResetGetData>) => createQueryKey('authPasswordResetGet', options);
 
 /**
  * Whom a link to choose a password is for
  */
-export const queryGetPasswordReset = (options: Options<GetPasswordResetData>) => queryOptions<GetPasswordResetResponse, GetPasswordResetError, GetPasswordResetResponse, ReturnType<typeof getPasswordResetQueryKey>>({
+export const queryAuthPasswordResetGet = (options: Options<AuthPasswordResetGetData>) => queryOptions<AuthPasswordResetGetResponse, AuthPasswordResetGetError, AuthPasswordResetGetResponse, ReturnType<typeof authPasswordResetGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getPasswordReset({
+        const { data } = await authPasswordResetGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -91,7 +91,7 @@ export const queryGetPasswordReset = (options: Options<GetPasswordResetData>) =>
         });
         return data;
     },
-    queryKey: getPasswordResetQueryKey(options)
+    queryKey: authPasswordResetGetQueryKey(options)
 });
 
 /**
@@ -99,10 +99,10 @@ export const queryGetPasswordReset = (options: Options<GetPasswordResetData>) =>
  *
  * Works once. Log in with it afterwards.
  */
-export const mutationCompletePasswordReset = (options?: Partial<Options<CompletePasswordResetData>>): UseMutationOptions<CompletePasswordResetResponse, CompletePasswordResetError, Options<CompletePasswordResetData>> => {
-    const mutationOptions: UseMutationOptions<CompletePasswordResetResponse, CompletePasswordResetError, Options<CompletePasswordResetData>> = {
+export const mutationAuthPasswordResetComplete = (options?: Partial<Options<AuthPasswordResetCompleteData>>): UseMutationOptions<AuthPasswordResetCompleteResponse, AuthPasswordResetCompleteError, Options<AuthPasswordResetCompleteData>> => {
+    const mutationOptions: UseMutationOptions<AuthPasswordResetCompleteResponse, AuthPasswordResetCompleteError, Options<AuthPasswordResetCompleteData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await completePasswordReset({
+            const { data } = await authPasswordResetComplete({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -116,10 +116,10 @@ export const mutationCompletePasswordReset = (options?: Partial<Options<Complete
 /**
  * Logs out
  */
-export const mutationDeleteSession = (options?: Partial<Options<DeleteSessionData>>): UseMutationOptions<DeleteSessionResponse, DeleteSessionError, Options<DeleteSessionData>> => {
-    const mutationOptions: UseMutationOptions<DeleteSessionResponse, DeleteSessionError, Options<DeleteSessionData>> = {
+export const mutationAuthSessionDelete = (options?: Partial<Options<AuthSessionDeleteData>>): UseMutationOptions<AuthSessionDeleteResponse, AuthSessionDeleteError, Options<AuthSessionDeleteData>> => {
+    const mutationOptions: UseMutationOptions<AuthSessionDeleteResponse, AuthSessionDeleteError, Options<AuthSessionDeleteData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await deleteSession({
+            const { data } = await authSessionDelete({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -133,10 +133,10 @@ export const mutationDeleteSession = (options?: Partial<Options<DeleteSessionDat
 /**
  * Logs in
  */
-export const mutationCreateSession = (options?: Partial<Options<CreateSessionData>>): UseMutationOptions<CreateSessionResponse, CreateSessionError, Options<CreateSessionData>> => {
-    const mutationOptions: UseMutationOptions<CreateSessionResponse, CreateSessionError, Options<CreateSessionData>> = {
+export const mutationAuthSessionCreate = (options?: Partial<Options<AuthSessionCreateData>>): UseMutationOptions<AuthSessionCreateResponse, AuthSessionCreateError, Options<AuthSessionCreateData>> => {
+    const mutationOptions: UseMutationOptions<AuthSessionCreateResponse, AuthSessionCreateError, Options<AuthSessionCreateData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await createSession({
+            const { data } = await authSessionCreate({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -150,10 +150,10 @@ export const mutationCreateSession = (options?: Partial<Options<CreateSessionDat
 /**
  * Creates an API key
  */
-export const mutationCreateApiKey = (options?: Partial<Options<CreateApiKeyData>>): UseMutationOptions<CreateApiKeyResponse, CreateApiKeyError, Options<CreateApiKeyData>> => {
-    const mutationOptions: UseMutationOptions<CreateApiKeyResponse, CreateApiKeyError, Options<CreateApiKeyData>> = {
+export const mutationAdminApiKeyCreate = (options?: Partial<Options<AdminApiKeyCreateData>>): UseMutationOptions<AdminApiKeyCreateResponse, AdminApiKeyCreateError, Options<AdminApiKeyCreateData>> => {
+    const mutationOptions: UseMutationOptions<AdminApiKeyCreateResponse, AdminApiKeyCreateError, Options<AdminApiKeyCreateData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await createApiKey({
+            const { data } = await adminApiKeyCreate({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -164,14 +164,14 @@ export const mutationCreateApiKey = (options?: Partial<Options<CreateApiKeyData>
     return mutationOptions;
 };
 
-export const searchApiKeysQueryKey = (options?: Options<SearchApiKeysData>) => createQueryKey('searchApiKeys', options);
+export const adminApiKeySearchQueryKey = (options?: Options<AdminApiKeySearchData>) => createQueryKey('adminApiKeySearch', options);
 
 /**
  * Finds API keys
  */
-export const querySearchApiKeys = (options?: Options<SearchApiKeysData>) => queryOptions<SearchApiKeysResponse, SearchApiKeysError, SearchApiKeysResponse, ReturnType<typeof searchApiKeysQueryKey>>({
+export const queryAdminApiKeySearch = (options?: Options<AdminApiKeySearchData>) => queryOptions<AdminApiKeySearchResponse, AdminApiKeySearchError, AdminApiKeySearchResponse, ReturnType<typeof adminApiKeySearchQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await searchApiKeys({
+        const { data } = await adminApiKeySearch({
             ...options,
             ...queryKey[0],
             signal,
@@ -179,7 +179,7 @@ export const querySearchApiKeys = (options?: Options<SearchApiKeysData>) => quer
         });
         return data;
     },
-    queryKey: searchApiKeysQueryKey(options)
+    queryKey: adminApiKeySearchQueryKey(options)
 });
 
 const createInfiniteParams = <K extends Pick<QueryKey<Options>[0], 'body' | 'headers' | 'path' | 'query'>>(queryKey: QueryKey<Options>, page: K) => {
@@ -211,24 +211,24 @@ const createInfiniteParams = <K extends Pick<QueryKey<Options>[0], 'body' | 'hea
     return params as unknown as typeof page;
 };
 
-export const searchApiKeysInfiniteQueryKey = (options?: Options<SearchApiKeysData>): QueryKey<Options<SearchApiKeysData>> => createQueryKey('searchApiKeys', options, true);
+export const adminApiKeySearchInfiniteQueryKey = (options?: Options<AdminApiKeySearchData>): QueryKey<Options<AdminApiKeySearchData>> => createQueryKey('adminApiKeySearch', options, true);
 
 /**
  * Finds API keys
  */
-export const searchApiKeysInfiniteOptions = (options?: Options<SearchApiKeysData>) => {
-    const opts = infiniteQueryOptions<SearchApiKeysResponse, SearchApiKeysError, InfiniteData<SearchApiKeysResponse>, QueryKey<Options<SearchApiKeysData>>, string | Pick<QueryKey<Options<SearchApiKeysData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+export const adminApiKeySearchInfiniteOptions = (options?: Options<AdminApiKeySearchData>) => {
+    const opts = infiniteQueryOptions<AdminApiKeySearchResponse, AdminApiKeySearchError, InfiniteData<AdminApiKeySearchResponse>, QueryKey<Options<AdminApiKeySearchData>>, string | Pick<QueryKey<Options<AdminApiKeySearchData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
     // @ts-ignore
     {
         queryFn: async ({ pageParam, queryKey, signal }) => {
             // @ts-ignore
-            const page: Pick<QueryKey<Options<SearchApiKeysData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+            const page: Pick<QueryKey<Options<AdminApiKeySearchData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
                 query: {
                     cursor: pageParam
                 }
             };
             const params = createInfiniteParams(queryKey, page);
-            const { data } = await searchApiKeys({
+            const { data } = await adminApiKeySearch({
                 ...options,
                 ...params,
                 signal,
@@ -236,7 +236,7 @@ export const searchApiKeysInfiniteOptions = (options?: Options<SearchApiKeysData
             });
             return data;
         },
-        queryKey: searchApiKeysInfiniteQueryKey(options)
+        queryKey: adminApiKeySearchInfiniteQueryKey(options)
     });
     return opts as Omit<typeof opts, 'initialData'>;
 };
@@ -244,10 +244,10 @@ export const searchApiKeysInfiniteOptions = (options?: Options<SearchApiKeysData
 /**
  * Deletes an API key, which stops working at once
  */
-export const mutationDeleteApiKey = (options?: Partial<Options<DeleteApiKeyData>>): UseMutationOptions<DeleteApiKeyResponse, DeleteApiKeyError, Options<DeleteApiKeyData>> => {
-    const mutationOptions: UseMutationOptions<DeleteApiKeyResponse, DeleteApiKeyError, Options<DeleteApiKeyData>> = {
+export const mutationAdminApiKeyDelete = (options?: Partial<Options<AdminApiKeyDeleteData>>): UseMutationOptions<AdminApiKeyDeleteResponse, AdminApiKeyDeleteError, Options<AdminApiKeyDeleteData>> => {
+    const mutationOptions: UseMutationOptions<AdminApiKeyDeleteResponse, AdminApiKeyDeleteError, Options<AdminApiKeyDeleteData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await deleteApiKey({
+            const { data } = await adminApiKeyDelete({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -258,14 +258,14 @@ export const mutationDeleteApiKey = (options?: Partial<Options<DeleteApiKeyData>
     return mutationOptions;
 };
 
-export const getApiKeyQueryKey = (options: Options<GetApiKeyData>) => createQueryKey('getApiKey', options);
+export const adminApiKeyGetQueryKey = (options: Options<AdminApiKeyGetData>) => createQueryKey('adminApiKeyGet', options);
 
 /**
  * Gets an API key
  */
-export const queryGetApiKey = (options: Options<GetApiKeyData>) => queryOptions<GetApiKeyResponse, GetApiKeyError, GetApiKeyResponse, ReturnType<typeof getApiKeyQueryKey>>({
+export const queryAdminApiKeyGet = (options: Options<AdminApiKeyGetData>) => queryOptions<AdminApiKeyGetResponse, AdminApiKeyGetError, AdminApiKeyGetResponse, ReturnType<typeof adminApiKeyGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getApiKey({
+        const { data } = await adminApiKeyGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -273,16 +273,16 @@ export const queryGetApiKey = (options: Options<GetApiKeyData>) => queryOptions<
         });
         return data;
     },
-    queryKey: getApiKeyQueryKey(options)
+    queryKey: adminApiKeyGetQueryKey(options)
 });
 
 /**
  * Changes an API key. What's absent stays the same
  */
-export const mutationUpdateApiKey = (options?: Partial<Options<UpdateApiKeyData>>): UseMutationOptions<UpdateApiKeyResponse, UpdateApiKeyError, Options<UpdateApiKeyData>> => {
-    const mutationOptions: UseMutationOptions<UpdateApiKeyResponse, UpdateApiKeyError, Options<UpdateApiKeyData>> = {
+export const mutationAdminApiKeyUpdate = (options?: Partial<Options<AdminApiKeyUpdateData>>): UseMutationOptions<AdminApiKeyUpdateResponse, AdminApiKeyUpdateError, Options<AdminApiKeyUpdateData>> => {
+    const mutationOptions: UseMutationOptions<AdminApiKeyUpdateResponse, AdminApiKeyUpdateError, Options<AdminApiKeyUpdateData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await updateApiKey({
+            const { data } = await adminApiKeyUpdate({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -293,14 +293,14 @@ export const mutationUpdateApiKey = (options?: Partial<Options<UpdateApiKeyData>
     return mutationOptions;
 };
 
-export const listConfigQueryKey = (options?: Options<ListConfigData>) => createQueryKey('listConfig', options);
+export const adminConfigListQueryKey = (options?: Options<AdminConfigListData>) => createQueryKey('adminConfigList', options);
 
 /**
  * Lists every setting
  */
-export const queryListConfig = (options?: Options<ListConfigData>) => queryOptions<ListConfigResponse, ListConfigError, ListConfigResponse, ReturnType<typeof listConfigQueryKey>>({
+export const queryAdminConfigList = (options?: Options<AdminConfigListData>) => queryOptions<AdminConfigListResponse, AdminConfigListError, AdminConfigListResponse, ReturnType<typeof adminConfigListQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await listConfig({
+        const { data } = await adminConfigList({
             ...options,
             ...queryKey[0],
             signal,
@@ -308,16 +308,16 @@ export const queryListConfig = (options?: Options<ListConfigData>) => queryOptio
         });
         return data;
     },
-    queryKey: listConfigQueryKey(options)
+    queryKey: adminConfigListQueryKey(options)
 });
 
 /**
  * Puts a setting back to its default
  */
-export const mutationResetConfig = (options?: Partial<Options<ResetConfigData>>): UseMutationOptions<ResetConfigResponse, ResetConfigError, Options<ResetConfigData>> => {
-    const mutationOptions: UseMutationOptions<ResetConfigResponse, ResetConfigError, Options<ResetConfigData>> = {
+export const mutationAdminConfigReset = (options?: Partial<Options<AdminConfigResetData>>): UseMutationOptions<AdminConfigResetResponse, AdminConfigResetError, Options<AdminConfigResetData>> => {
+    const mutationOptions: UseMutationOptions<AdminConfigResetResponse, AdminConfigResetError, Options<AdminConfigResetData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await resetConfig({
+            const { data } = await adminConfigReset({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -331,10 +331,10 @@ export const mutationResetConfig = (options?: Partial<Options<ResetConfigData>>)
 /**
  * Changes a setting
  */
-export const mutationSetConfig = (options?: Partial<Options<SetConfigData>>): UseMutationOptions<SetConfigResponse, SetConfigError, Options<SetConfigData>> => {
-    const mutationOptions: UseMutationOptions<SetConfigResponse, SetConfigError, Options<SetConfigData>> = {
+export const mutationAdminConfigSet = (options?: Partial<Options<AdminConfigSetData>>): UseMutationOptions<AdminConfigSetResponse, AdminConfigSetError, Options<AdminConfigSetData>> => {
+    const mutationOptions: UseMutationOptions<AdminConfigSetResponse, AdminConfigSetError, Options<AdminConfigSetData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await setConfig({
+            const { data } = await adminConfigSet({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -345,14 +345,14 @@ export const mutationSetConfig = (options?: Partial<Options<SetConfigData>>): Us
     return mutationOptions;
 };
 
-export const getFfmpegQueryKey = (options?: Options<GetFfmpegData>) => createQueryKey('getFfmpeg', options);
+export const adminFfmpegGetQueryKey = (options?: Options<AdminFfmpegGetData>) => createQueryKey('adminFfmpegGet', options);
 
 /**
  * Which ffmpeg the server converts music with, and what it can do
  */
-export const queryGetFfmpeg = (options?: Options<GetFfmpegData>) => queryOptions<GetFfmpegResponse, GetFfmpegError, GetFfmpegResponse, ReturnType<typeof getFfmpegQueryKey>>({
+export const queryAdminFfmpegGet = (options?: Options<AdminFfmpegGetData>) => queryOptions<AdminFfmpegGetResponse, AdminFfmpegGetError, AdminFfmpegGetResponse, ReturnType<typeof adminFfmpegGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getFfmpeg({
+        const { data } = await adminFfmpegGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -360,16 +360,16 @@ export const queryGetFfmpeg = (options?: Options<GetFfmpegData>) => queryOptions
         });
         return data;
     },
-    queryKey: getFfmpegQueryKey(options)
+    queryKey: adminFfmpegGetQueryKey(options)
 });
 
 /**
  * Creates an empty library
  */
-export const mutationCreateLibrary = (options?: Partial<Options<CreateLibraryData>>): UseMutationOptions<CreateLibraryResponse, CreateLibraryError, Options<CreateLibraryData>> => {
-    const mutationOptions: UseMutationOptions<CreateLibraryResponse, CreateLibraryError, Options<CreateLibraryData>> = {
+export const mutationAdminLibraryCreate = (options?: Partial<Options<AdminLibraryCreateData>>): UseMutationOptions<AdminLibraryCreateResponse, AdminLibraryCreateError, Options<AdminLibraryCreateData>> => {
+    const mutationOptions: UseMutationOptions<AdminLibraryCreateResponse, AdminLibraryCreateError, Options<AdminLibraryCreateData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await createLibrary({
+            const { data } = await adminLibraryCreate({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -383,10 +383,10 @@ export const mutationCreateLibrary = (options?: Partial<Options<CreateLibraryDat
 /**
  * Looks at the library files again, after changing them by hand
  */
-export const mutationRefreshLibraries = (options?: Partial<Options<RefreshLibrariesData>>): UseMutationOptions<RefreshLibrariesResponse, RefreshLibrariesError, Options<RefreshLibrariesData>> => {
-    const mutationOptions: UseMutationOptions<RefreshLibrariesResponse, RefreshLibrariesError, Options<RefreshLibrariesData>> = {
+export const mutationAdminLibraryRefresh = (options?: Partial<Options<AdminLibraryRefreshData>>): UseMutationOptions<AdminLibraryRefreshResponse, AdminLibraryRefreshError, Options<AdminLibraryRefreshData>> => {
+    const mutationOptions: UseMutationOptions<AdminLibraryRefreshResponse, AdminLibraryRefreshError, Options<AdminLibraryRefreshData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await refreshLibraries({
+            const { data } = await adminLibraryRefresh({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -400,10 +400,10 @@ export const mutationRefreshLibraries = (options?: Partial<Options<RefreshLibrar
 /**
  * Deletes a library. Its file moves to `library/.trash` on the server
  */
-export const mutationDeleteLibrary = (options?: Partial<Options<DeleteLibraryData>>): UseMutationOptions<DeleteLibraryResponse, DeleteLibraryError, Options<DeleteLibraryData>> => {
-    const mutationOptions: UseMutationOptions<DeleteLibraryResponse, DeleteLibraryError, Options<DeleteLibraryData>> = {
+export const mutationAdminLibraryDelete = (options?: Partial<Options<AdminLibraryDeleteData>>): UseMutationOptions<AdminLibraryDeleteResponse, AdminLibraryDeleteError, Options<AdminLibraryDeleteData>> => {
+    const mutationOptions: UseMutationOptions<AdminLibraryDeleteResponse, AdminLibraryDeleteError, Options<AdminLibraryDeleteData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await deleteLibrary({
+            const { data } = await adminLibraryDelete({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -417,10 +417,10 @@ export const mutationDeleteLibrary = (options?: Partial<Options<DeleteLibraryDat
 /**
  * Changes a library's name, its music folder, or whether it's the favorite. What's absent stays the same
  */
-export const mutationUpdateLibrary = (options?: Partial<Options<UpdateLibraryData>>): UseMutationOptions<UpdateLibraryResponse, UpdateLibraryError, Options<UpdateLibraryData>> => {
-    const mutationOptions: UseMutationOptions<UpdateLibraryResponse, UpdateLibraryError, Options<UpdateLibraryData>> = {
+export const mutationAdminLibraryUpdate = (options?: Partial<Options<AdminLibraryUpdateData>>): UseMutationOptions<AdminLibraryUpdateResponse, AdminLibraryUpdateError, Options<AdminLibraryUpdateData>> => {
+    const mutationOptions: UseMutationOptions<AdminLibraryUpdateResponse, AdminLibraryUpdateError, Options<AdminLibraryUpdateData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await updateLibrary({
+            const { data } = await adminLibraryUpdate({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -434,10 +434,10 @@ export const mutationUpdateLibrary = (options?: Partial<Options<UpdateLibraryDat
 /**
  * Creates a library that starts as a copy of this one
  */
-export const mutationForkLibrary = (options?: Partial<Options<ForkLibraryData>>): UseMutationOptions<ForkLibraryResponse, ForkLibraryError, Options<ForkLibraryData>> => {
-    const mutationOptions: UseMutationOptions<ForkLibraryResponse, ForkLibraryError, Options<ForkLibraryData>> = {
+export const mutationAdminLibraryFork = (options?: Partial<Options<AdminLibraryForkData>>): UseMutationOptions<AdminLibraryForkResponse, AdminLibraryForkError, Options<AdminLibraryForkData>> => {
+    const mutationOptions: UseMutationOptions<AdminLibraryForkResponse, AdminLibraryForkError, Options<AdminLibraryForkData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await forkLibrary({
+            const { data } = await adminLibraryFork({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -453,10 +453,10 @@ export const mutationForkLibrary = (options?: Partial<Options<ForkLibraryData>>)
  *
  * It keeps its id and its name. What it was moves to `library/.trash` on the server.
  */
-export const mutationReplaceLibrary = (options?: Partial<Options<ReplaceLibraryData>>): UseMutationOptions<ReplaceLibraryResponse, ReplaceLibraryError, Options<ReplaceLibraryData>> => {
-    const mutationOptions: UseMutationOptions<ReplaceLibraryResponse, ReplaceLibraryError, Options<ReplaceLibraryData>> = {
+export const mutationAdminLibraryReplaceWith = (options?: Partial<Options<AdminLibraryReplaceWithData>>): UseMutationOptions<AdminLibraryReplaceWithResponse, AdminLibraryReplaceWithError, Options<AdminLibraryReplaceWithData>> => {
+    const mutationOptions: UseMutationOptions<AdminLibraryReplaceWithResponse, AdminLibraryReplaceWithError, Options<AdminLibraryReplaceWithData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await replaceLibrary({
+            const { data } = await adminLibraryReplaceWith({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -467,14 +467,14 @@ export const mutationReplaceLibrary = (options?: Partial<Options<ReplaceLibraryD
     return mutationOptions;
 };
 
-export const listMediaPlayersQueryKey = (options?: Options<ListMediaPlayersData>) => createQueryKey('listMediaPlayers', options);
+export const adminMediaPlayerListQueryKey = (options?: Options<AdminMediaPlayerListData>) => createQueryKey('adminMediaPlayerList', options);
 
 /**
  * Lists the protocols that players speak, and how the server follows the players of each
  */
-export const queryListMediaPlayers = (options?: Options<ListMediaPlayersData>) => queryOptions<ListMediaPlayersResponse, ListMediaPlayersError, ListMediaPlayersResponse, ReturnType<typeof listMediaPlayersQueryKey>>({
+export const queryAdminMediaPlayerList = (options?: Options<AdminMediaPlayerListData>) => queryOptions<AdminMediaPlayerListResponse, AdminMediaPlayerListError, AdminMediaPlayerListResponse, ReturnType<typeof adminMediaPlayerListQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await listMediaPlayers({
+        const { data } = await adminMediaPlayerList({
             ...options,
             ...queryKey[0],
             signal,
@@ -482,16 +482,16 @@ export const queryListMediaPlayers = (options?: Options<ListMediaPlayersData>) =
         });
         return data;
     },
-    queryKey: listMediaPlayersQueryKey(options)
+    queryKey: adminMediaPlayerListQueryKey(options)
 });
 
 /**
  * Looks for every player again, from the beginning
  */
-export const mutationRestartMediaPlayers = (options?: Partial<Options<RestartMediaPlayersData>>): UseMutationOptions<RestartMediaPlayersResponse, RestartMediaPlayersError, Options<RestartMediaPlayersData>> => {
-    const mutationOptions: UseMutationOptions<RestartMediaPlayersResponse, RestartMediaPlayersError, Options<RestartMediaPlayersData>> = {
+export const mutationAdminMediaPlayerRestart = (options?: Partial<Options<AdminMediaPlayerRestartData>>): UseMutationOptions<AdminMediaPlayerRestartResponse, AdminMediaPlayerRestartError, Options<AdminMediaPlayerRestartData>> => {
+    const mutationOptions: UseMutationOptions<AdminMediaPlayerRestartResponse, AdminMediaPlayerRestartError, Options<AdminMediaPlayerRestartData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await restartMediaPlayers({
+            const { data } = await adminMediaPlayerRestart({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -502,14 +502,14 @@ export const mutationRestartMediaPlayers = (options?: Partial<Options<RestartMed
     return mutationOptions;
 };
 
-export const getServerQueryKey = (options?: Options<GetServerData>) => createQueryKey('getServer', options);
+export const adminServerGetQueryKey = (options?: Options<AdminServerGetData>) => createQueryKey('adminServerGet', options);
 
 /**
  * Which folders the server uses
  */
-export const queryGetServer = (options?: Options<GetServerData>) => queryOptions<GetServerResponse, GetServerError, GetServerResponse, ReturnType<typeof getServerQueryKey>>({
+export const queryAdminServerGet = (options?: Options<AdminServerGetData>) => queryOptions<AdminServerGetResponse, AdminServerGetError, AdminServerGetResponse, ReturnType<typeof adminServerGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getServer({
+        const { data } = await adminServerGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -517,16 +517,16 @@ export const queryGetServer = (options?: Options<GetServerData>) => queryOptions
         });
         return data;
     },
-    queryKey: getServerQueryKey(options)
+    queryKey: adminServerGetQueryKey(options)
 });
 
 /**
  * Adds a user, or invites one
  */
-export const mutationCreateUser = (options?: Partial<Options<CreateUserData>>): UseMutationOptions<CreateUserResponse, CreateUserError, Options<CreateUserData>> => {
-    const mutationOptions: UseMutationOptions<CreateUserResponse, CreateUserError, Options<CreateUserData>> = {
+export const mutationAdminUserCreate = (options?: Partial<Options<AdminUserCreateData>>): UseMutationOptions<AdminUserCreateResponse, AdminUserCreateError, Options<AdminUserCreateData>> => {
+    const mutationOptions: UseMutationOptions<AdminUserCreateResponse, AdminUserCreateError, Options<AdminUserCreateData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await createUser({
+            const { data } = await adminUserCreate({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -537,14 +537,14 @@ export const mutationCreateUser = (options?: Partial<Options<CreateUserData>>): 
     return mutationOptions;
 };
 
-export const searchUsersQueryKey = (options?: Options<SearchUsersData>) => createQueryKey('searchUsers', options);
+export const adminUserSearchQueryKey = (options?: Options<AdminUserSearchData>) => createQueryKey('adminUserSearch', options);
 
 /**
  * Finds users
  */
-export const querySearchUsers = (options?: Options<SearchUsersData>) => queryOptions<SearchUsersResponse, SearchUsersError, SearchUsersResponse, ReturnType<typeof searchUsersQueryKey>>({
+export const queryAdminUserSearch = (options?: Options<AdminUserSearchData>) => queryOptions<AdminUserSearchResponse, AdminUserSearchError, AdminUserSearchResponse, ReturnType<typeof adminUserSearchQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await searchUsers({
+        const { data } = await adminUserSearch({
             ...options,
             ...queryKey[0],
             signal,
@@ -552,27 +552,27 @@ export const querySearchUsers = (options?: Options<SearchUsersData>) => queryOpt
         });
         return data;
     },
-    queryKey: searchUsersQueryKey(options)
+    queryKey: adminUserSearchQueryKey(options)
 });
 
-export const searchUsersInfiniteQueryKey = (options?: Options<SearchUsersData>): QueryKey<Options<SearchUsersData>> => createQueryKey('searchUsers', options, true);
+export const adminUserSearchInfiniteQueryKey = (options?: Options<AdminUserSearchData>): QueryKey<Options<AdminUserSearchData>> => createQueryKey('adminUserSearch', options, true);
 
 /**
  * Finds users
  */
-export const searchUsersInfiniteOptions = (options?: Options<SearchUsersData>) => {
-    const opts = infiniteQueryOptions<SearchUsersResponse, SearchUsersError, InfiniteData<SearchUsersResponse>, QueryKey<Options<SearchUsersData>>, string | Pick<QueryKey<Options<SearchUsersData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+export const adminUserSearchInfiniteOptions = (options?: Options<AdminUserSearchData>) => {
+    const opts = infiniteQueryOptions<AdminUserSearchResponse, AdminUserSearchError, InfiniteData<AdminUserSearchResponse>, QueryKey<Options<AdminUserSearchData>>, string | Pick<QueryKey<Options<AdminUserSearchData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
     // @ts-ignore
     {
         queryFn: async ({ pageParam, queryKey, signal }) => {
             // @ts-ignore
-            const page: Pick<QueryKey<Options<SearchUsersData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+            const page: Pick<QueryKey<Options<AdminUserSearchData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
                 query: {
                     cursor: pageParam
                 }
             };
             const params = createInfiniteParams(queryKey, page);
-            const { data } = await searchUsers({
+            const { data } = await adminUserSearch({
                 ...options,
                 ...params,
                 signal,
@@ -580,7 +580,7 @@ export const searchUsersInfiniteOptions = (options?: Options<SearchUsersData>) =
             });
             return data;
         },
-        queryKey: searchUsersInfiniteQueryKey(options)
+        queryKey: adminUserSearchInfiniteQueryKey(options)
     });
     return opts as Omit<typeof opts, 'initialData'>;
 };
@@ -588,10 +588,10 @@ export const searchUsersInfiniteOptions = (options?: Options<SearchUsersData>) =
 /**
  * Deletes a user, with their sessions and API keys
  */
-export const mutationDeleteUser = (options?: Partial<Options<DeleteUserData>>): UseMutationOptions<DeleteUserResponse, DeleteUserError, Options<DeleteUserData>> => {
-    const mutationOptions: UseMutationOptions<DeleteUserResponse, DeleteUserError, Options<DeleteUserData>> = {
+export const mutationAdminUserDelete = (options?: Partial<Options<AdminUserDeleteData>>): UseMutationOptions<AdminUserDeleteResponse, AdminUserDeleteError, Options<AdminUserDeleteData>> => {
+    const mutationOptions: UseMutationOptions<AdminUserDeleteResponse, AdminUserDeleteError, Options<AdminUserDeleteData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await deleteUser({
+            const { data } = await adminUserDelete({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -602,14 +602,14 @@ export const mutationDeleteUser = (options?: Partial<Options<DeleteUserData>>): 
     return mutationOptions;
 };
 
-export const getUserQueryKey = (options: Options<GetUserData>) => createQueryKey('getUser', options);
+export const adminUserGetQueryKey = (options: Options<AdminUserGetData>) => createQueryKey('adminUserGet', options);
 
 /**
  * Gets a user
  */
-export const queryGetUser = (options: Options<GetUserData>) => queryOptions<GetUserResponse, GetUserError, GetUserResponse, ReturnType<typeof getUserQueryKey>>({
+export const queryAdminUserGet = (options: Options<AdminUserGetData>) => queryOptions<AdminUserGetResponse, AdminUserGetError, AdminUserGetResponse, ReturnType<typeof adminUserGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getUser({
+        const { data } = await adminUserGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -617,16 +617,16 @@ export const queryGetUser = (options: Options<GetUserData>) => queryOptions<GetU
         });
         return data;
     },
-    queryKey: getUserQueryKey(options)
+    queryKey: adminUserGetQueryKey(options)
 });
 
 /**
  * Changes a user. What's absent stays the same
  */
-export const mutationUpdateUser = (options?: Partial<Options<UpdateUserData>>): UseMutationOptions<UpdateUserResponse, UpdateUserError, Options<UpdateUserData>> => {
-    const mutationOptions: UseMutationOptions<UpdateUserResponse, UpdateUserError, Options<UpdateUserData>> = {
+export const mutationAdminUserUpdate = (options?: Partial<Options<AdminUserUpdateData>>): UseMutationOptions<AdminUserUpdateResponse, AdminUserUpdateError, Options<AdminUserUpdateData>> => {
+    const mutationOptions: UseMutationOptions<AdminUserUpdateResponse, AdminUserUpdateError, Options<AdminUserUpdateData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await updateUser({
+            const { data } = await adminUserUpdate({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -640,10 +640,10 @@ export const mutationUpdateUser = (options?: Partial<Options<UpdateUserData>>): 
 /**
  * Removes a user's password, so that they can't log in with one
  */
-export const mutationRemoveUserPassword = (options?: Partial<Options<RemoveUserPasswordData>>): UseMutationOptions<RemoveUserPasswordResponse, RemoveUserPasswordError, Options<RemoveUserPasswordData>> => {
-    const mutationOptions: UseMutationOptions<RemoveUserPasswordResponse, RemoveUserPasswordError, Options<RemoveUserPasswordData>> = {
+export const mutationAdminUserPasswordRemove = (options?: Partial<Options<AdminUserPasswordRemoveData>>): UseMutationOptions<AdminUserPasswordRemoveResponse, AdminUserPasswordRemoveError, Options<AdminUserPasswordRemoveData>> => {
+    const mutationOptions: UseMutationOptions<AdminUserPasswordRemoveResponse, AdminUserPasswordRemoveError, Options<AdminUserPasswordRemoveData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await removeUserPassword({
+            const { data } = await adminUserPasswordRemove({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -657,10 +657,10 @@ export const mutationRemoveUserPassword = (options?: Partial<Options<RemoveUserP
 /**
  * Sets a user's password
  */
-export const mutationSetUserPassword = (options?: Partial<Options<SetUserPasswordData>>): UseMutationOptions<SetUserPasswordResponse, SetUserPasswordError, Options<SetUserPasswordData>> => {
-    const mutationOptions: UseMutationOptions<SetUserPasswordResponse, SetUserPasswordError, Options<SetUserPasswordData>> = {
+export const mutationAdminUserPasswordSet = (options?: Partial<Options<AdminUserPasswordSetData>>): UseMutationOptions<AdminUserPasswordSetResponse, AdminUserPasswordSetError, Options<AdminUserPasswordSetData>> => {
+    const mutationOptions: UseMutationOptions<AdminUserPasswordSetResponse, AdminUserPasswordSetError, Options<AdminUserPasswordSetData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await setUserPassword({
+            const { data } = await adminUserPasswordSet({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -676,10 +676,10 @@ export const mutationSetUserPassword = (options?: Partial<Options<SetUserPasswor
  *
  * It works once. Any link they had before stops working.
  */
-export const mutationCreatePasswordReset = (options?: Partial<Options<CreatePasswordResetData>>): UseMutationOptions<CreatePasswordResetResponse, CreatePasswordResetError, Options<CreatePasswordResetData>> => {
-    const mutationOptions: UseMutationOptions<CreatePasswordResetResponse, CreatePasswordResetError, Options<CreatePasswordResetData>> = {
+export const mutationAdminUserPasswordResetCreate = (options?: Partial<Options<AdminUserPasswordResetCreateData>>): UseMutationOptions<AdminUserPasswordResetCreateResponse, AdminUserPasswordResetCreateError, Options<AdminUserPasswordResetCreateData>> => {
+    const mutationOptions: UseMutationOptions<AdminUserPasswordResetCreateResponse, AdminUserPasswordResetCreateError, Options<AdminUserPasswordResetCreateData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await createPasswordReset({
+            const { data } = await adminUserPasswordResetCreate({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -693,10 +693,10 @@ export const mutationCreatePasswordReset = (options?: Partial<Options<CreatePass
 /**
  * Logs a user out everywhere
  */
-export const mutationEndUserSessions = (options?: Partial<Options<EndUserSessionsData>>): UseMutationOptions<EndUserSessionsResponse, EndUserSessionsError, Options<EndUserSessionsData>> => {
-    const mutationOptions: UseMutationOptions<EndUserSessionsResponse, EndUserSessionsError, Options<EndUserSessionsData>> = {
+export const mutationAdminUserSessionEndAll = (options?: Partial<Options<AdminUserSessionEndAllData>>): UseMutationOptions<AdminUserSessionEndAllResponse, AdminUserSessionEndAllError, Options<AdminUserSessionEndAllData>> => {
+    const mutationOptions: UseMutationOptions<AdminUserSessionEndAllResponse, AdminUserSessionEndAllError, Options<AdminUserSessionEndAllData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await endUserSessions({
+            const { data } = await adminUserSessionEndAll({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -707,14 +707,14 @@ export const mutationEndUserSessions = (options?: Partial<Options<EndUserSession
     return mutationOptions;
 };
 
-export const listUserSessionsQueryKey = (options: Options<ListUserSessionsData>) => createQueryKey('listUserSessions', options);
+export const adminUserSessionListQueryKey = (options: Options<AdminUserSessionListData>) => createQueryKey('adminUserSessionList', options);
 
 /**
  * Lists where a user is logged in, last used first
  */
-export const queryListUserSessions = (options: Options<ListUserSessionsData>) => queryOptions<ListUserSessionsResponse, ListUserSessionsError, ListUserSessionsResponse, ReturnType<typeof listUserSessionsQueryKey>>({
+export const queryAdminUserSessionList = (options: Options<AdminUserSessionListData>) => queryOptions<AdminUserSessionListResponse, AdminUserSessionListError, AdminUserSessionListResponse, ReturnType<typeof adminUserSessionListQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await listUserSessions({
+        const { data } = await adminUserSessionList({
             ...options,
             ...queryKey[0],
             signal,
@@ -722,16 +722,16 @@ export const queryListUserSessions = (options: Options<ListUserSessionsData>) =>
         });
         return data;
     },
-    queryKey: listUserSessionsQueryKey(options)
+    queryKey: adminUserSessionListQueryKey(options)
 });
 
 /**
  * Ends one of a user's sessions
  */
-export const mutationEndUserSession = (options?: Partial<Options<EndUserSessionData>>): UseMutationOptions<EndUserSessionResponse, EndUserSessionError, Options<EndUserSessionData>> => {
-    const mutationOptions: UseMutationOptions<EndUserSessionResponse, EndUserSessionError, Options<EndUserSessionData>> = {
+export const mutationAdminUserSessionEnd = (options?: Partial<Options<AdminUserSessionEndData>>): UseMutationOptions<AdminUserSessionEndResponse, AdminUserSessionEndError, Options<AdminUserSessionEndData>> => {
+    const mutationOptions: UseMutationOptions<AdminUserSessionEndResponse, AdminUserSessionEndError, Options<AdminUserSessionEndData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await endUserSession({
+            const { data } = await adminUserSessionEnd({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -742,14 +742,14 @@ export const mutationEndUserSession = (options?: Partial<Options<EndUserSessionD
     return mutationOptions;
 };
 
-export const getHealthQueryKey = (options?: Options<GetHealthData>) => createQueryKey('getHealth', options);
+export const healthGetQueryKey = (options?: Options<HealthGetData>) => createQueryKey('healthGet', options);
 
 /**
  * Whether the server has what it needs to work
  */
-export const queryGetHealth = (options?: Options<GetHealthData>) => queryOptions<GetHealthResponse, GetHealthError, GetHealthResponse, ReturnType<typeof getHealthQueryKey>>({
+export const queryHealthGet = (options?: Options<HealthGetData>) => queryOptions<HealthGetResponse, HealthGetError, HealthGetResponse, ReturnType<typeof healthGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getHealth({
+        const { data } = await healthGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -757,17 +757,17 @@ export const queryGetHealth = (options?: Options<GetHealthData>) => queryOptions
         });
         return data;
     },
-    queryKey: getHealthQueryKey(options)
+    queryKey: healthGetQueryKey(options)
 });
 
-export const searchLibrariesQueryKey = (options?: Options<SearchLibrariesData>) => createQueryKey('searchLibraries', options);
+export const librarySearchQueryKey = (options?: Options<LibrarySearchData>) => createQueryKey('librarySearch', options);
 
 /**
  * Finds libraries
  */
-export const querySearchLibraries = (options?: Options<SearchLibrariesData>) => queryOptions<SearchLibrariesResponse, SearchLibrariesError, SearchLibrariesResponse, ReturnType<typeof searchLibrariesQueryKey>>({
+export const queryLibrarySearch = (options?: Options<LibrarySearchData>) => queryOptions<LibrarySearchResponse, LibrarySearchError, LibrarySearchResponse, ReturnType<typeof librarySearchQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await searchLibraries({
+        const { data } = await librarySearch({
             ...options,
             ...queryKey[0],
             signal,
@@ -775,27 +775,27 @@ export const querySearchLibraries = (options?: Options<SearchLibrariesData>) => 
         });
         return data;
     },
-    queryKey: searchLibrariesQueryKey(options)
+    queryKey: librarySearchQueryKey(options)
 });
 
-export const searchLibrariesInfiniteQueryKey = (options?: Options<SearchLibrariesData>): QueryKey<Options<SearchLibrariesData>> => createQueryKey('searchLibraries', options, true);
+export const librarySearchInfiniteQueryKey = (options?: Options<LibrarySearchData>): QueryKey<Options<LibrarySearchData>> => createQueryKey('librarySearch', options, true);
 
 /**
  * Finds libraries
  */
-export const searchLibrariesInfiniteOptions = (options?: Options<SearchLibrariesData>) => {
-    const opts = infiniteQueryOptions<SearchLibrariesResponse, SearchLibrariesError, InfiniteData<SearchLibrariesResponse>, QueryKey<Options<SearchLibrariesData>>, string | Pick<QueryKey<Options<SearchLibrariesData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+export const librarySearchInfiniteOptions = (options?: Options<LibrarySearchData>) => {
+    const opts = infiniteQueryOptions<LibrarySearchResponse, LibrarySearchError, InfiniteData<LibrarySearchResponse>, QueryKey<Options<LibrarySearchData>>, string | Pick<QueryKey<Options<LibrarySearchData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
     // @ts-ignore
     {
         queryFn: async ({ pageParam, queryKey, signal }) => {
             // @ts-ignore
-            const page: Pick<QueryKey<Options<SearchLibrariesData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+            const page: Pick<QueryKey<Options<LibrarySearchData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
                 query: {
                     cursor: pageParam
                 }
             };
             const params = createInfiniteParams(queryKey, page);
-            const { data } = await searchLibraries({
+            const { data } = await librarySearch({
                 ...options,
                 ...params,
                 signal,
@@ -803,19 +803,19 @@ export const searchLibrariesInfiniteOptions = (options?: Options<SearchLibraries
             });
             return data;
         },
-        queryKey: searchLibrariesInfiniteQueryKey(options)
+        queryKey: librarySearchInfiniteQueryKey(options)
     });
     return opts as Omit<typeof opts, 'initialData'>;
 };
 
-export const getLibraryQueryKey = (options: Options<GetLibraryData>) => createQueryKey('getLibrary', options);
+export const libraryGetQueryKey = (options: Options<LibraryGetData>) => createQueryKey('libraryGet', options);
 
 /**
  * Gets a library
  */
-export const queryGetLibrary = (options: Options<GetLibraryData>) => queryOptions<GetLibraryResponse, GetLibraryError, GetLibraryResponse, ReturnType<typeof getLibraryQueryKey>>({
+export const queryLibraryGet = (options: Options<LibraryGetData>) => queryOptions<LibraryGetResponse, LibraryGetError, LibraryGetResponse, ReturnType<typeof libraryGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getLibrary({
+        const { data } = await libraryGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -823,16 +823,16 @@ export const queryGetLibrary = (options: Options<GetLibraryData>) => queryOption
         });
         return data;
     },
-    queryKey: getLibraryQueryKey(options)
+    queryKey: libraryGetQueryKey(options)
 });
 
 /**
  * Creates an attribute, with a slug that begins with an underscore
  */
-export const mutationCreateAttr = (options?: Partial<Options<CreateAttrData>>): UseMutationOptions<CreateAttrResponse, CreateAttrError, Options<CreateAttrData>> => {
-    const mutationOptions: UseMutationOptions<CreateAttrResponse, CreateAttrError, Options<CreateAttrData>> = {
+export const mutationLibraryAttrCreate = (options?: Partial<Options<LibraryAttrCreateData>>): UseMutationOptions<LibraryAttrCreateResponse, LibraryAttrCreateError, Options<LibraryAttrCreateData>> => {
+    const mutationOptions: UseMutationOptions<LibraryAttrCreateResponse, LibraryAttrCreateError, Options<LibraryAttrCreateData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await createAttr({
+            const { data } = await libraryAttrCreate({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -846,10 +846,10 @@ export const mutationCreateAttr = (options?: Partial<Options<CreateAttrData>>): 
 /**
  * Deletes an attribute that isn't built in, and everything said with it
  */
-export const mutationDeleteAttr = (options?: Partial<Options<DeleteAttrData>>): UseMutationOptions<DeleteAttrResponse, DeleteAttrError, Options<DeleteAttrData>> => {
-    const mutationOptions: UseMutationOptions<DeleteAttrResponse, DeleteAttrError, Options<DeleteAttrData>> = {
+export const mutationLibraryAttrDelete = (options?: Partial<Options<LibraryAttrDeleteData>>): UseMutationOptions<LibraryAttrDeleteResponse, LibraryAttrDeleteError, Options<LibraryAttrDeleteData>> => {
+    const mutationOptions: UseMutationOptions<LibraryAttrDeleteResponse, LibraryAttrDeleteError, Options<LibraryAttrDeleteData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await deleteAttr({
+            const { data } = await libraryAttrDelete({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -860,14 +860,14 @@ export const mutationDeleteAttr = (options?: Partial<Options<DeleteAttrData>>): 
     return mutationOptions;
 };
 
-export const getAttrQueryKey = (options: Options<GetAttrData>) => createQueryKey('getAttr', options);
+export const libraryAttrGetQueryKey = (options: Options<LibraryAttrGetData>) => createQueryKey('libraryAttrGet', options);
 
 /**
  * Gets an attribute, and how much it's used
  */
-export const queryGetAttr = (options: Options<GetAttrData>) => queryOptions<GetAttrResponse, GetAttrError, GetAttrResponse, ReturnType<typeof getAttrQueryKey>>({
+export const queryLibraryAttrGet = (options: Options<LibraryAttrGetData>) => queryOptions<LibraryAttrGetResponse, LibraryAttrGetError, LibraryAttrGetResponse, ReturnType<typeof libraryAttrGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getAttr({
+        const { data } = await libraryAttrGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -875,16 +875,16 @@ export const queryGetAttr = (options: Options<GetAttrData>) => queryOptions<GetA
         });
         return data;
     },
-    queryKey: getAttrQueryKey(options)
+    queryKey: libraryAttrGetQueryKey(options)
 });
 
 /**
  * Changes an attribute that isn't built in. What's absent stays the same
  */
-export const mutationUpdateAttr = (options?: Partial<Options<UpdateAttrData>>): UseMutationOptions<UpdateAttrResponse, UpdateAttrError, Options<UpdateAttrData>> => {
-    const mutationOptions: UseMutationOptions<UpdateAttrResponse, UpdateAttrError, Options<UpdateAttrData>> = {
+export const mutationLibraryAttrUpdate = (options?: Partial<Options<LibraryAttrUpdateData>>): UseMutationOptions<LibraryAttrUpdateResponse, LibraryAttrUpdateError, Options<LibraryAttrUpdateData>> => {
+    const mutationOptions: UseMutationOptions<LibraryAttrUpdateResponse, LibraryAttrUpdateError, Options<LibraryAttrUpdateData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await updateAttr({
+            const { data } = await libraryAttrUpdate({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -895,14 +895,14 @@ export const mutationUpdateAttr = (options?: Partial<Options<UpdateAttrData>>): 
     return mutationOptions;
 };
 
-export const getLibraryConfigQueryKey = (options: Options<GetLibraryConfigData>) => createQueryKey('getLibraryConfig', options);
+export const libraryConfigGetQueryKey = (options: Options<LibraryConfigGetData>) => createQueryKey('libraryConfigGet', options);
 
 /**
  * Gets what it takes to show what's in a library, such as its attributes
  */
-export const queryGetLibraryConfig = (options: Options<GetLibraryConfigData>) => queryOptions<GetLibraryConfigResponse, GetLibraryConfigError, GetLibraryConfigResponse, ReturnType<typeof getLibraryConfigQueryKey>>({
+export const queryLibraryConfigGet = (options: Options<LibraryConfigGetData>) => queryOptions<LibraryConfigGetResponse, LibraryConfigGetError, LibraryConfigGetResponse, ReturnType<typeof libraryConfigGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getLibraryConfig({
+        const { data } = await libraryConfigGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -910,18 +910,18 @@ export const queryGetLibraryConfig = (options: Options<GetLibraryConfigData>) =>
         });
         return data;
     },
-    queryKey: getLibraryConfigQueryKey(options)
+    queryKey: libraryConfigGetQueryKey(options)
 });
 
-export const searchRecsQueryKey = (options: Options<SearchRecsData>) => createQueryKey('searchRecs', options);
+export const libraryRecSearchQueryKey = (options: Options<LibraryRecSearchData>) => createQueryKey('libraryRecSearch', options);
 
 /**
  * Finds recordings in a library, such as albums, in alphabetical order. Parts and tracks have to match by
  * their own name or tags
  */
-export const querySearchRecs = (options: Options<SearchRecsData>) => queryOptions<SearchRecsResponse, SearchRecsError, SearchRecsResponse, ReturnType<typeof searchRecsQueryKey>>({
+export const queryLibraryRecSearch = (options: Options<LibraryRecSearchData>) => queryOptions<LibraryRecSearchResponse, LibraryRecSearchError, LibraryRecSearchResponse, ReturnType<typeof libraryRecSearchQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await searchRecs({
+        const { data } = await libraryRecSearch({
             ...options,
             ...queryKey[0],
             signal,
@@ -929,28 +929,28 @@ export const querySearchRecs = (options: Options<SearchRecsData>) => queryOption
         });
         return data;
     },
-    queryKey: searchRecsQueryKey(options)
+    queryKey: libraryRecSearchQueryKey(options)
 });
 
-export const searchRecsInfiniteQueryKey = (options: Options<SearchRecsData>): QueryKey<Options<SearchRecsData>> => createQueryKey('searchRecs', options, true);
+export const libraryRecSearchInfiniteQueryKey = (options: Options<LibraryRecSearchData>): QueryKey<Options<LibraryRecSearchData>> => createQueryKey('libraryRecSearch', options, true);
 
 /**
  * Finds recordings in a library, such as albums, in alphabetical order. Parts and tracks have to match by
  * their own name or tags
  */
-export const searchRecsInfiniteOptions = (options: Options<SearchRecsData>) => {
-    const opts = infiniteQueryOptions<SearchRecsResponse, SearchRecsError, InfiniteData<SearchRecsResponse>, QueryKey<Options<SearchRecsData>>, string | Pick<QueryKey<Options<SearchRecsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+export const libraryRecSearchInfiniteOptions = (options: Options<LibraryRecSearchData>) => {
+    const opts = infiniteQueryOptions<LibraryRecSearchResponse, LibraryRecSearchError, InfiniteData<LibraryRecSearchResponse>, QueryKey<Options<LibraryRecSearchData>>, string | Pick<QueryKey<Options<LibraryRecSearchData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
     // @ts-ignore
     {
         queryFn: async ({ pageParam, queryKey, signal }) => {
             // @ts-ignore
-            const page: Pick<QueryKey<Options<SearchRecsData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+            const page: Pick<QueryKey<Options<LibraryRecSearchData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
                 query: {
                     cursor: pageParam
                 }
             };
             const params = createInfiniteParams(queryKey, page);
-            const { data } = await searchRecs({
+            const { data } = await libraryRecSearch({
                 ...options,
                 ...params,
                 signal,
@@ -958,19 +958,19 @@ export const searchRecsInfiniteOptions = (options: Options<SearchRecsData>) => {
             });
             return data;
         },
-        queryKey: searchRecsInfiniteQueryKey(options)
+        queryKey: libraryRecSearchInfiniteQueryKey(options)
     });
     return opts as Omit<typeof opts, 'initialData'>;
 };
 
-export const getRecQueryKey = (options: Options<GetRecData>) => createQueryKey('getRec', options);
+export const libraryRecGetQueryKey = (options: Options<LibraryRecGetData>) => createQueryKey('libraryRecGet', options);
 
 /**
  * Gets a recording, with all its parts and tracks
  */
-export const queryGetRec = (options: Options<GetRecData>) => queryOptions<GetRecResponse, GetRecError, GetRecResponse, ReturnType<typeof getRecQueryKey>>({
+export const queryLibraryRecGet = (options: Options<LibraryRecGetData>) => queryOptions<LibraryRecGetResponse, LibraryRecGetError, LibraryRecGetResponse, ReturnType<typeof libraryRecGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getRec({
+        const { data } = await libraryRecGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -978,17 +978,17 @@ export const queryGetRec = (options: Options<GetRecData>) => queryOptions<GetRec
         });
         return data;
     },
-    queryKey: getRecQueryKey(options)
+    queryKey: libraryRecGetQueryKey(options)
 });
 
-export const getRecRelatedQueryKey = (options: Options<GetRecRelatedData>) => createQueryKey('getRecRelated', options);
+export const libraryRecRelatedGetQueryKey = (options: Options<LibraryRecRelatedGetData>) => createQueryKey('libraryRecRelatedGet', options);
 
 /**
  * Gets what a recording has to do with, for a menu that leads there
  */
-export const queryGetRecRelated = (options: Options<GetRecRelatedData>) => queryOptions<GetRecRelatedResponse, GetRecRelatedError, GetRecRelatedResponse, ReturnType<typeof getRecRelatedQueryKey>>({
+export const queryLibraryRecRelatedGet = (options: Options<LibraryRecRelatedGetData>) => queryOptions<LibraryRecRelatedGetResponse, LibraryRecRelatedGetError, LibraryRecRelatedGetResponse, ReturnType<typeof libraryRecRelatedGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getRecRelated({
+        const { data } = await libraryRecRelatedGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -996,17 +996,17 @@ export const queryGetRecRelated = (options: Options<GetRecRelatedData>) => query
         });
         return data;
     },
-    queryKey: getRecRelatedQueryKey(options)
+    queryKey: libraryRecRelatedGetQueryKey(options)
 });
 
-export const searchTagsQueryKey = (options: Options<SearchTagsData>) => createQueryKey('searchTags', options);
+export const libraryTagSearchQueryKey = (options: Options<LibraryTagSearchData>) => createQueryKey('libraryTagSearch', options);
 
 /**
  * Finds tags in a library, in alphabetical order, people by their last names
  */
-export const querySearchTags = (options: Options<SearchTagsData>) => queryOptions<SearchTagsResponse, SearchTagsError, SearchTagsResponse, ReturnType<typeof searchTagsQueryKey>>({
+export const queryLibraryTagSearch = (options: Options<LibraryTagSearchData>) => queryOptions<LibraryTagSearchResponse, LibraryTagSearchError, LibraryTagSearchResponse, ReturnType<typeof libraryTagSearchQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await searchTags({
+        const { data } = await libraryTagSearch({
             ...options,
             ...queryKey[0],
             signal,
@@ -1014,27 +1014,27 @@ export const querySearchTags = (options: Options<SearchTagsData>) => queryOption
         });
         return data;
     },
-    queryKey: searchTagsQueryKey(options)
+    queryKey: libraryTagSearchQueryKey(options)
 });
 
-export const searchTagsInfiniteQueryKey = (options: Options<SearchTagsData>): QueryKey<Options<SearchTagsData>> => createQueryKey('searchTags', options, true);
+export const libraryTagSearchInfiniteQueryKey = (options: Options<LibraryTagSearchData>): QueryKey<Options<LibraryTagSearchData>> => createQueryKey('libraryTagSearch', options, true);
 
 /**
  * Finds tags in a library, in alphabetical order, people by their last names
  */
-export const searchTagsInfiniteOptions = (options: Options<SearchTagsData>) => {
-    const opts = infiniteQueryOptions<SearchTagsResponse, SearchTagsError, InfiniteData<SearchTagsResponse>, QueryKey<Options<SearchTagsData>>, string | Pick<QueryKey<Options<SearchTagsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+export const libraryTagSearchInfiniteOptions = (options: Options<LibraryTagSearchData>) => {
+    const opts = infiniteQueryOptions<LibraryTagSearchResponse, LibraryTagSearchError, InfiniteData<LibraryTagSearchResponse>, QueryKey<Options<LibraryTagSearchData>>, string | Pick<QueryKey<Options<LibraryTagSearchData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
     // @ts-ignore
     {
         queryFn: async ({ pageParam, queryKey, signal }) => {
             // @ts-ignore
-            const page: Pick<QueryKey<Options<SearchTagsData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+            const page: Pick<QueryKey<Options<LibraryTagSearchData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
                 query: {
                     cursor: pageParam
                 }
             };
             const params = createInfiniteParams(queryKey, page);
-            const { data } = await searchTags({
+            const { data } = await libraryTagSearch({
                 ...options,
                 ...params,
                 signal,
@@ -1042,19 +1042,19 @@ export const searchTagsInfiniteOptions = (options: Options<SearchTagsData>) => {
             });
             return data;
         },
-        queryKey: searchTagsInfiniteQueryKey(options)
+        queryKey: libraryTagSearchInfiniteQueryKey(options)
     });
     return opts as Omit<typeof opts, 'initialData'>;
 };
 
-export const getTagQueryKey = (options: Options<GetTagData>) => createQueryKey('getTag', options);
+export const libraryTagGetQueryKey = (options: Options<LibraryTagGetData>) => createQueryKey('libraryTagGet', options);
 
 /**
  * Gets a tag
  */
-export const queryGetTag = (options: Options<GetTagData>) => queryOptions<GetTagResponse, GetTagError, GetTagResponse, ReturnType<typeof getTagQueryKey>>({
+export const queryLibraryTagGet = (options: Options<LibraryTagGetData>) => queryOptions<LibraryTagGetResponse, LibraryTagGetError, LibraryTagGetResponse, ReturnType<typeof libraryTagGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getTag({
+        const { data } = await libraryTagGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -1062,17 +1062,17 @@ export const queryGetTag = (options: Options<GetTagData>) => queryOptions<GetTag
         });
         return data;
     },
-    queryKey: getTagQueryKey(options)
+    queryKey: libraryTagGetQueryKey(options)
 });
 
-export const searchWorksQueryKey = (options: Options<SearchWorksData>) => createQueryKey('searchWorks', options);
+export const libraryWorkSearchQueryKey = (options: Options<LibraryWorkSearchData>) => createQueryKey('libraryWorkSearch', options);
 
 /**
  * Finds works in a library, in alphabetical order by composer and name
  */
-export const querySearchWorks = (options: Options<SearchWorksData>) => queryOptions<SearchWorksResponse, SearchWorksError, SearchWorksResponse, ReturnType<typeof searchWorksQueryKey>>({
+export const queryLibraryWorkSearch = (options: Options<LibraryWorkSearchData>) => queryOptions<LibraryWorkSearchResponse, LibraryWorkSearchError, LibraryWorkSearchResponse, ReturnType<typeof libraryWorkSearchQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await searchWorks({
+        const { data } = await libraryWorkSearch({
             ...options,
             ...queryKey[0],
             signal,
@@ -1080,27 +1080,27 @@ export const querySearchWorks = (options: Options<SearchWorksData>) => queryOpti
         });
         return data;
     },
-    queryKey: searchWorksQueryKey(options)
+    queryKey: libraryWorkSearchQueryKey(options)
 });
 
-export const searchWorksInfiniteQueryKey = (options: Options<SearchWorksData>): QueryKey<Options<SearchWorksData>> => createQueryKey('searchWorks', options, true);
+export const libraryWorkSearchInfiniteQueryKey = (options: Options<LibraryWorkSearchData>): QueryKey<Options<LibraryWorkSearchData>> => createQueryKey('libraryWorkSearch', options, true);
 
 /**
  * Finds works in a library, in alphabetical order by composer and name
  */
-export const searchWorksInfiniteOptions = (options: Options<SearchWorksData>) => {
-    const opts = infiniteQueryOptions<SearchWorksResponse, SearchWorksError, InfiniteData<SearchWorksResponse>, QueryKey<Options<SearchWorksData>>, string | Pick<QueryKey<Options<SearchWorksData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+export const libraryWorkSearchInfiniteOptions = (options: Options<LibraryWorkSearchData>) => {
+    const opts = infiniteQueryOptions<LibraryWorkSearchResponse, LibraryWorkSearchError, InfiniteData<LibraryWorkSearchResponse>, QueryKey<Options<LibraryWorkSearchData>>, string | Pick<QueryKey<Options<LibraryWorkSearchData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
     // @ts-ignore
     {
         queryFn: async ({ pageParam, queryKey, signal }) => {
             // @ts-ignore
-            const page: Pick<QueryKey<Options<SearchWorksData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+            const page: Pick<QueryKey<Options<LibraryWorkSearchData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
                 query: {
                     cursor: pageParam
                 }
             };
             const params = createInfiniteParams(queryKey, page);
-            const { data } = await searchWorks({
+            const { data } = await libraryWorkSearch({
                 ...options,
                 ...params,
                 signal,
@@ -1108,19 +1108,19 @@ export const searchWorksInfiniteOptions = (options: Options<SearchWorksData>) =>
             });
             return data;
         },
-        queryKey: searchWorksInfiniteQueryKey(options)
+        queryKey: libraryWorkSearchInfiniteQueryKey(options)
     });
     return opts as Omit<typeof opts, 'initialData'>;
 };
 
-export const getWorkQueryKey = (options: Options<GetWorkData>) => createQueryKey('getWork', options);
+export const libraryWorkGetQueryKey = (options: Options<LibraryWorkGetData>) => createQueryKey('libraryWorkGet', options);
 
 /**
  * Gets a work
  */
-export const queryGetWork = (options: Options<GetWorkData>) => queryOptions<GetWorkResponse, GetWorkError, GetWorkResponse, ReturnType<typeof getWorkQueryKey>>({
+export const queryLibraryWorkGet = (options: Options<LibraryWorkGetData>) => queryOptions<LibraryWorkGetResponse, LibraryWorkGetError, LibraryWorkGetResponse, ReturnType<typeof libraryWorkGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getWork({
+        const { data } = await libraryWorkGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -1128,17 +1128,17 @@ export const queryGetWork = (options: Options<GetWorkData>) => queryOptions<GetW
         });
         return data;
     },
-    queryKey: getWorkQueryKey(options)
+    queryKey: libraryWorkGetQueryKey(options)
 });
 
-export const getWorkRelatedQueryKey = (options: Options<GetWorkRelatedData>) => createQueryKey('getWorkRelated', options);
+export const libraryWorkRelatedGetQueryKey = (options: Options<LibraryWorkRelatedGetData>) => createQueryKey('libraryWorkRelatedGet', options);
 
 /**
  * Gets what a work has to do with, for a menu that leads there
  */
-export const queryGetWorkRelated = (options: Options<GetWorkRelatedData>) => queryOptions<GetWorkRelatedResponse, GetWorkRelatedError, GetWorkRelatedResponse, ReturnType<typeof getWorkRelatedQueryKey>>({
+export const queryLibraryWorkRelatedGet = (options: Options<LibraryWorkRelatedGetData>) => queryOptions<LibraryWorkRelatedGetResponse, LibraryWorkRelatedGetError, LibraryWorkRelatedGetResponse, ReturnType<typeof libraryWorkRelatedGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getWorkRelated({
+        const { data } = await libraryWorkRelatedGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -1146,17 +1146,17 @@ export const queryGetWorkRelated = (options: Options<GetWorkRelatedData>) => que
         });
         return data;
     },
-    queryKey: getWorkRelatedQueryKey(options)
+    queryKey: libraryWorkRelatedGetQueryKey(options)
 });
 
-export const getMeQueryKey = (options?: Options<GetMeData>) => createQueryKey('getMe', options);
+export const meGetQueryKey = (options?: Options<MeGetData>) => createQueryKey('meGet', options);
 
 /**
  * Who you are, and what you may do
  */
-export const queryGetMe = (options?: Options<GetMeData>) => queryOptions<GetMeResponse, GetMeError, GetMeResponse, ReturnType<typeof getMeQueryKey>>({
+export const queryMeGet = (options?: Options<MeGetData>) => queryOptions<MeGetResponse, MeGetError, MeGetResponse, ReturnType<typeof meGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getMe({
+        const { data } = await meGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -1164,16 +1164,16 @@ export const queryGetMe = (options?: Options<GetMeData>) => queryOptions<GetMeRe
         });
         return data;
     },
-    queryKey: getMeQueryKey(options)
+    queryKey: meGetQueryKey(options)
 });
 
 /**
  * Changes your name or email. What's absent stays the same
  */
-export const mutationUpdateMe = (options?: Partial<Options<UpdateMeData>>): UseMutationOptions<UpdateMeResponse, UpdateMeError, Options<UpdateMeData>> => {
-    const mutationOptions: UseMutationOptions<UpdateMeResponse, UpdateMeError, Options<UpdateMeData>> = {
+export const mutationMeUpdate = (options?: Partial<Options<MeUpdateData>>): UseMutationOptions<MeUpdateResponse, MeUpdateError, Options<MeUpdateData>> => {
+    const mutationOptions: UseMutationOptions<MeUpdateResponse, MeUpdateError, Options<MeUpdateData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await updateMe({
+            const { data } = await meUpdate({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -1187,10 +1187,10 @@ export const mutationUpdateMe = (options?: Partial<Options<UpdateMeData>>): UseM
 /**
  * Changes your password
  */
-export const mutationSetMyPassword = (options?: Partial<Options<SetMyPasswordData>>): UseMutationOptions<SetMyPasswordResponse, SetMyPasswordError, Options<SetMyPasswordData>> => {
-    const mutationOptions: UseMutationOptions<SetMyPasswordResponse, SetMyPasswordError, Options<SetMyPasswordData>> = {
+export const mutationMePasswordSet = (options?: Partial<Options<MePasswordSetData>>): UseMutationOptions<MePasswordSetResponse, MePasswordSetError, Options<MePasswordSetData>> => {
+    const mutationOptions: UseMutationOptions<MePasswordSetResponse, MePasswordSetError, Options<MePasswordSetData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await setMyPassword({
+            const { data } = await mePasswordSet({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -1204,10 +1204,10 @@ export const mutationSetMyPassword = (options?: Partial<Options<SetMyPasswordDat
 /**
  * Logs you out everywhere, here too
  */
-export const mutationEndMySessions = (options?: Partial<Options<EndMySessionsData>>): UseMutationOptions<EndMySessionsResponse, EndMySessionsError, Options<EndMySessionsData>> => {
-    const mutationOptions: UseMutationOptions<EndMySessionsResponse, EndMySessionsError, Options<EndMySessionsData>> = {
+export const mutationMeSessionEndAll = (options?: Partial<Options<MeSessionEndAllData>>): UseMutationOptions<MeSessionEndAllResponse, MeSessionEndAllError, Options<MeSessionEndAllData>> => {
+    const mutationOptions: UseMutationOptions<MeSessionEndAllResponse, MeSessionEndAllError, Options<MeSessionEndAllData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await endMySessions({
+            const { data } = await meSessionEndAll({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -1218,14 +1218,14 @@ export const mutationEndMySessions = (options?: Partial<Options<EndMySessionsDat
     return mutationOptions;
 };
 
-export const listMySessionsQueryKey = (options?: Options<ListMySessionsData>) => createQueryKey('listMySessions', options);
+export const meSessionListQueryKey = (options?: Options<MeSessionListData>) => createQueryKey('meSessionList', options);
 
 /**
  * Lists where you're logged in, last used first
  */
-export const queryListMySessions = (options?: Options<ListMySessionsData>) => queryOptions<ListMySessionsResponse, ListMySessionsError, ListMySessionsResponse, ReturnType<typeof listMySessionsQueryKey>>({
+export const queryMeSessionList = (options?: Options<MeSessionListData>) => queryOptions<MeSessionListResponse, MeSessionListError, MeSessionListResponse, ReturnType<typeof meSessionListQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await listMySessions({
+        const { data } = await meSessionList({
             ...options,
             ...queryKey[0],
             signal,
@@ -1233,16 +1233,16 @@ export const queryListMySessions = (options?: Options<ListMySessionsData>) => qu
         });
         return data;
     },
-    queryKey: listMySessionsQueryKey(options)
+    queryKey: meSessionListQueryKey(options)
 });
 
 /**
  * Ends one of your sessions
  */
-export const mutationEndMySession = (options?: Partial<Options<EndMySessionData>>): UseMutationOptions<EndMySessionResponse, EndMySessionError, Options<EndMySessionData>> => {
-    const mutationOptions: UseMutationOptions<EndMySessionResponse, EndMySessionError, Options<EndMySessionData>> = {
+export const mutationMeSessionEnd = (options?: Partial<Options<MeSessionEndData>>): UseMutationOptions<MeSessionEndResponse, MeSessionEndError, Options<MeSessionEndData>> => {
+    const mutationOptions: UseMutationOptions<MeSessionEndResponse, MeSessionEndError, Options<MeSessionEndData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await endMySession({
+            const { data } = await meSessionEnd({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -1253,7 +1253,7 @@ export const mutationEndMySession = (options?: Partial<Options<EndMySessionData>
     return mutationOptions;
 };
 
-export const getMediaQueryKey = (options: Options<GetMediaData>) => createQueryKey('getMedia', options);
+export const mediaGetQueryKey = (options: Options<MediaGetData>) => createQueryKey('mediaGet', options);
 
 /**
  * Gets a track's file
@@ -1268,9 +1268,9 @@ export const getMediaQueryKey = (options: Options<GetMediaData>) => createQueryK
  * The first request for a transcoded file can get all of it as it's made, without its length. A
  * request for only a part waits until it's whole.
  */
-export const queryGetMedia = (options: Options<GetMediaData>) => queryOptions<GetMediaResponse, GetMediaError, GetMediaResponse, ReturnType<typeof getMediaQueryKey>>({
+export const queryMediaGet = (options: Options<MediaGetData>) => queryOptions<MediaGetResponse, MediaGetError, MediaGetResponse, ReturnType<typeof mediaGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getMedia({
+        const { data } = await mediaGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -1278,19 +1278,19 @@ export const queryGetMedia = (options: Options<GetMediaData>) => queryOptions<Ge
         });
         return data;
     },
-    queryKey: getMediaQueryKey(options)
+    queryKey: mediaGetQueryKey(options)
 });
 
-export const listPlayersQueryKey = (options?: Options<ListPlayersData>) => createQueryKey('listPlayers', options);
+export const playerListQueryKey = (options?: Options<PlayerListData>) => createQueryKey('playerList', options);
 
 /**
  * Lists the speakers and such that can play music, and what they're doing
  *
  * All that are on the network now, by name: a house doesn't have that many.
  */
-export const queryListPlayers = (options?: Options<ListPlayersData>) => queryOptions<ListPlayersResponse, ListPlayersError, ListPlayersResponse, ReturnType<typeof listPlayersQueryKey>>({
+export const queryPlayerList = (options?: Options<PlayerListData>) => queryOptions<PlayerListResponse, PlayerListError, PlayerListResponse, ReturnType<typeof playerListQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await listPlayers({
+        const { data } = await playerList({
             ...options,
             ...queryKey[0],
             signal,
@@ -1298,16 +1298,16 @@ export const queryListPlayers = (options?: Options<ListPlayersData>) => queryOpt
         });
         return data;
     },
-    queryKey: listPlayersQueryKey(options)
+    queryKey: playerListQueryKey(options)
 });
 
 /**
  * Changes a player's volume or its group. What's absent stays the same
  */
-export const mutationUpdatePlayer = (options?: Partial<Options<UpdatePlayerData>>): UseMutationOptions<UpdatePlayerResponse, UpdatePlayerError, Options<UpdatePlayerData>> => {
-    const mutationOptions: UseMutationOptions<UpdatePlayerResponse, UpdatePlayerError, Options<UpdatePlayerData>> = {
+export const mutationPlayerUpdate = (options?: Partial<Options<PlayerUpdateData>>): UseMutationOptions<PlayerUpdateResponse, PlayerUpdateError, Options<PlayerUpdateData>> => {
+    const mutationOptions: UseMutationOptions<PlayerUpdateResponse, PlayerUpdateError, Options<PlayerUpdateData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await updatePlayer({
+            const { data } = await playerUpdate({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -1321,10 +1321,10 @@ export const mutationUpdatePlayer = (options?: Partial<Options<UpdatePlayerData>
 /**
  * Pauses, skips, and so on. The player has to lead its group
  */
-export const mutationControlPlayer = (options?: Partial<Options<ControlPlayerData>>): UseMutationOptions<ControlPlayerResponse, ControlPlayerError, Options<ControlPlayerData>> => {
-    const mutationOptions: UseMutationOptions<ControlPlayerResponse, ControlPlayerError, Options<ControlPlayerData>> = {
+export const mutationPlayerControl = (options?: Partial<Options<PlayerControlData>>): UseMutationOptions<PlayerControlResponse, PlayerControlError, Options<PlayerControlData>> => {
+    const mutationOptions: UseMutationOptions<PlayerControlResponse, PlayerControlError, Options<PlayerControlData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await controlPlayer({
+            const { data } = await playerControl({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -1338,10 +1338,10 @@ export const mutationControlPlayer = (options?: Partial<Options<ControlPlayerDat
 /**
  * Plays something from a library, or adds it to the queue. The player has to lead its group
  */
-export const mutationPlay = (options?: Partial<Options<PlayData>>): UseMutationOptions<PlayResponse, PlayError, Options<PlayData>> => {
-    const mutationOptions: UseMutationOptions<PlayResponse, PlayError, Options<PlayData>> = {
+export const mutationPlayerPlay = (options?: Partial<Options<PlayerPlayData>>): UseMutationOptions<PlayerPlayResponse, PlayerPlayError, Options<PlayerPlayData>> => {
+    const mutationOptions: UseMutationOptions<PlayerPlayResponse, PlayerPlayError, Options<PlayerPlayData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await play({
+            const { data } = await playerPlay({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -1352,14 +1352,14 @@ export const mutationPlay = (options?: Partial<Options<PlayData>>): UseMutationO
     return mutationOptions;
 };
 
-export const getPlayerQueueQueryKey = (options: Options<GetPlayerQueueData>) => createQueryKey('getPlayerQueue', options);
+export const playerQueueGetQueryKey = (options: Options<PlayerQueueGetData>) => createQueryKey('playerQueueGet', options);
 
 /**
  * Gets all of a player's queue. The player has to lead its group, if it's in one
  */
-export const queryGetPlayerQueue = (options: Options<GetPlayerQueueData>) => queryOptions<GetPlayerQueueResponse, GetPlayerQueueError, GetPlayerQueueResponse, ReturnType<typeof getPlayerQueueQueryKey>>({
+export const queryPlayerQueueGet = (options: Options<PlayerQueueGetData>) => queryOptions<PlayerQueueGetResponse, PlayerQueueGetError, PlayerQueueGetResponse, ReturnType<typeof playerQueueGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getPlayerQueue({
+        const { data } = await playerQueueGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -1367,7 +1367,7 @@ export const queryGetPlayerQueue = (options: Options<GetPlayerQueueData>) => que
         });
         return data;
     },
-    queryKey: getPlayerQueueQueryKey(options)
+    queryKey: playerQueueGetQueryKey(options)
 });
 
 /**
@@ -1375,10 +1375,10 @@ export const queryGetPlayerQueue = (options: Options<GetPlayerQueueData>) => que
  *
  * It changes nothing, so `when` doesn't matter. The music of each is at `/media`.
  */
-export const mutationListTracksToPlay = (options?: Partial<Options<ListTracksToPlayData>>): UseMutationOptions<ListTracksToPlayResponse, ListTracksToPlayError, Options<ListTracksToPlayData>> => {
-    const mutationOptions: UseMutationOptions<ListTracksToPlayResponse, ListTracksToPlayError, Options<ListTracksToPlayData>> = {
+export const mutationTracksToPlayList = (options?: Partial<Options<TracksToPlayListData>>): UseMutationOptions<TracksToPlayListResponse, TracksToPlayListError, Options<TracksToPlayListData>> => {
+    const mutationOptions: UseMutationOptions<TracksToPlayListResponse, TracksToPlayListError, Options<TracksToPlayListData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await listTracksToPlay({
+            const { data } = await tracksToPlayList({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -1389,14 +1389,14 @@ export const mutationListTracksToPlay = (options?: Partial<Options<ListTracksToP
     return mutationOptions;
 };
 
-export const getVersionQueryKey = (options?: Options<GetVersionData>) => createQueryKey('getVersion', options);
+export const versionGetQueryKey = (options?: Options<VersionGetData>) => createQueryKey('versionGet', options);
 
 /**
  * Which version of amusic this is
  */
-export const queryGetVersion = (options?: Options<GetVersionData>) => queryOptions<GetVersionResponse, DefaultError, GetVersionResponse, ReturnType<typeof getVersionQueryKey>>({
+export const queryVersionGet = (options?: Options<VersionGetData>) => queryOptions<VersionGetResponse, DefaultError, VersionGetResponse, ReturnType<typeof versionGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getVersion({
+        const { data } = await versionGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -1404,5 +1404,5 @@ export const queryGetVersion = (options?: Options<GetVersionData>) => queryOptio
         });
         return data;
     },
-    queryKey: getVersionQueryKey(options)
+    queryKey: versionGetQueryKey(options)
 });

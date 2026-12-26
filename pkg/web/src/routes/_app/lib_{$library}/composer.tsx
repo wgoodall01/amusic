@@ -1,4 +1,4 @@
-import { searchTags } from "@/api_client";
+import { libraryTagSearch } from "@/api_client";
 import { useListed } from "@/attrs";
 import { Row, Rows, useLibrary } from "@/music";
 import { Page } from "@/page";
@@ -18,7 +18,7 @@ function Composers() {
   const composers = usePages(
     ["tags", library_id, query],
     (page, signal) =>
-      searchTags({
+      libraryTagSearch({
         path: { library_id },
         query: { ...query, ...page },
         signal,

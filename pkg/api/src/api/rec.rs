@@ -26,7 +26,7 @@ pub struct SearchRecs {
     get,
     path = "/library/{library_id}/rec/search",
     tag = "Rec",
-    operation_id = "searchRecs",
+    operation_id = "library_rec_search",
     params(("library_id" = LibraryId, Path), SearchRecs, PageRef),
     responses((status = 200, body = Paged<RecInfo>), (status = "default", body = ErrorResponse))
 )]
@@ -49,7 +49,7 @@ pub async fn search(
     get,
     path = "/library/{library_id}/rec/{rec_id}",
     tag = "Rec",
-    operation_id = "getRec",
+    operation_id = "library_rec_get",
     params(("library_id" = LibraryId, Path), ("rec_id" = RecId, Path)),
     responses((status = 200, body = RecDetail), (status = "default", body = ErrorResponse))
 )]
@@ -62,7 +62,7 @@ pub async fn get(ctx: Ctx, InLibrary(library, id): InLibrary<RecId>) -> ApiResul
     get,
     path = "/library/{library_id}/rec/{rec_id}/related",
     tag = "Rec",
-    operation_id = "getRecRelated",
+    operation_id = "library_rec_related_get",
     params(("library_id" = LibraryId, Path), ("rec_id" = RecId, Path)),
     responses((status = 200, body = Related), (status = "default", body = ErrorResponse))
 )]

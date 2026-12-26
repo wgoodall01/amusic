@@ -3,9 +3,9 @@ import { ScrollFade } from "@/components/scroll_fade";
 import { Checkbox } from "@base-ui/react/checkbox";
 import type { Action, PlayerEntry, PlayerInfo, PlayerTrack, UpdatePlayer } from "@/api_client";
 import {
-  mutationControlPlayer,
-  mutationUpdatePlayer,
-  queryGetPlayerQueue,
+  mutationPlayerControl,
+  mutationPlayerUpdate,
+  queryPlayerQueueGet,
 } from "@/api_client/@tanstack/react-query.gen";
 import {
   AlertDialog,
@@ -48,8 +48,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** Changes something about a player. The server says what came of it. */
 function useChange() {
-  const control = useMutation(mutationControlPlayer());
-  const update = useMutation(mutationUpdatePlayer());
+  const control = useMutation(mutationPlayerControl());
+  const update = useMutation(mutationPlayerUpdate());
   return {
     control: async (id: string, body: Action) => {
       if (id === HERE) return controlHere(body);
@@ -703,7 +703,7 @@ function Queue({ on, jump }: { on: PlayerInfo; jump: (index: number) => void }) 
   const isHere = on.id === HERE;
   const { queue: ours } = useHere();
   const { data: theirs = [] } = useQuery({
-    ...queryGetPlayerQueue({ path: { player_id: on.id } }),
+    ...queryPlayerQueueGet({ path: { player_id: on.id } }),
     enabled: !isHere,
   });
   const queue = isHere ? ours : theirs;

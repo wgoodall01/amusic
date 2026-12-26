@@ -1,4 +1,4 @@
-import { searchWorks } from "@/api_client";
+import { libraryWorkSearch } from "@/api_client";
 import { Rows, useLibrary } from "@/music";
 import { Page } from "@/page";
 import { WorkRow } from "@/rows";
@@ -16,7 +16,12 @@ function Works() {
   const works = usePages(
     ["works", library_id, q],
     (page, signal) =>
-      searchWorks({ path: { library_id }, query: { q, ...page }, signal, throwOnError: true }),
+      libraryWorkSearch({
+        path: { library_id },
+        query: { q, ...page },
+        signal,
+        throwOnError: true,
+      }),
     { keepPrevious: true }
   );
   return (

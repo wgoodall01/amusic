@@ -1,12 +1,12 @@
 import type { Me } from "@/api_client";
 import {
-  mutationDeleteSession,
-  mutationEndMySession,
-  mutationEndMySessions,
-  mutationSetMyPassword,
-  mutationUpdateMe,
-  queryGetMe,
-  queryListMySessions,
+  mutationAuthSessionDelete,
+  mutationMeSessionEnd,
+  mutationMeSessionEndAll,
+  mutationMePasswordSet,
+  mutationMeUpdate,
+  queryMeGet,
+  queryMeSessionList,
 } from "@/api_client/@tanstack/react-query.gen";
 import { setToken } from "@/auth";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ import { useState } from "react";
 export const Route = createFileRoute("/_app/profile")({ component: Profile });
 
 function Profile() {
-  const me = useQuery(queryGetMe());
+  const me = useQuery(queryMeGet());
 
   return (
     <Page title="Profile" actions={<LogOut />}>
@@ -41,7 +41,7 @@ function Profile() {
 function LogOut() {
   const navigate = useNavigate();
   const logOut = useMutation({
-    ...mutationDeleteSession(),
+    ...mutationAuthSessionDelete(),
     onSettled: async () => {
       await navigate({ to: "/library" }); // The next login, maybe somebody else's, doesn't start here
       setToken();
@@ -58,7 +58,7 @@ function Account({ me }: { me: Me }) {
   const [email, setEmail] = useState(me.email ?? "");
   const queryClient = useQueryClient();
   const update = useMutation({
-    ...mutationUpdateMe(),
+    ...mutationMeUpdate(),
     onSuccess: () => queryClient.invalidateQueries(),
   });
   const newEmail = email.trim() !== me.email;
@@ -113,7 +113,7 @@ function ChangePassword() {
   const [changes, setChanges] = useState(0);
   const [mismatch, setMismatch] = useState(false);
   const change = useMutation({
-    ...mutationSetMyPassword(),
+    ...mutationMePasswordSet(),
     onSuccess: (_, { body }) => {
       if (body.end_sessions) setToken(); // This one ended too
       else setChanges((n) => n + 1);
@@ -169,12 +169,12 @@ function MySessions() {
   const queryClient = useQueryClient();
   // If this one ended, asking again finds out, and that logs us out
   const onSuccess = () => queryClient.invalidateQueries();
-  const end = useMutation({ ...mutationEndMySession(), onSuccess });
-  const endAll = useMutation({ ...mutationEndMySessions(), onSuccess });
+  const end = useMutation({ ...mutationMeSessionEnd(), onSuccess });
+  const endAll = useMutation({ ...mutationMeSessionEndAll(), onSuccess });
   return (
     <Section title="Sessions">
       <Sessions
-        sessions={useQuery(queryListMySessions())}
+        sessions={useQuery(queryMeSessionList())}
         end={(id) => end.mutate({ path: { id } })}
         endAll={() => endAll.mutate({})}
         ending={{

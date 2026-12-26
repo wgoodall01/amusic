@@ -1,5 +1,5 @@
-import { searchWorks, searchRecs, type TagUse } from "@/api_client";
-import { queryGetTag } from "@/api_client/@tanstack/react-query.gen";
+import { libraryWorkSearch, libraryRecSearch, type TagUse } from "@/api_client";
+import { queryLibraryTagGet } from "@/api_client/@tanstack/react-query.gen";
 import { useAttrs } from "@/attrs";
 import { Problem } from "@/form";
 import { tagKind } from "@/kind";
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/_app/lib_{$library}/tag_{$tag}")({ compon
 function TagPage() {
   const tag_id = `tag_${Route.useParams().tag}`;
   const { library_id } = useLibrary();
-  const { data: tag, error } = useQuery(queryGetTag({ path: { library_id, tag_id } }));
+  const { data: tag, error } = useQuery(queryLibraryTagGet({ path: { library_id, tag_id } }));
   if (!tag)
     return (
       <main className="p-4 md:p-8">
@@ -74,7 +74,12 @@ type ListProps = { library_id: string; query: { tag_id: string; attr: string; li
 function Works({ library_id, query }: ListProps) {
   const { allowed } = usePlayer();
   const works = usePages(["works", library_id, query], (page, signal) =>
-    searchWorks({ path: { library_id }, query: { ...query, ...page }, signal, throwOnError: true })
+    libraryWorkSearch({
+      path: { library_id },
+      query: { ...query, ...page },
+      signal,
+      throwOnError: true,
+    })
   );
   return (
     <Results list={works}>
@@ -105,7 +110,12 @@ function Works({ library_id, query }: ListProps) {
 
 function Recs({ library_id, query }: ListProps) {
   const recs = usePages(["recs", library_id, query], (page, signal) =>
-    searchRecs({ path: { library_id }, query: { ...query, ...page }, signal, throwOnError: true })
+    libraryRecSearch({
+      path: { library_id },
+      query: { ...query, ...page },
+      signal,
+      throwOnError: true,
+    })
   );
   return (
     <Results list={recs}>

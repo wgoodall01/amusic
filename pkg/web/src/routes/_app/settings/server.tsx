@@ -1,8 +1,8 @@
 import {
-  mutationRefreshLibraries,
-  queryGetFfmpeg,
-  queryGetHealth,
-  queryGetVersion,
+  mutationAdminLibraryRefresh,
+  queryAdminFfmpegGet,
+  queryHealthGet,
+  queryVersionGet,
 } from "@/api_client/@tanstack/react-query.gen";
 import type { FfmpegInfo } from "@/api_client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -17,12 +17,12 @@ import { Fragment } from "react";
 export const Route = createFileRoute("/_app/settings/server")({ component: Server });
 
 function Server() {
-  const version = useQuery(queryGetVersion());
-  const health = useQuery({ ...queryGetHealth(), retry: false });
-  const ffmpeg = useQuery(queryGetFfmpeg());
+  const version = useQuery(queryVersionGet());
+  const health = useQuery({ ...queryHealthGet(), retry: false });
+  const ffmpeg = useQuery(queryAdminFfmpegGet());
   const queryClient = useQueryClient();
   const refresh = useMutation({
-    ...mutationRefreshLibraries(),
+    ...mutationAdminLibraryRefresh(),
     onSuccess: () => queryClient.invalidateQueries(),
   });
 

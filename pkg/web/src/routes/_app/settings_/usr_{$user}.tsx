@@ -1,10 +1,10 @@
 import type { UserInfo } from "@/api_client";
 import {
-  mutationEndUserSession,
-  mutationEndUserSessions,
-  mutationUpdateUser,
-  queryGetUser,
-  queryListUserSessions,
+  mutationAdminUserSessionEnd,
+  mutationAdminUserSessionEndAll,
+  mutationAdminUserUpdate,
+  queryAdminUserGet,
+  queryAdminUserSessionList,
 } from "@/api_client/@tanstack/react-query.gen";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ export const Route = createFileRoute("/_app/settings_/usr_{$user}")({ component:
 
 function UserPage() {
   const id = `usr_${Route.useParams().user}`;
-  const user = useQuery(queryGetUser({ path: { id } }));
+  const user = useQuery(queryAdminUserGet({ path: { id } }));
   return (
     <Page
       kind={kinds.user}
@@ -61,7 +61,7 @@ function Account({ user }: { user: UserInfo }) {
   const [permission, setPermission] = useState(user.permission);
   const queryClient = useQueryClient();
   const update = useMutation({
-    ...mutationUpdateUser(),
+    ...mutationAdminUserUpdate(),
     onSuccess: () => queryClient.invalidateQueries(),
   });
   return (
@@ -125,12 +125,12 @@ function Password({ user }: { user: UserInfo }) {
 function UserSessions({ id }: { id: string }) {
   const queryClient = useQueryClient();
   const onSuccess = () => queryClient.invalidateQueries();
-  const end = useMutation({ ...mutationEndUserSession(), onSuccess });
-  const endAll = useMutation({ ...mutationEndUserSessions(), onSuccess });
+  const end = useMutation({ ...mutationAdminUserSessionEnd(), onSuccess });
+  const endAll = useMutation({ ...mutationAdminUserSessionEndAll(), onSuccess });
   return (
     <Section title="Sessions">
       <Sessions
-        sessions={useQuery(queryListUserSessions({ path: { id } }))}
+        sessions={useQuery(queryAdminUserSessionList({ path: { id } }))}
         end={(session) => end.mutate({ path: { user_id: id, id: session } })}
         endAll={() => endAll.mutate({ path: { id } })}
         ending={{
@@ -148,7 +148,7 @@ function Access({ user }: { user: UserInfo }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const enable = useMutation({
-    ...mutationUpdateUser(),
+    ...mutationAdminUserUpdate(),
     onSuccess: () => queryClient.invalidateQueries(),
   });
   return (

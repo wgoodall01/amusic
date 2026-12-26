@@ -23,7 +23,7 @@ pub struct SearchLibraries {
     get,
     path = "/library/search",
     tag = "Library",
-    operation_id = "searchLibraries",
+    operation_id = "library_search",
     params(SearchLibraries, PageRef),
     responses((status = 200, body = Paged<LibraryInfo>), (status = "default", body = ErrorResponse))
 )]
@@ -40,7 +40,7 @@ pub async fn search(
     get,
     path = "/library/{library_id}",
     tag = "Library",
-    operation_id = "getLibrary",
+    operation_id = "library_get",
     params(("library_id" = LibraryId, Path)),
     responses((status = 200, body = LibraryInfo), (status = "default", body = ErrorResponse))
 )]
@@ -53,7 +53,7 @@ pub async fn get(ctx: Ctx, PathId(id): PathId<LibraryId>) -> ApiResult<Json<Libr
     post,
     path = "/library",
     tag = "Library",
-    operation_id = "createLibrary",
+    operation_id = "admin_library_create",
     request_body = CreateLibrary,
     responses((status = 200, body = LibraryInfo), (status = "default", body = ErrorResponse))
 )]
@@ -66,7 +66,7 @@ pub async fn create(mut ctx: Ctx, Body(body): Body<CreateLibrary>) -> ApiResult<
     patch,
     path = "/library/{library_id}",
     tag = "Library",
-    operation_id = "updateLibrary",
+    operation_id = "admin_library_update",
     params(("library_id" = LibraryId, Path)),
     request_body = UpdateLibrary,
     responses((status = 200, body = LibraryInfo), (status = "default", body = ErrorResponse))
@@ -84,7 +84,7 @@ pub async fn update(
     delete,
     path = "/library/{library_id}",
     tag = "Library",
-    operation_id = "deleteLibrary",
+    operation_id = "admin_library_delete",
     params(("library_id" = LibraryId, Path)),
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]
@@ -98,7 +98,7 @@ pub async fn delete(mut ctx: Ctx, PathId(id): PathId<LibraryId>) -> ApiResult<St
     post,
     path = "/library/{library_id}/fork",
     tag = "Library",
-    operation_id = "forkLibrary",
+    operation_id = "admin_library_fork",
     params(("library_id" = LibraryId, Path)),
     request_body = ForkLibrary,
     responses((status = 200, body = LibraryInfo), (status = "default", body = ErrorResponse))
@@ -118,7 +118,7 @@ pub async fn fork(
     post,
     path = "/library/{library_id}/replace_with",
     tag = "Library",
-    operation_id = "replaceLibrary",
+    operation_id = "admin_library_replace_with",
     params(("library_id" = LibraryId, Path)),
     request_body = ReplaceLibrary,
     responses((status = 200, body = LibraryInfo), (status = "default", body = ErrorResponse))
@@ -136,7 +136,7 @@ pub async fn replace_with(
     post,
     path = "/library/refresh",
     tag = "Library",
-    operation_id = "refreshLibraries",
+    operation_id = "admin_library_refresh",
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]
 pub async fn refresh(mut ctx: Ctx) -> ApiResult<StatusCode> {

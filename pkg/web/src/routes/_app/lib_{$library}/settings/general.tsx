@@ -1,8 +1,8 @@
 import type { LibraryInfo } from "@/api_client";
 import {
-  mutationUpdateLibrary,
-  queryGetLibrary,
-  queryGetServer,
+  mutationAdminLibraryUpdate,
+  queryLibraryGet,
+  queryAdminServerGet,
 } from "@/api_client/@tanstack/react-query.gen";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ export const Route = createFileRoute("/_app/lib_{$library}/settings/general")({
 
 function General() {
   const { library_id } = useLibrary();
-  const { data: info } = useQuery(queryGetLibrary({ path: { library_id } }));
+  const { data: info } = useQuery(queryLibraryGet({ path: { library_id } }));
   if (!info) return null;
   return (
     <Sections>
@@ -36,7 +36,7 @@ function General() {
 function Details({ info }: { info: LibraryInfo }) {
   const queryClient = useQueryClient();
   const update = useMutation({
-    ...mutationUpdateLibrary(),
+    ...mutationAdminLibraryUpdate(),
     onSuccess: () => queryClient.invalidateQueries(),
   });
   return (
@@ -66,10 +66,10 @@ function Details({ info }: { info: LibraryInfo }) {
 function MusicFolder({ info }: { info: LibraryInfo }) {
   const queryClient = useQueryClient();
   const update = useMutation({
-    ...mutationUpdateLibrary(),
+    ...mutationAdminLibraryUpdate(),
     onSuccess: () => queryClient.invalidateQueries(),
   });
-  const server = useQuery(queryGetServer());
+  const server = useQuery(queryAdminServerGet());
   return (
     <Section title="Music">
       <form

@@ -1,7 +1,7 @@
 import type { PasswordResetInfo } from "@/api_client";
 import {
-  mutationCompletePasswordReset,
-  queryGetPasswordReset,
+  mutationAuthPasswordResetComplete,
+  queryAuthPasswordResetGet,
 } from "@/api_client/@tanstack/react-query.gen";
 import { setToken } from "@/auth";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ export const Route = createFileRoute("/reset")({
 function Reset() {
   const { code } = Route.useSearch();
   const reset = useQuery({
-    ...queryGetPasswordReset({ query: { code } }),
+    ...queryAuthPasswordResetGet({ query: { code } }),
     retry: false,
     refetchOnWindowFocus: false, // It's gone once it's used
   });
@@ -39,7 +39,7 @@ function ResetForm({ code, reset }: { code: string; reset: PasswordResetInfo }) 
   const [mismatch, setMismatch] = useState(false);
   const navigate = useNavigate();
   const complete = useMutation({
-    ...mutationCompletePasswordReset(),
+    ...mutationAuthPasswordResetComplete(),
     onSuccess: async () => {
       setToken(); // Whoever was logged in here, it's this user's turn
       await navigate({ to: "/login" });

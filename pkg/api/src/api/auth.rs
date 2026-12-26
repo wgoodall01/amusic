@@ -24,7 +24,7 @@ pub struct AuthMetadata {
     get,
     path = "/metadata",
     tag = "Login",
-    operation_id = "getAuthMetadata",
+    operation_id = "auth_metadata_get",
     security(()),
     responses((status = 200, body = AuthMetadata), (status = "default", body = ErrorResponse))
 )]
@@ -42,7 +42,7 @@ pub async fn metadata(State(app): State<Arc<App>>) -> ApiResult<Json<AuthMetadat
     post,
     path = "/first_time_setup",
     tag = "Login",
-    operation_id = "firstTimeSetup",
+    operation_id = "auth_first_time_setup",
     security(()),
     request_body = FirstTimeSetup,
     responses((status = 200, body = NewSession), (status = "default", body = ErrorResponse))
@@ -60,7 +60,7 @@ pub async fn first_time_setup(
     post,
     path = "/session",
     tag = "Login",
-    operation_id = "createSession",
+    operation_id = "auth_session_create",
     security(()),
     request_body = CreateSession,
     responses((status = 200, body = NewSession), (status = "default", body = ErrorResponse))
@@ -78,7 +78,7 @@ pub async fn log_in(
     delete,
     path = "/session",
     tag = "Login",
-    operation_id = "deleteSession",
+    operation_id = "auth_session_delete",
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]
 pub async fn log_out(mut ctx: Ctx) -> ApiResult<StatusCode> {
@@ -98,7 +98,7 @@ pub struct ResetCode {
     get,
     path = "/password_reset",
     tag = "Login",
-    operation_id = "getPasswordReset",
+    operation_id = "auth_password_reset_get",
     security(()),
     params(ResetCode),
     responses((status = 200, body = PasswordResetInfo), (status = "default", body = ErrorResponse))
@@ -117,7 +117,7 @@ pub async fn get_password_reset(
     post,
     path = "/password_reset",
     tag = "Login",
-    operation_id = "completePasswordReset",
+    operation_id = "auth_password_reset_complete",
     security(()),
     request_body = CompletePasswordReset,
     responses((status = 204), (status = "default", body = ErrorResponse))

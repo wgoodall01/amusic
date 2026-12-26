@@ -26,7 +26,7 @@ use tower_http::services::ServeFile;
     get,
     path = "/media/{library_id}/{track_id}/{name}",
     tag = "Media",
-    operation_id = "getMedia",
+    operation_id = "media_get",
     security(()),
     params(
         ("library_id" = LibraryId, Path),

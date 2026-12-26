@@ -223,6 +223,28 @@ fn names_are_in_snake_case() {
     assert!(found.is_empty(), "{found:?}");
 }
 
+/// Each `operation_id` starts with its path, so that a sorted list keeps what belongs together together.
+#[test]
+fn operations_are_named_after_their_paths() {
+    let spec = serde_json::to_value(http_server::openapi()).unwrap();
+    for (path, methods) in spec["paths"].as_object().unwrap() {
+        let named: Vec<&str> = path
+            .split('/')
+            .filter(|part| !matches!(*part, "" | "api" | "v1") && !part.starts_with('{'))
+            .collect();
+        let start = named.join("_");
+        for operation in methods.as_object().unwrap().values() {
+            let id = operation["operationId"].as_str().unwrap();
+            let rest = id.strip_prefix(&start);
+            assert!(
+                rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('_')),
+                "{id} has to start with {start}"
+            );
+            assert!(!id.contains(|c: char| c == '-' || c.is_uppercase()), "{id}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn everything_needs_a_login_unless_it_says_otherwise() {
     let server = Server::new().await;
@@ -245,14 +267,14 @@ async fn everything_needs_a_login_unless_it_says_otherwise() {
     }
     public.sort();
     let expected = [
-        "completePasswordReset",
-        "createSession",
-        "firstTimeSetup",
-        "getAuthMetadata",
-        "getHealth",
-        "getMedia",
-        "getPasswordReset",
-        "getVersion",
+        "auth_first_time_setup",
+        "auth_metadata_get",
+        "auth_password_reset_complete",
+        "auth_password_reset_get",
+        "auth_session_create",
+        "health_get",
+        "media_get",
+        "version_get",
     ];
     assert_eq!(public, expected);
     let (status, _) = server.call("GET", "/nope", "", Value::Null).await;

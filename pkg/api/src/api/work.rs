@@ -26,7 +26,7 @@ pub struct SearchWorks {
     get,
     path = "/library/{library_id}/work/search",
     tag = "Work",
-    operation_id = "searchWorks",
+    operation_id = "library_work_search",
     params(("library_id" = LibraryId, Path), SearchWorks, PageRef),
     responses((status = 200, body = Paged<WorkInfo>), (status = "default", body = ErrorResponse))
 )]
@@ -49,7 +49,7 @@ pub async fn search(
     get,
     path = "/library/{library_id}/work/{work_id}",
     tag = "Work",
-    operation_id = "getWork",
+    operation_id = "library_work_get",
     params(("library_id" = LibraryId, Path), ("work_id" = WorkId, Path)),
     responses((status = 200, body = WorkDetail), (status = "default", body = ErrorResponse))
 )]
@@ -65,7 +65,7 @@ pub async fn get(
     get,
     path = "/library/{library_id}/work/{work_id}/related",
     tag = "Work",
-    operation_id = "getWorkRelated",
+    operation_id = "library_work_related_get",
     params(("library_id" = LibraryId, Path), ("work_id" = WorkId, Path)),
     responses((status = 200, body = Related), (status = "default", body = ErrorResponse))
 )]

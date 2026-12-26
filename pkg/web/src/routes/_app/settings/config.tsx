@@ -1,8 +1,8 @@
 import type { ConfigEntry } from "@/api_client";
 import {
-  mutationResetConfig,
-  mutationSetConfig,
-  queryListConfig,
+  mutationAdminConfigReset,
+  mutationAdminConfigSet,
+  queryAdminConfigList,
 } from "@/api_client/@tanstack/react-query.gen";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,7 +23,7 @@ import { useState } from "react";
 export const Route = createFileRoute("/_app/settings/config")({ component: Config });
 
 function Config() {
-  const config = useQuery(queryListConfig());
+  const config = useQuery(queryAdminConfigList());
   return (
     <>
       <h2 className="text-lg">Advanced Configuration</h2>
@@ -53,7 +53,7 @@ function Entry({ entry }: { entry: ConfigEntry }) {
   const [editing, setEditing] = useState(false);
   const queryClient = useQueryClient();
   const reset = useMutation({
-    ...mutationResetConfig(),
+    ...mutationAdminConfigReset(),
     onSuccess: () => queryClient.invalidateQueries(),
   });
   return (
@@ -103,7 +103,7 @@ function Entry({ entry }: { entry: ConfigEntry }) {
 }
 
 function EditDialog({ entry, close }: { entry: ConfigEntry; close: () => void }) {
-  const set = useMutation({ ...mutationSetConfig(), onSuccess: useDone(close) });
+  const set = useMutation({ ...mutationAdminConfigSet(), onSuccess: useDone(close) });
   return (
     <DialogContent>
       <form

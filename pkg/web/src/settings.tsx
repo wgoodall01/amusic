@@ -1,4 +1,4 @@
-import { queryGetMe } from "@/api_client/@tanstack/react-query.gen";
+import { queryMeGet } from "@/api_client/@tanstack/react-query.gen";
 import { ScrollFade } from "@/components/scroll_fade";
 import { Problem } from "@/form";
 import { Page } from "@/page";
@@ -7,12 +7,12 @@ import { Link, Outlet, useLocation, type LinkProps } from "@tanstack/react-route
 import { useEffect, useRef, type ReactNode } from "react";
 
 /** What the user may do. Undefined until we know. An admin has all the others too. */
-export const usePermission = () => useQuery(queryGetMe()).data?.permission;
+export const usePermission = () => useQuery(queryMeGet()).data?.permission;
 
 /** The settings of the server, or of a library: tabs, and the page of one of them. */
 export function Settings(props: { title: string; need: "admin" | "write"; tabs: ReactNode }) {
   const { title, need, tabs } = props;
-  const me = useQuery(queryGetMe());
+  const me = useQuery(queryMeGet());
   const allowed = me.data?.permission[need];
   const nav = useRef<HTMLElement>(null);
   const path = useLocation({ select: (at) => at.pathname });

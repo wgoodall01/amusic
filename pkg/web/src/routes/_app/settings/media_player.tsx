@@ -1,10 +1,10 @@
 import type { MediaPlayerInfo, PlayerInfo } from "@/api_client";
 import {
-  mutationResetConfig,
-  mutationRestartMediaPlayers,
-  mutationSetConfig,
-  queryListConfig,
-  queryListMediaPlayers,
+  mutationAdminConfigReset,
+  mutationAdminMediaPlayerRestart,
+  mutationAdminConfigSet,
+  queryAdminConfigList,
+  queryAdminMediaPlayerList,
 } from "@/api_client/@tanstack/react-query.gen";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,10 +27,11 @@ export const Route = createFileRoute("/_app/settings/media_player")({ component:
 
 function MediaPlayers() {
   const queryClient = useQueryClient();
-  const protocols = useQuery({ ...queryListMediaPlayers(), refetchInterval: 2000 });
+  const protocols = useQuery({ ...queryAdminMediaPlayerList(), refetchInterval: 2000 });
   const restart = useMutation({
-    ...mutationRestartMediaPlayers(),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryListMediaPlayers().queryKey }),
+    ...mutationAdminMediaPlayerRestart(),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryAdminMediaPlayerList().queryKey }),
   });
   return (
     <>
@@ -129,9 +130,9 @@ const HOST = "media_player.sonos.bootstrap_host";
 function SonosBootstrapHost() {
   const queryClient = useQueryClient();
   const onSuccess = () => queryClient.invalidateQueries();
-  const set = useMutation({ ...mutationSetConfig(), onSuccess });
-  const reset = useMutation({ ...mutationResetConfig(), onSuccess });
-  const config = useQuery(queryListConfig());
+  const set = useMutation({ ...mutationAdminConfigSet(), onSuccess });
+  const reset = useMutation({ ...mutationAdminConfigReset(), onSuccess });
+  const config = useQuery(queryAdminConfigList());
   const entry = config.data?.find(({ id }) => id === HOST);
   if (!entry) return <Problem error={config.error} />;
   return (

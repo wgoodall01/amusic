@@ -33,7 +33,7 @@ pub struct Health {
     get,
     path = "/health",
     tag = "System",
-    operation_id = "getHealth",
+    operation_id = "health_get",
     security(()),
     responses(
         (status = 200, description = "Healthy", body = Health),
@@ -95,7 +95,7 @@ pub struct Version {
     get,
     path = "/version",
     tag = "System",
-    operation_id = "getVersion",
+    operation_id = "version_get",
     security(()),
     responses((status = 200, description = "The version", body = Version))
 )]
@@ -110,7 +110,7 @@ pub async fn version() -> Json<Version> {
     get,
     path = "/server",
     tag = "System",
-    operation_id = "getServer",
+    operation_id = "admin_server_get",
     responses((status = 200, body = ServerInfo), (status = "default", body = ErrorResponse))
 )]
 pub async fn server(ctx: Ctx) -> ApiResult<Json<ServerInfo>> {
@@ -122,7 +122,7 @@ pub async fn server(ctx: Ctx) -> ApiResult<Json<ServerInfo>> {
     get,
     path = "/ffmpeg",
     tag = "System",
-    operation_id = "getFfmpeg",
+    operation_id = "admin_ffmpeg_get",
     responses((status = 200, body = FfmpegInfo), (status = "default", body = ErrorResponse))
 )]
 pub async fn ffmpeg(ctx: Ctx) -> ApiResult<Json<FfmpegInfo>> {

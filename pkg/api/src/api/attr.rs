@@ -11,7 +11,7 @@ use axum::http::StatusCode;
     get,
     path = "/library/{library_id}/config",
     tag = "Attribute",
-    operation_id = "getLibraryConfig",
+    operation_id = "library_config_get",
     params(("library_id" = LibraryId, Path)),
     responses((status = 200, body = LibraryConfig), (status = "default", body = ErrorResponse))
 )]
@@ -27,7 +27,7 @@ pub async fn config(
     post,
     path = "/library/{library_id}/attr",
     tag = "Attribute",
-    operation_id = "createAttr",
+    operation_id = "library_attr_create",
     params(("library_id" = LibraryId, Path)),
     request_body = Attr,
     responses((status = 200, body = AttrInfo), (status = "default", body = ErrorResponse))
@@ -45,7 +45,7 @@ pub async fn create(
     get,
     path = "/library/{library_id}/attr/{slug}",
     tag = "Attribute",
-    operation_id = "getAttr",
+    operation_id = "library_attr_get",
     params(("library_id" = LibraryId, Path), ("slug" = String, Path)),
     responses((status = 200, body = AttrDetail), (status = "default", body = ErrorResponse))
 )]
@@ -61,7 +61,7 @@ pub async fn get(
     patch,
     path = "/library/{library_id}/attr/{slug}",
     tag = "Attribute",
-    operation_id = "updateAttr",
+    operation_id = "library_attr_update",
     params(("library_id" = LibraryId, Path), ("slug" = String, Path)),
     request_body = UpdateAttr,
     responses((status = 200, body = AttrInfo), (status = "default", body = ErrorResponse))
@@ -79,7 +79,7 @@ pub async fn update(
     delete,
     path = "/library/{library_id}/attr/{slug}",
     tag = "Attribute",
-    operation_id = "deleteAttr",
+    operation_id = "library_attr_delete",
     params(("library_id" = LibraryId, Path), ("slug" = String, Path)),
     responses((status = 204), (status = "default", body = ErrorResponse))
 )]

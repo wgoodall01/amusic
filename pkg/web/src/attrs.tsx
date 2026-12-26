@@ -1,5 +1,5 @@
 import type { AttrInfo, AttrKind, NodeKind, Tagging } from "@/api_client";
-import { queryGetLibraryConfig } from "@/api_client/@tanstack/react-query.gen";
+import { queryLibraryConfigGet } from "@/api_client/@tanstack/react-query.gen";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useMemo } from "react";
@@ -10,7 +10,7 @@ import { useMemo } from "react";
  * library only shows its pages once they're here. */
 export function useAttrs(): Map<string, AttrInfo> {
   const { library } = useParams({ from: "/_app/lib_{$library}" });
-  const { data } = useQuery(queryGetLibraryConfig({ path: { library_id: `lib_${library}` } }));
+  const { data } = useQuery(queryLibraryConfigGet({ path: { library_id: `lib_${library}` } }));
   return useMemo(() => new Map(data?.attrs.map((attr) => [attr.slug, attr])), [data]);
 }
 

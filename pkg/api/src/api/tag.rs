@@ -24,7 +24,7 @@ pub struct SearchTags {
     get,
     path = "/library/{library_id}/tag/search",
     tag = "Tag",
-    operation_id = "searchTags",
+    operation_id = "library_tag_search",
     params(("library_id" = LibraryId, Path), SearchTags, PageRef),
     responses((status = 200, body = Paged<TagInfo>), (status = "default", body = ErrorResponse))
 )]
@@ -47,7 +47,7 @@ pub async fn search(
     get,
     path = "/library/{library_id}/tag/{tag_id}",
     tag = "Tag",
-    operation_id = "getTag",
+    operation_id = "library_tag_get",
     params(("library_id" = LibraryId, Path), ("tag_id" = TagId, Path)),
     responses((status = 200, body = TagDetail), (status = "default", body = ErrorResponse))
 )]

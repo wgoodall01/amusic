@@ -1,6 +1,6 @@
 import {
-  mutationFirstTimeSetup,
-  queryGetAuthMetadata,
+  mutationAuthFirstTimeSetup,
+  queryAuthMetadataGet,
 } from "@/api_client/@tanstack/react-query.gen";
 import { setToken, useToken } from "@/auth";
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,9 @@ export const Route = createFileRoute("/setup")({ component: Setup });
 
 function Setup() {
   const token = useToken();
-  const metadata = useQuery(queryGetAuthMetadata());
+  const metadata = useQuery(queryAuthMetadataGet());
   const create = useMutation({
-    ...mutationFirstTimeSetup(),
+    ...mutationAuthFirstTimeSetup(),
     onSuccess: (session) => setToken(session.token),
   });
   if (token) return <Navigate to="/" replace />;
