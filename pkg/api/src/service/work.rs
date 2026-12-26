@@ -4,7 +4,7 @@ use crate::attr::{Attrs, COMPOSER, tag_sort_key};
 use crate::context::{Ctx, Permission};
 use crate::db::LibReadTxn;
 use crate::error::{Error, Result};
-use crate::model::{LibraryId, TagId, Tagging, Work, WorkId};
+use crate::model::{LibraryId, Tag, TagId, Tagging, Work, WorkId};
 use crate::page::{PageRef, Paged};
 use crate::repo;
 use crate::repo::tagging::Taggings;
@@ -279,6 +279,12 @@ impl Works {
             }
         };
         own.iter().filter(differs).map(|t| (*t).clone()).collect()
+    }
+
+    /// Its own, or else of the closest thing it's part of.
+    pub(super) fn composers(&self, id: WorkId) -> impl Iterator<Item = &Tag> {
+        let said = self.closest(&self.path(id), COMPOSER);
+        said.into_iter().filter_map(|tagging| tagging.tag.as_ref())
     }
 
     fn closest(&self, path: &[&Work], attr: &str) -> Vec<&Tagging> {

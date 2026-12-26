@@ -203,7 +203,24 @@ export async function withMusic(page: Page) {
         ],
       }),
     };
-    const answer = answers[url.pathname.split(L)[1]!];
+    const place = url.pathname.split(L)[1]!;
+    // The same for all, but for what doesn't suit its kind
+    const related = () => ({
+      works: place.startsWith("/rec/") ? [{ ...work, rec_id: "rec_solti" }] : [],
+      recs: place.startsWith("/work/")
+        ? [
+            {
+              id: "rec_solti",
+              name: "Solti, 1965",
+              path: [...rec.path, { id: rec.id, name: rec.name }],
+            },
+            { id: "rec_part", name: "Böhm, 1967", path: [] },
+          ]
+        : [],
+      composers: [wagner],
+      artists: [],
+    });
+    const answer = place.endsWith("/related") ? related : answers[place];
     return answer
       ? route.fulfill({ json: answer() })
       : route.fulfill({ status: 404, json: { error: "No such work" } });

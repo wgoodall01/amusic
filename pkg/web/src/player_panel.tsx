@@ -1,19 +1,11 @@
+import { GoTo, MoreMenu } from "@/menu";
 import { ScrollFade } from "@/components/scroll_fade";
 import { Checkbox } from "@base-ui/react/checkbox";
-import type {
-  Action,
-  PlayerEntry,
-  PlayerInfo,
-  PlayerTrack,
-  Tagging,
-  UpdatePlayer,
-} from "@/api_client";
+import type { Action, PlayerEntry, PlayerInfo, PlayerTrack, UpdatePlayer } from "@/api_client";
 import {
   mutationControlPlayer,
   mutationUpdatePlayer,
-  queryGetWork,
   queryGetPlayerQueue,
-  queryGetRec,
 } from "@/api_client/@tanstack/react-query.gen";
 import {
   AlertDialog,
@@ -27,21 +19,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import {
-  DropdownMenuItem,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Spinner } from "@/components/ui/spinner";
 import { Slider } from "@/components/ui/slider";
 import { Problem } from "@/form";
-import { kinds } from "@/kind";
 import { controlHere, HERE, updateHere, useHere } from "@/local_player";
 import { duration, pageOf } from "@/music";
-import { doing, isPlaying, MoreMenu, PlayerList, roomsOf, usePlayer, useSmall } from "@/player";
+import { doing, isPlaying, PlayerList, roomsOf, usePlayer, useSmall } from "@/player";
 import { PlayerIcon, SpeakerGroupIcon, PlayerWell } from "@/player_icon";
 import type { LivePlayer } from "@/player_stream";
 import {
@@ -55,12 +40,9 @@ import {
   FastForwardIcon,
   SpeakerHighIcon,
   SpeakerXIcon,
-  UserSoundIcon,
-  PenNibIcon,
   XIcon,
-  type Icon,
 } from "@phosphor-icons/react";
-import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -379,7 +361,11 @@ function Transport({ on, control }: { on: LivePlayer; control: (action: Action) 
       </Button>
       <div className="-mr-2 ml-auto flex">
         <Group on={on} />
-        {track && <GoTo key={track.id} track={track} />}
+        {track && (
+          <MoreMenu name="what’s playing">
+            <GoTo id={track.id} library_id={track.library_id} />
+          </MoreMenu>
+        )}
       </div>
     </div>
   );
@@ -512,77 +498,6 @@ const album = ({ rec_name, path, works }: PlayerTrack) => {
   const said = [rec_name, ...works.map((work) => (work.path[0] ?? work).name)];
   return name && !said.includes(name) ? name : undefined;
 };
-
-type Named = { id: string; name: string };
-
-/** Leads to the pages about a track from a library. */
-function GoTo({ track }: { track: PlayerTrack }) {
-  const { library_id, id, rec_id, works } = track;
-  const rec = useQuery(queryGetRec({ path: { library_id, rec_id: id } })).data;
-  const played = useQueries({
-    queries: works.map(({ id }) => queryGetWork({ path: { library_id, work_id: id } })),
-  });
-  const composers = played
-    .flatMap(({ data }) => (data ? [...data.taggings, ...data.inherited] : []))
-    .filter(({ attr }) => attr === "composer");
-  // Soloists, conductors, orchestras, and those that aren't said to be anything
-  const artists = [...(rec?.taggings ?? []), ...(rec?.inherited ?? [])].filter(
-    ({ tag }) => tag?.kind === "person" || tag?.kind === "group"
-  );
-  return (
-    <MoreMenu name="what’s playing">
-      <GoToItem
-        track={track}
-        what="Work"
-        icon={kinds.work.icon}
-        all={works.map((c) => c.path[0] ?? c)}
-      />
-      <GoToItem
-        track={track}
-        what="Recording"
-        icon={kinds.rec.icon}
-        all={[{ id: rec_id, name: track.rec_name }]}
-      />
-      <GoToItem track={track} what="Composer" icon={PenNibIcon} all={tagsOf(composers)} />
-      <GoToItem track={track} what="Artist" icon={UserSoundIcon} all={tagsOf(artists)} />
-    </MoreMenu>
-  );
-}
-
-const tagsOf = (taggings: Tagging[] = []) => taggings.flatMap(({ tag }) => tag ?? []);
-
-/** If there are several, they're in a menu of their own. */
-function GoToItem(props: { track: PlayerTrack; what: string; icon: Icon; all: Named[] }) {
-  const { track, what, icon: Icon } = props;
-  const all = [...new Map(props.all.map((one) => [one.id, one])).values()];
-  const label = (
-    <>
-      <Icon /> Go to {what}
-    </>
-  );
-  // On a work's page, the recording that's playing is the chosen one
-  const link = ({ id }: Named) => (
-    <Link {...pageOf(track.library_id, id)} state={{ rec: track.rec_id }} />
-  );
-  if (all.length < 2)
-    return (
-      <DropdownMenuItem disabled={!all[0]} render={all[0] && link(all[0])}>
-        {label}
-      </DropdownMenuItem>
-    );
-  return (
-    <DropdownMenuSub>
-      <DropdownMenuSubTrigger>{label}</DropdownMenuSubTrigger>
-      <DropdownMenuSubContent className="max-w-64">
-        {all.map((one) => (
-          <DropdownMenuItem key={one.id} render={link(one)}>
-            {one.name}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuSubContent>
-    </DropdownMenuSub>
-  );
-}
 
 function PlayPause(props: {
   on: PlayerInfo;
@@ -809,10 +724,10 @@ function Queue({ on, jump }: { on: PlayerInfo; jump: (index: number) => void }) 
       <ScrollFade ref={list} axis="y" className="-mx-2 min-h-0 flex-1">
         <ol aria-label="Queue">
           {queue.map((entry, n) => (
-            <li key={n} ref={n === index ? current : undefined}>
+            <li key={n} ref={n === index ? current : undefined} className="flex items-start">
               <button
                 aria-current={n === index || undefined}
-                className="flex w-full items-baseline gap-3 rounded-lg px-2 py-2 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:bg-sidebar-accent active:bg-sidebar-accent aria-current:font-medium aria-current:text-primary"
+                className="flex min-w-0 flex-1 items-baseline gap-3 rounded-lg px-2 py-2 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:bg-sidebar-accent active:bg-sidebar-accent aria-current:font-medium aria-current:text-primary"
                 onClick={() => jump(n)}
               >
                 <span className="min-w-0 flex-1">
@@ -827,6 +742,11 @@ function Queue({ on, jump }: { on: PlayerInfo; jump: (index: number) => void }) 
                   {duration(entry.duration_ms)}
                 </span>
               </button>
+              {entry.track && (
+                <MoreMenu name={entry.title ?? "this track"} className="size-9">
+                  <GoTo id={entry.track.id} library_id={entry.track.library_id} />
+                </MoreMenu>
+              )}
             </li>
           ))}
         </ol>

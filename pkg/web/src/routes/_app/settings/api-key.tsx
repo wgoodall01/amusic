@@ -14,6 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -43,7 +44,7 @@ import { CopyField, onSubmit, Problem, TextField } from "@/form";
 import { useDone } from "@/libraries";
 import { Results, usePages } from "@/search";
 import { PermissionFields, permissionNames } from "@/users";
-import { PlusIcon, TrashIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -102,6 +103,18 @@ function ApiKeys() {
           </Table>
         )}
       </Results>
+      <ul aria-label="API documentation" className="flex flex-wrap gap-2">
+        {Object.entries({ "/api/docs": "API Docs", "/api/openapi.json": "OpenAPI JSON" }).map(
+          ([url, name]) => (
+            <li key={url}>
+              <Badge variant="outline" render={<a href={url} target="_blank" rel="noreferrer" />}>
+                {name}
+                <ArrowSquareOutIcon data-icon="inline-end" />
+              </Badge>
+            </li>
+          )
+        )}
+      </ul>
       <Dialog open={issuing} onOpenChange={setIssuing}>
         {issuing && <IssueDialog close={() => setIssuing(false)} />}
       </Dialog>

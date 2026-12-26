@@ -200,3 +200,43 @@ test("a page says what kind of thing it's about", async ({ page }) => {
     await expect(page.getByRole("main").locator("header p"), id).toHaveText(kind);
   }
 });
+
+test("the menu of every work and recording leads to what it has to do with", async ({ page }) => {
+  await withMusic(page);
+  const item = (name: string | RegExp) => page.getByRole("menuitem", { name });
+  const open = (name: string) =>
+    page
+      .getByRole("main")
+      .getByRole("button", { name: `More about ${name}`, exact: true })
+      .click();
+
+  // A work has several recordings, so they're in a menu of their own
+  await page.goto(`${L}/work`);
+  await open("Die Walküre");
+  await expect(item("Go to Composer")).toBeEnabled();
+  await expect(item("Go to Artist")).toBeDisabled();
+  await expect(item("Go to Work")).toHaveCount(0);
+  await item("Go to Recording").click();
+  await expect(item(/^Böhm/)).toBeVisible();
+  await item(/^Solti, 1965.*Der Ring › Die Walküre/).click();
+  await expect(page).toHaveURL(/rec_solti$/);
+
+  // A track, and then a part of a work
+  await open("Wes Herd");
+  await item("Go to Work").click();
+  await expect(page).toHaveURL(/wrk_work$/);
+  await open("Szene 1");
+  await item("Go to Composer").click();
+  await expect(page).toHaveURL(/tag_wagner$/);
+
+  // It doesn't lead to where we are
+  await open("Die Walküre");
+  await expect(item("Go to Recording")).toBeEnabled();
+  await expect(item("Go to Composer")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.goto(`${L}/rec`);
+  await open("Der Ring");
+  await expect(item("Go to Recording")).toHaveCount(0);
+  await item("Go to Work").click();
+  await expect(page).toHaveURL(/wrk_work$/);
+});

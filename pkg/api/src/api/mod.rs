@@ -87,8 +87,10 @@ pub fn router() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(attr::get, attr::update, attr::delete))
         .routes(routes!(work::search))
         .routes(routes!(work::get))
+        .routes(routes!(work::related))
         .routes(routes!(rec::search))
         .routes(routes!(rec::get))
+        .routes(routes!(rec::related))
         .routes(routes!(tag::search))
         .routes(routes!(tag::get))
         .nest("/admin", admin);

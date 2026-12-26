@@ -3,8 +3,9 @@ import { isExternal, useAttrs, Value } from "@/attrs";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { RadioCard } from "@/form";
+import { GoTo, MoreMenu } from "@/menu";
 import { duration, TagBadge, useLinkTo } from "@/music";
-import { AddItems, MoreMenu, PlayItems, type ToPlay } from "@/player";
+import { AddItems, PlayItems, type ToPlay } from "@/player";
 import { TrackButton } from "@/track";
 import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
@@ -55,6 +56,7 @@ export function RecChoice(props: { work: string; recs: WorkRec[]; chosen: WorkRe
             <MoreMenu name={rec.name}>
               <AddItems what={{ kind: "work", work_id: work, rec_id: rec.id }} />
               <OpenItem id={rec.id} />
+              <GoTo id={rec.id} />
             </MoreMenu>
           </div>
         </div>
@@ -182,6 +184,7 @@ function PartLine(props: { part: Part; before?: number; missing: boolean; rec?: 
           />
         )}
         <OpenItem id={part.id} rec={rec?.id} />
+        <GoTo id={part.id} rec={rec?.id} />
       </MoreMenu>
     </div>
   );

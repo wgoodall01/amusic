@@ -2,6 +2,7 @@ use super::error::{ApiResult, ErrorResponse, InLibrary, Params, PathId};
 use crate::context::Ctx;
 use crate::model::{LibraryId, TagId, WorkId};
 use crate::page::{PageRef, Paged};
+use crate::service::related::{self, Related};
 use crate::service::work::{self, WorkDetail, WorkFilter, WorkInfo};
 use axum::Json;
 use serde::Deserialize;
@@ -57,4 +58,20 @@ pub async fn get(
     InLibrary(library, id): InLibrary<WorkId>,
 ) -> ApiResult<Json<WorkDetail>> {
     Ok(Json(work::get(library, id, &ctx).await?))
+}
+
+/// Gets what a work has to do with, for a menu that leads there
+#[utoipa::path(
+    get,
+    path = "/library/{library_id}/work/{work_id}/related",
+    tag = "Work",
+    operation_id = "getWorkRelated",
+    params(("library_id" = LibraryId, Path), ("work_id" = WorkId, Path)),
+    responses((status = 200, body = Related), (status = "default", body = ErrorResponse))
+)]
+pub async fn related(
+    ctx: Ctx,
+    InLibrary(library, id): InLibrary<WorkId>,
+) -> ApiResult<Json<Related>> {
+    Ok(Json(related::of_work(library, id, &ctx).await?))
 }

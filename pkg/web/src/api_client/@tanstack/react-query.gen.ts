@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { completePasswordReset, controlPlayer, createApiKey, createAttr, createLibrary, createPasswordReset, createSession, createUser, deleteApiKey, deleteAttr, deleteLibrary, deleteSession, deleteUser, endMySession, endMySessions, endUserSession, endUserSessions, firstTimeSetup, forkLibrary, getApiKey, getAttr, getAuthMetadata, getFfmpeg, getHealth, getLibrary, getLibraryConfig, getMe, getMedia, getPasswordReset, getPlayerQueue, getRec, getServer, getTag, getUser, getVersion, getWork, listConfig, listMediaPlayers, listMySessions, listPlayers, listTracksToPlay, listUserSessions, type Options, play, refreshLibraries, removeUserPassword, replaceLibrary, resetConfig, restartMediaPlayers, searchApiKeys, searchLibraries, searchRecs, searchTags, searchUsers, searchWorks, setConfig, setMyPassword, setUserPassword, updateApiKey, updateAttr, updateLibrary, updateMe, updatePlayer, updateUser } from '../sdk.gen';
-import type { CompletePasswordResetData, CompletePasswordResetError, CompletePasswordResetResponse, ControlPlayerData, ControlPlayerError, ControlPlayerResponse, CreateApiKeyData, CreateApiKeyError, CreateApiKeyResponse, CreateAttrData, CreateAttrError, CreateAttrResponse, CreateLibraryData, CreateLibraryError, CreateLibraryResponse, CreatePasswordResetData, CreatePasswordResetError, CreatePasswordResetResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, CreateUserData, CreateUserError, CreateUserResponse, DeleteApiKeyData, DeleteApiKeyError, DeleteApiKeyResponse, DeleteAttrData, DeleteAttrError, DeleteAttrResponse, DeleteLibraryData, DeleteLibraryError, DeleteLibraryResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteUserData, DeleteUserError, DeleteUserResponse, EndMySessionData, EndMySessionError, EndMySessionResponse, EndMySessionsData, EndMySessionsError, EndMySessionsResponse, EndUserSessionData, EndUserSessionError, EndUserSessionResponse, EndUserSessionsData, EndUserSessionsError, EndUserSessionsResponse, FirstTimeSetupData, FirstTimeSetupError, FirstTimeSetupResponse, ForkLibraryData, ForkLibraryError, ForkLibraryResponse, GetApiKeyData, GetApiKeyError, GetApiKeyResponse, GetAttrData, GetAttrError, GetAttrResponse, GetAuthMetadataData, GetAuthMetadataError, GetAuthMetadataResponse, GetFfmpegData, GetFfmpegError, GetFfmpegResponse, GetHealthData, GetHealthError, GetHealthResponse, GetLibraryConfigData, GetLibraryConfigError, GetLibraryConfigResponse, GetLibraryData, GetLibraryError, GetLibraryResponse, GetMeData, GetMediaData, GetMediaError, GetMediaResponse, GetMeError, GetMeResponse, GetPasswordResetData, GetPasswordResetError, GetPasswordResetResponse, GetPlayerQueueData, GetPlayerQueueError, GetPlayerQueueResponse, GetRecData, GetRecError, GetRecResponse, GetServerData, GetServerError, GetServerResponse, GetTagData, GetTagError, GetTagResponse, GetUserData, GetUserError, GetUserResponse, GetVersionData, GetVersionResponse, GetWorkData, GetWorkError, GetWorkResponse, ListConfigData, ListConfigError, ListConfigResponse, ListMediaPlayersData, ListMediaPlayersError, ListMediaPlayersResponse, ListMySessionsData, ListMySessionsError, ListMySessionsResponse, ListPlayersData, ListPlayersError, ListPlayersResponse, ListTracksToPlayData, ListTracksToPlayError, ListTracksToPlayResponse, ListUserSessionsData, ListUserSessionsError, ListUserSessionsResponse, PlayData, PlayError, PlayResponse, RefreshLibrariesData, RefreshLibrariesError, RefreshLibrariesResponse, RemoveUserPasswordData, RemoveUserPasswordError, RemoveUserPasswordResponse, ReplaceLibraryData, ReplaceLibraryError, ReplaceLibraryResponse, ResetConfigData, ResetConfigError, ResetConfigResponse, RestartMediaPlayersData, RestartMediaPlayersError, RestartMediaPlayersResponse, SearchApiKeysData, SearchApiKeysError, SearchApiKeysResponse, SearchLibrariesData, SearchLibrariesError, SearchLibrariesResponse, SearchRecsData, SearchRecsError, SearchRecsResponse, SearchTagsData, SearchTagsError, SearchTagsResponse, SearchUsersData, SearchUsersError, SearchUsersResponse, SearchWorksData, SearchWorksError, SearchWorksResponse, SetConfigData, SetConfigError, SetConfigResponse, SetMyPasswordData, SetMyPasswordError, SetMyPasswordResponse, SetUserPasswordData, SetUserPasswordError, SetUserPasswordResponse, UpdateApiKeyData, UpdateApiKeyError, UpdateApiKeyResponse, UpdateAttrData, UpdateAttrError, UpdateAttrResponse, UpdateLibraryData, UpdateLibraryError, UpdateLibraryResponse, UpdateMeData, UpdateMeError, UpdateMeResponse, UpdatePlayerData, UpdatePlayerError, UpdatePlayerResponse, UpdateUserData, UpdateUserError, UpdateUserResponse } from '../types.gen';
+import { completePasswordReset, controlPlayer, createApiKey, createAttr, createLibrary, createPasswordReset, createSession, createUser, deleteApiKey, deleteAttr, deleteLibrary, deleteSession, deleteUser, endMySession, endMySessions, endUserSession, endUserSessions, firstTimeSetup, forkLibrary, getApiKey, getAttr, getAuthMetadata, getFfmpeg, getHealth, getLibrary, getLibraryConfig, getMe, getMedia, getPasswordReset, getPlayerQueue, getRec, getRecRelated, getServer, getTag, getUser, getVersion, getWork, getWorkRelated, listConfig, listMediaPlayers, listMySessions, listPlayers, listTracksToPlay, listUserSessions, type Options, play, refreshLibraries, removeUserPassword, replaceLibrary, resetConfig, restartMediaPlayers, searchApiKeys, searchLibraries, searchRecs, searchTags, searchUsers, searchWorks, setConfig, setMyPassword, setUserPassword, updateApiKey, updateAttr, updateLibrary, updateMe, updatePlayer, updateUser } from '../sdk.gen';
+import type { CompletePasswordResetData, CompletePasswordResetError, CompletePasswordResetResponse, ControlPlayerData, ControlPlayerError, ControlPlayerResponse, CreateApiKeyData, CreateApiKeyError, CreateApiKeyResponse, CreateAttrData, CreateAttrError, CreateAttrResponse, CreateLibraryData, CreateLibraryError, CreateLibraryResponse, CreatePasswordResetData, CreatePasswordResetError, CreatePasswordResetResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, CreateUserData, CreateUserError, CreateUserResponse, DeleteApiKeyData, DeleteApiKeyError, DeleteApiKeyResponse, DeleteAttrData, DeleteAttrError, DeleteAttrResponse, DeleteLibraryData, DeleteLibraryError, DeleteLibraryResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteUserData, DeleteUserError, DeleteUserResponse, EndMySessionData, EndMySessionError, EndMySessionResponse, EndMySessionsData, EndMySessionsError, EndMySessionsResponse, EndUserSessionData, EndUserSessionError, EndUserSessionResponse, EndUserSessionsData, EndUserSessionsError, EndUserSessionsResponse, FirstTimeSetupData, FirstTimeSetupError, FirstTimeSetupResponse, ForkLibraryData, ForkLibraryError, ForkLibraryResponse, GetApiKeyData, GetApiKeyError, GetApiKeyResponse, GetAttrData, GetAttrError, GetAttrResponse, GetAuthMetadataData, GetAuthMetadataError, GetAuthMetadataResponse, GetFfmpegData, GetFfmpegError, GetFfmpegResponse, GetHealthData, GetHealthError, GetHealthResponse, GetLibraryConfigData, GetLibraryConfigError, GetLibraryConfigResponse, GetLibraryData, GetLibraryError, GetLibraryResponse, GetMeData, GetMediaData, GetMediaError, GetMediaResponse, GetMeError, GetMeResponse, GetPasswordResetData, GetPasswordResetError, GetPasswordResetResponse, GetPlayerQueueData, GetPlayerQueueError, GetPlayerQueueResponse, GetRecData, GetRecError, GetRecRelatedData, GetRecRelatedError, GetRecRelatedResponse, GetRecResponse, GetServerData, GetServerError, GetServerResponse, GetTagData, GetTagError, GetTagResponse, GetUserData, GetUserError, GetUserResponse, GetVersionData, GetVersionResponse, GetWorkData, GetWorkError, GetWorkRelatedData, GetWorkRelatedError, GetWorkRelatedResponse, GetWorkResponse, ListConfigData, ListConfigError, ListConfigResponse, ListMediaPlayersData, ListMediaPlayersError, ListMediaPlayersResponse, ListMySessionsData, ListMySessionsError, ListMySessionsResponse, ListPlayersData, ListPlayersError, ListPlayersResponse, ListTracksToPlayData, ListTracksToPlayError, ListTracksToPlayResponse, ListUserSessionsData, ListUserSessionsError, ListUserSessionsResponse, PlayData, PlayError, PlayResponse, RefreshLibrariesData, RefreshLibrariesError, RefreshLibrariesResponse, RemoveUserPasswordData, RemoveUserPasswordError, RemoveUserPasswordResponse, ReplaceLibraryData, ReplaceLibraryError, ReplaceLibraryResponse, ResetConfigData, ResetConfigError, ResetConfigResponse, RestartMediaPlayersData, RestartMediaPlayersError, RestartMediaPlayersResponse, SearchApiKeysData, SearchApiKeysError, SearchApiKeysResponse, SearchLibrariesData, SearchLibrariesError, SearchLibrariesResponse, SearchRecsData, SearchRecsError, SearchRecsResponse, SearchTagsData, SearchTagsError, SearchTagsResponse, SearchUsersData, SearchUsersError, SearchUsersResponse, SearchWorksData, SearchWorksError, SearchWorksResponse, SetConfigData, SetConfigError, SetConfigResponse, SetMyPasswordData, SetMyPasswordError, SetMyPasswordResponse, SetUserPasswordData, SetUserPasswordError, SetUserPasswordResponse, UpdateApiKeyData, UpdateApiKeyError, UpdateApiKeyResponse, UpdateAttrData, UpdateAttrError, UpdateAttrResponse, UpdateLibraryData, UpdateLibraryError, UpdateLibraryResponse, UpdateMeData, UpdateMeError, UpdateMeResponse, UpdatePlayerData, UpdatePlayerError, UpdatePlayerResponse, UpdateUserData, UpdateUserError, UpdateUserResponse } from '../types.gen';
 
 /**
  * Creates the first user, an admin, and logs them in
@@ -981,6 +981,24 @@ export const queryGetRec = (options: Options<GetRecData>) => queryOptions<GetRec
     queryKey: getRecQueryKey(options)
 });
 
+export const getRecRelatedQueryKey = (options: Options<GetRecRelatedData>) => createQueryKey('getRecRelated', options);
+
+/**
+ * Gets what a recording has to do with, for a menu that leads there
+ */
+export const queryGetRecRelated = (options: Options<GetRecRelatedData>) => queryOptions<GetRecRelatedResponse, GetRecRelatedError, GetRecRelatedResponse, ReturnType<typeof getRecRelatedQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getRecRelated({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getRecRelatedQueryKey(options)
+});
+
 export const searchTagsQueryKey = (options: Options<SearchTagsData>) => createQueryKey('searchTags', options);
 
 /**
@@ -1111,6 +1129,24 @@ export const queryGetWork = (options: Options<GetWorkData>) => queryOptions<GetW
         return data;
     },
     queryKey: getWorkQueryKey(options)
+});
+
+export const getWorkRelatedQueryKey = (options: Options<GetWorkRelatedData>) => createQueryKey('getWorkRelated', options);
+
+/**
+ * Gets what a work has to do with, for a menu that leads there
+ */
+export const queryGetWorkRelated = (options: Options<GetWorkRelatedData>) => queryOptions<GetWorkRelatedResponse, GetWorkRelatedError, GetWorkRelatedResponse, ReturnType<typeof getWorkRelatedQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getWorkRelated({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getWorkRelatedQueryKey(options)
 });
 
 export const getMeQueryKey = (options?: Options<GetMeData>) => createQueryKey('getMe', options);

@@ -1,5 +1,5 @@
-import type { AttrInfo, WorkInfo, WorkRef, RecInfo, RecRef, Tag, Tagging } from "@/api_client";
-import { isExternal, urlOf, useAttrs, useListed, Value } from "@/attrs";
+import type { AttrInfo, WorkRef, RecRef, Tag, Tagging } from "@/api_client";
+import { isExternal, urlOf, useAttrs, Value } from "@/attrs";
 import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -93,32 +93,8 @@ export function Row(props: {
   );
 }
 
-const names = (all: { name: string }[], separator: string) =>
+export const names = (all: { name: string }[], separator: string) =>
   all.map(({ name }) => name).join(separator);
-
-/** Doesn't say again that it has the tag with the id `by`, on that tag's page. */
-export function WorkRow(props: { work: WorkInfo; by?: string; menu?: ReactNode }) {
-  const { work, by, menu } = props;
-  const listed = useListed();
-  const detail = [...listed([...work.taggings, ...work.inherited], by), names(work.path, " › ")];
-  return (
-    <Row to={work.id} title={work.name} detail={detail.filter(Boolean).join(" · ")} menu={menu} />
-  );
-}
-
-export function RecRow({ rec, by }: { rec: RecInfo; by?: string }) {
-  const listed = useListed();
-  // Who performs it, and when, is in both
-  const more = listed(rec.taggings, by).filter((text) => !rec.by.includes(text));
-  return (
-    <Row
-      to={rec.id}
-      title={rec.name}
-      detail={[rec.by, ...more, names(rec.path, " › ")].filter(Boolean).join(" · ")}
-      after={duration(rec.duration_ms)}
-    />
-  );
-}
 
 export function TagBadge({ tag, children }: { tag: Tag; children?: ReactNode }) {
   const linkTo = useLinkTo();

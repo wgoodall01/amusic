@@ -20,6 +20,8 @@ static files. There is no server rendering and no server code, so don't use TanS
 | `src/sidebar.tsx`, `src/page.tsx` | What every page has around it.                                        |
 | `src/attrs.tsx`                   | The library's attributes, and how to show their values.               |
 | `src/music.tsx`                   | Rows, badges, facts and links for what's in a library.                |
+| `src/rows.tsx`                    | The line of a work or a recording, in every list.                     |
+| `src/menu.tsx`                    | The three dots, and `GoTo`: to the work, recording, composer, artist. |
 | `src/parts.tsx`                   | A work's recordings, and its parts with the tracks of the chosen one. |
 | `src/player.tsx`                  | `usePlayer`, playing something, and the Play buttons and menus.       |
 | `src/player_stream.ts`            | What the players are doing, which the server says as it happens.      |
@@ -87,6 +89,8 @@ static files. There is no server rendering and no server code, so don't use TanS
 - What a play button queues depends on the page: all of the work, recording or composer that it's
   about, from what was tapped. "Play next" and "Play last" add only the thing itself.
   The server shuffles, and keeps each performance whole unless there's only one.
+- Wherever a work or a recording is shown, it has a `MoreMenu` that ends with `GoTo`. The API works out where
+  that leads, when the menu opens. If there are several places, they're in a submenu.
 - Don't depend on hovering.
 - The page can't be zoomed by pinching, as in an app. `__root.tsx` and `styles.css` see to it.
 - The app has to work without the internet. Fonts, icons, scripts and the rest are installed from npm and

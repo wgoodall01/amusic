@@ -1,6 +1,7 @@
 import { searchWorks } from "@/api_client";
-import { WorkRow, Rows, useLibrary } from "@/music";
+import { Rows, useLibrary } from "@/music";
 import { Page } from "@/page";
+import { WorkRow } from "@/rows";
 import { Results, SearchBox, searchParams, usePages } from "@/search";
 import { createFileRoute } from "@tanstack/react-router";
 

@@ -150,7 +150,7 @@ test("music plays on a speaker that you choose once", async ({ page }) => {
   ]);
   // It isn't in this recording
   await page.getByRole("button", { name: "More about Szene 2" }).click();
-  await expect(page.getByRole("menuitem")).toHaveText(["Open"]);
+  await expect(page.getByRole("menuitem", { name: /^Play/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   told.length = 0;
@@ -232,7 +232,11 @@ test("the panel controls the speaker and its group", async ({ page }) => {
 
   await panel(page).getByRole("button", { name: "Pause" }).click();
   await panel(page).getByRole("button", { name: "Previous" }).click(); // A minute in, it starts over
-  await panel(page).getByRole("list", { name: "Queue" }).getByRole("button").nth(1).click();
+  await panel(page)
+    .getByRole("list", { name: "Queue" })
+    .getByRole("button", { name: /^(?!More)/ })
+    .nth(1)
+    .click();
   await panel(page).getByRole("slider", { name: "Volume of the group" }).press("ArrowRight");
   await panel(page).getByRole("button", { name: "Volume of each room" }).click();
   await panel(page).getByRole("button", { name: "Mute Hall" }).click();
@@ -431,42 +435,15 @@ test("the leader of a group can leave it, and the panel follows the music", asyn
 test("a menu leads to what's playing, if it's from a library", async ({ page }) => {
   const players = [speaker("den", "Den", herd)];
   await withPlayers(page, players);
-  const person = (id: string, name: string) => ({
-    attr: null,
-    tag: { id: `tag_${id}`, kind: "person", name, sort_name: null, notes: null },
-    value: null,
-    note: null,
-  });
+  const person = (id: string, name: string) => ({ id: `tag_${id}`, kind: "person", name });
   let artists = [person("solti", "Georg Solti"), person("live", "Birgit Nilsson")];
-  await page.route(`**${L}/rec/rec_1`, (route) =>
+  await page.route(`**${L}/rec/rec_1/related`, (route) =>
     route.fulfill({
       json: {
-        id: "rec_1",
-        name: "Szene 1",
-        by: "Solti, 1965",
-        path: [],
-        taggings: artists.slice(1),
-        inherited: artists.slice(0, 1),
-        title: "Wes Herd",
-        duration_ms: 1,
-        notes: null,
-        works: [],
-        parts: [],
-      },
-    })
-  );
-  // What's playing has composers from what it's part of
-  await page.route(`**${L}/work/wrk_act`, (route) =>
-    route.fulfill({
-      json: {
-        id: "wrk_act",
-        name: "Akt I",
-        path: [{ id: "wrk_work", name: "Die Walküre" }],
-        taggings: [],
-        inherited: [{ ...person("wagner", "Richard Wagner"), attr: "composer" }],
-        notes: null,
-        parts: [],
-        recs: [],
+        works: [{ id: "wrk_work", name: "Die Walküre", rec_id: "rec_solti" }],
+        recs: [{ id: "rec_solti", name: "Die Walküre", path: [] }],
+        composers: [person("wagner", "Richard Wagner")],
+        artists,
       },
     })
   );
@@ -735,7 +712,9 @@ test("music plays on this device, one track after another", async ({ page }) => 
 
   await page.getByRole("button", { name: "More about playing this" }).click();
   await page.getByRole("menuitem", { name: "Play last" }).click();
-  const queue = panel(page).getByRole("list", { name: "Queue" }).getByRole("button");
+  const queue = panel(page)
+    .getByRole("list", { name: "Queue" })
+    .getByRole("button", { name: /^(?!More)/ });
   await expect(queue).toHaveCount(4);
   expect(wanted).toHaveLength(2);
   await expect(panel(page).getByRole("button", { name: "Group", exact: true })).toBeHidden();

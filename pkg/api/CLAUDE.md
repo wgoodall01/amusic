@@ -113,6 +113,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   same parent that play some of it. It isn't stored: `service/rec.rs` works it out.
 - What's said of an album holds for its tracks if the attribute, or the plain tag, is `inheritable`. That's never
   stored either. `Recs::said` has it, and answers keep it apart in `inherited`.
+- `/related`, of a work or a recording, is what its menu leads to. `service/related.rs` decides what counts.
 - What refers to a work has its whole `path`, so that nobody has to ask for its parents.
 - `Works::all` reads every work, which only a text search needs. Otherwise use `Works::some`.
 - A field that says which variant something is, is called `kind`, not `type`.

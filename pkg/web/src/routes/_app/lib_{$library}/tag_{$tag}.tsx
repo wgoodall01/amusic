@@ -3,9 +3,10 @@ import { queryGetTag } from "@/api_client/@tanstack/react-query.gen";
 import { useAttrs } from "@/attrs";
 import { Problem } from "@/form";
 import { tagKind } from "@/kind";
-import { WorkRow, Fact, Facts, RecRow, Rows, Section, TagBadge, useLibrary } from "@/music";
+import { Fact, Facts, Rows, Section, TagBadge, useLibrary } from "@/music";
 import { Page } from "@/page";
-import { MoreMenu, PlayAll, PlayItems, usePlayer } from "@/player";
+import { PlayAll, PlayItems, usePlayer } from "@/player";
+import { RecRow, WorkRow } from "@/rows";
 import { Results, usePages } from "@/search";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -84,16 +85,14 @@ function Works({ library_id, query }: ListProps) {
               key={work.id}
               work={work}
               by={query.tag_id}
-              menu={
+              items={
                 allowed &&
                 query.attr === "composer" && (
-                  <MoreMenu name={work.name}>
-                    <PlayItems
-                      what={{ kind: "composer", tag_id: query.tag_id }}
-                      from={work.id}
-                      add={{ kind: "work", work_id: work.id }}
-                    />
-                  </MoreMenu>
+                  <PlayItems
+                    what={{ kind: "composer", tag_id: query.tag_id }}
+                    from={work.id}
+                    add={{ kind: "work", work_id: work.id }}
+                  />
                 )
               }
             />

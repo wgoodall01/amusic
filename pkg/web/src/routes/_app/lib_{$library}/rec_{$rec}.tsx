@@ -2,10 +2,11 @@ import type { RecDetail, RecPart } from "@/api_client";
 import { queryGetRec } from "@/api_client/@tanstack/react-query.gen";
 import { Problem } from "@/form";
 import { kinds } from "@/kind";
+import { GoTo, MoreMenu } from "@/menu";
 import { duration, Fact, Facts, Path, Rows, Section, useLibrary } from "@/music";
 import { Page } from "@/page";
 import { OpenItem } from "@/parts";
-import { MoreMenu, PlayAll, PlayItems, usePlayer } from "@/player";
+import { PlayAll, PlayItems, usePlayer } from "@/player";
 import { TrackButton } from "@/track";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -46,7 +47,11 @@ function RecPage() {
           </>
         )
       }
-      actions={numbers.size > 0 && <PlayAll what={{ kind: "rec", rec_id: rec.id }} />}
+      actions={
+        numbers.size > 0 && (
+          <PlayAll what={{ kind: "rec", rec_id: rec.id }} whole={rec.path.length === 0} />
+        )
+      }
     >
       {rec.notes && <p>{rec.notes}</p>}
       <Facts taggings={[...rec.taggings, ...rec.inherited]}>
@@ -98,6 +103,7 @@ function Parts(props: {
               />
             )}
             <OpenItem id={part.id} />
+            <GoTo id={part.id} />
           </MoreMenu>
         </div>
         <ul aria-label={part.name} className="divide-y border-t">

@@ -167,6 +167,15 @@ pub async fn get(library: LibraryId, id: RecId, ctx: &Ctx) -> Result<RecDetail> 
 
 /// The performances of a work, with the longest first.
 pub(super) async fn of_work(work: WorkId, txn: &LibReadTxn, ctx: &Ctx) -> Result<Vec<WorkRec>> {
+    Ok(performances(work, txn, ctx).await?.1)
+}
+
+/// The same, with the recordings that they're from.
+pub(super) async fn performances(
+    work: WorkId,
+    txn: &LibReadTxn,
+    ctx: &Ctx,
+) -> Result<(Recs, Vec<WorkRec>)> {
     let playing = repo::rec::playing(work, txn, ctx).await?;
     let ids: Vec<_> = playing.iter().map(|(id, _)| *id).collect();
     let recs = Recs::some(&ids, txn, ctx).await?;
@@ -200,7 +209,7 @@ pub(super) async fn of_work(work: WorkId, txn: &LibReadTxn, ctx: &Ctx) -> Result
         let id = rec.id.to_string();
         (Reverse(rec.duration_ms), sort_key(&rec.name), id)
     });
-    Ok(performances)
+    Ok((recs, performances))
 }
 
 /// Recordings, what's said about them, and what they play.
@@ -355,6 +364,24 @@ impl Recs {
         said
     }
 
+    /// The people and groups in what's said, in the order of the attributes.
+    fn people<'a>(&self, said: &mut [&'a Tagging]) -> Vec<&'a Tag> {
+        said.sort_by_key(|tagging| self.attrs.position(tagging.attr.as_deref()));
+        let mut people: Vec<&Tag> = Vec::new();
+        for tag in said.iter().filter_map(|tagging| tagging.tag.as_ref()) {
+            let performs = matches!(tag.kind.as_deref(), Some("person" | "group"));
+            if performs && !people.iter().any(|other| other.id == tag.id) {
+                people.push(tag);
+            }
+        }
+        people
+    }
+
+    /// Who's said to perform it, on itself or on what it's part of.
+    pub(super) fn performers(&self, id: RecId) -> Vec<&Tag> {
+        self.people(&mut self.said(id))
+    }
+
     /// Who performs all of these tracks, and when, as far as it's the same for all of them.
     fn by(&self, tracks: &[RecId]) -> String {
         let mut all = tracks.iter().map(|id| {
@@ -365,14 +392,7 @@ impl Recs {
         let Some(mut same) = all.next() else {
             return String::new();
         };
-        same.sort_by_key(|tagging| self.attrs.position(tagging.attr.as_deref()));
-        let mut people: Vec<&Tag> = Vec::new();
-        for tag in same.iter().filter_map(|tagging| tagging.tag.as_ref()) {
-            let performs = matches!(tag.kind.as_deref(), Some("person" | "group"));
-            if performs && !people.iter().any(|other| other.id == tag.id) {
-                people.push(tag);
-            }
-        }
+        let mut people = self.people(&mut same);
         let recorded = |said: &[&Tagging]| {
             let date = said.iter().find(|t| t.attr.as_deref() == Some(RECORDED));
             date.and_then(|t| t.value.as_ref()?.get(..4).map(String::from))
@@ -397,7 +417,7 @@ impl Recs {
         by
     }
 
-    fn name(&self, id: RecId) -> String {
+    pub(super) fn name(&self, id: RecId) -> String {
         let Some(rec) = self.get(id) else {
             return String::new();
         };

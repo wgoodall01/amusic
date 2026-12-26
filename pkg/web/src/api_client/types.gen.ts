@@ -769,6 +769,44 @@ export type RecRef = {
     name: string;
 };
 
+/**
+ * What a work or a recording has to do with. Nothing is here twice.
+ */
+export type Related = {
+    /**
+     * The people and groups who perform any of it.
+     */
+    artists: Array<Tag>;
+    /**
+     * Of the work and its parts, or of what the recording plays.
+     */
+    composers: Array<Tag>;
+    /**
+     * For a work, the recordings of any of it, with the longest first. For a recording, what it's
+     * directly part of.
+     */
+    recs: Array<RelatedRec>;
+    /**
+     * For a recording, the whole works that it plays any of, in order. For a work part, its whole work.
+     */
+    works: Array<RelatedWork>;
+};
+
+export type RelatedRec = {
+    id: RecId;
+    name: string;
+    /**
+     * It, and what it's part of, from the top down. Those without a name aren't here.
+     */
+    path: Array<RecRef>;
+};
+
+export type RelatedWork = {
+    id: WorkId;
+    name: string;
+    rec_id: null | RecId;
+};
+
 export type ReplaceLibrary = {
     /**
      * The library to copy, which stays as it is.
@@ -2107,6 +2145,28 @@ export type GetRecResponses = {
 
 export type GetRecResponse = GetRecResponses[keyof GetRecResponses];
 
+export type GetRecRelatedData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+        rec_id: RecId;
+    };
+    query?: never;
+    url: '/api/v1/library/{library_id}/rec/{rec_id}/related';
+};
+
+export type GetRecRelatedErrors = {
+    default: ErrorResponse;
+};
+
+export type GetRecRelatedError = GetRecRelatedErrors[keyof GetRecRelatedErrors];
+
+export type GetRecRelatedResponses = {
+    200: Related;
+};
+
+export type GetRecRelatedResponse = GetRecRelatedResponses[keyof GetRecRelatedResponses];
+
 export type SearchTagsData = {
     body?: never;
     path: {
@@ -2235,6 +2295,28 @@ export type GetWorkResponses = {
 };
 
 export type GetWorkResponse = GetWorkResponses[keyof GetWorkResponses];
+
+export type GetWorkRelatedData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+        work_id: WorkId;
+    };
+    query?: never;
+    url: '/api/v1/library/{library_id}/work/{work_id}/related';
+};
+
+export type GetWorkRelatedErrors = {
+    default: ErrorResponse;
+};
+
+export type GetWorkRelatedError = GetWorkRelatedErrors[keyof GetWorkRelatedErrors];
+
+export type GetWorkRelatedResponses = {
+    200: Related;
+};
+
+export type GetWorkRelatedResponse = GetWorkRelatedResponses[keyof GetWorkRelatedResponses];
 
 export type GetMeData = {
     body?: never;

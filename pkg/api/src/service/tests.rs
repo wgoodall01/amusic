@@ -7,6 +7,7 @@ use super::library::{
 use super::password_reset;
 use super::player::{self, UpdatePlayer};
 use super::rec::{self, RecFilter};
+use super::related::{self, Related};
 use super::session;
 use super::tag::{self, TagFilter, TagUseOn};
 use super::user::{self, CreateUser, FirstTimeSetup, SetPassword, UpdateUser};
@@ -17,7 +18,9 @@ use crate::context::{Client, Ctx, Permission, Principal};
 use crate::db::{AppReadTxn, LibReadTxn};
 use crate::error::Error;
 use crate::libraries::LibraryProblem;
-use crate::model::{ApiKeyId, LibraryId, PermissionSet, SessionId, TagId, Tagging, UserId, WorkId};
+use crate::model::{
+    ApiKeyId, LibraryId, PermissionSet, SessionId, Tag, TagId, Tagging, UserId, WorkId,
+};
 use crate::page::PageRef;
 use crate::player::{Action, Seen};
 use crate::repo;
@@ -1185,6 +1188,8 @@ async fn music_needs_permission_to_read() {
         work::get(library, nth("wrk", 1), &ctx),
         rec::search(library, RecFilter::default(), first_page(), &ctx),
         rec::get(library, nth("rec", 1), &ctx),
+        related::of_work(library, nth("wrk", 1), &ctx),
+        related::of_rec(library, nth("rec", 1), &ctx),
         tag::search(library, TagFilter::default(), first_page(), &ctx),
         tag::get(library, nth("tag", 1), &ctx),
     );
@@ -1434,4 +1439,56 @@ async fn players_play_what_you_choose() {
     assert!(matches!(refused, Err(Error::Forbidden(Permission::Read))));
     let refused = player::list(&only(false, true)).await;
     assert!(matches!(refused, Err(Error::Forbidden(Permission::Play))));
+}
+
+#[tokio::test]
+async fn menus_lead_to_what_something_has_to_do_with() {
+    let (app, _dir) = App::test().await;
+    let mut ctx = Ctx::test(&app);
+    let library = with_music(&mut ctx).await;
+    let show = |found: Related| {
+        let works = found.works.iter().map(|work| {
+            let rec = work.rec_id.map(|id| id.to_string());
+            let rec = rec.map_or(String::new(), |id| format!(" in {}", &id[id.len() - 1..]));
+            format!("{}{rec}", work.name)
+        });
+        let tags = |tags: &[Tag]| tags.iter().map(|t| t.name.clone()).collect::<Vec<_>>();
+        [
+            works.collect::<Vec<_>>(),
+            found.recs.iter().map(|rec| rec.name.clone()).collect(),
+            tags(&found.composers),
+            tags(&found.artists),
+        ]
+        .map(|all| all.join(", "))
+    };
+    let rec = async |n| show(related::of_rec(library, nth("rec", n), &ctx).await.unwrap());
+    let work = async |n| {
+        show(
+            related::of_work(library, nth("wrk", n), &ctx)
+                .await
+                .unwrap(),
+        )
+    };
+
+    // An album has whatever its tracks do, and its own artist, once each
+    let (dvorak, zed) = ("Antonín Dvořák", "Bernard Zed");
+    let both = format!("{dvorak}, {zed}");
+    let all = ["Largo in 6", "Symphony No. 9 in 5"].join(", ");
+    assert_eq!(rec(6).await, [&all, "", dvorak, &both]);
+    // A track in it, and one by itself
+    let whole = "Symphony No. 9 in 5";
+    assert_eq!(rec(1).await, [whole, "Symphony No. 9", dvorak, zed]);
+    assert_eq!(rec(3).await, ["Symphony No. 9 in 3", "", dvorak, zed]);
+    assert_eq!(rec(7).await, ["", "", "", ""]);
+
+    let recs = "Bernard Zed, 1990, Bernard Zed, 1980";
+    assert_eq!(work(1).await, ["", recs, dvorak, zed]);
+    assert_eq!(work(2).await, ["Symphony No. 9", recs, dvorak, zed]);
+    assert_eq!(work(4).await, ["", "", dvorak, ""]);
+    assert!(
+        related::of_work(library, nth("wrk", 9), &ctx)
+            .await
+            .is_err()
+    );
+    assert!(related::of_rec(library, nth("rec", 9), &ctx).await.is_err());
 }

@@ -3,6 +3,7 @@ use crate::context::Ctx;
 use crate::model::{LibraryId, RecId, TagId};
 use crate::page::{PageRef, Paged};
 use crate::service::rec::{self, RecDetail, RecFilter, RecInfo};
+use crate::service::related::{self, Related};
 use axum::Json;
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -54,4 +55,20 @@ pub async fn search(
 )]
 pub async fn get(ctx: Ctx, InLibrary(library, id): InLibrary<RecId>) -> ApiResult<Json<RecDetail>> {
     Ok(Json(rec::get(library, id, &ctx).await?))
+}
+
+/// Gets what a recording has to do with, for a menu that leads there
+#[utoipa::path(
+    get,
+    path = "/library/{library_id}/rec/{rec_id}/related",
+    tag = "Rec",
+    operation_id = "getRecRelated",
+    params(("library_id" = LibraryId, Path), ("rec_id" = RecId, Path)),
+    responses((status = 200, body = Related), (status = "default", body = ErrorResponse))
+)]
+pub async fn related(
+    ctx: Ctx,
+    InLibrary(library, id): InLibrary<RecId>,
+) -> ApiResult<Json<Related>> {
+    Ok(Json(related::of_rec(library, id, &ctx).await?))
 }

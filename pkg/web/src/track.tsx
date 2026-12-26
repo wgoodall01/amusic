@@ -1,7 +1,8 @@
 import type { Playable } from "@/api_client";
 import { kinds } from "@/kind";
+import { GoTo, MoreMenu } from "@/menu";
 import { duration } from "@/music";
-import { AddItems, MoreMenu, useIsOn, usePlay } from "@/player";
+import { AddItems, useIsOn, usePlay } from "@/player";
 import { SpeakerHighIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 
@@ -30,22 +31,21 @@ export function TrackButton(props: {
     </>
   );
   const line = "flex min-w-0 flex-1 items-start gap-2 rounded-lg py-2.5 text-left text-sm";
-  if (!play || !what)
-    return (
-      <div className={`${line} pr-3`} data-testid="track">
-        {content}
-      </div>
-    );
   return (
     <div className="flex items-center gap-1" data-testid="track" data-on={on ? "" : undefined}>
-      <button
-        className={`${line} outline-none hover:bg-muted/50 focus-visible:bg-muted active:bg-muted`}
-        onClick={() => play({ what, from: track.id })}
-      >
-        {content}
-      </button>
+      {play && what ? (
+        <button
+          className={`${line} outline-none hover:bg-muted/50 focus-visible:bg-muted active:bg-muted`}
+          onClick={() => play({ what, from: track.id })}
+        >
+          {content}
+        </button>
+      ) : (
+        <div className={line}>{content}</div>
+      )}
       <MoreMenu name={track.title}>
         <AddItems what={{ kind: "rec", rec_id: track.id }} />
+        <GoTo id={track.id} />
       </MoreMenu>
     </div>
   );

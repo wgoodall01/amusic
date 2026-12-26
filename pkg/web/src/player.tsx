@@ -1,3 +1,4 @@
+import { GoTo, MoreMenu } from "@/menu";
 import {
   play as playThere,
   type ErrorResponse,
@@ -28,24 +29,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { HERE, playHere, unlock, useHere } from "@/local_player";
 import { useLibrary } from "@/music";
 import { Spinner } from "@/components/ui/spinner";
 import { usePlayerStream, type LivePlayer } from "@/player_stream";
 import { usePermission } from "@/settings";
-import {
-  DotsThreeIcon,
-  PlayIcon,
-  QueueIcon,
-  RowsPlusBottomIcon,
-  ShuffleIcon,
-} from "@phosphor-icons/react";
+import { PlayIcon, QueueIcon, RowsPlusBottomIcon, ShuffleIcon } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
@@ -435,14 +425,18 @@ export function usePlay() {
     play({ library_id, what, when, shuffle, start_at: when === "now" ? from : undefined });
 }
 
-/** For the heading of a page: plays all of what it's about. */
-export function PlayAll({ what }: ToPlay) {
+/** For the heading of a page: plays all of what it's about. `whole` is for `GoTo`. */
+export function PlayAll({ what, whole }: ToPlay & { whole?: boolean }) {
   const play = usePlay();
   if (!play) return null;
   return (
     <div className="flex shrink-0 items-center gap-1">
       <MoreMenu name="playing this">
         <AddItems what={what} />
+        {what.kind === "work" && (
+          <GoTo id={what.work_id} whole={whole} rec={what.rec_id ?? undefined} />
+        )}
+        {what.kind === "rec" && <GoTo id={what.rec_id} whole={whole} />}
       </MoreMenu>
       <ButtonGroup>
         <Button size="lg" onClick={() => play({ what })}>
@@ -454,22 +448,6 @@ export function PlayAll({ what }: ToPlay) {
         </Button>
       </ButtonGroup>
     </div>
-  );
-}
-
-/** The three dots at the end of a line. */
-export function MoreMenu({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon-lg" aria-label={`More about ${name}`} />}
-      >
-        <DotsThreeIcon weight="bold" className="size-6" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-44">
-        {children}
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
 

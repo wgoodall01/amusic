@@ -27,7 +27,14 @@ function WorkPage() {
       kind={work.path.length > 0 ? kinds.part : kinds.work}
       title={work.name}
       within={work.path.length > 0 && <Path path={work.path} rec={rec?.id} />}
-      actions={rec && <PlayAll what={{ kind: "work", work_id: work.id, rec_id: rec.id }} />}
+      actions={
+        rec && (
+          <PlayAll
+            what={{ kind: "work", work_id: work.id, rec_id: rec.id }}
+            whole={work.path.length === 0}
+          />
+        )
+      }
     >
       {work.notes && <p>{work.notes}</p>}
       <Facts taggings={[...work.taggings, ...work.inherited]} />

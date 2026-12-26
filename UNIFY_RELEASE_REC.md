@@ -145,6 +145,14 @@ The Firm                         released 1993
 
 It isn't just a rec without children, or an empty album would look like a track. A track never has children.
 
+**A track can be missing its file.** A rec below the top, with no asset and nothing in it, is a track that we know of
+but don't have. It keeps its place and number on the album, and may say what it plays, but can't be played. *(not
+built yet)*
+
+- Only add one when there's evidence: a matched MusicBrainz release, or a gap in the track numbers. Never guess its name.
+- Taking the last track out of a part deletes the part too, or it would look like a missing track.
+- At the top, a rec with nothing in it is an empty album.
+
 A track can also be at the top, with no parent, if it's a song that belongs to nothing.
 
 ## 2. One file per rec
@@ -391,4 +399,3 @@ and the date that it had before.
   Beatles* twice. Should `artist` be only for when the cover says something else?
 - **The same audio twice.** Playing everything by the Beatles plays *Eleanor Rigby* twice, once for each album. Shuffling
   or a broad search could skip repeats of the same file, or of the same `audio_blake3`. Playing an album shouldn't.
-- **A track without a file.** Ours are sometimes missing from an album. By rule 1, such a track can't be stored.
