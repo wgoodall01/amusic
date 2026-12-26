@@ -49,7 +49,7 @@ test("an admin manages libraries", async ({ page }) => {
 test("a library has pages of its own", async ({ page }) => {
   await logIn(page);
   await create(page, "Jazz");
-  const nav = page.getByRole("navigation");
+  const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link")).toHaveText(["Libraries"]);
 
   await page.getByRole("link", { name: "Jazz" }).click();
@@ -70,8 +70,24 @@ test("a library has pages of its own", async ({ page }) => {
 
   await page.goBack();
   await expect(page).toHaveURL(/\/tag$/);
+
+  // Settings and Profile don't leave the library, even after a refresh
+  for (const [name, url] of [
+    ["Profile", "/profile"],
+    ["Server Settings", "/settings/user"],
+  ] as const) {
+    await account(page, name);
+    await expect(page).toHaveURL(url);
+    await page.reload();
+    await expect(nav.getByRole("link", { name: "Works" })).toBeVisible();
+  }
+  await nav.getByRole("link", { name: "Works" }).click();
+  await expect(page).toHaveURL(/\/lib_[0-9a-z]{26}\/work$/);
   await nav.getByRole("link", { name: "Libraries" }).click();
   await expect(page).toHaveURL("/library");
+  await expect(nav.getByRole("link")).toHaveCount(1);
+  await account(page, "Profile");
+  await expect(page).toHaveURL("/profile");
   await expect(nav.getByRole("link")).toHaveCount(1);
 
   await page.goto("/lib_01j5kq8x4v3nz9c0h2m6p7r8s0");

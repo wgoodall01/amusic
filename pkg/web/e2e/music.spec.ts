@@ -321,7 +321,7 @@ test("a phone has a bar along the bottom", async ({ page }) => {
   ]);
   await page.getByRole("menuitem", { name: "Server Settings" }).click();
   await expect(page).toHaveURL("/settings/user");
-  await expect(nav.getByRole("link")).toHaveText(["Libraries"]);
+  await expect(nav.getByRole("link")).toHaveText(["Composers", "Works", "Releases", "Tags"]);
 });
 
 test("a page says what kind of thing it's about", async ({ page }) => {

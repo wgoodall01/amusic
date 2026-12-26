@@ -29,6 +29,7 @@ import {
   useParams,
   type LinkProps,
 } from "@tanstack/react-router";
+import { useEffect } from "react";
 
 type Place = { icon: Icon; label: string; link: LinkProps };
 
@@ -64,10 +65,22 @@ const inLibrary = (library: string): Place[] => {
   ];
 };
 
+/** The library that we're in. Settings and Profile don't leave it, and neither does a refresh: only the
+ * list of libraries does. */
+function useCurrentLibrary() {
+  const { library } = useParams({ strict: false });
+  const left = useLocation({ select: ({ pathname }) => pathname === "/library" });
+  useEffect(() => {
+    if (library) sessionStorage.setItem("library", library);
+    else if (left) sessionStorage.removeItem("library");
+  }, [library, left]);
+  return library ?? (left ? undefined : (sessionStorage.getItem("library") ?? undefined));
+}
+
 /** Goes down the left of every page, or on a phone, along the bottom. Inside a library, it has the
  * library's pages, and a phone has everything else in one menu. */
 export function Sidebar() {
-  const { library } = useParams({ strict: false });
+  const library = useCurrentLibrary();
   return (
     <div className="sticky z-10 shrink-0 max-md:bottom-0 md:top-0 md:h-dvh md:py-3">
       <nav
