@@ -1321,6 +1321,33 @@ async fn players_play_what_you_choose() {
         assert!(shown.await.is_ok(), "{what}: {}", shows(&ctx).await);
     }
 
+    // Shuffled, a recording stays whole if there are others. Otherwise its tracks are mixed
+    let release = json!({"kind": "release", "release_id": id("rel", 1)});
+    let queued = || {
+        let queue = house.inside().speakers[0].queue.clone();
+        let track = |(url, _): &(String, String)| url.split('/').rev().nth(1)?.chars().last();
+        queue.iter().filter_map(track).collect::<String>()
+    };
+    for (what, orders) in [(release, ["412", "124"]), (rec(1), ["12", "21"])] {
+        let mut seen = std::collections::HashSet::new();
+        // Ending without both is as likely as 50 heads in a row
+        for _ in 0..50 {
+            let shuffle = json!({"what": what, "shuffle": true});
+            play(shuffle, &ctx).await.unwrap();
+            assert!(orders.contains(&queued().as_str()), "{}", queued());
+            seen.insert(queued());
+            if seen.len() == 2 {
+                break;
+            }
+        }
+        assert_eq!(seen.len(), 2, "{what}: only {seen:?}");
+    }
+    play(json!({"what": rec(1)}), &ctx).await.unwrap();
+    let mut seen = Seen::default();
+    while shows(&ctx).await != "[Zed, 1990 I], Zed, 1990 II" {
+        player::changes(&mut seen, &ctx).await.unwrap();
+    }
+
     // The speaker is told what people want to read
     let queue = player::queue(&den, &ctx).await.unwrap();
     assert_eq!(queue[0].artist.as_deref(), Some("Zed, 1990"));

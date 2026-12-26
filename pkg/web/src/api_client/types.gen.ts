@@ -597,6 +597,11 @@ export type Permission = {
 
 export type PlayOn = {
     library_id: LibraryId;
+    /**
+     * In a random order. If there are several recordings, each stays whole and in order. If there's only
+     * one, its tracks are shuffled.
+     */
+    shuffle?: boolean;
     start_at?: null | StartAt;
     what: Playable;
     when?: When;

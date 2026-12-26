@@ -19,8 +19,9 @@ export function Page({
 }) {
   return (
     <main className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-8">
-      <header className="flex items-end justify-between gap-4">
-        <div>
+      {/* The actions go under the text if there's no room beside it */}
+      <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+        <div className="min-w-0">
           <h1 className="text-4xl">{title}</h1>
           {(kind || within) && (
             <div className="mt-1 flex flex-wrap items-start gap-x-4 text-sm text-muted-foreground">
@@ -35,7 +36,8 @@ export function Page({
             </div>
           )}
         </div>
-        {actions}
+        {/* As high as the title's letters, which start below the top of their line */}
+        {actions && <div className="mt-2.5">{actions}</div>}
       </header>
       {children}
     </main>

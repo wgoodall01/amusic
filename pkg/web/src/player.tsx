@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ButtonGroup, ButtonGroupSeparator } from "@/components/ui/button-group";
 import {
   Dialog,
   DialogContent,
@@ -27,14 +28,28 @@ import {
 import { useLibrary } from "@/music";
 import { usePlayerStream, type LivePlayer } from "@/player_stream";
 import { usePermission } from "@/settings";
-import { DotsThreeIcon, PlayIcon, QueueIcon, RowsPlusBottomIcon } from "@phosphor-icons/react";
+import {
+  DotsThreeIcon,
+  PlayIcon,
+  QueueIcon,
+  RowsPlusBottomIcon,
+  ShuffleIcon,
+} from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, use, useState, useSyncExternalStore } from "react";
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useEffect,
+  useEffectEvent,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 // Which speaker plays the music, how to send it there, and the buttons for that. The panel that
 // controls it is in player_panel.tsx.
 
-type Request = Pick<PlayOn, "library_id" | "what" | "start_at" | "when">;
+type Request = Pick<PlayOn, "library_id" | "what" | "start_at" | "when" | "shuffle">;
 
 type Player = {
   /** False if the user may not play music. Then there's nothing about it in the app. */
@@ -110,6 +125,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const chosen = found?.grouped_to ? all?.find((player) => player.id === found.grouped_to) : found;
 
   const [choosing, setChoosing] = useState<Request>();
+  // Until we know whether the player from last time is there
+  const [waiting, setWaiting] = useState<Request>();
   const [replacing, setReplacing] = useState<{ on: PlayerInfo; why: string; request: Request }>();
   const send = useMutation(mutationPlay());
 
@@ -151,6 +168,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     );
   }
 
+  function play(request: Request) {
+    if (chosen) void playOn(chosen, request);
+    else if (id && !all) setWaiting(request);
+    else setChoosing(request);
+  }
+
   const player: Player = {
     allowed,
     connected,
@@ -158,7 +181,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     chosen,
     missing: (all && id && !chosen && name) || undefined,
     choose,
-    play: (request) => (chosen ? void playOn(chosen, request) : setChoosing(request)),
+    play,
     open,
     setOpen,
   };
@@ -200,6 +223,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           </DialogContent>
         )}
       </Dialog>
+      {waiting && (
+        <Waiting
+          name={name}
+          over={!!all}
+          goOn={() => {
+            setWaiting(undefined);
+            play(waiting);
+          }}
+          stop={() => setWaiting(undefined)}
+        />
+      )}
       <AlertDialog open={!!replacing} onOpenChange={(open) => !open && setReplacing(undefined)}>
         {replacing && (
           <AlertDialogContent>
@@ -242,6 +276,44 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Usually it takes no time, so this only shows if it does. */
+function Waiting({
+  name,
+  over,
+  goOn,
+  stop,
+}: {
+  name: string | null;
+  over: boolean;
+  goOn: () => void;
+  stop: () => void;
+}) {
+  const onOver = useEffectEvent(goOn);
+  useEffect(() => {
+    if (over) onOver();
+  }, [over]);
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLong(true), 1000);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <AlertDialog open={long} onOpenChange={(open) => !open && stop()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Connecting…</AlertDialogTitle>
+          <AlertDialogDescription>
+            This plays on {name || "your player"} as soon as the server answers.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 export function PlayerSummary({ leader }: { leader: PlayerInfo }) {
   const { all } = usePlayer();
   return (
@@ -255,7 +327,7 @@ export function PlayerSummary({ leader }: { leader: PlayerInfo }) {
 }
 
 /** What a button plays. `from` is where it starts in that, which only matters when it's played now. */
-export type ToPlay = { what: Playable; from?: StartAt };
+export type ToPlay = { what: Playable; from?: StartAt; shuffle?: boolean };
 
 /** Whether this track, in this library, is what's on now. */
 export function useIsOn() {
@@ -273,8 +345,8 @@ export function usePlay() {
   const { library_id } = useLibrary();
   const { allowed, play } = usePlayer();
   if (!allowed) return undefined;
-  return ({ what, from }: ToPlay, when: When = "now") =>
-    play({ library_id, what, when, start_at: when === "now" ? from : undefined });
+  return ({ what, from, shuffle }: ToPlay, when: When = "now") =>
+    play({ library_id, what, when, shuffle, start_at: when === "now" ? from : undefined });
 }
 
 /** For the heading of a page: plays all of what it's about. */
@@ -286,9 +358,15 @@ export function PlayAll({ what }: ToPlay) {
       <MoreMenu name="playing this">
         <AddItems what={what} />
       </MoreMenu>
-      <Button size="lg" onClick={() => play({ what })}>
-        <PlayIcon weight="fill" data-icon="inline-start" /> Play
-      </Button>
+      <ButtonGroup>
+        <Button size="lg" onClick={() => play({ what })}>
+          <PlayIcon weight="fill" data-icon="inline-start" /> Play
+        </Button>
+        <ButtonGroupSeparator className="bg-primary-foreground/30" />
+        <Button size="icon-lg" aria-label="Shuffle" onClick={() => play({ what, shuffle: true })}>
+          <ShuffleIcon weight="bold" />
+        </Button>
+      </ButtonGroup>
     </div>
   );
 }

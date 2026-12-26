@@ -77,6 +77,7 @@ static files. There is no server rendering and no server code, so don't use TanS
   the player each scroll by themselves, and the window never does. Below it, the window scrolls.
 - What a play button queues depends on the page: all of the work, recording, release or composer that it's
   about, from what was tapped. "Play next" and "Play last" add only the thing itself.
+  The server shuffles, and keeps each recording whole unless there's only one.
 - Don't depend on hovering.
 - `font-heading` is Ysabeau, which only has the weight 400. Everything else is IBM Plex Sans. Both come
   from npm.

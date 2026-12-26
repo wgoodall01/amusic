@@ -149,6 +149,11 @@ test("music plays on a speaker that you choose once", async ({ page }) => {
   await expect(page.getByRole("menuitem")).toHaveText(["Open"]);
   await page.keyboard.press("Escape");
 
+  told.length = 0;
+  await page.getByRole("button", { name: "Shuffle" }).click();
+  await expect.poll(() => told.length).toBe(1);
+  expect(told[0]![2]).toEqual({ library_id, what: whole, when: "now", shuffle: true });
+
   // Recordings, releases and composers play as a whole too
   told.length = 0;
   for (const place of ["rec_solti", "rel_ring", "tag_wagner"]) {
@@ -158,6 +163,28 @@ test("music plays on a speaker that you choose once", async ({ page }) => {
     const [, , body] = told.pop()!;
     expect(Object.values((body as { what: object }).what)).toContain(place);
   }
+});
+
+test("music waits for the speaker from last time", async ({ page }) => {
+  const told = await withPlayers(page, [speaker("den", "Den"), speaker("hall", "Hall")]);
+  await page.addInitScript(() => {
+    localStorage.setItem("player", "sonos_den");
+    localStorage.setItem("playerName", "Den");
+  });
+  streams[0]!.connect(false);
+  await page.goto(`${L}/rec_solti`);
+  await play(page).click();
+  const waiting = page.getByRole("alertdialog");
+  await expect(waiting).toContainText("This plays on Den");
+  await waiting.getByRole("button", { name: "Cancel" }).click();
+  await expect(waiting).toBeHidden();
+
+  await play(page).click();
+  await expect(waiting).toBeVisible();
+  streams[0]!.connect(true);
+  await expect.poll(() => told.map(([id, verb]) => [id, verb])).toEqual([["sonos_den", "play"]]);
+  await expect(waiting).toBeHidden();
+  await expect(page.getByRole("dialog")).toBeHidden();
 });
 
 test("it asks before it interrupts something else", async ({ page }) => {
@@ -335,7 +362,7 @@ test("the panel can be made wider, and long names fit in it", async ({ page }) =
   expect(await width()).toBe(352);
   expect(await fits()).toBe(true);
 
-  const handle = (await page.getByRole("separator").boundingBox())!;
+  const handle = (await page.locator("[data-slot=resizable-handle]").boundingBox())!;
   const x = handle.x + handle.width / 2;
   await page.mouse.move(x, 500);
   await page.mouse.down();

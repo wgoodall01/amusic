@@ -15,6 +15,7 @@ use crate::repo;
 use crate::repo::track::TrackRow;
 use crate::service::comp::{CompPath, CompRef};
 use chrono::{DateTime, Utc};
+use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use utoipa::ToSchema;
@@ -122,6 +123,10 @@ pub struct PlayOn {
     pub start_at: Option<StartAt>,
     #[serde(default)]
     pub when: When,
+    /// In a random order. If there are several recordings, each stays whole and in order. If there's only
+    /// one, its tracks are shuffled.
+    #[serde(default)]
+    pub shuffle: bool,
 }
 
 /// Something to play, all of it.
@@ -415,7 +420,10 @@ async fn items(play: &PlayOn, ctx: &Ctx) -> Result<(Vec<QueueItem>, usize)> {
     if !has_folder {
         return Err(Error::NoMusicFolder);
     }
-    let tracks = tracks(&play.what, &txn, ctx).await?;
+    let mut tracks = tracks(&play.what, &txn, ctx).await?;
+    if play.shuffle {
+        tracks = shuffled(tracks);
+    }
     if tracks.is_empty() {
         return Err(Error::Invalid("There's no recording of this to play"));
     }
@@ -446,6 +454,22 @@ async fn items(play: &PlayOn, ctx: &Ctx) -> Result<(Vec<QueueItem>, usize)> {
     };
     let items: Result<_> = tracks.iter().map(item).collect();
     Ok((items?, start_at))
+}
+
+/// Nobody wants the movements of ten symphonies mixed up.
+fn shuffled(tracks: Vec<TrackRow>) -> Vec<TrackRow> {
+    let mut recs: Vec<Vec<TrackRow>> = Vec::new();
+    for track in tracks {
+        match recs.last_mut() {
+            Some(rec) if rec[0].rec_id == track.rec_id => rec.push(track),
+            _ => recs.push(vec![track]),
+        }
+    }
+    match &mut recs[..] {
+        [only] => only.shuffle(&mut rand::rng()),
+        several => several.shuffle(&mut rand::rng()),
+    }
+    recs.into_iter().flatten().collect()
 }
 
 async fn tracks(what: &Playable, txn: &LibReadTxn, ctx: &Ctx) -> Result<Vec<TrackRow>> {
