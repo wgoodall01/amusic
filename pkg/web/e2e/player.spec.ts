@@ -18,7 +18,7 @@ const entry = ({ title, ours }: Status) => ({
         id: "trk_1",
         rec_id: "rec_solti",
         rec_name: "Solti, 1965",
-        comps: [{ id: "cmp_act", name: "Akt I", path: [{ id: "cmp_work", name: "Die Walküre" }] }],
+        works: [{ id: "wrk_act", name: "Akt I", path: [{ id: "wrk_work", name: "Die Walküre" }] }],
       }
     : null,
 });
@@ -117,12 +117,12 @@ const panel = (page: Page) => page.getByRole("complementary", { name: "Player" }
 
 test("music plays on a speaker that you choose once", async ({ page }) => {
   const told = await withPlayers(page, [speaker("den", "Den"), speaker("tv", "Lounge", tv)]);
-  await page.goto(`${L}/cmp_work`);
+  await page.goto(`${L}/wrk_work`);
   await play(page).click();
   await page.getByRole("dialog").getByRole("button", { name: "Den" }).click();
   await expect(panel(page)).toContainText("Nothing playing");
   const library_id = L.slice(1);
-  const whole = { kind: "comp", comp_id: "cmp_work", rec_id: "rec_solti" };
+  const whole = { kind: "work", work_id: "wrk_work", rec_id: "rec_solti" };
   await expect
     .poll(() => told)
     .toEqual([["sonos_den", "play", { library_id, what: whole, when: "now" }]]);
@@ -141,10 +141,10 @@ test("music plays on a speaker that you choose once", async ({ page }) => {
   await more.click();
   await page.getByRole("menuitem", { name: "Play next" }).click();
   await expect.poll(() => told.length).toBe(3);
-  const part = { ...whole, comp_id: "cmp_scene" };
+  const part = { ...whole, work_id: "wrk_scene" };
   expect(told.map(([, , body]) => body)).toEqual([
     { library_id, what: whole, when: "now", start_at: "trk_2" },
-    { library_id, what: whole, when: "now", start_at: "cmp_scene" },
+    { library_id, what: whole, when: "now", start_at: "wrk_scene" },
     { library_id, what: part, when: "next" },
   ]);
   // It isn't in this recording
@@ -274,7 +274,7 @@ test("the panel controls the speaker and its group", async ({ page }) => {
   // It's there on every page, and after a refresh
   await page.goto("/library");
   await panel(page).getByRole("link", { name: "Die Walküre" }).click();
-  await expect(page).toHaveURL(`${L}/cmp_work`);
+  await expect(page).toHaveURL(`${L}/wrk_work`);
   await panel(page).getByRole("button", { name: "Close the player" }).click();
   await expect(panel(page)).toBeHidden();
 });
@@ -282,7 +282,7 @@ test("the panel controls the speaker and its group", async ({ page }) => {
 test("the volume doesn't jump back while the speaker catches up", async ({ page }) => {
   const players = [speaker("den", "Den", herd)];
   const told = await withPlayers(page, players);
-  await page.goto(`${L}/cmp_work`);
+  await page.goto(`${L}/wrk_work`);
   await page.getByRole("button", { name: "Player" }).click();
   await panel(page)
     .getByRole("list", { name: "Players" })
@@ -326,7 +326,7 @@ test("the rooms of a group and the group itself move together", async ({ page })
   players[0]!.status!.group_volume = 13;
   players[1]!.volume = 4;
   const told = await withPlayers(page, players);
-  await page.goto(`${L}/cmp_work`);
+  await page.goto(`${L}/wrk_work`);
   await page.getByRole("button", { name: "Player" }).click();
   await panel(page)
     .getByRole("list", { name: "Players" })
@@ -367,7 +367,7 @@ test("the rooms of a group and the group itself move together", async ({ page })
 
 test("the bar without a handle can be dragged to another place in the track", async ({ page }) => {
   const told = await withPlayers(page, [speaker("den", "Den", { ...herd, state: "paused" })]);
-  await page.goto(`${L}/cmp_work`);
+  await page.goto(`${L}/wrk_work`);
   await page.getByRole("button", { name: "Player" }).click();
   await panel(page).getByRole("list", { name: "Players" }).getByRole("button").nth(1).click();
   const slider = panel(page).getByRole("slider", { name: "Position" });
@@ -392,7 +392,7 @@ test("the leader of a group can leave it, and the panel follows the music", asyn
     speaker("porch", "Porch", undefined, "sonos_den"),
   ];
   const told = await withPlayers(page, players);
-  await page.goto(`${L}/cmp_work`);
+  await page.goto(`${L}/wrk_work`);
   await page.getByRole("button", { name: "Player" }).click();
   const list = panel(page).getByRole("list", { name: "Players" }).getByRole("button");
   await list.nth(1).click();
@@ -442,7 +442,7 @@ test("a menu leads to what's playing, if it's from a library", async ({ page }) 
       json: {
         id: "rec_solti",
         name: "Solti, 1965",
-        comps: [],
+        works: [],
         taggings: artists,
         duration_ms: 1,
         notes: null,
@@ -452,12 +452,12 @@ test("a menu leads to what's playing, if it's from a library", async ({ page }) 
     })
   );
   // What's playing has composers from what it's part of
-  await page.route(`**${L}/comps/cmp_act`, (route) =>
+  await page.route(`**${L}/works/wrk_act`, (route) =>
     route.fulfill({
       json: {
-        id: "cmp_act",
+        id: "wrk_act",
         name: "Akt I",
-        path: [{ id: "cmp_work", name: "Die Walküre" }],
+        path: [{ id: "wrk_work", name: "Die Walküre" }],
         taggings: [],
         inherited: [{ ...person("wagner", "Richard Wagner"), attr: "composer" }],
         notes: null,
@@ -472,7 +472,7 @@ test("a menu leads to what's playing, if it's from a library", async ({ page }) 
   const more = panel(page).getByRole("button", { name: "More about what’s playing" });
   const go = (to: string) => page.getByRole("menuitem", { name: `Go to ${to}` });
   for (const [to, url] of [
-    ["Work", /cmp_work/],
+    ["Work", /wrk_work/],
     ["Recording", /rec_solti/],
     ["Composer", /tag_wagner/],
   ] as const) {
@@ -504,7 +504,7 @@ test("the panel can be made wider, and long names fit in it", async ({ page }) =
     speaker("den", long, { ...herd, title: long }),
     speaker("hall", `${long} 2`),
   ]);
-  await page.goto(`${L}/cmp_work`);
+  await page.goto(`${L}/wrk_work`);
   await page.getByRole("button", { name: "Player" }).click();
   await panel(page).getByRole("list", { name: "Players" }).getByRole("button").nth(1).click();
   const width = async () => Math.round((await panel(page).boundingBox())!.width);

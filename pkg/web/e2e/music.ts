@@ -18,20 +18,20 @@ const said = (attr: string | null, of: object | null, value: string | null = nul
   value,
   note: null,
 });
-const comp = (id: string, name: string, path: object[] = []) => ({
-  id: `cmp_${id}`,
+const aWork = (id: string, name: string, path: object[] = []) => ({
+  id: `wrk_${id}`,
   name,
   path,
   taggings: path.length === 0 ? [said("composer", wagner), said("_composed", null, "1856")] : [],
   inherited: path.length === 0 ? [] : [said("composer", wagner), said("_composed", null, "1856")],
 });
-const work = comp("work", "Die Walküre");
-const act = comp("act", "Akt I", [{ id: work.id, name: work.name }]);
-const scene = comp("scene", "Szene 1", [...act.path, { id: act.id, name: act.name }]);
+const work = aWork("work", "Die Walküre");
+const act = aWork("act", "Akt I", [{ id: work.id, name: work.name }]);
+const scene = aWork("scene", "Szene 1", [...act.path, { id: act.id, name: act.name }]);
 const rec = {
   id: "rec_solti",
   name: "Solti, 1965",
-  comps: [work],
+  works: [work],
   taggings: [said("_recorded", null, "1965")],
   duration_ms: 3_723_000,
 };
@@ -40,11 +40,11 @@ const ring = {
   name: "Der Ring",
   taggings: [said("_artist", wagner), said("_released", null, "1967")],
 };
-const track = (id: string, title: string, comps: object[]) => ({
+const track = (id: string, title: string, works: object[]) => ({
   id: `trk_${id}`,
   title,
   duration_ms: 242_000,
-  comps,
+  works,
 });
 
 const played = (id: string, name: string, duration_ms: number, tracks: object[]) => ({
@@ -58,7 +58,7 @@ const attr = (slug: string, name: string, kind: string, more: object = {}) => ({
   slug,
   name,
   kind,
-  applies_to: ["comp"],
+  applies_to: ["work"],
   tag_kinds: null,
   single: false,
   searchable: false,
@@ -96,12 +96,12 @@ export async function withMusic(page: Page) {
         problem: null,
       }),
       "/config": () => ({ attrs }),
-      "/comps/search": () => {
+      "/works/search": () => {
         if (q) return list(has([work, act, scene]));
         const second = url.searchParams.get("cursor") === "more";
-        return second ? list([comp("last", "Parsifal")]) : list([work], "more");
+        return second ? list([aWork("last", "Parsifal")]) : list([work], "more");
       },
-      "/comps/cmp_work": () => ({
+      "/works/wrk_work": () => ({
         ...work,
         notes: null,
         taggings: [
@@ -117,22 +117,22 @@ export async function withMusic(page: Page) {
             taggings: [said("_nickname", null, "Sturm")],
             parts: [
               { id: scene.id, name: scene.name, taggings: [said(null, opera)], parts: [] },
-              { id: "cmp_two", name: "Szene 2", taggings: [], parts: [] },
+              { id: "wrk_two", name: "Szene 2", taggings: [], parts: [] },
             ],
           },
-          { id: "cmp_act2", name: "Akt II", taggings: [], parts: [] },
+          { id: "wrk_act2", name: "Akt II", taggings: [], parts: [] },
         ],
         recs: [
           played("rec_solti", "Solti, 1965", 3_723_000, [
-            { ...track("1", "Wes Herd", []), comp_ids: ["cmp_scene"] },
-            { ...track("2", "Kühlende", []), comp_ids: ["cmp_scene"] },
+            { ...track("1", "Wes Herd", []), work_ids: ["wrk_scene"] },
+            { ...track("2", "Kühlende", []), work_ids: ["wrk_scene"] },
           ]),
           played("rec_part", "Böhm, 1967", 242_000, [
-            { ...track("4", "Akt II", []), comp_ids: ["cmp_act2"] },
+            { ...track("4", "Akt II", []), work_ids: ["wrk_act2"] },
           ]),
         ],
       }),
-      "/comps/cmp_scene": () => ({ ...scene, notes: null, parts: [], recs: [] }),
+      "/works/wrk_scene": () => ({ ...scene, notes: null, parts: [], recs: [] }),
       "/recs/search": () => list([rec]),
       "/recs/rec_solti": () => ({
         ...rec,
@@ -174,7 +174,7 @@ export async function withMusic(page: Page) {
         implies: [],
         implied_by: [],
         uses: [
-          { on: "comp", attr: "composer", count: 1 },
+          { on: "work", attr: "composer", count: 1 },
           { on: "release", attr: "_artist", count: 1 },
         ],
       }),
@@ -182,7 +182,7 @@ export async function withMusic(page: Page) {
     const answer = answers[url.pathname.split(L)[1]!];
     return answer
       ? route.fulfill({ json: answer() })
-      : route.fulfill({ status: 404, json: { error: "No such composition" } });
+      : route.fulfill({ status: 404, json: { error: "No such work" } });
   });
   await logIn(page);
   await expect(page.getByRole("heading", { name: "Libraries" })).toBeVisible();

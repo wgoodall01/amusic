@@ -15,7 +15,6 @@ use utoipa_axum::routes;
 pub mod api_key;
 pub mod attr;
 pub mod auth;
-pub mod comp;
 pub mod config;
 pub mod error;
 pub mod library;
@@ -29,6 +28,7 @@ pub mod tag;
 #[cfg(test)]
 mod tests;
 pub mod user;
+pub mod work;
 
 /// Everything under /api. A handler listed here is in the OpenAPI spec too.
 ///
@@ -86,8 +86,8 @@ pub fn router() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(attr::config))
         .routes(routes!(attr::create))
         .routes(routes!(attr::get, attr::update, attr::delete))
-        .routes(routes!(comp::search))
-        .routes(routes!(comp::get))
+        .routes(routes!(work::search))
+        .routes(routes!(work::get))
         .routes(routes!(rec::search))
         .routes(routes!(rec::get))
         .routes(routes!(release::search))

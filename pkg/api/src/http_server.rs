@@ -17,7 +17,7 @@ use utoipa_swagger_ui::SwaggerUi;
 
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "amusic", description = "A music library built around compositions and recordings."),
+    info(title = "amusic", description = "A music library built around works and recordings."),
     tags(
         (name = "System", description = "The server itself"),
         (name = "Login", description = "Logging in and out"),

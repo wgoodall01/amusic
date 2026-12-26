@@ -118,85 +118,6 @@ export type AuthMetadata = {
     needs_first_time_setup: boolean;
 };
 
-export type CompDetail = CompInfo & {
-    notes: string | null;
-    /**
-     * Its parts, in order.
-     */
-    parts: Array<Part>;
-    /**
-     * The recordings that have any of it, with the longest first.
-     */
-    recs: Array<CompRec>;
-};
-
-export type CompId = string;
-
-export type CompInfo = {
-    id: CompId;
-    /**
-     * For attributes that lists show, and that it has nothing for: what's said about the closest thing
-     * that it's part of.
-     */
-    inherited: Array<Tagging>;
-    name: string;
-    /**
-     * What it's part of, from the work down. Empty if it is a work.
-     */
-    path: Array<CompRef>;
-    /**
-     * What's said about it. What's said about the work it's part of isn't repeated here.
-     */
-    taggings: Array<Tagging>;
-};
-
-/**
- * A composition, and where it is.
- */
-export type CompPath = {
-    id: CompId;
-    name: string;
-    /**
-     * What it's part of, from the work down. Empty if it is a work.
-     */
-    path: Array<CompRef>;
-};
-
-/**
- * As much of a recording as has to do with one composition.
- */
-export type CompRec = {
-    /**
-     * How long these tracks are.
-     */
-    duration_ms: number | null;
-    id: RecId;
-    name: string;
-    /**
-     * In order, without those that only play something else.
-     */
-    tracks: Array<CompTrack>;
-};
-
-export type CompRef = {
-    id: CompId;
-    name: string;
-};
-
-export type CompTrack = {
-    /**
-     * Which parts of the composition it plays. If it plays all of it, or something that it's part of,
-     * the composition itself.
-     */
-    comp_ids: Array<CompId>;
-    duration_ms: number | null;
-    id: TrackId;
-    /**
-     * As its file has it.
-     */
-    title: string;
-};
-
 export type CompletePasswordReset = {
     code: string;
     /**
@@ -440,7 +361,7 @@ export type NewSession = {
 /**
  * Something that can have tags and values.
  */
-export type NodeKind = 'comp' | 'rec' | 'track' | 'release' | 'tag';
+export type NodeKind = 'work' | 'rec' | 'track' | 'release' | 'tag';
 
 export type PagedApiKeyInfo = {
     /**
@@ -459,30 +380,6 @@ export type PagedApiKeyInfo = {
          * What it may do, as long as its owner may too.
          */
         permission: Permission;
-    }>;
-};
-
-export type PagedCompInfo = {
-    /**
-     * Null on the last page.
-     */
-    next_cursor: string | null;
-    records: Array<{
-        id: CompId;
-        /**
-         * For attributes that lists show, and that it has nothing for: what's said about the closest thing
-         * that it's part of.
-         */
-        inherited: Array<Tagging>;
-        name: string;
-        /**
-         * What it's part of, from the work down. Empty if it is a work.
-         */
-        path: Array<CompRef>;
-        /**
-         * What's said about it. What's said about the work it's part of isn't repeated here.
-         */
-        taggings: Array<Tagging>;
     }>;
 };
 
@@ -513,10 +410,6 @@ export type PagedRecInfo = {
      */
     next_cursor: string | null;
     records: Array<{
-        /**
-         * What it plays. If that's several parts of one work, the smallest part that has them all.
-         */
-        comps: Array<CompInfo>;
         duration_ms: number | null;
         id: RecId;
         /**
@@ -524,6 +417,10 @@ export type PagedRecInfo = {
          */
         name: string;
         taggings: Array<Tagging>;
+        /**
+         * What it plays. If that's several parts of one work, the smallest part that has them all.
+         */
+        works: Array<WorkInfo>;
     }>;
 };
 
@@ -550,7 +447,7 @@ export type PagedTagInfo = {
          */
         taggings: Array<Tagging>;
         /**
-         * How many compositions, recordings and releases have it, or a tag that implies it. If an attr was asked
+         * How many works, recordings and releases have it, or a tag that implies it. If an attr was asked
          * for, only those that have it with that.
          */
         uses: number;
@@ -574,8 +471,32 @@ export type PagedUserInfo = {
     }>;
 };
 
+export type PagedWorkInfo = {
+    /**
+     * Null on the last page.
+     */
+    next_cursor: string | null;
+    records: Array<{
+        id: WorkId;
+        /**
+         * For attributes that lists show, and that it has nothing for: what's said about the closest thing
+         * that it's part of.
+         */
+        inherited: Array<Tagging>;
+        name: string;
+        /**
+         * What it's part of, from the whole work down. Empty if it is one.
+         */
+        path: Array<WorkRef>;
+        /**
+         * What's said about it. What's said about the work it's part of isn't repeated here.
+         */
+        taggings: Array<Tagging>;
+    }>;
+};
+
 export type Part = {
-    id: CompId;
+    id: WorkId;
     name: string;
     /**
      * Its own parts, in order.
@@ -645,9 +566,9 @@ export type Playable = {
     kind: 'release';
     release_id: ReleaseId;
 } | {
-    comp_id: CompId;
-    kind: 'comp';
+    kind: 'work';
     rec_id?: null | RecId;
+    work_id: WorkId;
 } | {
     kind: 'composer';
     tag_id: TagId;
@@ -729,14 +650,14 @@ export type PlayerStatus = {
 };
 
 export type PlayerTrack = {
-    /**
-     * What it plays.
-     */
-    comps: Array<CompPath>;
     id: TrackId;
     library_id: LibraryId;
     rec_id: RecId;
     rec_name: string;
+    /**
+     * What it plays.
+     */
+    works: Array<WorkPath>;
 };
 
 export type PrincipalKind = 'user' | 'api_key';
@@ -773,10 +694,6 @@ export type RecDetail = RecInfo & {
 export type RecId = string;
 
 export type RecInfo = {
-    /**
-     * What it plays. If that's several parts of one work, the smallest part that has them all.
-     */
-    comps: Array<CompInfo>;
     duration_ms: number | null;
     id: RecId;
     /**
@@ -784,6 +701,10 @@ export type RecInfo = {
      */
     name: string;
     taggings: Array<Tagging>;
+    /**
+     * What it plays. If that's several parts of one work, the smallest part that has them all.
+     */
+    works: Array<WorkInfo>;
 };
 
 export type Release = {
@@ -880,7 +801,7 @@ export type SetPassword = {
 
 export type Source = 'queue' | 'tv' | 'other' | 'nothing';
 
-export type StartAt = TrackId | RecId | CompId;
+export type StartAt = TrackId | RecId | WorkId;
 
 export type Tag = {
     id: TagId;
@@ -924,7 +845,7 @@ export type TagInfo = Tag & {
      */
     taggings: Array<Tagging>;
     /**
-     * How many compositions, recordings and releases have it, or a tag that implies it. If an attr was asked
+     * How many works, recordings and releases have it, or a tag that implies it. If an attr was asked
      * for, only those that have it with that.
      */
     uses: number;
@@ -939,10 +860,10 @@ export type TagUse = {
     on: TagUseOn;
 };
 
-export type TagUseOn = 'comp' | 'rec' | 'release';
+export type TagUseOn = 'work' | 'rec' | 'release';
 
 /**
- * Something said about a comp, a rec, or anything else that takes tags. It has a tag or a value.
+ * Something said about a work, a rec, or anything else that takes tags. It has a tag or a value.
  */
 export type Tagging = {
     /**
@@ -958,16 +879,16 @@ export type Tagging = {
 export type TrackId = string;
 
 export type TrackInfo = {
-    /**
-     * What it plays. Mostly one, but none for applause.
-     */
-    comps: Array<CompPath>;
     duration_ms: number | null;
     id: TrackId;
     /**
-     * As its file has it. `comps` is more reliable.
+     * As its file has it. `works` is more reliable.
      */
     title: string;
+    /**
+     * What it plays. Mostly one, but none for applause.
+     */
+    works: Array<WorkPath>;
 };
 
 /**
@@ -1078,6 +999,85 @@ export type Version = {
 };
 
 export type When = 'now' | 'next' | 'last';
+
+export type WorkDetail = WorkInfo & {
+    notes: string | null;
+    /**
+     * Its parts, in order.
+     */
+    parts: Array<Part>;
+    /**
+     * The recordings that have any of it, with the longest first.
+     */
+    recs: Array<WorkRec>;
+};
+
+export type WorkId = string;
+
+export type WorkInfo = {
+    id: WorkId;
+    /**
+     * For attributes that lists show, and that it has nothing for: what's said about the closest thing
+     * that it's part of.
+     */
+    inherited: Array<Tagging>;
+    name: string;
+    /**
+     * What it's part of, from the whole work down. Empty if it is one.
+     */
+    path: Array<WorkRef>;
+    /**
+     * What's said about it. What's said about the work it's part of isn't repeated here.
+     */
+    taggings: Array<Tagging>;
+};
+
+/**
+ * A work, and where it is.
+ */
+export type WorkPath = {
+    id: WorkId;
+    name: string;
+    /**
+     * What it's part of, from the whole work down. Empty if it is one.
+     */
+    path: Array<WorkRef>;
+};
+
+/**
+ * As much of a recording as has to do with one work.
+ */
+export type WorkRec = {
+    /**
+     * How long these tracks are.
+     */
+    duration_ms: number | null;
+    id: RecId;
+    name: string;
+    /**
+     * In order, without those that only play something else.
+     */
+    tracks: Array<WorkTrack>;
+};
+
+export type WorkRef = {
+    id: WorkId;
+    name: string;
+};
+
+export type WorkTrack = {
+    duration_ms: number | null;
+    id: TrackId;
+    /**
+     * As its file has it.
+     */
+    title: string;
+    /**
+     * Which parts of the work it plays. If it plays all of it, or something that it's part of,
+     * the work itself.
+     */
+    work_ids: Array<WorkId>;
+};
 
 export type FirstTimeSetupData = {
     body: FirstTimeSetup;
@@ -1982,71 +1982,6 @@ export type UpdateAttrResponses = {
 
 export type UpdateAttrResponse = UpdateAttrResponses[keyof UpdateAttrResponses];
 
-export type SearchCompsData = {
-    body?: never;
-    path: {
-        library_id: LibraryId;
-    };
-    query?: {
-        /**
-         * Words from its name, its tags, its searchable attributes, or those of what it's part of.
-         * Without it or a tag, only whole works.
-         */
-        q?: string;
-        /**
-         * Only what has this tag, or one that implies it.
-         */
-        tag_id?: TagId;
-        /**
-         * With `tag_id`: only where the tag has this attribute, by its slug. Empty for tags without one.
-         */
-        attr?: string;
-        /**
-         * How many records to get, at most.
-         */
-        limit?: number;
-        /**
-         * The `next_cursor` of the page before. Without it, or if it's empty, this is the first page.
-         */
-        cursor?: string;
-    };
-    url: '/api/v1/libraries/{library_id}/comps/search';
-};
-
-export type SearchCompsErrors = {
-    default: ErrorResponse;
-};
-
-export type SearchCompsError = SearchCompsErrors[keyof SearchCompsErrors];
-
-export type SearchCompsResponses = {
-    200: PagedCompInfo;
-};
-
-export type SearchCompsResponse = SearchCompsResponses[keyof SearchCompsResponses];
-
-export type GetCompData = {
-    body?: never;
-    path: {
-        library_id: LibraryId;
-        comp_id: CompId;
-    };
-    query?: never;
-    url: '/api/v1/libraries/{library_id}/comps/{comp_id}';
-};
-
-export type GetCompErrors = {
-    default: ErrorResponse;
-};
-
-export type GetCompError = GetCompErrors[keyof GetCompErrors];
-
-export type GetCompResponses = {
-    200: CompDetail;
-};
-
-export type GetCompResponse = GetCompResponses[keyof GetCompResponses];
-
 export type GetLibraryConfigData = {
     body?: never;
     path: {
@@ -2089,7 +2024,7 @@ export type SearchRecsData = {
         /**
          * Only what plays this, some of it, or something that it's part of.
          */
-        comp_id?: CompId;
+        work_id?: WorkId;
         /**
          * How many records to get, at most.
          */
@@ -2263,6 +2198,71 @@ export type GetTagResponses = {
 };
 
 export type GetTagResponse = GetTagResponses[keyof GetTagResponses];
+
+export type SearchWorksData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+    };
+    query?: {
+        /**
+         * Words from its name, its tags, its searchable attributes, or those of what it's part of.
+         * Without it or a tag, only whole works.
+         */
+        q?: string;
+        /**
+         * Only what has this tag, or one that implies it.
+         */
+        tag_id?: TagId;
+        /**
+         * With `tag_id`: only where the tag has this attribute, by its slug. Empty for tags without one.
+         */
+        attr?: string;
+        /**
+         * How many records to get, at most.
+         */
+        limit?: number;
+        /**
+         * The `next_cursor` of the page before. Without it, or if it's empty, this is the first page.
+         */
+        cursor?: string;
+    };
+    url: '/api/v1/libraries/{library_id}/works/search';
+};
+
+export type SearchWorksErrors = {
+    default: ErrorResponse;
+};
+
+export type SearchWorksError = SearchWorksErrors[keyof SearchWorksErrors];
+
+export type SearchWorksResponses = {
+    200: PagedWorkInfo;
+};
+
+export type SearchWorksResponse = SearchWorksResponses[keyof SearchWorksResponses];
+
+export type GetWorkData = {
+    body?: never;
+    path: {
+        library_id: LibraryId;
+        work_id: WorkId;
+    };
+    query?: never;
+    url: '/api/v1/libraries/{library_id}/works/{work_id}';
+};
+
+export type GetWorkErrors = {
+    default: ErrorResponse;
+};
+
+export type GetWorkError = GetWorkErrors[keyof GetWorkErrors];
+
+export type GetWorkResponses = {
+    200: WorkDetail;
+};
+
+export type GetWorkResponse = GetWorkResponses[keyof GetWorkResponses];
 
 export type GetMeData = {
     body?: never;

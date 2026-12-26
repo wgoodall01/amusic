@@ -20,8 +20,8 @@ every page by hand**, the way you would write liner notes. Don't generate it wit
 translate the song list with patterns and lookup tables: each answer is a judgement about one piece
 of music, and a script can only repeat what the labels say. To save typing, use [anchors](#saying-something-once).
 
-Numbers go on from one page to the next. If page 2 has another recording of a composition from
-page 1, it is `of: C7` again, with no need to describe `C7` twice.
+Numbers go on from one page to the next. If page 2 has another recording of a work from
+page 1, it is `of: W7` again, with no need to describe `W7` twice.
 
 `./check` reads all the pages so far. It lists **errors**, which are mistakes in the form;
 **warnings**, to look at; and what is still **open**, by name. `./check --show` prints each song
@@ -30,14 +30,14 @@ true about every piece, and find nothing to correct.
 
 ## The two things to describe
 
-**A composition** (`C1`, `C2`, ...) is what was written: *Tosca*, or *How High the Moon*. It exists
+**A work** (`W1`, `W2`, ...) is what was written: *Tosca*, or *How High the Moon*. It exists
 if nobody ever plays it. It has a composer, a year, words by somebody. If it has acts, scenes or
-movements, they are its parts, numbered like a table of contents: `C1.2` is the second part of `C1`,
-and `C1.2.1` is the first part of that.
+movements, they are its parts, numbered like a table of contents: `W1.2` is the second part of `W1`,
+and `W1.2.1` is the first part of that.
 
-**A recording** (`R1`, `R2`, ...) is one performance of one composition, by certain people at a
-certain time. It has tracks, and each track plays some part of the composition. Two performances of
-one composition are two recordings of it, and the composition is described once.
+**A recording** (`R1`, `R2`, ...) is one performance of one work, by certain people at a
+certain time. It has tracks, and each track plays some part of the work. Two performances of
+one work are two recordings of it, and the work is described once.
 
 ## An example
 
@@ -62,8 +62,8 @@ are described like this:
 ```yaml
 about: Tosca highlights with Callas, and two recordings of How High the Moon.
 
-compositions:
-  C1:
+works:
+  W1:
     name: Tosca
     composer: Giacomo Puccini
     librettist: [Luigi Illica, Giuseppe Giacosa]
@@ -72,10 +72,10 @@ compositions:
     type: opera
     period: late romantic
     parts:
-      C1.1: Act I
-      C1.2: Act II
-      C1.3: Act III
-  C2:
+      W1.1: Act I
+      W1.2: Act II
+      W1.3: Act III
+  W2:
     name: How High the Moon
     composer: Morgan Lewis
     librettist: Nancy Hamilton
@@ -85,7 +85,7 @@ compositions:
 
 recordings:
   R1:
-    of: C1
+    of: W1
     recorded: 1953
     conductor: Victor de Sabata
     soloists: [Maria Callas, Giuseppe Di Stefano, Tito Gobbi]
@@ -94,26 +94,26 @@ recordings:
     notes:
       recorded: Originally 1997, corrected to 1953 on import
     tracks:
-      S1: C1.1
-      S2: C1.1
-      S3: C1.2
+      S1: W1.1
+      S2: W1.1
+      S3: W1.2
   R2:
-    of: C2
+    of: W2
     recorded: 1960
     artists: Ella Fitzgerald
     genre: jazz
     tags: live
     tracks:
-      S4: C2
+      S4: W2
   R3:
-    of: C2
+    of: W2
     recorded: 1951
     artists: [Les Paul, Mary Ford]
     genre: pop
     notes:
       recorded: Originally 2003, corrected to 1951 on import
     tracks:
-      S5: C2
+      S5: W2
 ```
 
 Look at what the answer knows that the songs don't say: who wrote the words of *Tosca*, that *Vissi
@@ -122,7 +122,7 @@ d'arte* is in Act II, who wrote *How High the Moon* at all, and that 1997 and
 
 ## What each field asks
 
-**Of a composition**
+**Of a work**
 
 | | |
 |---|---|
@@ -130,7 +130,7 @@ d'arte* is in Act II, who wrote *How High the Moon* at all, and that 1997 and
 | `composer` | Who wrote the music? Full names. Everyone who is credited with it, as a list: a song published as by two partners has both, whichever of them had the idea. `traditional` for a folk song or a spiritual that nobody is known to have written. |
 | `librettist` | Who wrote the words, be it a lyric, a libretto or a poem? For a pop song by one person, that is the same person again. `none` for music without words. |
 | `composed` | In what year was it finished? This is often a year or more before it was first performed, staged or recorded. A piece that was revised later is still from the year of its first version: *Rhapsody in Blue* is from 1924, whichever orchestration is played. A revision can go under `notes`. |
-| `arranger` | Who arranged it, if this is an arrangement? An arrangement is a composition of its own, even by the same composer: *L'Ascension (organ)*. Its `composer` is still whoever wrote the music in the first place, and `composed` is when the arrangement was made. A jazz or pop performance of a song is not one. |
+| `arranger` | Who arranged it, if this is an arrangement? An arrangement is a work of its own, even by the same composer: *L'Ascension (organ)*. Its `composer` is still whoever wrote the music in the first place, and `composed` is when the arrangement was made. A jazz or pop performance of a song is not one. |
 | `type` | What sort of piece is it? One of the types below. |
 | `period` | For classical music: which period is this piece? |
 | `genre` | *classical*, for a classical piece whose type doesn't already say so, such as a concerto. |
@@ -142,7 +142,7 @@ d'arte* is in Act II, who wrote *How High the Moon* at all, and that 1997 and
 
 | | |
 |---|---|
-| `of` | Which composition is it a performance of? |
+| `of` | Which work is it a performance of? |
 | `recorded` | When did these people play this? The file's year may be that, or when a disc came out, or even when the piece was composed. |
 | `conductor` | Who conducted? |
 | `soloists` | In classical music, who is out in front? The pianist, a concerto's violinist, the singers. In an opera, that is its cast: their names are enough. The credit on a box set covers everything in the box, so not all of them need be in this one. |
@@ -151,7 +151,7 @@ d'arte* is in Act II, who wrote *How High the Moon* at all, and that 1997 and
 | `genre` | *jazz*, *pop* or *rock*. |
 | `tracks` | Which part does each song play? A list, if it plays several. |
 
-`composer`, `librettist`, `composed` and `mb` are asked of every composition, `recorded` of every recording,
+`composer`, `librettist`, `composed` and `mb` are asked of every work, `recorded` of every recording,
 and the cast of every recording of an opera. You know a great deal of music, so most of these you can answer straight away. When you
 have thought about it, looked it up, and still can't tell, the answer is `unknown`.
 
@@ -176,13 +176,13 @@ shared:
   rh: &rh [Richard Rodgers]
   ella: &ella {recorded: 1956, artists: Ella Fitzgerald, groups: Buddy Bregman Orchestra, genre: jazz}
 
-compositions:
-  C8: {name: Manhattan, composer: *rh, librettist: Lorenz Hart, composed: 1925, type: song}
-  C9: {name: Blue Moon, composer: *rh, librettist: Lorenz Hart, composed: 1934, type: song}
+works:
+  W8: {name: Manhattan, composer: *rh, librettist: Lorenz Hart, composed: 1925, type: song}
+  W9: {name: Blue Moon, composer: *rh, librettist: Lorenz Hart, composed: 1934, type: song}
 
 recordings:
-  R9: {<<: *ella, of: C8, tracks: {S11: C8}}
-  R10: {<<: *ella, of: C9, tracks: {S12: C9}}
+  R9: {<<: *ella, of: W8, tracks: {S11: W8}}
+  R10: {<<: *ella, of: W9, tracks: {S12: W9}}
 ```
 
 Put in it what is truly the same, such as who plays on an album. What differs from piece to piece,
@@ -222,7 +222,7 @@ it out, and say so at the end, if these songs were never sold together.
 - Names of people and groups: the usual full name, in English for groups (*Berlin Philharmonic*),
   spelled right however the file spells it.
 - `skipped` is for a song that isn't worth having, with the reason: `S9: Four seconds of silence.`
-- Quote a name with a colon, a comma or `#` in it: `C1.1: "Act I: Prelude"`.
+- Quote a name with a colon, a comma or `#` in it: `W1.1: "Act I: Prelude"`.
 
 The types are: concerto, song, overture, prelude, suite, rhapsody, march, variations, cycle, film
 score, symphony, opera, sonata, quartet, sextet, trio sonata, cantata, oratorio, mass, motet,

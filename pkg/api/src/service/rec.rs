@@ -1,11 +1,11 @@
 //! Recordings: one performance each, made of tracks.
 
-use super::comp::{CompInfo, CompPath, Comps};
+use super::work::{WorkInfo, WorkPath, Works};
 use crate::attr::NodeKind;
 use crate::context::{Ctx, Permission};
 use crate::db::LibReadTxn;
 use crate::error::{Error, Result};
-use crate::model::{CompId, LibraryId, RecId, Release, TagId, Tagging, TrackId};
+use crate::model::{LibraryId, RecId, Release, TagId, Tagging, TrackId, WorkId};
 use crate::page::{PageRef, Paged};
 use crate::repo;
 use crate::repo::rec::RecRow;
@@ -21,7 +21,7 @@ pub struct RecInfo {
     /// Mostly who performs it, and when.
     pub name: String,
     /// What it plays. If that's several parts of one work, the smallest part that has them all.
-    pub comps: Vec<CompInfo>,
+    pub works: Vec<WorkInfo>,
     pub taggings: Vec<Tagging>,
     #[schema(required)]
     pub duration_ms: Option<i64>,
@@ -42,36 +42,36 @@ pub struct RecDetail {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct TrackInfo {
     pub id: TrackId,
-    /// As its file has it. `comps` is more reliable.
+    /// As its file has it. `works` is more reliable.
     pub title: String,
     #[schema(required)]
     pub duration_ms: Option<i64>,
     /// What it plays. Mostly one, but none for applause.
-    pub comps: Vec<CompPath>,
+    pub works: Vec<WorkPath>,
 }
 
-/// As much of a recording as has to do with one composition.
+/// As much of a recording as has to do with one work.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct CompRec {
+pub struct WorkRec {
     pub id: RecId,
     pub name: String,
     /// How long these tracks are.
     #[schema(required)]
     pub duration_ms: Option<i64>,
     /// In order, without those that only play something else.
-    pub tracks: Vec<CompTrack>,
+    pub tracks: Vec<WorkTrack>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
-pub struct CompTrack {
+pub struct WorkTrack {
     pub id: TrackId,
     /// As its file has it.
     pub title: String,
     #[schema(required)]
     pub duration_ms: Option<i64>,
-    /// Which parts of the composition it plays. If it plays all of it, or something that it's part of,
-    /// the composition itself.
-    pub comp_ids: Vec<CompId>,
+    /// Which parts of the work it plays. If it plays all of it, or something that it's part of,
+    /// the work itself.
+    pub work_ids: Vec<WorkId>,
 }
 
 /// What to look for.
@@ -84,7 +84,7 @@ pub struct RecFilter {
     /// ...with this attr. Empty for tags without one.
     pub attr: Option<String>,
     /// Plays this, some of it, or something that it's part of.
-    pub comp_id: Option<CompId>,
+    pub work_id: Option<WorkId>,
 }
 
 /// By what they play, in the order of works, and then by the attributes that lists show, such as the date.
@@ -100,8 +100,8 @@ pub async fn search(
     if let Some(tag) = filter.tag_id {
         only = Some(repo::tagging::nodes("rec", tag, filter.attr, &txn, ctx).await?);
     }
-    if let Some(comp) = filter.comp_id {
-        let playing = repo::rec::playing(comp, &txn, ctx).await?;
+    if let Some(work) = filter.work_id {
+        let playing = repo::rec::playing(work, &txn, ctx).await?;
         only = Some(match only {
             Some(tagged) => {
                 let playing: HashSet<_> = playing.into_iter().collect();
@@ -114,10 +114,10 @@ pub async fn search(
         });
     }
     let recs = repo::rec::list(only.as_deref(), &txn, ctx).await?;
-    let played: Vec<_> = recs.iter().flat_map(|rec| &rec.comps).copied().collect();
-    let comps = match &only {
-        Some(_) => Comps::some(&played, &txn, ctx).await?,
-        None => Comps::all(&txn, ctx).await?,
+    let played: Vec<_> = recs.iter().flat_map(|rec| &rec.works).copied().collect();
+    let works = match &only {
+        Some(_) => Works::some(&played, &txn, ctx).await?,
+        None => Works::all(&txn, ctx).await?,
     };
     let taggings = match &only {
         Some(only) => repo::tagging::of(only, &txn, ctx).await?,
@@ -129,10 +129,10 @@ pub async fn search(
     let q = Query::new(&filter.q);
     let mut found = Vec::new();
     for rec in recs {
-        let plays = comps.common(&rec.comps);
+        let plays = works.common(&rec.works);
         if !q.is_empty() {
             let mut text = vec![rec.name.clone(), attrs.text(taggings(&rec))];
-            text.extend(plays.iter().map(|comp| comps.text(*comp)));
+            text.extend(plays.iter().map(|work| works.text(*work)));
             if !q.all_in(&text.join(" ")) {
                 continue;
             }
@@ -143,14 +143,14 @@ pub async fn search(
         // A part is with its work, so that they're in order by date
         let work = plays
             .first()
-            .and_then(|comp| comps.path(*comp).first().map(|w| w.id));
-        let work = work.map_or("~".into(), |work| comps.sort_key(work));
+            .and_then(|work| works.path(*work).first().map(|w| w.id));
+        let work = work.map_or("~".into(), |work| works.sort_key(work));
         let shown = attrs.sort_key(NodeKind::Rec, taggings(rec));
         format!("{work}\n{shown}{}\t{}", sort_key(&rec.name), rec.id)
     })?;
     let records = page.records.into_iter().map(|(rec, plays)| {
         let taggings = taggings(&rec);
-        info(rec, &plays, &comps, taggings)
+        info(rec, &plays, &works, taggings)
     });
     Ok(Paged {
         records: records.collect(),
@@ -168,16 +168,16 @@ pub async fn get(library: LibraryId, id: RecId, ctx: &Ctx) -> Result<RecDetail> 
     let tracks = repo::track::of_rec(id, &txn, ctx).await?;
     let plays: Vec<_> = tracks
         .iter()
-        .flat_map(|track| &track.comps)
+        .flat_map(|track| &track.works)
         .copied()
         .collect();
-    let comps = Comps::some(&plays, &txn, ctx).await?;
-    let plays = comps.common(&plays);
+    let works = Works::some(&plays, &txn, ctx).await?;
+    let plays = works.common(&plays);
     Ok(RecDetail {
         info: RecInfo {
             id,
             name: rec.name,
-            comps: plays.iter().map(|comp| comps.info(*comp)).collect(),
+            works: plays.iter().map(|work| works.info(*work)).collect(),
             taggings,
             duration_ms: tracks.iter().map(|track| track.duration_ms).sum(),
         },
@@ -189,45 +189,45 @@ pub async fn get(library: LibraryId, id: RecId, ctx: &Ctx) -> Result<RecDetail> 
                 id: track.id,
                 title: track.title,
                 duration_ms: track.duration_ms,
-                comps: track
-                    .comps
+                works: track
+                    .works
                     .iter()
-                    .map(|comp| comps.info_path(*comp))
+                    .map(|work| works.info_path(*work))
                     .collect(),
             })
             .collect(),
     })
 }
 
-/// The recordings of a composition, with the longest first. `with_parts` has its id and those of all its parts.
-pub(super) async fn of_comp(
-    comp: CompId,
-    with_parts: &[CompId],
+/// The recordings of a work, with the longest first. `with_parts` has its id and those of all its parts.
+pub(super) async fn of_work(
+    work: WorkId,
+    with_parts: &[WorkId],
     txn: &LibReadTxn,
     ctx: &Ctx,
-) -> Result<Vec<CompRec>> {
+) -> Result<Vec<WorkRec>> {
     let with_parts: HashSet<_> = with_parts.iter().collect();
-    let mut tracks: HashMap<RecId, Vec<CompTrack>> = HashMap::new();
-    for track in repo::track::playing(comp, txn, ctx).await? {
-        let mut comp_ids = Vec::new();
-        for id in track.comps {
-            let id = if with_parts.contains(&id) { id } else { comp };
-            if !comp_ids.contains(&id) {
-                comp_ids.push(id);
+    let mut tracks: HashMap<RecId, Vec<WorkTrack>> = HashMap::new();
+    for track in repo::track::playing(work, txn, ctx).await? {
+        let mut work_ids = Vec::new();
+        for id in track.works {
+            let id = if with_parts.contains(&id) { id } else { work };
+            if !work_ids.contains(&id) {
+                work_ids.push(id);
             }
         }
-        tracks.entry(track.rec_id).or_default().push(CompTrack {
+        tracks.entry(track.rec_id).or_default().push(WorkTrack {
             id: track.id,
             title: track.title,
             duration_ms: track.duration_ms,
-            comp_ids,
+            work_ids,
         });
     }
     let ids: Vec<_> = tracks.keys().copied().collect();
     let recs = repo::rec::list(Some(&ids), txn, ctx).await?;
     let recs = recs.into_iter().map(|rec| {
         let tracks = tracks.remove(&rec.id).unwrap_or_default();
-        CompRec {
+        WorkRec {
             id: rec.id,
             name: rec.name,
             duration_ms: tracks.iter().map(|track| track.duration_ms).sum(),
@@ -245,25 +245,25 @@ pub(super) async fn of_comp(
 /// These, in the same order.
 pub(super) async fn infos(ids: &[RecId], txn: &LibReadTxn, ctx: &Ctx) -> Result<Vec<RecInfo>> {
     let recs = repo::rec::list(Some(ids), txn, ctx).await?;
-    let played: Vec<_> = recs.iter().flat_map(|rec| &rec.comps).copied().collect();
-    let comps = Comps::some(&played, txn, ctx).await?;
+    let played: Vec<_> = recs.iter().flat_map(|rec| &rec.works).copied().collect();
+    let works = Works::some(&played, txn, ctx).await?;
     let taggings = repo::tagging::of(ids, txn, ctx).await?;
     let mut infos: HashMap<_, _> = recs
         .into_iter()
         .map(|rec| {
             let taggings = taggings.get(&rec.id).map_or(&[][..], |all| all);
-            let plays = comps.common(&rec.comps);
-            (rec.id, info(rec, &plays, &comps, taggings))
+            let plays = works.common(&rec.works);
+            (rec.id, info(rec, &plays, &works, taggings))
         })
         .collect();
     Ok(ids.iter().filter_map(|id| infos.remove(id)).collect())
 }
 
-fn info(rec: RecRow, plays: &[CompId], comps: &Comps, taggings: &[Tagging]) -> RecInfo {
+fn info(rec: RecRow, plays: &[WorkId], works: &Works, taggings: &[Tagging]) -> RecInfo {
     RecInfo {
         id: rec.id,
         name: rec.name,
-        comps: plays.iter().map(|comp| comps.info(*comp)).collect(),
+        works: plays.iter().map(|work| works.info(*work)).collect(),
         taggings: taggings.to_vec(),
         duration_ms: rec.duration_ms,
     }

@@ -1,19 +1,19 @@
 //! Playing a library's music on speakers and such, which keep the queue. We only make it.
 
-use super::comp::Comps;
+use super::work::Works;
 use crate::attr::COMPOSER;
 use crate::context::{Ctx, Permission};
 use crate::db::LibReadTxn;
 use crate::error::{Error, Result};
 use crate::media_file;
-use crate::model::{CompId, LibraryId, RecId, ReleaseId, TagId, TrackId};
+use crate::model::{LibraryId, RecId, ReleaseId, TagId, TrackId, WorkId};
 use crate::player::{
     Action, ActionKind, Groupable, Live, MonitorInfo, MonitorState, Place, PlayState, PlayerIcon,
     PlayerId, QueueEntry, QueueItem, Seen, Source, Status,
 };
 use crate::repo;
 use crate::repo::track::TrackRow;
-use crate::service::comp::{CompPath, CompRef};
+use crate::service::work::{WorkPath, WorkRef};
 use chrono::{DateTime, Utc};
 use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
@@ -85,7 +85,7 @@ pub struct PlayerTrack {
     pub rec_id: RecId,
     pub rec_name: String,
     /// What it plays.
-    pub comps: Vec<CompPath>,
+    pub works: Vec<WorkPath>,
 }
 
 /// What a device needs to play something by itself.
@@ -130,7 +130,7 @@ pub struct MediaPlayerInfo {
 pub struct PlayOn {
     pub library_id: LibraryId,
     pub what: Playable,
-    /// Where in that to begin: the id of a track, or of a recording or composition for its first
+    /// Where in that to begin: the id of a track, or of a recording or work for its first
     /// track. Only with `now`. The first track without it.
     pub start_at: Option<StartAt>,
     #[serde(default)]
@@ -155,8 +155,8 @@ pub enum Playable {
         release_id: ReleaseId,
     },
     /// A work, or a part of one. The longest recording of it, unless you choose another.
-    Comp {
-        comp_id: CompId,
+    Work {
+        work_id: WorkId,
         rec_id: Option<RecId>,
     },
     /// Every work, in alphabetical order, each in its longest recording.
@@ -170,7 +170,7 @@ pub enum Playable {
 pub enum StartAt {
     Track(TrackId),
     Rec(RecId),
-    Comp(CompId),
+    Work(WorkId),
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, ToSchema)]
@@ -393,13 +393,13 @@ async fn known(
 ) -> Result<Vec<PlayerTrack>> {
     let tracks = repo::track::some(ids, txn, ctx).await?;
     let names = rec_names(&tracks, txn, ctx).await?;
-    let comps = comps_of(&tracks, txn, ctx).await?;
+    let works = works_of(&tracks, txn, ctx).await?;
     let track = |track: TrackRow| PlayerTrack {
         library_id: library,
         id: track.id,
         rec_id: track.rec_id,
         rec_name: names.get(&track.rec_id).cloned().unwrap_or_default(),
-        comps: track.comps.iter().map(|id| comps.info_path(*id)).collect(),
+        works: track.works.iter().map(|id| works.info_path(*id)).collect(),
     };
     Ok(tracks.into_iter().map(track).collect())
 }
@@ -415,13 +415,13 @@ async fn rec_names(
     Ok(recs.into_iter().map(|rec| (rec.id, rec.name)).collect())
 }
 
-async fn comps_of(tracks: &[TrackRow], txn: &LibReadTxn, ctx: &Ctx) -> Result<Comps> {
-    let comps: Vec<_> = tracks
+async fn works_of(tracks: &[TrackRow], txn: &LibReadTxn, ctx: &Ctx) -> Result<Works> {
+    let works: Vec<_> = tracks
         .iter()
-        .flat_map(|track| &track.comps)
+        .flat_map(|track| &track.works)
         .copied()
         .collect();
-    Comps::some(&comps, txn, ctx).await
+    Works::some(&works, txn, ctx).await
 }
 
 fn path(library: LibraryId, track: TrackId, extension: &str) -> String {
@@ -461,14 +461,14 @@ async fn items(play: &PlayOn, ctx: &Ctx) -> Result<(Vec<QueueItem>, usize)> {
             .ok_or(Error::Invalid("There's no recording of the place to start"))?,
     };
     let names = rec_names(&tracks, &txn, ctx).await?;
-    let comps = comps_of(&tracks, &txn, ctx).await?;
+    let works = works_of(&tracks, &txn, ctx).await?;
     let item = |track: &TrackRow| {
         let format = media_file::format(&track.path);
         let (extension, mime) = format.ok_or(Error::Invalid("There's a file that isn't music"))?;
-        let work = track.comps.first().map(|comp| comps.info_path(*comp));
-        let work = work.map(|comp| {
-            let CompPath { id, name, path } = comp;
-            path.into_iter().next().unwrap_or(CompRef { id, name }).name
+        let work = track.works.first().map(|work| works.info_path(*work));
+        let work = work.map(|work| {
+            let WorkPath { id, name, path } = work;
+            path.into_iter().next().unwrap_or(WorkRef { id, name }).name
         });
         Ok(QueueItem {
             path: path(library, track.id, extension),
@@ -510,14 +510,14 @@ async fn tracks(what: &Playable, txn: &LibReadTxn, ctx: &Ctx) -> Result<Vec<Trac
             }
             Ok(all)
         }
-        Playable::Comp { comp_id, rec_id } => of_comp(*comp_id, *rec_id, txn, ctx).await,
+        Playable::Work { work_id, rec_id } => of_work(*work_id, *rec_id, txn, ctx).await,
         Playable::Composer { tag_id } => {
             let attr = Some(COMPOSER.into());
-            let tagged = repo::tagging::nodes("cmp", *tag_id, attr, txn, ctx).await?;
-            let comps = Comps::some(&tagged, txn, ctx).await?;
+            let tagged = repo::tagging::nodes("wrk", *tag_id, attr, txn, ctx).await?;
+            let works = Works::some(&tagged, txn, ctx).await?;
             let mut all = Vec::new();
-            for work in comps.outermost(&tagged) {
-                all.extend(of_comp(work, None, txn, ctx).await?);
+            for work in works.outermost(&tagged) {
+                all.extend(of_work(work, None, txn, ctx).await?);
             }
             Ok(all)
         }
@@ -525,14 +525,14 @@ async fn tracks(what: &Playable, txn: &LibReadTxn, ctx: &Ctx) -> Result<Vec<Trac
 }
 
 /// From one recording, in order. The longest, if it isn't said which.
-async fn of_comp(
-    comp: CompId,
+async fn of_work(
+    work: WorkId,
     rec: Option<RecId>,
     txn: &LibReadTxn,
     ctx: &Ctx,
 ) -> Result<Vec<TrackRow>> {
-    let with_parts = repo::comp::with_parts(comp, txn, ctx).await?;
-    let recs = super::rec::of_comp(comp, &with_parts, txn, ctx).await?;
+    let with_parts = repo::work::with_parts(work, txn, ctx).await?;
+    let recs = super::rec::of_work(work, &with_parts, txn, ctx).await?;
     let chosen = match rec {
         Some(rec) => recs.into_iter().find(|other| other.id == rec),
         None => recs.into_iter().next(),
@@ -555,9 +555,9 @@ async fn first(
     Ok(match start {
         StartAt::Track(id) => tracks.iter().position(|track| track.id == id),
         StartAt::Rec(id) => tracks.iter().position(|track| track.rec_id == id),
-        StartAt::Comp(id) => {
-            let parts = repo::comp::with_parts(id, txn, ctx).await?;
-            let plays = |track: &TrackRow| track.comps.iter().any(|comp| parts.contains(comp));
+        StartAt::Work(id) => {
+            let parts = repo::work::with_parts(id, txn, ctx).await?;
+            let plays = |track: &TrackRow| track.works.iter().any(|work| parts.contains(work));
             tracks.iter().position(plays)
         }
     })

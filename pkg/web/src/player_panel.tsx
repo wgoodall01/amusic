@@ -10,7 +10,7 @@ import type {
 import {
   mutationControlPlayer,
   mutationUpdatePlayer,
-  queryGetComp,
+  queryGetWork,
   queryGetPlayerQueue,
   queryGetRec,
 } from "@/api_client/@tanstack/react-query.gen";
@@ -252,12 +252,12 @@ function Current({ entry, tv }: { entry: PlayerEntry; tv: boolean }) {
       </p>
       {track ? (
         <div className="text-sm text-muted-foreground">
-          {track.comps.map((comp) => {
-            const work = comp.path[0] ?? comp;
+          {track.works.map((work) => {
+            const root = work.path[0] ?? work;
             return (
-              <p key={comp.id}>
-                <Link {...pageOf(track.library_id, work.id)} className={linkClass}>
-                  {work.name}
+              <p key={work.id}>
+                <Link {...pageOf(track.library_id, root.id)} className={linkClass}>
+                  {root.name}
                 </Link>
               </p>
             );
@@ -509,10 +509,10 @@ type Named = { id: string; name: string };
 
 /** Leads to the pages about a track from a library. */
 function GoTo({ track }: { track: PlayerTrack }) {
-  const { library_id, rec_id, comps } = track;
+  const { library_id, rec_id, works } = track;
   const rec = useQuery(queryGetRec({ path: { library_id, rec_id } })).data;
   const played = useQueries({
-    queries: comps.map(({ id }) => queryGetComp({ path: { library_id, comp_id: id } })),
+    queries: works.map(({ id }) => queryGetWork({ path: { library_id, work_id: id } })),
   });
   const composers = played
     .flatMap(({ data }) => (data ? [...data.taggings, ...data.inherited] : []))
@@ -527,7 +527,7 @@ function GoTo({ track }: { track: PlayerTrack }) {
         track={track}
         what="Work"
         icon={kinds.work.icon}
-        all={comps.map((c) => c.path[0] ?? c)}
+        all={works.map((c) => c.path[0] ?? c)}
       />
       <GoToItem
         track={track}

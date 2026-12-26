@@ -44,10 +44,10 @@ static files. There is no server rendering and no server code, so don't use TanS
   committed.
 - A new page goes in `src/routes/_app/`, unless it has to work without a login.
 - To log in or out, call `setToken`, and let the routes react to it. Don't navigate by hand.
-- The prefix of an id says which page it has: `lib_{$library}/cmp_{$comp}.tsx` is for `cmp_...`. Link with
+- The prefix of an id says which page it has: `lib_{$library}/wrk_{$work}.tsx` is for `wrk_...`. Link with
   `useLinkTo()`, which takes a whole id. The library's id is the only one that another may follow in an
-  address: a part of a work is at `/lib_.../cmp_<part>`, never `/cmp_<work>/cmp_<part>`.
-- One request has all that a page needs. An answer about a composition has its `path`, from the work down,
+  address: a part of a work is at `/lib_.../wrk_<part>`, never `/wrk_<work>/wrk_<part>`.
+- One request has all that a page needs. An answer about a work has its `path`, from the whole work down,
   so don't ask for its parents one by one. If something's missing, add it to the API.
 - Get a list with `usePages`, which is TanStack's `useInfiniteQuery` over the generated client. Don't use
   the generated `...InfiniteOptions`: their types don't work with our version of TanStack Query.

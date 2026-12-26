@@ -33,7 +33,7 @@ ids! {
     SessionId, "Session", "ses";
     ApiKeyId, "ApiKey", "api";
     LibraryId, "Library", "lib";
-    CompId, "Comp", "cmp";
+    WorkId, "Work", "wrk";
     RecId, "Rec", "rec";
     TrackId, "Track", "trk";
     ReleaseId, "Release", "rel";
@@ -217,11 +217,11 @@ pub struct Library {
 
 /// A piece of music, or a part of one.
 #[derive(Debug, Clone, Serialize, Deserialize, Model)]
-#[derepo(table = "comp")]
-pub struct Comp {
+#[derepo(table = "work")]
+pub struct Work {
     #[derepo(pk)]
-    pub id: CompId,
-    pub parent_id: Option<CompId>,
+    pub id: WorkId,
+    pub parent_id: Option<WorkId>,
     pub position: Option<i64>,
     pub name: String,
     pub notes: Option<String>,
@@ -275,7 +275,7 @@ pub const TAG_KINDS: [&str; 7] = [
     "instrument",
 ];
 
-/// Something said about a comp, a rec, or anything else that takes tags. It has a tag or a value.
+/// Something said about a work, a rec, or anything else that takes tags. It has a tag or a value.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Tagging {
     /// The slug of an attribute, which says in what capacity, or what the value means: `composer`,

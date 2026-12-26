@@ -1,6 +1,6 @@
 # The design of amusic
 
-A music library built around **compositions and recordings**, not albums.
+A music library built around **works and recordings**, not albums.
 
 Most music software treats the album as the unit and the track as the atom.
 Classical music has neither: a symphony has movements, an opera has acts and
@@ -67,26 +67,26 @@ uv run prototype/import_batch.py data/runs/all-merged.yaml --songs data/runs/all
 
 | | |
 |---|---|
-| **comp** | A piece of music, or a part of one. A tree: *Die Walküre* › Act I › Scene 3. A comp with no parent is a **work**. |
+| **work** | A piece of music, or a part of one. A tree: *Die Walküre* › Act I › Scene 3. One with no parent is a **whole work**, and any other is a **work part**. |
 | **rec** | One performance of a work or a song: these people, this occasion. |
 | **track** | One music file, at a position in a rec. |
-| **track_comp** | Which comps a track plays, in order. |
+| **track_work** | Which works a track plays, in order. |
 | **release** | Optional. An album, single, EP or compilation: recs in order. |
 
-One file normally plays one comp. If it plays several, we record which and in
-what order, but not where each begins. If one comp runs over several files,
+One file normally plays one work. If it plays several, we record which and in
+what order, but not where each begins. If one work runs over several files,
 those tracks all point to it. A whole symphony on one file points to each
 movement, so that a search for one finds it. Applause points to nothing.
 
 A rec can be on any number of releases. Fourteen editions of *1989* are fourteen
 releases that share most of their recs; the re-recorded *Taylor's Version* has
-new recs of the same comps. Many recs are on no release: we don't know where
+new recs of the same works. Many recs are on no release: we don't know where
 they came from, or don't care.
 
 ## Tags and attributes
 
 Everything else we know is a **tagging**: a node, an optional attribute, and a
-value. A node is a comp, rec, track, release or tag.
+value. A node is a work, rec, track, release or tag.
 
 | node | attribute | value |
 |---|---|---|
@@ -140,17 +140,17 @@ go on the rec without one.
 
 | attribute | on | value |
 |---|---|---|
-| composer, arranger, librettist | comp | person or group |
-| composed | comp | date |
-| nickname | comp | text: `Emperor Quartet` |
-| opus_no | comp | text: `73`, `76/3` |
-| catalog_no | comp | text: `RV 269`, `K. 387` |
+| composer, arranger, librettist | work | person or group |
+| composed | work | date |
+| nickname | work | text: `Emperor Quartet` |
+| opus_no | work | text: `73`, `76/3` |
+| catalog_no | work | text: `RV 269`, `K. 387` |
 | conductor, soloist | rec | person or group |
 | recorded | rec | date |
 | artist | release | person or group |
 | released | release | date |
 | born | tag | date |
-| mbid | comp, track, release, tag | text: its id in [MusicBrainz](#musicbrainz) |
+| mbid | work, track, release, tag | text: its id in [MusicBrainz](#musicbrainz) |
 
 Each declares which nodes it applies to, whether its value is a tag, text, a number or a
 date, which kinds of tag it takes, and whether a node can have more than one.
@@ -163,11 +163,11 @@ something needs review. It is too fine a thing to guess at: an agent writes one 
 
 ## Ids
 
-`cmp_0VefX9kArbg1hm1w`: 20 characters, a type and then base62.
+`wrk_0VefX9kArbg1hm1w`: 20 characters, a type and then base62.
 
 | part | size | |
 |---|---|---|
-| type | 3 letters and `_` | `cmp` `rec` `trk` `rel` `tag` `atr` `ply` |
+| type | 3 letters and `_` | `wrk` `rec` `trk` `rel` `tag` `atr` `ply` |
 | time | 8 characters | Unix milliseconds, zero-padded. Lasts for 6,900 years. |
 | random | 8 characters | 47.6 bits, from a secure source |
 
@@ -231,11 +231,11 @@ Copy-protected files can be hashed and probed, but not fingerprinted or played.
   grouping like *Beethoven, Symphonies*. Tie editions together with `edition of`.
 - A release lists whole recs. One movement on a highlights disc is its own rec,
   tagged *excerpt*.
-- A comp's `composer`, `composed` and period go on the work. If it took years, use the
+- A work's `composer`, `composed` and period go on the whole work. If it took years, use the
   one it was finished in.
-- An arrangement is a comp of its own, with an `arranger`. The organ and orchestral
+- An arrangement is a work of its own, with an `arranger`. The organ and orchestral
   *L'Ascension* are two works.
-- The period is the comp's, not the composer's: a composer can outlive one.
+- The period is the work's, not the composer's: a composer can outlive one.
 - Two people with one name need telling apart: *John Williams (guitarist)*.
 - Two copies of the same performance: import the better file, as one rec on both
   releases.
@@ -247,9 +247,9 @@ An agent reads what a set of files say about themselves, and writes a **batch**:
 recs, releases and new tags it found. A person reviews the whole batch before any of it goes
 into the library. [`importing.md`](importing.md) is all the agent is told.
 
-It writes YAML by hand, in the shape of the library: compositions `C1`, `C2` with their parts,
+It writes YAML by hand, in the shape of the library: works `W1`, `W2` with their parts,
 and recordings `R1`, `R2` *of* them, whose tracks say which part each song plays. It gets the
-songs a page at a time. Every composition has to say who wrote the music and the words and when
+songs a page at a time. Every work has to say who wrote the music and the words and when
 it was finished, where `unknown` is an answer and silence is not.
 [`batch_yaml.py`](batch_yaml.py) turns that into the JSON that [`batch.schema.json`](batch.schema.json)
 defines, and works out what follows from the rest, such as which tags are new.
@@ -262,7 +262,7 @@ is a dry run unless told otherwise.
 
 A big library is cut into batches of up to 60 songs, never through an album, and
 [`describe.py`](describe.py) has many agents write them at once. They can't see each other's
-work, so [`merge_batches.py`](merge_batches.py) puts it together afterwards. Two compositions are one if
+work, so [`merge_batches.py`](merge_batches.py) puts it together afterwards. Two works are one if
 they have the same MusicBrainz entry, or the same name, composer and arranger; two names are one person
 if MusicBrainz says so; a recording split over two pages is made whole. It joins only what is certain.
 What it can't tell, it prints, for a person or another agent to settle in `same.yaml`. The 919
@@ -285,7 +285,7 @@ is public domain (CC0). We use it in two ways, and copy none of it into the libr
 
 | ours | theirs |
 |---|---|
-| comp, or a part of one | work |
+| work | work |
 | track | recording. Theirs is one track, so a **rec** of four movements has no id of its own |
 | release | release, which is one edition of an album |
 | person or group tag | artist |
@@ -304,7 +304,7 @@ of these, so ours can be brought up to date.
 # Queries
 
 A query is JSON, built by the UI. A playlist is a stored query, so it changes as
-the library does. It finds comps, recs, releases and tracks alike, without being
+the library does. It finds works, recs, releases and tracks alike, without being
 told which to look for, then turns them into a list of tracks.
 
 For this, the library is one graph. It isn't stored as one: the tables above
@@ -314,7 +314,7 @@ already hold it.
 |---|---|
 | **release** | recs |
 | **rec** | tracks |
-| **comp** | comps, and the tracks that play it |
+| **work** | works, and the tracks that play it |
 
 ## Format
 
@@ -342,7 +342,7 @@ type Test =                                    // about one node, and only what 
 
 type TagId = `tag_${string}`;
 type AttrId = `atr_${string}`;
-type NodeId = `${"cmp" | "rec" | "trk" | "rel"}_${string}`;
+type NodeId = `${"wrk" | "rec" | "trk" | "rel"}_${string}`;
 ```
 
 Mahler, either in a minor key or a symphony, recorded after 1960, and not on any
@@ -433,6 +433,6 @@ JOIN`s and `+`s hold SQLite to the plan.
   queries by hand?
 - **Catalog numbers** are text, so `K. 9` sorts after `K. 387`. Do they need a type of
   their own?
-- **Names by formula.** Should a comp's name be made from its metadata, to keep names
+- **Names by formula.** Should a work's name be made from its metadata, to keep names
   consistent?
 - **Arrangements** don't point to the original.

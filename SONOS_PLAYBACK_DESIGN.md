@@ -148,8 +148,8 @@ Metadata for a track, to be escaped into `EnqueuedURIMetaData`:
 </DIDL-Lite>
 ```
 
-Take the title and album from the compositions, as the pages do, and the performers from the recording. Use
-the track's own `title` only if it plays no composition.
+Take the title and album from the works, as the pages do, and the performers from the recording. Use
+the track's own `title` only if it plays no work.
 
 ### Status and controls
 

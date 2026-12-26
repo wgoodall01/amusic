@@ -1,4 +1,4 @@
-"""Batches as an agent writes them: YAML, with C1, C2 for compositions and R1, R2 for recordings.
+"""Batches as an agent writes them: YAML, with W1, W2 for works and R1, R2 for recordings.
 
 importing.md explains the format. to_spec() turns one into what import_batch.py takes. It works out
 all that follows from the rest: which tags are new, sort names, and what to call a recording.
@@ -10,14 +10,14 @@ import yaml
 
 from mbids import plain
 
-COMP = {"name", "composer", "arranger", "librettist", "composed", "nickname", "opus_no", "catalog_no", "mb",
+WORK = {"name", "composer", "arranger", "librettist", "composed", "nickname", "opus_no", "catalog_no", "mb",
         "type", "genre", "period", "key", "instruments", "tags", "notes", "parts"}
 REC = {"of", "recorded", "conductor", "soloists", "groups", "artists", "genre", "tags", "notes", "tracks"}
 ALBUM = {"name", "mb", "artist", "released", "tags", "notes", "recordings"}
 ASKED = {"composer": "who wrote the music", "librettist": "who wrote the words", "composed": "the year it was finished"}
 SAID = ("album", "artist", "album_artist", "composer", "year", "genre", "comments")
 UNKNOWN, NONE = "unknown", "none"
-TOP = {"about", "shared", "compositions", "recordings", "albums", "skipped"}
+TOP = {"about", "shared", "works", "recordings", "albums", "skipped"}
 
 
 class Loader(yaml.BaseLoader):
@@ -51,7 +51,7 @@ def order(id):
 
 
 def read(texts):
-    """{file: YAML} as one document. Numbers count through all the files, so C1 is in one of them."""
+    """{file: YAML} as one document. Numbers count through all the files, so W1 is in one of them."""
     doc, found = {}, []
     for name, text in texts.items():
         try:
@@ -83,7 +83,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
     doc, broken = read(texts if isinstance(texts, dict) else {"the file": texts})
     if broken:
         return None, broken, places
-    comps, recs = doc.get("compositions") or {}, doc.get("recordings") or {}
+    works, recs = doc.get("works") or {}, doc.get("recordings") or {}
     ids = {f"S{i}": s["song"] for i, s in enumerate(songs, 1)}
     by_song = {f"S{i}": s for i, s in enumerate(songs, 1)}
     titles = {f"S{i}": s["name"] for i, s in enumerate(songs, 1)}
@@ -161,24 +161,24 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
             problems.append(("warning", at, f"{out['name']} is by {', '.join(map(str, many(who)))}, but mb {number} is a {names[0]} by someone else"))
         out.setdefault("attrs", {})["mbid"] = gid
 
-    def comp(at, thing):
-        thing, notes = fields(at, {"name": thing} if isinstance(thing, str) else thing, COMP)
+    def work(at, thing):
+        thing, notes = fields(at, {"name": thing} if isinstance(thing, str) else thing, WORK)
         out = {"name": thing.get("name") or at}
         common(at, out, thing, notes, ("composer", "arranger", "librettist", "composed", "nickname", "opus_no", "catalog_no"),
                {"type": "type", "genre": "genre", "period": "period", "key": "key", "instruments": "instrument", "tags": None})
         identify(at, out, thing, "work", thing.get("composer"))
         return out
 
-    spec = {"v": 1, "about": " ".join(str(doc.get("about") or "A batch.").split()), "comps": [], "recs": []}
+    spec = {"v": 1, "about": " ".join(str(doc.get("about") or "A batch.").split()), "works": [], "recs": []}
     paths = {}
-    for id, thing in comps.items():
-        if not re.fullmatch(r"C\d+", id):
-            bad(id, "a composition is C1, C2 and so on")
+    for id, thing in works.items():
+        if not re.fullmatch(r"W\d+", id):
+            bad(id, "a work is W1, W2 and so on")
             continue
-        out = comp(id, thing)
+        out = work(id, thing)
         out["ref"] = id.lower()
-        places[f"comps[{len(spec['comps'])}]"] = id
-        spec["comps"].append(out)
+        places[f"works[{len(spec['works'])}]"] = id
+        spec["works"].append(out)
         paths[id], nodes = id.lower(), {id: out}
         if not isinstance(thing, dict):
             continue
@@ -200,7 +200,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
             siblings = nodes[above].setdefault("parts", [])
             if int(n) != len(siblings) + 1:
                 bad(part, f"comes after {above}.{len(siblings)}, so it should be {above}.{len(siblings) + 1}" if siblings else f"should be {above}.1")
-            nodes[part] = comp(part, parts[part])
+            nodes[part] = work(part, parts[part])
             siblings.append(nodes[part])
             paths[part] = f"{paths[above]}/{len(siblings)}"
 
@@ -211,8 +211,8 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
             continue
         out = {"ref": id.lower()}
         of = str(thing.get("of") or "")
-        if of not in comps:
-            bad(id, f"`of` is the composition it performs, such as C1, not {of or 'nothing'}")
+        if of not in works:
+            bad(id, f"`of` is the work it performs, such as W1, not {of or 'nothing'}")
         if not thing.get("recorded"):
             bad(id, f"doesn't say when it was recorded. Give `recorded`: a date, or `{UNKNOWN}`")
         common(id, out, thing, notes, ("conductor", "recorded"), {"genre": "genre", "groups": "group", "artists": "person", "tags": None})
@@ -226,7 +226,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
         out["tracks"] = []
         tracks = thing.get("tracks") or {}
         if not isinstance(tracks, dict) or not tracks:
-            bad(id, "`tracks` says which part each song plays, such as `S1: C1.2`")
+            bad(id, "`tracks` says which part each song plays, such as `S1: W1.2`")
             continue
         for s, plays in tracks.items():
             if s not in ids:
@@ -236,11 +236,11 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
             refs_ = []
             for c in many(plays):
                 if c not in paths:
-                    bad(id, f"{s} plays {c}, which isn't in compositions")
+                    bad(id, f"{s} plays {c}, which isn't in works")
                 else:
                     refs_.append(paths[c])
                     if c.split(".")[0] != of:
-                        bad(id, f"{s} plays {c}, but {id} is a recording of {of}. Another composition is another recording")
+                        bad(id, f"{s} plays {c}, but {id} is a recording of {of}. Another work is another recording")
             track = {"song": ids[s], "plays": refs_}
             if found := by_song[s].get("mb_recording"):
                 track["attrs"] = {"mbid": found}
@@ -276,9 +276,9 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
     if (missing := [s for s in ids if not used[s]]) and not partial:
         bad("the file", f"{len(missing)} songs are in no recording: " + ", ".join(f"{s} \"{titles[s]}\"" for s in missing[:12]) + (" ..." if len(missing) > 12 else ""))
     spec["tags"] = list(new.values())
-    asked = [(f, q, [(i, c.get("name"), c.get(f)) for i, c in comps.items() if isinstance(c, dict)]) for f, q in ASKED.items()]
-    asked.append(("recorded", "when these people played it", [(i, (comps.get(r.get("of")) or {}).get("name") if isinstance(comps.get(r.get("of")), dict) else "", r.get("recorded")) for i, r in recs.items() if isinstance(r, dict)]))
-    work = lambda r: comps.get(r.get("of")) if isinstance(comps.get(r.get("of")), dict) else {}
+    asked = [(f, q, [(i, c.get("name"), c.get(f)) for i, c in works.items() if isinstance(c, dict)]) for f, q in ASKED.items()]
+    asked.append(("recorded", "when these people played it", [(i, (works.get(r.get("of")) or {}).get("name") if isinstance(works.get(r.get("of")), dict) else "", r.get("recorded")) for i, r in recs.items() if isinstance(r, dict)]))
+    work = lambda r: works.get(r.get("of")) if isinstance(works.get(r.get("of")), dict) else {}
     operas = [(i, r) for i, r in recs.items() if isinstance(r, dict) and work(r).get("type") == "opera"]
     asked.append(("soloists", "who sings in it", [(i, work(r).get("name"), r.get("soloists") or UNKNOWN) for i, r in operas]))
     albums = {r: a for a, thing in (doc.get("albums") or {}).items() if isinstance(thing, dict) for r in many(thing.get("recordings"))}
@@ -290,7 +290,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
     asked.append(("albums", "which release they are", [("the songs' album", name, any(done) or UNKNOWN) for name, done in on.items() if name and len(done) >= 5]))
     if musicbrainz:
         asked.append(("albums' mb", "which MusicBrainz entry they are", [(i, a.get("name"), a.get("mb") or UNKNOWN) for i, a in (doc.get("albums") or {}).items() if isinstance(a, dict)]))
-        asked.append(("mb", "which MusicBrainz entry they are", [(i, c.get("name"), c.get("mb") or UNKNOWN) for i, c in comps.items() if isinstance(c, dict)]))
+        asked.append(("mb", "which MusicBrainz entry they are", [(i, c.get("name"), c.get("mb") or UNKNOWN) for i, c in works.items() if isinstance(c, dict)]))
     for field, question, rows in asked:
         if open_ := [f"{i} {name}" for i, name, v in rows if v == UNKNOWN]:
             problems.append(("open", field, f"{len(rows) - len(open_)} of {len(rows)} say {question}. Still to find out: {', '.join(open_)}"))
@@ -298,10 +298,10 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
 
 
 def group(found, places):
-    """Say each thing once, with everything it is true of: ("warning", "C1, C4", "has no type")."""
+    """Say each thing once, with everything it is true of: ("warning", "W1, W4", "has no type")."""
     out = {}
     for severity, at, message in found:
-        head = re.match(r"(?:comps|recs|releases)\[\d+\]", at)
+        head = re.match(r"(?:works|recs|releases)\[\d+\]", at)
         if head:
             at = places.get(head[0], head[0]) + at[head.end():].replace(".attrs", "").replace(".parts", " part")
         same = re.sub(r"^.*? (?=(has no|is classical, but) )", "", message)

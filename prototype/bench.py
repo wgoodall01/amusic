@@ -17,13 +17,13 @@ class Check:
 
     def __init__(self, db):
         q = lambda s: db.execute(s).fetchall()
-        self.comp = {r[0]: r[1:] for r in q("SELECT id, parent_id, name FROM comp")}
+        self.work = {r[0]: r[1:] for r in q("SELECT id, parent_id, name FROM work")}
         self.rec, self.release = dict(q("SELECT id, name FROM rec")), dict(q("SELECT id, name FROM release"))
         self.track = {r[0]: r[1:] for r in q("SELECT id, rec_id, position FROM track ORDER BY rec_id, position")}
         self.files, self.plays, self.on, self.members = (defaultdict(list) for _ in range(4))
         for t, (r, _) in self.track.items():
             self.files[r].append(t)
-        for t, c in q("SELECT track_id, comp_id FROM track_comp ORDER BY track_id, position"):
+        for t, c in q("SELECT track_id, work_id FROM track_work ORDER BY track_id, position"):
             self.plays[t].append(c)
         for x, r in q("SELECT release_id, rec_id FROM release_rec ORDER BY release_id, position"):
             self.on[r].append(x)
@@ -38,16 +38,16 @@ class Check:
         for t, x in q("SELECT tag_id, implies_id FROM tag_implies"):
             self.implications[t].append(x)
         self.implied, self.facts_ = {}, {}
-        self.nodes = [*self.comp, *self.track, *self.rec, *self.release]
+        self.nodes = [*self.work, *self.track, *self.rec, *self.release]
         self.parents, self.contents = defaultdict(list), defaultdict(list)
-        for links in (((p, c) for c, (p, _) in self.comp.items() if p), ((c, t) for t in self.plays for c in self.plays[t]),
+        for links in (((p, c) for c, (p, _) in self.work.items() if p), ((c, t) for t in self.plays for c in self.plays[t]),
                       ((r, t) for t, (r, _) in self.track.items()), ((x, r) for r in self.on for x in self.on[r])):
             for a, b in links:
                 self.parents[b].append(a)
                 self.contents[a].append(b)
 
     def above(self, c):
-        return [c] + (self.above(self.comp[c][0]) if self.comp[c][0] else [])
+        return [c] + (self.above(self.work[c][0]) if self.work[c][0] else [])
 
     def implies(self, t):
         if t not in self.implied:
@@ -122,7 +122,7 @@ class Check:
                 heard = [c for u in self.files[r] for c in self.plays.get(u, ())]
                 w = self.above(heard[0])[-1] if heard else None
                 ks = [next((v for n in (t, r, w) if (v := self.value(n, a["rec"], d)) is not None), None) for a, d in keys]
-                rows.append((ks, (self.comp[w][1] if w else "", w or "", self.rec[r], r, position), (None, w, r, t)))
+                rows.append((ks, (self.work[w][1] if w else "", w or "", self.rec[r], r, position), (None, w, r, t)))
         rows.sort(key=lambda row: tuple((isinstance(x, str), x) for x in row[1]))
         for n, (_, desc) in reversed([*enumerate(keys)]):
             some = [row for row in rows if row[0][n] is not None]
@@ -162,8 +162,8 @@ def build(tracks=100_000, composers=500, artists=10_000):
     act = [tag(f"Artist {i}", kind="person" if i % 5 else "group") for i in range(artists)]
     attrs = {}
     for name, on, kind, tag_kinds, single in (
-        ("composer", "cmp", "tag", "person,group", 0),
-        ("opus_no", "cmp", "text", None, 0), ("composed", "cmp", "date", None, 1),
+        ("composer", "wrk", "tag", "person,group", 0),
+        ("opus_no", "wrk", "text", None, 0), ("composed", "wrk", "date", None, 1),
         ("recorded", "rec", "date", None, 1), ("released", "rel", "date", None, 1), ("road trip", "rec,trk", "number", None, 1),
         ("conductor", "rec", "tag", "person,group", 0), ("soloist", "rec", "tag", "person,group", 0),
         ("artist", "rel", "tag", "person,group", 0)):
@@ -174,24 +174,24 @@ def build(tracks=100_000, composers=500, artists=10_000):
     def date(first, last):  # as much of it as is known
         return f"{rnd.randint(first, last)}-{rnd.randint(1, 12):02}-{rnd.randint(1, 28):02}"[:rnd.choice((4, 4, 7, 10))]
 
-    works = []
+    roots = []
     classical = tracks * 3 // 4
     for w in range(classical * 15 // 100):
-        work = new_id("cmp")
-        db.execute("INSERT INTO comp(id, name) VALUES (?, ?)", (work, f"Work {w}"))
-        tagging(work, "composer", often_first(who))
-        tagging(work, None, rnd.choice(types))
-        tagging(work, None, rnd.choice(keys))
-        tagging(work, "composed", value=date(1600, 1990))
-        tagging(work, "opus_no", value=str(w))
+        root = new_id("wrk")
+        db.execute("INSERT INTO work(id, name) VALUES (?, ?)", (root, f"Work {w}"))
+        tagging(root, "composer", often_first(who))
+        tagging(root, None, rnd.choice(types))
+        tagging(root, None, rnd.choice(keys))
+        tagging(root, "composed", value=date(1600, 1990))
+        tagging(root, "opus_no", value=str(w))
         parts = []
         for i in range(rnd.randint(2, 7)):
-            parts.append(new_id("cmp"))
-            db.execute("INSERT INTO comp(id, parent_id, position, name) VALUES (?, ?, ?, ?)", (parts[-1], work, i, f"Movement {i}"))
+            parts.append(new_id("wrk"))
+            db.execute("INSERT INTO work(id, parent_id, position, name) VALUES (?, ?, ?, ?)", (parts[-1], root, i, f"Movement {i}"))
             tagging(parts[-1], None, rnd.choice(keys))
             if rnd.random() < 0.01:
                 tagging(parts[-1], None, tags["christmas"])
-        works.append((work, parts))
+        roots.append((root, parts))
     people = [a for i, a in enumerate(act) if i % 5]
     n = 0
     while n < classical:
@@ -202,12 +202,12 @@ def build(tracks=100_000, composers=500, artists=10_000):
             tagging(rec, "soloist" if i == 0 else None, a)
         tagging(rec, None, tags[rnd.choice(("live", "studio", "studio"))])
         tagging(rec, "recorded", value=date(1930, 2020))
-        work, parts = often_first(works)
-        for i, comp in enumerate([work] if rnd.random() < 0.1 else parts):  # some are a single file
+        root, parts = often_first(roots)
+        for i, work in enumerate([root] if rnd.random() < 0.1 else parts):  # some are a single file
             t = new_id("trk")
             db.execute("INSERT INTO track(id, rec_id, position, path, mtime, blake3, title) VALUES (?, ?, ?, ?, ?, ?, ?)", (t, rec, i, f"{t}.m4a", 0, secrets.token_bytes(32), f"File {i}"))
-            for at, c in enumerate(parts if comp == work else [comp]):
-                db.execute("INSERT INTO track_comp VALUES (?, ?, ?)", (t, at, c))
+            for at, c in enumerate(parts if work == root else [work]):
+                db.execute("INSERT INTO track_work VALUES (?, ?, ?)", (t, at, c))
             n += 1
         if rnd.random() < 0.02:
             t = new_id("trk")  # applause: plays nothing
@@ -228,8 +228,8 @@ def build(tracks=100_000, composers=500, artists=10_000):
 
     songs, sung, albums = [], [], 0
     for i in range(tracks // 10):
-        songs.append(new_id("cmp"))
-        db.execute("INSERT INTO comp(id, name) VALUES (?, ?)", (songs[-1], f"Song {i}"))
+        songs.append(new_id("wrk"))
+        db.execute("INSERT INTO work(id, name) VALUES (?, ?)", (songs[-1], f"Song {i}"))
         tagging(songs[-1], "composer", often_first(who))
         tagging(songs[-1], None, tags["popular"])
         tagging(songs[-1], "composed", value=date(1920, 2020))
@@ -243,7 +243,7 @@ def build(tracks=100_000, composers=500, artists=10_000):
             tagging(recs[-1], "recorded", value=date(year, year))
             t = new_id("trk")
             db.execute("INSERT INTO track(id, rec_id, position, path, mtime, blake3, title) VALUES (?, ?, 0, ?, ?, ?, ?)", (t, recs[-1], f"{t}.m4a", 0, secrets.token_bytes(32), f"File {n}"))
-            db.execute("INSERT INTO track_comp VALUES (?, 1, ?)", (t, song))
+            db.execute("INSERT INTO track_work VALUES (?, 1, ?)", (t, song))
             n += 1
         sung += recs
         albums += 1
@@ -312,7 +312,7 @@ def examples(id):
             in_(tag("Composer 5", "composer")), in_(tag("Composer 6", "composer")), in_(tag("Artist 41", "conductor"))),
         "live, on a compilation released after 1990": both(in_(tag("live")), in_(tag("compilation"), attr("released", ">", "1990"))),
         "popular, not on any release": both(in_(tag("popular")), no(in_(has("released")))),
-        "christmas, on a comp or a rec": in_(tag("christmas")),
+        "christmas, on a work or a rec": in_(tag("christmas")),
         "ten broad conditions": both(all_in(
             tag("classical"), tag("orchestral"), tag("minor"), has("composer"), attr("composed", ">", "1700"),
             attr("composed", "<", "1950"), has("conductor"), tag("studio"), attr("recorded", ">", "1950")), no(in_(tag("mono")))),
@@ -331,7 +331,7 @@ def main():
     t = clock()
     db = build()
     taken = clock() - t
-    size = {x: db.execute(f"SELECT count(*) FROM {x}").fetchone()[0] for x in ("track", "comp", "rec", "release", "tag", "tagging")}
+    size = {x: db.execute(f"SELECT count(*) FROM {x}").fetchone()[0] for x in ("track", "work", "rec", "release", "tag", "tagging")}
     print("built", ", ".join(f"{n:,} {x}s" for x, n in size.items()), f"in {taken:.0f}s")
     app, check, rnd = App(db), Check(db), random.Random(7)
     tracks = [r[0] for r in db.execute("SELECT id FROM track ORDER BY rowid")]

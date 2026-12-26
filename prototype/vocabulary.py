@@ -9,19 +9,19 @@ ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
 # name, applies to, kind, kinds of tag it takes, single
 ATTRS = (
-    ("composer", "cmp", "tag", "person,group", 0),
-    ("arranger", "cmp", "tag", "person,group", 0),
-    ("librettist", "cmp", "tag", "person,group", 0),   # whoever wrote the words
-    ("composed", "cmp", "date", None, 1),
-    ("nickname", "cmp", "text", None, 0),            # Emperor Quartet
-    ("opus_no", "cmp", "text", None, 0),             # 73, 76/3
-    ("catalog_no", "cmp", "text", None, 0),          # RV 269, K. 387
+    ("composer", "wrk", "tag", "person,group", 0),
+    ("arranger", "wrk", "tag", "person,group", 0),
+    ("librettist", "wrk", "tag", "person,group", 0),   # whoever wrote the words
+    ("composed", "wrk", "date", None, 1),
+    ("nickname", "wrk", "text", None, 0),            # Emperor Quartet
+    ("opus_no", "wrk", "text", None, 0),             # 73, 76/3
+    ("catalog_no", "wrk", "text", None, 0),          # RV 269, K. 387
     ("conductor", "rec", "tag", "person,group", 0),
     ("soloist", "rec", "tag", "person,group", 0),
     ("recorded", "rec", "date", None, 1),
     ("artist", "rel", "tag", "person,group", 0),     # whose album it is
     ("released", "rel", "date", None, 1),
-    ("mbid", "cmp,trk,rel,tag", "text", None, 1),    # what it is in MusicBrainz: a work, recording, release or artist
+    ("mbid", "wrk,trk,rel,tag", "text", None, 1),    # what it is in MusicBrainz: a work, recording, release or artist
     ("born", "tag", "date", None, 1),
 )
 

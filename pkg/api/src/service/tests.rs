@@ -1,6 +1,5 @@
 use super::api_key::{self, CreateApiKey};
 use super::attr::{self, UpdateAttr};
-use super::comp::{self, CompFilter};
 use super::config::{self, SetConfig};
 use super::library::{
     self, CreateLibrary, ForkLibrary, LibraryInfo, ReplaceLibrary, UpdateLibrary,
@@ -12,13 +11,14 @@ use super::release::{self, ReleaseFilter};
 use super::session;
 use super::tag::{self, TagFilter, TagUseOn};
 use super::user::{self, CreateUser, FirstTimeSetup, SetPassword, UpdateUser};
+use super::work::{self, WorkFilter};
 use crate::app::App;
 use crate::attr::{Attr, AttrKind, ListFormat, NodeKind};
 use crate::context::{Client, Ctx, Permission, Principal};
 use crate::db::{AppReadTxn, LibReadTxn};
 use crate::error::Error;
 use crate::libraries::LibraryProblem;
-use crate::model::{ApiKeyId, CompId, LibraryId, PermissionSet, SessionId, TagId, Tagging, UserId};
+use crate::model::{ApiKeyId, LibraryId, PermissionSet, SessionId, TagId, Tagging, UserId, WorkId};
 use crate::page::PageRef;
 use crate::player::{Action, Seen};
 use crate::repo;
@@ -296,10 +296,10 @@ async fn all_libraries(ctx: &Ctx) -> Vec<LibraryInfo> {
     found.unwrap().records
 }
 
-/// Adds a composition, without anything that would come with it.
-async fn add_comp(library: LibraryId, name: &str, ctx: &mut Ctx) {
+/// Adds a work, without anything that would come with it.
+async fn add_work(library: LibraryId, name: &str, ctx: &mut Ctx) {
     let (txn, _) = ctx.write_library(library).await.unwrap();
-    let sql = "INSERT INTO comp(id, name) VALUES ('cmp_' || ?1, ?1)";
+    let sql = "INSERT INTO work(id, name) VALUES ('wrk_' || ?1, ?1)";
     let name = name.to_string();
     txn.call(move |conn| conn.execute(sql, [name]))
         .await
@@ -307,14 +307,14 @@ async fn add_comp(library: LibraryId, name: &str, ctx: &mut Ctx) {
     txn.commit().await.unwrap();
 }
 
-async fn comps_in(txn: &LibReadTxn) -> String {
-    let sql = "SELECT coalesce(group_concat(name, ' ' ORDER BY name), '') FROM comp";
+async fn works_in(txn: &LibReadTxn) -> String {
+    let sql = "SELECT coalesce(group_concat(name, ' ' ORDER BY name), '') FROM work";
     let names = txn.call(move |conn| conn.query_row(sql, [], |row| row.get(0)));
     names.await.unwrap()
 }
 
-async fn comps(library: LibraryId, ctx: &Ctx) -> String {
-    comps_in(&ctx.read_library(library).await.unwrap()).await
+async fn works(library: LibraryId, ctx: &Ctx) -> String {
+    works_in(&ctx.read_library(library).await.unwrap()).await
 }
 
 #[tokio::test]
@@ -322,12 +322,12 @@ async fn a_fork_is_independent() {
     let (app, dir) = App::test().await;
     let mut ctx = Ctx::test(&app);
     let main = new_library(" Main ", &mut ctx).await;
-    add_comp(main, "a", &mut ctx).await; // Still in the -wal file
+    add_work(main, "a", &mut ctx).await; // Still in the -wal file
     let copy = fork(main, &mut ctx).await;
-    add_comp(main, "b", &mut ctx).await;
-    add_comp(copy, "c", &mut ctx).await;
-    assert_eq!(comps(main, &ctx).await, "a b");
-    assert_eq!(comps(copy, &ctx).await, "a c");
+    add_work(main, "b", &mut ctx).await;
+    add_work(copy, "c", &mut ctx).await;
+    assert_eq!(works(main, &ctx).await, "a b");
+    assert_eq!(works(copy, &ctx).await, "a c");
 
     let all = all_libraries(&ctx).await;
     assert_eq!([all[0].id, all[1].id], [copy, main]);
@@ -341,7 +341,7 @@ async fn a_fork_is_independent() {
     let mut files = files.map(|file| file.unwrap().file_name().into_string().unwrap());
     assert!(files.all(|name| name.starts_with("lib_")));
     let app = App::new(app.args.clone()).await.unwrap();
-    assert_eq!(comps(main, &Ctx::test(&app)).await, "a b");
+    assert_eq!(works(main, &Ctx::test(&app)).await, "a b");
 }
 
 #[tokio::test]
@@ -349,10 +349,10 @@ async fn replacing_keeps_the_id_and_the_name() {
     let (app, dir) = App::test().await;
     let mut ctx = Ctx::test(&app);
     let main = new_library("Main", &mut ctx).await;
-    add_comp(main, "a", &mut ctx).await;
+    add_work(main, "a", &mut ctx).await;
     let copy = fork(main, &mut ctx).await;
-    add_comp(main, "old", &mut ctx).await;
-    add_comp(copy, "new", &mut ctx).await;
+    add_work(main, "old", &mut ctx).await;
+    add_work(copy, "new", &mut ctx).await;
 
     let with = |source| ReplaceLibrary { source };
     let nowhere = LibraryId::new();
@@ -365,20 +365,20 @@ async fn replacing_keeps_the_id_and_the_name() {
         library::replace_with(main, with(nowhere), &mut ctx),
         library::replace_with(nowhere, with(main), &mut ctx)
     );
-    assert_eq!(comps(main, &ctx).await, "a old");
+    assert_eq!(works(main, &ctx).await, "a old");
 
     let before = library::get(main, &ctx).await.unwrap().library;
     let reading = ctx.read_library(main).await.unwrap();
-    assert_eq!(comps_in(&reading).await, "a old");
+    assert_eq!(works_in(&reading).await, "a old");
     let after = library::replace_with(main, with(copy), &mut ctx).await;
     assert_eq!(after.unwrap().library, before);
-    assert_eq!(comps(main, &ctx).await, "a new");
+    assert_eq!(works(main, &ctx).await, "a new");
     // One that had begun carries on
-    assert_eq!(comps_in(&reading).await, "a old");
+    assert_eq!(works_in(&reading).await, "a old");
     drop(reading);
     // They're separate
-    add_comp(main, "z", &mut ctx).await;
-    assert_eq!(comps(copy, &ctx).await, "a new");
+    add_work(main, "z", &mut ctx).await;
+    assert_eq!(works(copy, &ctx).await, "a new");
 
     // Moving the old one back from the trash undoes it
     let file = format!("{main}.db");
@@ -391,7 +391,7 @@ async fn replacing_keeps_the_id_and_the_name() {
         let _ = std::fs::rename(trash[0].join(&name), folder.join(&name));
     }
     library::refresh(&mut ctx).await.unwrap();
-    assert_eq!(comps(main, &ctx).await, "a old");
+    assert_eq!(works(main, &ctx).await, "a old");
 }
 
 #[tokio::test]
@@ -401,7 +401,7 @@ async fn a_bad_library_doesnt_spoil_the_others() {
     let mut ctx = Ctx::test(&app);
     let folder = dir.path().join("app/library");
     let good = new_library("Good", &mut ctx).await;
-    add_comp(good, "a", &mut ctx).await;
+    add_work(good, "a", &mut ctx).await;
 
     let ids: Vec<_> = (0..6).map(|_| LibraryId::new()).collect();
     let file = |i: usize| folder.join(format!("{}.db", ids[i]));
@@ -440,7 +440,7 @@ async fn a_bad_library_doesnt_spoil_the_others() {
     let cats = std::fs::read(file(2)).unwrap();
     assert!(!cats.windows(4).any(|bytes| bytes == b"amu\x01"));
 
-    assert_eq!(comps(good, &ctx).await, "a");
+    assert_eq!(works(good, &ctx).await, "a");
     fails!(
         Error::BadLibrary(Damaged),
         ctx.read_library(ids[0]),
@@ -451,7 +451,7 @@ async fn a_bad_library_doesnt_spoil_the_others() {
     let source = ReplaceLibrary { source: good };
     let repaired = library::replace_with(ids[0], source, &mut ctx).await;
     assert_eq!(repaired.unwrap().library.unwrap().name, "Good");
-    assert_eq!(comps(ids[0], &ctx).await, "a");
+    assert_eq!(works(ids[0], &ctx).await, "a");
     library::delete(ids[1], &mut ctx).await.unwrap();
     assert_eq!(all_libraries(&ctx).await.len(), 6);
 }
@@ -566,15 +566,15 @@ async fn tags_are_said_once_and_as_narrowly_as_possible() {
     let (txn, ctx) = ctx.write_library(library).await.unwrap();
     let (symphony, classical, live) = (nth("tag", 2), nth("tag", 3), nth("tag", 5));
     let say =
-        async |tag: TagId| tagging::add(said("cmp", 5, None, Some(tag), None), &txn, ctx).await;
+        async |tag: TagId| tagging::add(said("wrk", 5, None, Some(tag), None), &txn, ctx).await;
     // The narrower one replaces the broader, and rules it out
     say(classical).await.unwrap();
     say(symphony).await.unwrap();
     fails!(Error::Invalid(_), say(classical), say(symphony));
     say(live).await.unwrap();
-    let comp: CompId = nth("cmp", 5);
-    let all = tagging::of(&[comp], &txn, ctx).await.unwrap();
-    let names: Vec<_> = all[&comp]
+    let work: WorkId = nth("wrk", 5);
+    let all = tagging::of(&[work], &txn, ctx).await.unwrap();
+    let names: Vec<_> = all[&work]
         .iter()
         .map(|t| &t.tag.as_ref().unwrap().name)
         .collect();
@@ -617,33 +617,33 @@ async fn an_attr_says_what_it_takes() {
     let text = |text: &str| Some(Value::Text(text.into()));
     let (person, genre) = (Some(nth("tag", 1)), Some(nth("tag", 3)));
     for good in [
-        said("cmp", 5, Some("composer"), person, None),
-        said("cmp", 5, Some("_nickname"), None, text("Little")),
-        said("cmp", 5, Some("_nickname"), None, text("Big")),
-        said("cmp", 5, Some("_composed"), None, text("1970-03")),
+        said("wrk", 5, Some("composer"), person, None),
+        said("wrk", 5, Some("_nickname"), None, text("Little")),
+        said("wrk", 5, Some("_nickname"), None, text("Big")),
+        said("wrk", 5, Some("_composed"), None, text("1970-03")),
         said("trk", 1, Some("eid_mb_recording"), None, text("x")),
         said("tag", 1, Some("_born"), None, text("1841-09-08")),
     ] {
         tagging::add(good, &txn, ctx).await.unwrap();
     }
     for bad in [
-        said("cmp", 5, None, None, text("x")),
-        said("cmp", 5, Some("composer"), None, None),
-        said("cmp", 9, None, genre, None),
+        said("wrk", 5, None, None, text("x")),
+        said("wrk", 5, Some("composer"), None, None),
+        said("wrk", 9, None, genre, None),
         said("rec", 1, Some("composer"), person, None),
-        said("cmp", 4, Some("composer"), genre, None),
-        said("cmp", 4, Some("composer"), None, text("x")),
-        said("cmp", 5, Some("_nickname"), None, text("Big")),
-        said("cmp", 5, Some("_composed"), None, text("1971")),
-        said("cmp", 4, Some("_composed"), None, text("1970-13")),
-        said("cmp", 4, Some("_composed"), None, text("1970-3-1")),
-        said("cmp", 4, Some("_nickname"), None, Some(Value::Integer(1))),
+        said("wrk", 4, Some("composer"), genre, None),
+        said("wrk", 4, Some("composer"), None, text("x")),
+        said("wrk", 5, Some("_nickname"), None, text("Big")),
+        said("wrk", 5, Some("_composed"), None, text("1971")),
+        said("wrk", 4, Some("_composed"), None, text("1970-13")),
+        said("wrk", 4, Some("_composed"), None, text("1970-3-1")),
+        said("wrk", 4, Some("_nickname"), None, Some(Value::Integer(1))),
     ] {
         let why = format!("{bad:?}");
         let result = tagging::add(bad, &txn, ctx).await;
         assert!(matches!(result, Err(Error::Invalid(_))), "{why} {result:?}");
     }
-    let unknown = said("cmp", 5, Some("_nope"), None, text("x"));
+    let unknown = said("wrk", 5, Some("_nope"), None, text("x"));
     fails!(
         Error::NotFound("attribute"),
         tagging::add(unknown, &txn, ctx)
@@ -672,7 +672,7 @@ async fn attrs_are_built_in_or_the_librarys_own() {
         slug: "_mood".into(),
         name: " Mood ".into(),
         kind: AttrKind::Text,
-        applies_to: vec![NodeKind::Comp],
+        applies_to: vec![NodeKind::Work],
         tag_kinds: None,
         single: false,
         searchable: true,
@@ -718,7 +718,7 @@ async fn attrs_are_built_in_or_the_librarys_own() {
     let (txn, inner) = ctx.write_library(library).await.unwrap();
     for value in ["sad", "slow"] {
         let new = said(
-            "cmp",
+            "wrk",
             5,
             Some("_mood"),
             None,
@@ -727,11 +727,11 @@ async fn attrs_are_built_in_or_the_librarys_own() {
         tagging::add(new, &txn, inner).await.unwrap();
     }
     txn.commit().await.unwrap();
-    let find = CompFilter {
+    let find = WorkFilter {
         q: "so sad".into(),
         ..Default::default()
     };
-    let found = comp::search(library, find, first_page(), &ctx)
+    let found = work::search(library, find, first_page(), &ctx)
         .await
         .unwrap();
     assert_eq!(found.records.len(), 1);
@@ -739,7 +739,7 @@ async fn attrs_are_built_in_or_the_librarys_own() {
 
     // What's absent stays, and null doesn't
     let input: UpdateAttr =
-        serde_json::from_str(r#"{"display_format": null, "applies_to": ["comp", "rec"]}"#).unwrap();
+        serde_json::from_str(r#"{"display_format": null, "applies_to": ["work", "rec"]}"#).unwrap();
     let info = attr::update(library, "_mood", input, &mut ctx)
         .await
         .unwrap();
@@ -765,8 +765,8 @@ async fn attrs_are_built_in_or_the_librarys_own() {
 
     attr::delete(library, "_mood", &mut ctx).await.unwrap();
     assert_eq!(slugs(&ctx).await, all);
-    let comp = comp::get(library, nth("cmp", 5), &ctx).await.unwrap();
-    assert!(comp.info.taggings.is_empty());
+    let work = work::get(library, nth("wrk", 5), &ctx).await.unwrap();
+    assert!(work.info.taggings.is_empty());
 
     let mut reader = Ctx::test_as(&app, Principal::User(UserId::new()), READ);
     assert_eq!(slugs(&reader).await, all);
@@ -787,16 +787,16 @@ async fn with_music(ctx: &mut Ctx) -> LibraryId {
     let (txn, _) = ctx.write_library(id).await.unwrap();
     // The ids are filled up with zeros below, as `nth` does
     let sql = "
-        INSERT INTO comp VALUES ('cmp_1', NULL, NULL, 'Symphony No. 9', NULL),
-          ('cmp_2', 'cmp_1', 1, 'Largo', NULL), ('cmp_3', 'cmp_1', 0, 'Adagio', NULL),
-          ('cmp_4', NULL, NULL, 'Symphony No. 10', NULL), ('cmp_5', NULL, NULL, 'Largo', NULL);
+        INSERT INTO work VALUES ('wrk_1', NULL, NULL, 'Symphony No. 9', NULL),
+          ('wrk_2', 'wrk_1', 1, 'Largo', NULL), ('wrk_3', 'wrk_1', 0, 'Adagio', NULL),
+          ('wrk_4', NULL, NULL, 'Symphony No. 10', NULL), ('wrk_5', NULL, NULL, 'Largo', NULL);
         INSERT INTO tag VALUES ('tag_1', 'person', 'Antonín Dvořák', 'Dvořák, Antonín', NULL),
           ('tag_2', 'type', 'symphony', NULL, NULL), ('tag_3', 'genre', 'classical', NULL, NULL),
           ('tag_4', 'person', 'Bernard Zed', 'Zed, Bernard', NULL), ('tag_5', NULL, 'live', NULL, NULL);
         INSERT INTO tag_implies VALUES ('tag_2', 'tag_3');
-        INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES ('cmp_1', 'composer', 'tag_1', NULL, NULL),
-          ('cmp_4', 'composer', 'tag_1', NULL, NULL), ('cmp_1', NULL, 'tag_2', NULL, NULL),
-          ('cmp_1', '_nickname', NULL, 'New World', NULL);
+        INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES ('wrk_1', 'composer', 'tag_1', NULL, NULL),
+          ('wrk_4', 'composer', 'tag_1', NULL, NULL), ('wrk_1', NULL, 'tag_2', NULL, NULL),
+          ('wrk_1', '_nickname', NULL, 'New World', NULL);
         INSERT INTO rec VALUES ('rec_1', 'Zed, 1990', NULL), ('rec_2', 'Zed, 1980', NULL),
           ('rec_3', 'Somebody', NULL);
         INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES ('rec_1', '_recorded', NULL, '1990', NULL),
@@ -804,8 +804,8 @@ async fn with_music(ctx: &mut Ctx) -> LibraryId {
         INSERT INTO track (id, rec_id, position, path, mtime, title, duration_ms) VALUES
           ('trk_1', 'rec_1', 0, '1', 0, 'I', 1000), ('trk_2', 'rec_1', 1, '2', 0, 'II', 2000),
           ('trk_3', 'rec_2', 0, '3', 0, 'II', NULL), ('trk_4', 'rec_3', 0, '4', 0, 'Largo', 5);
-        INSERT INTO track_comp VALUES ('trk_1', 0, 'cmp_3'), ('trk_2', 0, 'cmp_2'),
-          ('trk_3', 0, 'cmp_2'), ('trk_4', 0, 'cmp_5');
+        INSERT INTO track_work VALUES ('trk_1', 0, 'wrk_3'), ('trk_2', 0, 'wrk_2'),
+          ('trk_3', 0, 'wrk_2'), ('trk_4', 0, 'wrk_5');
         INSERT INTO release VALUES ('rel_1', 'Nine', NULL), ('rel_2', 'Élan', NULL),
           ('rel_3', 'Nine', NULL);
         INSERT INTO release_rec VALUES ('rel_1', 0, 'rec_3'), ('rel_1', 1, 'rec_1');
@@ -837,17 +837,17 @@ fn nth<T: std::str::FromStr<Err: std::fmt::Debug>>(kind: &str, n: u8) -> T {
 }
 
 #[tokio::test]
-async fn comps_are_found_and_sorted() {
+async fn works_are_found_and_sorted() {
     let (app, _dir) = App::test().await;
     let mut ctx = Ctx::test(&app);
     let library = with_music(&mut ctx).await;
     let find = async |q: &str, tag_id: Option<u8>, attr: Option<&str>| {
-        let filter = CompFilter {
+        let filter = WorkFilter {
             q: q.into(),
             tag_id: tag_id.map(|n| nth("tag", n)),
             attr: attr.map(String::from),
         };
-        let found = comp::search(library, filter, first_page(), &ctx).await;
+        let found = work::search(library, filter, first_page(), &ctx).await;
         let ids = found.unwrap().records.into_iter().map(|c| c.id.to_string());
         ids.map(|id| id[id.len() - 1..].parse().unwrap())
             .collect::<Vec<u8>>()
@@ -867,18 +867,18 @@ async fn comps_are_found_and_sorted() {
     let mut page = first_page();
     page.limit = 2;
     page.cursor = Some("".into()); // Also the first page
-    let first = comp::search(library, CompFilter::default(), page, &ctx)
+    let first = work::search(library, WorkFilter::default(), page, &ctx)
         .await
         .unwrap();
     let page = PageRef {
         limit: 2,
         cursor: first.next_cursor,
     };
-    let second = comp::search(library, CompFilter::default(), page, &ctx)
+    let second = work::search(library, WorkFilter::default(), page, &ctx)
         .await
         .unwrap();
     assert_eq!(second.records.len(), 1);
-    assert_eq!(second.records[0].id, nth("cmp", 5));
+    assert_eq!(second.records[0].id, nth("wrk", 5));
     assert_eq!(second.next_cursor, None);
 }
 
@@ -888,13 +888,13 @@ async fn a_part_says_what_it_is_part_of() {
     let mut ctx = Ctx::test(&app);
     let library = with_music(&mut ctx).await;
 
-    let work = comp::get(library, nth("cmp", 1), &ctx).await.unwrap();
+    let work = work::get(library, nth("wrk", 1), &ctx).await.unwrap();
     assert!(work.info.path.is_empty());
     let parts: Vec<_> = work.parts.iter().map(|part| &part.name).collect();
     assert_eq!(parts, ["Adagio", "Largo"]);
     assert_eq!(work.info.taggings.len(), 3);
 
-    let part = comp::get(library, nth("cmp", 2), &ctx).await.unwrap();
+    let part = work::get(library, nth("wrk", 2), &ctx).await.unwrap();
     assert_eq!(part.info.path[0].name, "Symphony No. 9");
     let composer = &part.info.inherited[0];
     assert_eq!(composer.attr.as_deref(), Some("composer"));
@@ -903,8 +903,8 @@ async fn a_part_says_what_it_is_part_of() {
     assert!(part.info.taggings.is_empty());
 
     fails!(
-        Error::NotFound("composition"),
-        comp::get(library, nth("cmp", 9), &ctx)
+        Error::NotFound("work"),
+        work::get(library, nth("wrk", 9), &ctx)
     );
 }
 
@@ -917,20 +917,20 @@ async fn a_work_has_all_its_parts_and_how_they_differ() {
     // The Largo repeats the work's composer and type. Its first part has another composer, and the
     // part of that has the work's composer again.
     let sql = "
-        INSERT INTO comp VALUES ('cmp_#6', 'cmp_#2', 1, 'b', NULL), ('cmp_#7', 'cmp_#2', 0, 'a', NULL),
-          ('cmp_#8', 'cmp_#7', 0, 'aa', NULL);
-        INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES ('cmp_#2', 'composer', 'tag_#1', NULL, NULL),
-          ('cmp_#2', NULL, 'tag_#2', NULL, NULL), ('cmp_#2', '_nickname', NULL, 'Going Home', NULL),
-          ('cmp_#7', 'composer', 'tag_#4', NULL, NULL), ('cmp_#7', NULL, 'tag_#5', NULL, NULL),
-          ('cmp_#8', 'composer', 'tag_#1', NULL, NULL), ('cmp_#8', NULL, 'tag_#5', NULL, NULL),
-          ('cmp_#6', 'composer', 'tag_#1', NULL, NULL), ('cmp_#6', 'composer', 'tag_#4', NULL, NULL);";
+        INSERT INTO work VALUES ('wrk_#6', 'wrk_#2', 1, 'b', NULL), ('wrk_#7', 'wrk_#2', 0, 'a', NULL),
+          ('wrk_#8', 'wrk_#7', 0, 'aa', NULL);
+        INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES ('wrk_#2', 'composer', 'tag_#1', NULL, NULL),
+          ('wrk_#2', NULL, 'tag_#2', NULL, NULL), ('wrk_#2', '_nickname', NULL, 'Going Home', NULL),
+          ('wrk_#7', 'composer', 'tag_#4', NULL, NULL), ('wrk_#7', NULL, 'tag_#5', NULL, NULL),
+          ('wrk_#8', 'composer', 'tag_#1', NULL, NULL), ('wrk_#8', NULL, 'tag_#5', NULL, NULL),
+          ('wrk_#6', 'composer', 'tag_#1', NULL, NULL), ('wrk_#6', 'composer', 'tag_#4', NULL, NULL);";
     let sql = sql.replace('#', ZEROS);
     txn.call(move |conn| conn.execute_batch(&sql))
         .await
         .unwrap();
     txn.commit().await.unwrap();
 
-    fn show(parts: &[comp::Part]) -> String {
+    fn show(parts: &[work::Part]) -> String {
         let parts = parts.iter().map(|part| {
             let said = part.taggings.iter().map(|t| match (&t.tag, &t.value) {
                 (Some(tag), _) => tag.name.clone(),
@@ -942,21 +942,21 @@ async fn a_work_has_all_its_parts_and_how_they_differ() {
         });
         parts.collect::<Vec<_>>().join(" ")
     }
-    let work = comp::get(library, nth("cmp", 1), &ctx).await.unwrap();
+    let work = work::get(library, nth("wrk", 1), &ctx).await.unwrap();
     assert_eq!(
         show(&work.parts),
         "Adagio[]() Largo[Going Home](a[Bernard Zed, live](aa[Antonín Dvořák]()) \
          b[Antonín Dvořák, Bernard Zed]())"
     );
     // It's the same from further down
-    let part = comp::get(library, nth("cmp", 7), &ctx).await.unwrap();
+    let part = work::get(library, nth("wrk", 7), &ctx).await.unwrap();
     assert_eq!(show(&part.parts), "aa[Antonín Dvořák]()");
-    let last = comp::get(library, nth("cmp", 8), &ctx).await.unwrap();
+    let last = work::get(library, nth("wrk", 8), &ctx).await.unwrap();
     assert!(last.parts.is_empty());
 }
 
 #[tokio::test]
-async fn a_comp_has_its_recs_and_which_track_plays_what() {
+async fn a_work_has_its_recs_and_which_track_plays_what() {
     let (app, _dir) = App::test().await;
     let mut ctx = Ctx::test(&app);
     let library = with_music(&mut ctx).await;
@@ -968,8 +968,8 @@ async fn a_comp_has_its_recs_and_which_track_plays_what() {
         INSERT INTO track (id, rec_id, position, path, mtime, title, duration_ms) VALUES
           ('trk_#5', 'rec_#4', 0, '5', 0, 'All', 50), ('trk_#6', 'rec_#5', 0, '6', 0, 'I-II', 60),
           ('trk_#7', 'rec_#5', 1, '7', 0, 'Else', 7);
-        INSERT INTO track_comp VALUES ('trk_#5', 0, 'cmp_#1'), ('trk_#6', 0, 'cmp_#3'),
-          ('trk_#6', 1, 'cmp_#2'), ('trk_#6', 2, 'cmp_#5'), ('trk_#7', 0, 'cmp_#5');";
+        INSERT INTO track_work VALUES ('trk_#5', 0, 'wrk_#1'), ('trk_#6', 0, 'wrk_#3'),
+          ('trk_#6', 1, 'wrk_#2'), ('trk_#6', 2, 'wrk_#5'), ('trk_#7', 0, 'wrk_#5');";
     let sql = sql.replace('#', ZEROS);
     txn.call(move |conn| conn.execute_batch(&sql))
         .await
@@ -977,12 +977,12 @@ async fn a_comp_has_its_recs_and_which_track_plays_what() {
     txn.commit().await.unwrap();
 
     let show = async |n| {
-        let comp = comp::get(library, nth("cmp", n), &ctx).await.unwrap();
-        let recs = comp.recs.iter().map(|rec| {
+        let work = work::get(library, nth("wrk", n), &ctx).await.unwrap();
+        let recs = work.recs.iter().map(|rec| {
             let tracks = rec.tracks.iter().map(|track| {
-                let comps = track.comp_ids.iter().map(|id| id.to_string());
-                let comps: Vec<_> = comps.map(|id| id[id.len() - 1..].to_owned()).collect();
-                format!("{}={}", track.title, comps.join("+"))
+                let works = track.work_ids.iter().map(|id| id.to_string());
+                let works: Vec<_> = works.map(|id| id[id.len() - 1..].to_owned()).collect();
+                format!("{}={}", track.title, works.join("+"))
             });
             let tracks = tracks.collect::<Vec<_>>().join(", ");
             format!("{} {:?} [{tracks}]", rec.name, rec.duration_ms)
@@ -1021,15 +1021,15 @@ async fn recs_say_what_they_play() {
     };
     let names = |recs: &[rec::RecInfo]| recs.iter().map(|r| r.name.clone()).collect::<Vec<_>>();
     let playing = |n| RecFilter {
-        comp_id: Some(nth("cmp", n)),
+        work_id: Some(nth("wrk", n)),
         ..Default::default()
     };
 
     let all = find(RecFilter::default()).await;
     assert_eq!(names(&all), ["Zed, 1980", "Zed, 1990", "Somebody"]);
     // One movement, and all of them
-    assert_eq!(all[0].comps[0].name, "Largo");
-    assert_eq!(all[1].comps[0].name, "Symphony No. 9");
+    assert_eq!(all[0].works[0].name, "Largo");
+    assert_eq!(all[1].works[0].name, "Symphony No. 9");
     assert_eq!(all[1].duration_ms, Some(3000));
 
     assert_eq!(names(&find(playing(1)).await), ["Zed, 1980", "Zed, 1990"]);
@@ -1049,7 +1049,7 @@ async fn recs_say_what_they_play() {
     let rec = rec::get(library, nth("rec", 1), &ctx).await.unwrap();
     assert_eq!(value(&rec.info.taggings, "_recorded"), Some("1990"));
     assert_eq!(rec.releases[0].name, "Nine");
-    let tracks: Vec<_> = rec.tracks.iter().map(|t| &t.comps[0].name).collect();
+    let tracks: Vec<_> = rec.tracks.iter().map(|t| &t.works[0].name).collect();
     assert_eq!(tracks, ["Adagio", "Largo"]);
     fails!(
         Error::NotFound("recording"),
@@ -1094,7 +1094,7 @@ async fn releases_say_what_is_on_them() {
     );
     let recs: Vec<_> = nine.recs.iter().map(|rec| &rec.name).collect();
     assert_eq!(recs, ["Somebody", "Zed, 1990"]);
-    assert_eq!(nine.recs[1].comps[0].name, "Symphony No. 9");
+    assert_eq!(nine.recs[1].works[0].name, "Symphony No. 9");
     assert_eq!(value(&nine.recs[1].taggings, "_recorded"), Some("1990"));
     fails!(
         Error::NotFound("release"),
@@ -1135,7 +1135,7 @@ async fn tags_say_where_they_are_used() {
     let classical = tag::get(library, nth("tag", 3), &ctx).await.unwrap();
     assert_eq!(classical.implied_by[0].name, "symphony");
     assert_eq!(classical.uses.len(), 1);
-    assert_eq!(classical.uses[0].on, TagUseOn::Comp);
+    assert_eq!(classical.uses[0].on, TagUseOn::Work);
     assert_eq!(
         (&classical.uses[0].attr, classical.uses[0].count),
         (&None, 1)
@@ -1153,8 +1153,8 @@ async fn music_needs_permission_to_read() {
     let ctx = Ctx::test_as(&app, Principal::User(UserId::new()), NONE);
     fails!(
         Error::Forbidden(Permission::Read),
-        comp::search(library, CompFilter::default(), first_page(), &ctx),
-        comp::get(library, nth("cmp", 1), &ctx),
+        work::search(library, WorkFilter::default(), first_page(), &ctx),
+        work::get(library, nth("wrk", 1), &ctx),
         rec::search(library, RecFilter::default(), first_page(), &ctx),
         rec::get(library, nth("rec", 1), &ctx),
         release::search(library, ReleaseFilter::default(), first_page(), &ctx),
@@ -1274,7 +1274,7 @@ async fn players_play_what_you_choose() {
         };
         Vec::from_iter(queue.iter().enumerate().map(show)).join(", ")
     };
-    let comp = |n| json!({"kind": "comp", "comp_id": id("cmp", n)});
+    let work = |n| json!({"kind": "work", "work_id": id("wrk", n)});
     let cases = [
         (json!({"what": rec(1)}), "[Zed, 1990 I], Zed, 1990 II"),
         (
@@ -1283,22 +1283,22 @@ async fn players_play_what_you_choose() {
         ),
         // The longest recording, from one part
         (
-            json!({"what": comp(1), "start_at": id("cmp", 2)}),
+            json!({"what": work(1), "start_at": id("wrk", 2)}),
             "Zed, 1990 I, [Zed, 1990 II]",
         ),
         (
-            json!({"what": {"kind": "comp", "comp_id": id("cmp", 1), "rec_id": id("rec", 2)}}),
+            json!({"what": {"kind": "work", "work_id": id("wrk", 1), "rec_id": id("rec", 2)}}),
             "[Zed, 1980 II]",
         ),
         // Only one part
-        (json!({"what": comp(2)}), "[Zed, 1990 II]"),
+        (json!({"what": work(2)}), "[Zed, 1990 II]"),
         (
             json!({"what": {"kind": "release", "release_id": id("rel", 1)}, "start_at": id("rec", 1)}),
             "Somebody Largo, [Zed, 1990 I], Zed, 1990 II",
         ),
         // One of the two works has no recording
         (
-            json!({"what": {"kind": "composer", "tag_id": id("tag", 1)}, "start_at": id("cmp", 1)}),
+            json!({"what": {"kind": "composer", "tag_id": id("tag", 1)}, "start_at": id("wrk", 1)}),
             "[Zed, 1990 I], Zed, 1990 II",
         ),
         (
@@ -1363,16 +1363,16 @@ async fn players_play_what_you_choose() {
     let queue = player::queue(&den, &ctx).await.unwrap();
     assert_eq!(queue[0].artist.as_deref(), Some("Zed, 1990"));
     assert_eq!(queue[0].album.as_deref(), Some("Symphony No. 9"));
-    let comps = &queue[0].track.as_ref().unwrap().comps;
+    let works = &queue[0].track.as_ref().unwrap().works;
     assert_eq!(
-        (&*comps[0].name, &*comps[0].path[0].name),
+        (&*works[0].name, &*works[0].path[0].name),
         ("Adagio", "Symphony No. 9")
     );
 
     // What can't be played changes nothing
     house.log();
     let nothing = [
-        json!({"what": comp(4)}),
+        json!({"what": work(4)}),
         json!({"what": rec(9)}),
         json!({"what": rec(1), "start_at": id("trk", 4)}),
     ];

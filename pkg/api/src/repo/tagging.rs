@@ -30,7 +30,7 @@ pub async fn of<I: NodeId>(nodes: &[I], txn: &LibReadTxn, _ctx: &Ctx) -> Result<
     Ok(found.await?)
 }
 
-/// Everything said about all nodes of a kind: `cmp`, `rec`.
+/// Everything said about all nodes of a kind: `wrk`, `rec`.
 pub async fn of_all<I: NodeId>(
     kind: &'static str,
     txn: &LibReadTxn,
@@ -202,7 +202,7 @@ pub async fn validate(new: &NewTagging, txn: &LibReadTxn, ctx: &Ctx) -> Result<(
             &format!(
                 "WITH RECURSIVE up(id) AS (
                    SELECT tag_id FROM tagging WHERE node_id = ?1 AND attr IS ?2 UNION {UP})
-                 SELECT EXISTS (SELECT 1 FROM comp WHERE id = ?1 UNION ALL
+                 SELECT EXISTS (SELECT 1 FROM work WHERE id = ?1 UNION ALL
                                 SELECT 1 FROM rec WHERE id = ?1 UNION ALL
                                 SELECT 1 FROM track WHERE id = ?1 UNION ALL
                                 SELECT 1 FROM release WHERE id = ?1 UNION ALL

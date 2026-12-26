@@ -62,7 +62,7 @@ pub enum AttrKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum NodeKind {
-    Comp,
+    Work,
     Rec,
     Track,
     Release,
@@ -73,7 +73,7 @@ impl NodeKind {
     /// What its ids begin with.
     pub fn prefix(self) -> &'static str {
         match self {
-            Self::Comp => "cmp",
+            Self::Work => "wrk",
             Self::Rec => "rec",
             Self::Track => "trk",
             Self::Release => "rel",
@@ -106,7 +106,7 @@ pub fn builtin() -> Vec<Attr> {
             slug: COMPOSER.into(),
             name: "Composer".into(),
             kind: AttrKind::Tag,
-            applies_to: vec![NodeKind::Comp],
+            applies_to: vec![NodeKind::Work],
             tag_kinds: Some(vec!["person".into(), "group".into()]),
             single: false,
             searchable: true,
@@ -117,7 +117,7 @@ pub fn builtin() -> Vec<Attr> {
                 sort: 0,
             }),
         },
-        musicbrainz("eid_mb_work", "MusicBrainz Work", NodeKind::Comp, "work"),
+        musicbrainz("eid_mb_work", "MusicBrainz Work", NodeKind::Work, "work"),
         musicbrainz(
             "eid_mb_recording",
             "MusicBrainz Recording",

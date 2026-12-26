@@ -70,7 +70,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   a row. There are no triggers.
 - A rule that a constraint can't hold belongs in the table's repo, in a `validate` that every create and update
   there calls. So nobody else can store something that breaks it.
-- `tagging.node_id` has no foreign key, since it can be of any kind. Whatever deletes a composition, recording,
+- `tagging.node_id` has no foreign key, since it can be of any kind. Whatever deletes a work, recording,
   track, release or tag must delete what's said about it, with `tagging::delete_with` or the like.
 - Ids are derepo's, with a tag for the kind of thing: `usr_...`, `api_...`.
 - Use derepo for simple reads and writes, and plain SQL through `txn.call` when a join is better.
@@ -107,10 +107,10 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   `Ctx` says. Don't make one endpoint do both: add one to each, on top of the same `pub(super)` step.
 - Lists have pages with a cursor, never an offset. Use `PageRef` and `Paged`. They're newest first, but
   what's in a library is in alphabetical order, through `PageRef::sorted` and `text::sort_key`.
-- `getComp` has all the parts, at any depth, and all the recordings with their tracks, without pages. No
+- `getWork` has all the parts, at any depth, and all the recordings with their tracks, without pages. No
   work has more than a few hundred.
-- What refers to a composition has its whole `path`, so that nobody has to ask for its parents.
-- `Comps::all` reads every composition, which only a text search needs. Otherwise use `Comps::some`.
+- What refers to a work has its whole `path`, so that nobody has to ask for its parents.
+- `Works::all` reads every work, which only a text search needs. Otherwise use `Works::some`.
 - A field that says which variant something is, is called `kind`, not `type`.
 - Take `Ctx` as the first argument of a handler, so that a stranger learns nothing but "log in". A public
   endpoint has no `Ctx` and says `security(())`. A test fails if the two don't agree.

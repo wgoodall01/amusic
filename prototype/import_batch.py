@@ -59,9 +59,9 @@ def spell(tag):
     return f"{tag[0]}:{tag[1]}" if tag[0] else tag[1]
 
 
-class Comp:
-    def __init__(self, id, name, work=None, order=0):
-        self.id, self.name, self.work, self.order = id, name, work or self, order
+class Work:
+    def __init__(self, id, name, root=None, order=0):
+        self.id, self.name, self.root, self.order = id, name, root or self, order
         self.parts, self.tags, self.attrs, self.played = [], set(), {}, False
 
     def all(self):
@@ -81,7 +81,7 @@ class Batch:
         for a, b in db.execute("SELECT tag_id, implies_id FROM tag_implies"):
             self.implied[names[a]].add(names[b])
         self.old_tags, self.used, self.new_tags = set(self.tags), set(), {}
-        self.comps, self.recs, self.count = {}, {}, Counter()
+        self.works, self.recs, self.count = {}, {}, Counter()
 
     def error(self, at, message):
         self.found.append(("error", at, message))
@@ -106,8 +106,8 @@ class Batch:
         if errors:
             return
         self.add_tags(spec.get("tags", []))
-        for i, work in enumerate(spec.get("comps", [])):
-            self.add_work(f"comps[{i}]", work)
+        for i, work in enumerate(spec.get("works", [])):
+            self.add_root(f"works[{i}]", work)
         for i, rec in enumerate(spec["recs"]):
             self.add_rec(f"recs[{i}]", rec)
         for i, release in enumerate(spec.get("releases", [])):
@@ -116,7 +116,7 @@ class Batch:
         for tag, at in self.new_tags.items():
             if tag not in self.used:
                 self.warn(at, f"nothing uses the new tag {spell(tag)}")
-        for at, work in self.comps.values():
+        for at, work in self.works.values():
             silent = [c.name for c in work.all() if not c.parts and not c.played]
             if silent:
                 self.warn(at, f"no track plays {len(silent)} part{'s' * (len(silent) > 1)} of {work.name}: {', '.join(silent)}"[:300])
@@ -233,15 +233,15 @@ class Batch:
             notes += [(f"{attr}={v['value']}", v["note"]) for v in (values if isinstance(values, list) else [values]) if isinstance(v, dict)]
         self.lines += ["  " * depth + "    note: " + (f"{about}: " if about else "") + note for about, note in notes if note]
 
-    # Comps ------------------------------------------------------------
+    # Works ------------------------------------------------------------
 
-    def add_work(self, at, w):
-        work = self.add_comp(at, w)
-        if w["ref"] in self.comps:
+    def add_root(self, at, w):
+        work = self.add_work(at, w)
+        if w["ref"] in self.works:
             self.error(at, f"the ref {w['ref']} is used twice")
-        self.comps[w["ref"]] = at, work
+        self.works[w["ref"]] = at, work
         for i, c in enumerate(work.all()):
-            c.work, c.order = work, i
+            c.root, c.order = work, i
         every = work.tags.union(*map(self.ups, work.tags))
         if "composer" not in w.get("attrs", {}):
             self.warn(at, f"{work.name} has no composer")
@@ -252,40 +252,40 @@ class Batch:
         if not work.attrs.get("composed"):
             self.warn(at, f"{work.name} has no composed date")
         for composer in work.attrs.get("composer", ()):
-            for id, name in self.db.execute("""SELECT c.id, c.name FROM tagging g JOIN comp c ON c.id = g.node_id
+            for id, name in self.db.execute("""SELECT c.id, c.name FROM tagging g JOIN work c ON c.id = g.node_id
                     WHERE g.attr_id = ? AND g.tag_id = ? AND c.id <> ?""", (self.attrs["composer"][0], self.tags[composer], work.id)):
                 if alike(name, work.name):
                     self.warn(at, f"{composer[1]} already has a work called {name} ({id}). If it is the same one, use that. "
                                   "If this is another version, say so in the name")
 
-    def add_comp(self, at, c, parent=None, position=None, depth=0):
-        comp = Comp(new_id("cmp"), c["name"])
+    def add_work(self, at, c, parent=None, position=None, depth=0):
+        work = Work(new_id("wrk"), c["name"])
         self.count["parts" if parent else "works"] += 1
-        self.insert(at, "comp", id=comp.id, parent_id=parent, position=position, name=c["name"], notes=c.get("notes"))
-        comp.tags, comp.attrs = self.say(at, comp.id, c)
-        for tag in comp.tags:
+        self.insert(at, "work", id=work.id, parent_id=parent, position=position, name=c["name"], notes=c.get("notes"))
+        work.tags, work.attrs = self.say(at, work.id, c)
+        for tag in work.tags:
             if tag[0] in WHO:
-                self.warn(at, f"{spell(tag)} is on a comp with no attribute. Is it the composer, or does it belong on a rec?")
-        self.show(depth, f"{position}. {comp.name}" if parent else f"{c['ref']}: {comp.name}", comp.tags, comp.attrs, c)
+                self.warn(at, f"{spell(tag)} is on a work with no attribute. Is it the composer, or does it belong on a rec?")
+        self.show(depth, f"{position}. {work.name}" if parent else f"{c['ref']}: {work.name}", work.tags, work.attrs, c)
         for i, p in enumerate(c.get("parts", []), 1):
-            comp.parts.append(self.add_comp(f"{at}.parts[{i - 1}]", p, comp.id, i, depth + 1))
-        return comp
+            work.parts.append(self.add_work(f"{at}.parts[{i - 1}]", p, work.id, i, depth + 1))
+        return work
 
-    def comp(self, at, ref):
-        """The comp a ref is about. If it is in the library, only a few checks can be made."""
-        if ref.startswith("cmp_"):
-            if row := self.db.execute("SELECT name FROM comp WHERE id = ?", (ref,)).fetchone():
-                return Comp(ref, row[0])
-            return self.error(at, f"no comp {ref} in the library")
+    def work(self, at, ref):
+        """The work a ref is about. If it is in the library, only a few checks can be made."""
+        if ref.startswith("wrk_"):
+            if row := self.db.execute("SELECT name FROM work WHERE id = ?", (ref,)).fetchone():
+                return Work(ref, row[0])
+            return self.error(at, f"no work {ref} in the library")
         name, *path = ref.split("/")
-        if name not in self.comps:
+        if name not in self.works:
             return self.error(at, f"no work with the ref {name} in this file")
-        comp = self.comps[name][1]
+        work = self.works[name][1]
         for n in map(int, path):
-            if n > len(comp.parts):
-                return self.error(at, f"{ref}: {comp.name} has {len(comp.parts) or 'no'} parts")
-            comp = comp.parts[n - 1]
-        return comp
+            if n > len(work.parts):
+                return self.error(at, f"{ref}: {work.name} has {len(work.parts) or 'no'} parts")
+            work = work.parts[n - 1]
+        return work
 
     # Recs -------------------------------------------------------------
 
@@ -306,21 +306,21 @@ class Batch:
             self.warn(at, f"{r['name']} has no recorded date")
         for tag in tags:
             if tag[0] in ("type", "period", "key"):
-                self.warn(at, f"{spell(tag)} is on a rec. Doesn't it belong on the comp?")
+                self.warn(at, f"{spell(tag)} is on a rec. Doesn't it belong on the work?")
         works, last, last_song = {}, None, None
         for i, t in enumerate(r["tracks"]):
             where = f"{at}.tracks[{i}]"
             if not (song := self.add_track(where, id, i, t)):
                 continue
-            plays = [c for j, ref in enumerate(t["plays"]) if (c := self.comp(f"{where}.plays[{j}]", ref))]
-            for j, comp in enumerate(plays):
-                self.insert(f"{where}.plays[{j}]", "track_comp", track_id=song["id"], position=j, comp_id=comp.id)
-                comp.played, works[comp.work.id] = True, comp.work
-                if comp.parts:
-                    self.warn(where, f"plays {comp.name}, which has parts. List the parts it plays instead")
-                if last and last.work is comp.work and comp.order < last.order:
-                    self.warn(where, f"plays {comp.name} after {last.name}, but it comes before it in {comp.work.name}")
-                last = comp
+            plays = [c for j, ref in enumerate(t["plays"]) if (c := self.work(f"{where}.plays[{j}]", ref))]
+            for j, work in enumerate(plays):
+                self.insert(f"{where}.plays[{j}]", "track_work", track_id=song["id"], position=j, work_id=work.id)
+                work.played, works[work.root.id] = True, work.root
+                if work.parts:
+                    self.warn(where, f"plays {work.name}, which has parts. List the parts it plays instead")
+                if last and last.root is work.root and work.order < last.order:
+                    self.warn(where, f"plays {work.name} after {last.name}, but it comes before it in {work.root.name}")
+                last = work
             if not plays and not t["plays"]:
                 self.warn(where, f"\"{song['name']}\" plays nothing. That is right for applause or talk, and nothing else")
             place = song.get("album"), (song.get("disc", 0), song.get("track", 0))
@@ -336,8 +336,8 @@ class Batch:
             composed = [d for d in work.attrs.get("composed", ()) if isinstance(d, str)]
             if composed and attrs.get("recorded") and str(attrs["recorded"][0])[:4] < composed[0][:4]:
                 self.warn(at, f"recorded {attrs['recorded'][0]}, before {work.name} was composed in {composed[0]}")
-            for (name,) in self.db.execute("""WITH RECURSIVE part(id) AS (SELECT ? UNION SELECT c.id FROM part JOIN comp c ON c.parent_id = part.id)
-                    SELECT DISTINCT r.name FROM part JOIN track_comp tc ON tc.comp_id = part.id JOIN track t ON t.id = tc.track_id
+            for (name,) in self.db.execute("""WITH RECURSIVE part(id) AS (SELECT ? UNION SELECT c.id FROM part JOIN work c ON c.parent_id = part.id)
+                    SELECT DISTINCT r.name FROM part JOIN track_work tc ON tc.work_id = part.id JOIN track t ON t.id = tc.track_id
                     JOIN rec r ON r.id = t.rec_id WHERE r.id <> ?""", (work.id, id)).fetchall():
                 if plain(name) == plain(r["name"]):
                     self.warn(at, f"there is another rec of {work.name} called {name}. If they are two performances, name them apart")

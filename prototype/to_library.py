@@ -19,8 +19,8 @@ import time
 SCHEMA = pathlib.Path(__file__).parent.parent / "pkg/api/migrations/library/0001_library.sql"
 BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 BASE32 = "0123456789abcdefghjkmnpqrstvwxyz"
-# In an order that suits the foreign keys and triggers. A comp's parent may come later
-TABLES = ["comp", "rec", "track", "track_probe", "track_comp", "release", "release_rec", "tag", "tag_implies",
+# In an order that suits the foreign keys and triggers. A work's parent may come later
+TABLES = ["work", "rec", "track", "track_probe", "track_work", "release", "release_rec", "tag", "tag_implies",
           "attr", "tagging", "playlist"]
 
 
@@ -32,7 +32,7 @@ def app_id(kind, ms, random):
 
 def convert(value):
     """An id from the prototype: 8 characters of time and 8 of randomness. Anything else stays the same."""
-    if not isinstance(value, str) or not re.fullmatch(r"(cmp|rec|trk|rel|tag|atr|ply)_[0-9A-Za-z]{16}", value):
+    if not isinstance(value, str) or not re.fullmatch(r"(wrk|rec|trk|rel|tag|atr|ply)_[0-9A-Za-z]{16}", value):
         return value
     ms, random = 0, 0
     for a, b in zip(value[4:12], value[12:]):

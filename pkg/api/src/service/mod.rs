@@ -11,7 +11,6 @@
 
 pub mod api_key;
 pub mod attr;
-pub mod comp;
 pub mod config;
 pub mod library;
 pub mod media;
@@ -25,6 +24,7 @@ pub mod tag;
 #[cfg(test)]
 mod tests;
 pub mod user;
+pub mod work;
 
 use crate::error::{Error, Result};
 use rand::distr::{Alphanumeric, SampleString};

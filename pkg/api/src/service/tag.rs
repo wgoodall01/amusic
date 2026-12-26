@@ -16,7 +16,7 @@ pub struct TagInfo {
     pub tag: Tag,
     /// What's said about the tag itself, such as when a person was born.
     pub taggings: Vec<Tagging>,
-    /// How many compositions, recordings and releases have it, or a tag that implies it. If an attr was asked
+    /// How many works, recordings and releases have it, or a tag that implies it. If an attr was asked
     /// for, only those that have it with that.
     pub uses: i64,
 }
@@ -47,7 +47,7 @@ pub struct TagUse {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum TagUseOn {
-    Comp,
+    Work,
     Rec,
     Release,
 }
@@ -113,7 +113,7 @@ pub async fn get(library: LibraryId, id: TagId, ctx: &Ctx) -> Result<TagDetail> 
             .into_iter()
             .filter_map(|(node, attr, count)| {
                 let on = match node.as_str() {
-                    "cmp" => TagUseOn::Comp,
+                    "wrk" => TagUseOn::Work,
                     "rec" => TagUseOn::Rec,
                     "rel" => TagUseOn::Release,
                     _ => return None,

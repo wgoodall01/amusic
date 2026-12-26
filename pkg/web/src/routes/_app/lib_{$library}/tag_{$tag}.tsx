@@ -1,10 +1,10 @@
-import { searchComps, searchRecs, searchReleases, type TagUse } from "@/api_client";
+import { searchWorks, searchRecs, searchReleases, type TagUse } from "@/api_client";
 import { queryGetTag } from "@/api_client/@tanstack/react-query.gen";
 import { useAttrs } from "@/attrs";
 import { Problem } from "@/form";
 import { tagKind } from "@/kind";
 import {
-  CompRow,
+  WorkRow,
   Fact,
   Facts,
   RecRow,
@@ -32,7 +32,7 @@ function TagPage() {
         <Problem error={error} />
       </main>
     );
-  const composed = tag.uses.some(({ on, attr }) => on === "comp" && attr === "composer");
+  const composed = tag.uses.some(({ on, attr }) => on === "work" && attr === "composer");
   return (
     <Page
       kind={tagKind(tag.kind)}
@@ -63,14 +63,14 @@ function TagPage() {
   );
 }
 
-const things = { comp: "Works", rec: "Recordings", release: "Releases" };
+const things = { work: "Works", rec: "Recordings", release: "Releases" };
 
 function Use({ use, tag_id }: { use: TagUse; tag_id: string }) {
   const { library_id } = useLibrary();
   const query = { tag_id, attr: use.attr ?? "", limit: 25 };
   const title = things[use.on];
   const attr = useAttrs().get(use.attr ?? "");
-  const List = { comp: Comps, rec: Recs, release: Releases }[use.on];
+  const List = { work: Works, rec: Recs, release: Releases }[use.on];
   return (
     <Section title={attr ? `${title} as ${attr.name.toLowerCase()}` : title} count={use.count}>
       <List library_id={library_id} query={query} />
@@ -80,28 +80,28 @@ function Use({ use, tag_id }: { use: TagUse; tag_id: string }) {
 
 type ListProps = { library_id: string; query: { tag_id: string; attr: string; limit: number } };
 
-function Comps({ library_id, query }: ListProps) {
+function Works({ library_id, query }: ListProps) {
   const { allowed } = usePlayer();
-  const comps = usePages(["comps", library_id, query], (page, signal) =>
-    searchComps({ path: { library_id }, query: { ...query, ...page }, signal, throwOnError: true })
+  const works = usePages(["works", library_id, query], (page, signal) =>
+    searchWorks({ path: { library_id }, query: { ...query, ...page }, signal, throwOnError: true })
   );
   return (
-    <Results list={comps}>
+    <Results list={works}>
       {(all) => (
         <Rows>
-          {all.map((comp) => (
-            <CompRow
-              key={comp.id}
-              comp={comp}
+          {all.map((work) => (
+            <WorkRow
+              key={work.id}
+              work={work}
               by={query.tag_id}
               menu={
                 allowed &&
                 query.attr === "composer" && (
-                  <MoreMenu name={comp.name}>
+                  <MoreMenu name={work.name}>
                     <PlayItems
                       what={{ kind: "composer", tag_id: query.tag_id }}
-                      from={comp.id}
-                      add={{ kind: "comp", comp_id: comp.id }}
+                      from={work.id}
+                      add={{ kind: "work", work_id: work.id }}
                     />
                   </MoreMenu>
                 )

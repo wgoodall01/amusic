@@ -16,7 +16,7 @@ test("works are listed and searched", async ({ page }) => {
   await expect(page).toHaveURL(`${L}/work?q=szene`);
 
   await links(page, "Works").click();
-  await expect(page).toHaveURL(`${L}/cmp_scene`);
+  await expect(page).toHaveURL(`${L}/wrk_scene`);
   await page.goBack();
   await expect(search).toHaveValue("szene");
   await page.getByRole("link", { name: "Works" }).click();
@@ -29,7 +29,7 @@ test("works are listed and searched", async ({ page }) => {
 
 test("a work leads to its parts and recordings", async ({ page }) => {
   const asked = await withMusic(page);
-  await page.goto(`${L}/cmp_work`);
+  await page.goto(`${L}/wrk_work`);
   await expect(page.getByRole("main")).toContainText("WWV 86B");
   await expect(page.getByRole("main")).toContainText("Cat. WWV 86B");
   const external = page.getByRole("list", { name: "Links" }).getByRole("link");
@@ -57,10 +57,10 @@ test("a work leads to its parts and recordings", async ({ page }) => {
   await expect(recs).toContainText("4:02 · 1 track");
   await expect(parts.getByTestId("track")).toHaveText(["Akt II4:02"]);
   await expect(missing).toHaveText(["Akt INicknameSturm", "Szene 1opera", "Szene 2"]);
-  await expect(page).toHaveURL(`${L}/cmp_work`);
+  await expect(page).toHaveURL(`${L}/wrk_work`);
   await parts.getByRole("button", { name: "More about Szene 1" }).click();
   await page.getByRole("menuitem", { name: "Open" }).click();
-  await expect(page).toHaveURL(`${L}/cmp_scene`);
+  await expect(page).toHaveURL(`${L}/wrk_scene`);
   await page.goBack();
   await expect(recs.getByRole("radio", { name: "Böhm" })).toBeChecked();
 
@@ -78,16 +78,16 @@ test("a work leads to its parts and recordings", async ({ page }) => {
   // The address has no other id than the library's and its own, and the page says where it is
   asked.length = 0;
   await expect(links(page, "Tracks")).toHaveCount(0);
-  await page.goto(`${L}/cmp_scene`);
+  await page.goto(`${L}/wrk_scene`);
   await expect(page.getByLabel("breadcrumb").getByRole("link")).toHaveText([
     "Die Walküre",
     "Akt I",
   ]);
   await expect(page.getByRole("main")).toContainText("Richard Wagner");
-  const comps = asked.filter((url) => url.pathname.includes("/comps/"));
-  expect(comps).toHaveLength(1);
+  const works = asked.filter((url) => url.pathname.includes("/works/"));
+  expect(works).toHaveLength(1);
   await page.getByLabel("breadcrumb").getByRole("link", { name: "Die Walküre" }).click();
-  await expect(page).toHaveURL(`${L}/cmp_work`);
+  await expect(page).toHaveURL(`${L}/wrk_work`);
   await expect(recs.getByRole("radio", { name: "Solti" })).toBeChecked();
 });
 
@@ -129,8 +129,8 @@ test("composers and tags lead to what has them", async ({ page }) => {
 
 test("an id that isn't there says so", async ({ page }) => {
   await withMusic(page);
-  await page.goto(`${L}/cmp_nope`);
-  await expect(page.getByRole("alert")).toHaveText("No such composition");
+  await page.goto(`${L}/wrk_nope`);
+  await expect(page.getByRole("alert")).toHaveText("No such work");
   await page.goto(`${L}/xyz_nope`);
   await expect(page.getByText("There is no such page.")).toBeVisible();
 });
@@ -143,7 +143,7 @@ test("a phone has a bar along the bottom", async ({ page }) => {
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("button", { name: "Account" })).toBeVisible();
 
-  for (const path of ["/tag", "/cmp_work", "/rec_solti", "/rel_ring", "/tag_wagner"]) {
+  for (const path of ["/tag", "/wrk_work", "/rec_solti", "/rel_ring", "/tag_wagner"]) {
     await page.goto(L + path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     // Nothing is wider than the screen, and the bar is at its bottom, however far down the page is
@@ -170,8 +170,8 @@ test("a phone has a bar along the bottom", async ({ page }) => {
 test("a page says what kind of thing it's about", async ({ page }) => {
   await withMusic(page);
   const kinds = {
-    cmp_work: "Work",
-    cmp_scene: "Work part",
+    wrk_work: "Work",
+    wrk_scene: "Work part",
     rec_solti: "Recording",
     rel_ring: "Release",
     tag_wagner: "Person",

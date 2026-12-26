@@ -7,7 +7,7 @@
 
 DROP TRIGGER tag_implies_insert;
 DROP TRIGGER tag_implies_update;
-DROP TRIGGER comp_delete;
+DROP TRIGGER work_delete;
 DROP TRIGGER rec_delete;
 DROP TRIGGER track_delete;
 DROP TRIGGER release_delete;
@@ -19,7 +19,7 @@ CREATE TEMP TABLE old_tagging AS
          CASE a.name
            WHEN 'composer' THEN 'composer'
            WHEN 'mbid' THEN CASE substr(g.node_id, 1, 3)
-             WHEN 'cmp' THEN 'eid_mb_work'
+             WHEN 'wrk' THEN 'eid_mb_work'
              WHEN 'trk' THEN 'eid_mb_recording'
              WHEN 'rel' THEN 'eid_mb_release'
              WHEN 'tag' THEN 'eid_mb_artist' END
@@ -34,7 +34,7 @@ CREATE TABLE attr (
                  CHECK (slug GLOB '_[a-z]*' AND slug NOT GLOB '*[^a-z0-9_]*'),
   name           TEXT NOT NULL CHECK (name <> ''),        -- for people: "Opus number"
   kind           TEXT NOT NULL CHECK (kind IN ('tag', 'text', 'number', 'date')),  -- never changes
-  applies_to     TEXT NOT NULL          -- JSON: ["comp", "rec", "track", "release", "tag"]
+  applies_to     TEXT NOT NULL          -- JSON: ["work", "rec", "track", "release", "tag"]
                  CHECK (json_type(applies_to) = 'array'),
   tag_kinds      TEXT                   -- which kinds of tag it takes: ["person", "group"]. NULL for any
                  CHECK (json_type(tag_kinds) = 'array'),
@@ -51,12 +51,12 @@ CREATE TABLE attr (
 
 -- What a library starts with. They're like any others from then on.
 INSERT INTO attr VALUES
-  ('_arranger',   'Arranger',       'tag',  '["comp"]',    '["person", "group"]', 0, 1, NULL, NULL, NULL),
-  ('_librettist', 'Librettist',     'tag',  '["comp"]',    '["person", "group"]', 0, 1, NULL, NULL, NULL),
-  ('_composed',   'Composed',       'date', '["comp"]',    NULL, 1, 0, NULL, NULL, '{"format": "{}", "sort": 1}'),
-  ('_nickname',   'Nickname',       'text', '["comp"]',    NULL, 0, 1, NULL, NULL, NULL),
-  ('_opus_no',    'Opus number',    'text', '["comp"]',    NULL, 0, 1, 'Op. {}', NULL, NULL),
-  ('_catalog_no', 'Catalog number', 'text', '["comp"]',    NULL, 0, 1, NULL, NULL, NULL),
+  ('_arranger',   'Arranger',       'tag',  '["work"]',    '["person", "group"]', 0, 1, NULL, NULL, NULL),
+  ('_librettist', 'Librettist',     'tag',  '["work"]',    '["person", "group"]', 0, 1, NULL, NULL, NULL),
+  ('_composed',   'Composed',       'date', '["work"]',    NULL, 1, 0, NULL, NULL, '{"format": "{}", "sort": 1}'),
+  ('_nickname',   'Nickname',       'text', '["work"]',    NULL, 0, 1, NULL, NULL, NULL),
+  ('_opus_no',    'Opus number',    'text', '["work"]',    NULL, 0, 1, 'Op. {}', NULL, NULL),
+  ('_catalog_no', 'Catalog number', 'text', '["work"]',    NULL, 0, 1, NULL, NULL, NULL),
   ('_conductor',  'Conductor',      'tag',  '["rec"]',     '["person", "group"]', 0, 1, NULL, NULL, NULL),
   ('_soloist',    'Soloist',        'tag',  '["rec"]',     '["person", "group"]', 0, 1, NULL, NULL, NULL),
   ('_recorded',   'Recorded',       'date', '["rec"]',     NULL, 1, 0, NULL, NULL, '{"format": "{}", "sort": 0}'),
@@ -66,13 +66,13 @@ INSERT INTO attr VALUES
 
 INSERT INTO attr
   SELECT '_' || name, name, kind,
-         '["' || replace(replace(replace(replace(applies_to, 'cmp', 'comp'), 'trk', 'track'), 'rel', 'release'),
+         '["' || replace(replace(replace(replace(applies_to, 'wrk', 'work'), 'trk', 'track'), 'rel', 'release'),
                          ',', '","') || '"]',
          '["' || replace(tag_kinds, ',', '","') || '"]', single, 0, NULL, NULL, NULL
     FROM old_attr
    WHERE name NOT IN ('composer', 'mbid') AND '_' || name NOT IN (SELECT slug FROM attr) ORDER BY n;
 
--- node [attr] = tag or value. A node is a comp, rec, track, release or tag.
+-- node [attr] = tag or value. A node is a work, rec, track, release or tag.
 -- No attr means the tag is simply true of the node. On a tag, that says something
 -- about the tag alone, not about what is tagged with it: for that, see tag_implies.
 -- Of a tag and another that it implies, a node has only the narrower.

@@ -9,7 +9,7 @@ from bench import Check, build, random_query
 from query import App
 from vocabulary import load, new_id
 
-TABLES = {"cmp": "comp", "rec": "rec", "trk": "track", "rel": "release", "tag": "tag", "atr": "attr"}
+TABLES = {"wrk": "work", "rec": "rec", "trk": "track", "rel": "release", "tag": "tag", "atr": "attr"}
 
 
 class Library(unittest.TestCase):
@@ -29,17 +29,17 @@ class Library(unittest.TestCase):
             for tag in implies:
                 self.implies(name, tag)
         for name, on, kind, tag_kinds, single in (
-            ("composer", "cmp", "tag", "person,group", 0), ("composed", "cmp", "date", None, 1),
-            ("catalog_no", "cmp", "text", None, 0), ("home key", "cmp", "tag", "key", 1),
+            ("composer", "wrk", "tag", "person,group", 0), ("composed", "wrk", "date", None, 1),
+            ("catalog_no", "wrk", "text", None, 0), ("home key", "wrk", "tag", "key", 1),
             ("conductor", "rec", "tag", "person", 0), ("recorded", "rec", "date", None, 1),
             ("artist", "rel", "tag", "person,group", 0), ("released", "rel", "date", None, 1),
             ("road trip", "rec,trk", "number", None, 1), ("born", "tag", "date", None, 1)):
             self.add("atr", name, applies_to=on, kind=kind, tag_kinds=tag_kinds, single=single)
 
         # Mahler 5: a studio rec with applause at the end, and a live one.
-        self.add("cmp", "M5")
+        self.add("wrk", "M5")
         for i, part in enumerate(("Trauermarsch", "Sturm")):
-            self.add("cmp", part, parent_id=self.id["M5"], position=i)
+            self.add("wrk", part, parent_id=self.id["M5"], position=i)
         self.tag("M5", "composer", "Mahler")
         self.tag("M5", None, "symphony")
         self.tag("M5", "composed", value="1902")
@@ -51,7 +51,7 @@ class Library(unittest.TestCase):
 
         # Two editions of 1989 share recs. Taylor's Version is a new rec of the same song.
         for song in ("Welcome", "Blank Space", "Wonderland"):
-            self.add("cmp", song)
+            self.add("wrk", song)
             self.rec("Swift", "2014", [song], name=song + " 2014")
         self.rec("Swift", "2023", ["Blank Space"], name="Blank Space TV")
         for name, date, *recs in (
@@ -69,12 +69,12 @@ class Library(unittest.TestCase):
     def rec(self, who, date, *files, name):
         self.add("rec", name)
         self.tag(name, "recorded", value=date)
-        for i, comps in enumerate(files):
+        for i, works in enumerate(files):
             id = new_id("trk")
             self.id[f"{name}/{i}"] = id
             self.db.execute("INSERT INTO track(id, rec_id, position, path, mtime, blake3, title) VALUES (?, ?, ?, ?, 0, ?, '')", (id, self.id[name], i, f"{name}/{i}", bytes(32)))
-            for j, comp in enumerate(comps):
-                self.db.execute("INSERT INTO track_comp VALUES (?, ?, ?)", (id, j, self.id[comp]))
+            for j, work in enumerate(works):
+                self.db.execute("INSERT INTO track_work VALUES (?, ?, ?)", (id, j, self.id[work]))
 
     def release(self, name, kind, date, *recs):
         self.add("rel", name)
@@ -109,7 +109,7 @@ class Schema(Library):
         self.refused("wrong kind", "M5 live", "road trip", value="1")
         self.refused("wrong kind", "M5", "catalog_no", value=5)
         self.refused("single value", "M5", "composed", value="1903")
-        self.refused("no such node", "cmp_gone", None, "live")
+        self.refused("no such node", "wrk_gone", None, "live")
         self.tag("M5", "composer", "Solti")  # not single
         self.tag("Mahler", "born", value="1860-07-07")  # tags are nodes too
 
@@ -173,9 +173,9 @@ class Schema(Library):
         count = lambda table: self.db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
         self.assertEqual((count("release"), count("release_rec"), count("rec")), (2, 3, 5))
         with self.assertRaises(sqlite3.IntegrityError):  # tracks still play it
-            self.db.execute("DELETE FROM comp WHERE id = ?", (self.id["M5"],))
-        self.db.execute("DELETE FROM track_comp")
-        for table in ("rec", "release", "comp"):
+            self.db.execute("DELETE FROM work WHERE id = ?", (self.id["M5"],))
+        self.db.execute("DELETE FROM track_work")
+        for table in ("rec", "release", "work"):
             self.db.execute(f"DELETE FROM {table}")
         self.assertEqual(count("track"), 0)
         self.assertEqual(self.db.execute("SELECT count(*) FROM tagging WHERE node_id NOT GLOB 'tag_*'").fetchone()[0], 0)
@@ -281,7 +281,7 @@ class Queries(Library):
             ("outside IN", live), ("inside IN", IN(IN(live))),
             ("unknown id", AND(IN(live), NOT(IN({"_op": "TAG", "tag": "tag_gone"})))),
             ("unknown id", AND(IN(live), NOT(IN({"_op": "HAS", "attr": "atr_gone"})))),
-            ("unknown id", AND(IN(live), NOT(IN({"_op": "NODE", "id": "cmp_gone"}))))):
+            ("unknown id", AND(IN(live), NOT(IN({"_op": "NODE", "id": "wrk_gone"}))))):
             with self.subTest(where=where), self.assertRaisesRegex(ValueError, why):
                 App(self.db).search({"v": 1, "where": where})
 

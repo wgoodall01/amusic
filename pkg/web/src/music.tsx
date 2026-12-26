@@ -1,4 +1,4 @@
-import type { AttrInfo, CompInfo, CompRef, RecInfo, ReleaseInfo, Tag, Tagging } from "@/api_client";
+import type { AttrInfo, WorkInfo, WorkRef, RecInfo, ReleaseInfo, Tag, Tagging } from "@/api_client";
 import { isExternal, urlOf, useAttrs, useListed, Value } from "@/attrs";
 import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { Badge } from "@/components/ui/badge";
@@ -29,8 +29,8 @@ export function pageOf(library_id: string, id: string): LinkProps {
   const library = library_id.replace(/^lib_/, "");
   const [kind, rest = ""] = id.split("_");
   switch (kind) {
-    case "cmp":
-      return linkOptions({ to: "/lib_{$library}/cmp_{$comp}", params: { library, comp: rest } });
+    case "wrk":
+      return linkOptions({ to: "/lib_{$library}/wrk_{$work}", params: { library, work: rest } });
     case "rec":
       return linkOptions({ to: "/lib_{$library}/rec_{$rec}", params: { library, rec: rest } });
     case "rel":
@@ -102,27 +102,27 @@ const names = (all: { name: string }[], separator: string) =>
   all.map(({ name }) => name).join(separator);
 
 /** Doesn't say again that it has the tag with the id `by`, on that tag's page. */
-export function CompRow(props: { comp: CompInfo; by?: string; menu?: ReactNode }) {
-  const { comp, by, menu } = props;
+export function WorkRow(props: { work: WorkInfo; by?: string; menu?: ReactNode }) {
+  const { work, by, menu } = props;
   const listed = useListed();
-  const detail = [...listed([...comp.taggings, ...comp.inherited], by), names(comp.path, " › ")];
+  const detail = [...listed([...work.taggings, ...work.inherited], by), names(work.path, " › ")];
   return (
-    <Row to={comp.id} title={comp.name} detail={detail.filter(Boolean).join(" · ")} menu={menu} />
+    <Row to={work.id} title={work.name} detail={detail.filter(Boolean).join(" · ")} menu={menu} />
   );
 }
 
 export function RecRow(props: { rec: RecInfo; before?: ReactNode; by?: string; menu?: ReactNode }) {
   const { rec, before, by, menu } = props;
   const listed = useListed();
-  const comps = rec.comps.map((comp) => names([...comp.path, comp], " › ")).join(", ");
+  const works = rec.works.map((work) => names([...work.path, work], " › ")).join(", ");
   // Its name often has the year already
   const more = listed(rec.taggings, by).filter((text) => !rec.name.includes(text));
   return (
     <Row
       to={rec.id}
       before={before}
-      title={comps || rec.name}
-      detail={[...(comps ? [rec.name] : []), ...more].join(" · ")}
+      title={works || rec.name}
+      detail={[...(works ? [rec.name] : []), ...more].join(" · ")}
       after={duration(rec.duration_ms)}
       menu={menu}
     />
@@ -146,21 +146,21 @@ export function TagBadge({ tag, children }: { tag: Tag; children?: ReactNode }) 
   );
 }
 
-/** What something is part of, from the work down. With `rec`, that recording is chosen there. */
-export function Path({ path, rec }: { path: CompRef[]; rec?: string }) {
+/** What something is part of, from the whole work down. With `rec`, that recording is chosen there. */
+export function Path({ path, rec }: { path: WorkRef[]; rec?: string }) {
   const linkTo = useLinkTo();
   return (
     <Breadcrumb>
       <BreadcrumbList>
-        {path.map((comp, n) => (
-          <Fragment key={comp.id}>
+        {path.map((work, n) => (
+          <Fragment key={work.id}>
             {n > 0 && <BreadcrumbSeparator />}
             <BreadcrumbItem>
               <BreadcrumbLink
                 className="py-1"
-                render={<Link {...linkTo(comp.id)} state={{ rec }} />}
+                render={<Link {...linkTo(work.id)} state={{ rec }} />}
               >
-                {comp.name}
+                {work.name}
               </BreadcrumbLink>
             </BreadcrumbItem>
           </Fragment>

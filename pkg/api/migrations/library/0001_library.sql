@@ -1,4 +1,4 @@
--- One library: compositions, recordings, releases and tags. Each library is a file like this one.
+-- One library: works, recordings, releases and tags. Each library is a file like this one.
 -- Everything up to "Playlists" is metadata: facts about the music, not opinions on how to play it.
 -- Ids are the app's, as in amusic.db. A fork keeps them, so they're only unique within a library.
 -- Times are UTC, as 2026-12-25 16:29:44.464588
@@ -14,11 +14,11 @@ CREATE TABLE library (
   forked_from TEXT CHECK (forked_from GLOB 'lib_*')        -- it may be gone. NULL if it isn't a fork
 ) STRICT;
 
--- A piece of music, or a part of one: opera > act > scene. No parent = a "work".
-CREATE TABLE comp (
-  id        TEXT PRIMARY KEY CHECK (id GLOB 'cmp_*'),
-  parent_id TEXT REFERENCES comp(id) ON DELETE CASCADE,
-  position  INTEGER,                    -- order among siblings; NULL for a work
+-- A piece of music, or a part of one: opera > act > scene. No parent = a whole work.
+CREATE TABLE work (
+  id        TEXT PRIMARY KEY CHECK (id GLOB 'wrk_*'),
+  parent_id TEXT REFERENCES work(id) ON DELETE CASCADE,
+  position  INTEGER,                    -- order among siblings; NULL for a whole work
   name      TEXT NOT NULL,
   notes     TEXT,
   UNIQUE (parent_id, position),
@@ -61,14 +61,14 @@ CREATE TABLE track_probe (
 ) STRICT, WITHOUT ROWID;
 
 -- What a track plays. Usually one row; several if the file runs through several
--- comps; none for applause. Start/end offsets would go here, if we ever want them.
-CREATE TABLE track_comp (
+-- works; none for applause. Start/end offsets would go here, if we ever want them.
+CREATE TABLE track_work (
   track_id TEXT NOT NULL REFERENCES track(id) ON DELETE CASCADE,
   position INTEGER NOT NULL,
-  comp_id  TEXT NOT NULL REFERENCES comp(id),
+  work_id  TEXT NOT NULL REFERENCES work(id),
   PRIMARY KEY (track_id, position)
 ) STRICT, WITHOUT ROWID;
-CREATE INDEX track_comp_comp ON track_comp(comp_id);
+CREATE INDEX track_work_work ON track_work(work_id);
 
 -- An album, single, EP or compilation: recs in order. A rec can be on several
 -- releases, or none.
@@ -122,14 +122,14 @@ END;
 CREATE TABLE attr (
   id         TEXT PRIMARY KEY CHECK (id GLOB 'atr_*'),
   name       TEXT NOT NULL UNIQUE,
-  applies_to TEXT NOT NULL,             -- id prefixes: 'cmp', 'cmp,rec,rel'
+  applies_to TEXT NOT NULL,             -- id prefixes: 'wrk', 'wrk,rec,rel'
   kind       TEXT NOT NULL CHECK (kind IN ('tag', 'text', 'number', 'date')),
   tag_kinds  TEXT,                      -- which kinds of tag it takes: 'person,group'. NULL for any
   single     INTEGER NOT NULL CHECK (single IN (0, 1)),    -- one value per node?
   CHECK (tag_kinds IS NULL OR kind = 'tag')
 ) STRICT;
 
--- node [attr] = tag or value. A node is a comp, rec, track, release or tag.
+-- node [attr] = tag or value. A node is a work, rec, track, release or tag.
 -- No attr means the tag is simply true of the node. On a tag, that says something
 -- about the tag alone, not about what is tagged with it: for that, see tag_implies.
 CREATE TABLE tagging (
@@ -149,7 +149,7 @@ CREATE INDEX tagging_tag ON tagging(tag_id, attr_id, node_id);
 -- cost doesn't grow with the vocabulary.
 CREATE TRIGGER tagging_insert BEFORE INSERT ON tagging BEGIN
   SELECT RAISE(ABORT, 'tagging: no such node') WHERE NOT EXISTS (
-    SELECT 1 FROM comp WHERE id = NEW.node_id UNION ALL SELECT 1 FROM rec WHERE id = NEW.node_id UNION ALL
+    SELECT 1 FROM work WHERE id = NEW.node_id UNION ALL SELECT 1 FROM rec WHERE id = NEW.node_id UNION ALL
     SELECT 1 FROM track WHERE id = NEW.node_id UNION ALL SELECT 1 FROM release WHERE id = NEW.node_id UNION ALL
     SELECT 1 FROM tag WHERE id = NEW.node_id);
   SELECT RAISE(ABORT, 'tagging: attr does not apply to this kind of node')
@@ -185,7 +185,7 @@ CREATE TRIGGER tagging_update BEFORE UPDATE OF node_id, attr_id, tag_id, value O
 END;
 
 -- node_id can't be a foreign key, so clean up by hand.
-CREATE TRIGGER comp_delete    AFTER DELETE ON comp    BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
+CREATE TRIGGER work_delete    AFTER DELETE ON work    BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
 CREATE TRIGGER rec_delete     AFTER DELETE ON rec     BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
 CREATE TRIGGER track_delete   AFTER DELETE ON track   BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;
 CREATE TRIGGER release_delete AFTER DELETE ON release BEGIN DELETE FROM tagging WHERE node_id = OLD.id; END;

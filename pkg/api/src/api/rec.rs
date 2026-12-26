@@ -1,6 +1,6 @@
 use super::error::{ApiResult, ErrorResponse, InLibrary, Params, PathId};
 use crate::context::Ctx;
-use crate::model::{CompId, LibraryId, RecId, TagId};
+use crate::model::{LibraryId, RecId, TagId, WorkId};
 use crate::page::{PageRef, Paged};
 use crate::service::rec::{self, RecDetail, RecFilter, RecInfo};
 use axum::Json;
@@ -18,7 +18,7 @@ pub struct SearchRecs {
     /// With `tag_id`: only where the tag has this attribute, by its slug. Empty for tags without one.
     pub attr: Option<String>,
     /// Only what plays this, some of it, or something that it's part of.
-    pub comp_id: Option<CompId>,
+    pub work_id: Option<WorkId>,
 }
 
 /// Finds recordings in a library, in alphabetical order by what they play, and then by date
@@ -40,7 +40,7 @@ pub async fn search(
         q: search.q,
         tag_id: search.tag_id,
         attr: search.attr,
-        comp_id: search.comp_id,
+        work_id: search.work_id,
     };
     Ok(Json(rec::search(library, filter, page, &ctx).await?))
 }

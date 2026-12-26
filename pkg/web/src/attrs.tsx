@@ -54,7 +54,7 @@ export function useListed() {
 }
 
 export const nodeKinds: Record<NodeKind, string> = {
-  comp: "Works",
+  work: "Works",
   rec: "Recordings",
   track: "Tracks",
   release: "Releases",

@@ -26,8 +26,8 @@ function RecPage() {
     <Page
       kind={kinds.rec}
       title={rec.name}
-      within={rec.comps.map((comp) => (
-        <Path key={comp.id} path={[...comp.path, comp]} rec={rec.id} />
+      within={rec.works.map((work) => (
+        <Path key={work.id} path={[...work.path, work]} rec={rec.id} />
       ))}
       actions={<PlayAll what={{ kind: "rec", rec_id: rec.id }} />}
     >
@@ -61,9 +61,9 @@ function RecPage() {
 
 function Track({ track, n, rec }: { track: TrackInfo; n: number; rec: RecDetail }) {
   // What the heading says already
-  const known = new Set(rec.comps.flatMap((comp) => [...comp.path, comp]).map((comp) => comp.id));
-  const names = track.comps.map((comp) => {
-    const path = [...comp.path, comp];
+  const known = new Set(rec.works.flatMap((work) => [...work.path, work]).map((work) => work.id));
+  const names = track.works.map((work) => {
+    const path = [...work.path, work];
     const rest = path.filter(({ id }) => !known.has(id));
     return (rest.length > 0 ? rest : path.slice(-1)).map(({ name }) => name).join(" › ");
   });

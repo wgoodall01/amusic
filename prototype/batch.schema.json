@@ -8,7 +8,7 @@
     "v": {"const": 1},
     "about": {"$ref": "#/$defs/text", "description": "For the reviewer: what this is, and anything doubtful."},
     "tags": {"type": "array", "items": {"$ref": "#/$defs/newTag"}, "description": "Tags to add to the vocabulary."},
-    "comps": {"type": "array", "items": {"$ref": "#/$defs/work"}},
+    "works": {"type": "array", "items": {"$ref": "#/$defs/work"}},
     "recs": {"type": "array", "items": {"$ref": "#/$defs/rec"}},
     "releases": {"type": "array", "items": {"$ref": "#/$defs/release"}},
     "skip": {"type": "array", "items": {"$ref": "#/$defs/skip"}, "description": "Songs left out on purpose."}
@@ -17,10 +17,10 @@
     "text": {"type": "string", "pattern": "^\\S(.*\\S)?$"},
     "prose": {"type": "string", "minLength": 1},
     "ref": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "A name for use within this file."},
-    "compRef": {
+    "workRef": {
       "type": "string",
-      "pattern": "^([a-z0-9][a-z0-9-]*(/[1-9][0-9]*)*|cmp_[0-9A-Za-z]{16})$",
-      "description": "A work's ref, then the position of a part, and of a part of that: salome, kreisleriana/3, walkuere/1/2. Or the id of a comp already in the library."
+      "pattern": "^([a-z0-9][a-z0-9-]*(/[1-9][0-9]*)*|wrk_[0-9A-Za-z]{16})$",
+      "description": "A work's ref, then the position of a part, and of a part of that: salome, kreisleriana/3, walkuere/1/2. Or the id of a work already in the library."
     },
     "recRef": {"type": "string", "pattern": "^([a-z0-9][a-z0-9-]*|rec_[0-9A-Za-z]{16})$"},
     "songId": {"type": "string", "pattern": "^[0-9A-F]{16}$"},
@@ -116,7 +116,7 @@
       "additionalProperties": false,
       "properties": {
         "song": {"$ref": "#/$defs/songId"},
-        "plays": {"type": "array", "items": {"$ref": "#/$defs/compRef"}, "description": "The comps it plays, in order. Empty for applause."},
+        "plays": {"type": "array", "items": {"$ref": "#/$defs/workRef"}, "description": "The works it plays, in order. Empty for applause."},
         "tags": {"$ref": "#/$defs/tags"},
         "attrs": {"$ref": "#/$defs/attrs"}
       }

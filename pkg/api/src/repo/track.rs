@@ -2,7 +2,7 @@ use super::{id, json_ids};
 use crate::context::Ctx;
 use crate::db::LibReadTxn;
 use crate::error::Result;
-use crate::model::{CompId, RecId, TrackId};
+use crate::model::{RecId, TrackId, WorkId};
 use derepo::sqlite::rusqlite::{OptionalExtension, Params, Statement};
 
 pub struct TrackRow {
@@ -11,7 +11,7 @@ pub struct TrackRow {
     pub path: String,
     pub title: String,
     pub duration_ms: Option<i64>,
-    pub comps: Vec<CompId>,
+    pub works: Vec<WorkId>,
 }
 
 /// Weird: players can't log in. The path of a track's file, from the library's music folder, and the
@@ -49,8 +49,8 @@ pub async fn some(ids: &[TrackId], txn: &LibReadTxn, _ctx: &Ctx) -> Result<Vec<T
     let found = txn.call(move |conn| {
         let mut query = conn.prepare_cached(
             "SELECT t.id, t.rec_id, t.path, t.title, t.duration_ms,
-               (SELECT group_concat(comp_id, ' ' ORDER BY position)
-                  FROM track_comp WHERE track_id = t.id) AS comps
+               (SELECT group_concat(work_id, ' ' ORDER BY position)
+                  FROM track_work WHERE track_id = t.id) AS works
              FROM track t WHERE t.id IN (SELECT value FROM json_each(?))",
         )?;
         collect(&mut query, [ids])
@@ -63,8 +63,8 @@ pub async fn of_rec(rec: RecId, txn: &LibReadTxn, _ctx: &Ctx) -> Result<Vec<Trac
     let found = txn.call(move |conn| {
         let mut query = conn.prepare_cached(
             "SELECT t.id, t.rec_id, t.path, t.title, t.duration_ms,
-               (SELECT group_concat(comp_id, ' ' ORDER BY position)
-                  FROM track_comp WHERE track_id = t.id) AS comps
+               (SELECT group_concat(work_id, ' ' ORDER BY position)
+                  FROM track_work WHERE track_id = t.id) AS works
              FROM track t WHERE t.rec_id = ? ORDER BY t.position",
         )?;
         collect(&mut query, [rec.to_string()])
@@ -72,35 +72,35 @@ pub async fn of_rec(rec: RecId, txn: &LibReadTxn, _ctx: &Ctx) -> Result<Vec<Trac
     Ok(found.await?)
 }
 
-/// Those that play this, a part of it, or something that it's part of. By rec, and in order. `comps`
+/// Those that play this, a part of it, or something that it's part of. By rec, and in order. `works`
 /// has only what's related to this one.
-pub async fn playing(comp: CompId, txn: &LibReadTxn, _ctx: &Ctx) -> Result<Vec<TrackRow>> {
+pub async fn playing(work: WorkId, txn: &LibReadTxn, _ctx: &Ctx) -> Result<Vec<TrackRow>> {
     let found = txn.call(move |conn| {
         let mut query = conn.prepare_cached(concat!(
             "WITH RECURSIVE ",
-            related_comps!(),
+            related_works!(),
             "SELECT t.id, t.rec_id, t.path, t.title, t.duration_ms,
-               group_concat(tc.comp_id, ' ' ORDER BY tc.position) AS comps
-             FROM related CROSS JOIN track_comp tc ON tc.comp_id = related.id
+               group_concat(tc.work_id, ' ' ORDER BY tc.position) AS works
+             FROM related CROSS JOIN track_work tc ON tc.work_id = related.id
              JOIN track t ON t.id = tc.track_id
              GROUP BY t.id ORDER BY t.rec_id, t.position",
         ))?;
-        collect(&mut query, [comp.to_string()])
+        collect(&mut query, [work.to_string()])
     });
     Ok(found.await?)
 }
 
 fn collect(query: &mut Statement, params: impl Params) -> anyhow::Result<Vec<TrackRow>> {
     let found = query.query_and_then(params, |row| {
-        let comps: Option<String> = row.get("comps")?;
-        let comps = comps.iter().flat_map(|ids| ids.split(' '));
+        let works: Option<String> = row.get("works")?;
+        let works = works.iter().flat_map(|ids| ids.split(' '));
         anyhow::Ok(TrackRow {
             id: id(row, "id")?,
             rec_id: id(row, "rec_id")?,
             path: row.get("path")?,
             title: row.get("title")?,
             duration_ms: row.get("duration_ms")?,
-            comps: comps.map(|id| id.parse()).collect::<Result<_, _>>()?,
+            works: works.map(|id| id.parse()).collect::<Result<_, _>>()?,
         })
     })?;
     found.collect()

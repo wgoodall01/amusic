@@ -5,7 +5,7 @@
 import json, sqlite3, sys
 
 # What contains what: table, kind and id of the container, kind and id of the content.
-LINKS = (("comp", "cmp", "parent_id", "cmp", "id"), ("track_comp", "cmp", "comp_id", "trk", "track_id"),
+LINKS = (("work", "wrk", "parent_id", "wrk", "id"), ("track_work", "wrk", "work_id", "trk", "track_id"),
          ("track", "rec", "rec_id", "trk", "id"), ("release_rec", "rel", "release_id", "rec", "rec_id"))
 DEFAULT_SORT = ({"rel": "artist", "rec": "composer"}, {"rel": "released", "rec": "composed"})
 
@@ -54,7 +54,7 @@ class App:
 
         columns = lambda f: "".join(f", {f(*k)} AS k{n}" for n, k in enumerate(keys))
         rel = columns(lambda a, d: value("r.id", "rel", a["rel"], d))
-        rec = columns(lambda a, d: f"coalesce({value('r.rec_id', 'rec', a['rec'], d)}, {value('w.id', 'cmp', a['rec'], d)})")
+        rec = columns(lambda a, d: f"coalesce({value('r.rec_id', 'rec', a['rec'], d)}, {value('w.id', 'wrk', a['rec'], d)})")
         trk = columns(lambda a, d: value("t.id", "trk", a["rec"], d))
         ks = range(len(keys))
         return f"""WITH RECURSIVE found(id) AS MATERIALIZED (SELECT value FROM json_each(?1)),
@@ -65,10 +65,10 @@ class App:
                 WHERE t.rec_id NOT IN on_album),
             first(rec_id, id, parent_id, name) AS (
                 SELECT r.rec_id, c.id, c.parent_id, c.name FROM (SELECT DISTINCT rec_id FROM loose) r
-                CROSS JOIN comp c ON c.id = (
-                    SELECT tc.comp_id FROM track t CROSS JOIN track_comp tc ON tc.track_id = t.id
+                CROSS JOIN work c ON c.id = (
+                    SELECT tc.work_id FROM track t CROSS JOIN track_work tc ON tc.track_id = t.id
                     WHERE t.rec_id = r.rec_id ORDER BY t.position, tc.position LIMIT 1)
-                UNION ALL SELECT f.rec_id, c.id, c.parent_id, c.name FROM first f CROSS JOIN comp c ON c.id = f.parent_id),
+                UNION ALL SELECT f.rec_id, c.id, c.parent_id, c.name FROM first f CROSS JOIN work c ON c.id = f.parent_id),
             filed AS MATERIALIZED (SELECT r.rec_id, w.id, w.name{rec} FROM (SELECT DISTINCT rec_id FROM loose) r
                 LEFT JOIN first w ON w.rec_id = r.rec_id AND w.parent_id IS NULL)
             SELECT release_id, work_id, rec_id, id FROM (
@@ -130,7 +130,7 @@ class Search:
         """Is it true of node x itself?"""
         def leaf(e):
             if e["_op"] == "NODE":
-                self.exists({"cmp": "comp", "rec": "rec", "trk": "track", "rel": "release"}[e["id"][:3]], e["id"])
+                self.exists({"wrk": "work", "rec": "rec", "trk": "track", "rel": "release"}[e["id"][:3]], e["id"])
                 return f"x.id = {self.param(e['id'])}"
             return f"EXISTS (SELECT 1 FROM tagging g WHERE g.node_id = x.id AND {self.holds(e, '+')})"
         return self.test(e, leaf)
@@ -227,7 +227,7 @@ def main():
     query = json.loads(stored[0] if stored else sys.argv[2])
     app = App(db)
     for _, work, rec, track in app.flatten(app.search(query), query.get("sort")):
-        print(*db.execute("""SELECT (SELECT name FROM comp WHERE id = ?), (SELECT name FROM rec WHERE id = ?), title, path
+        print(*db.execute("""SELECT (SELECT name FROM work WHERE id = ?), (SELECT name FROM rec WHERE id = ?), title, path
             FROM track WHERE id = ?""", (work, rec, track)).fetchone(), sep="\t")
 
 

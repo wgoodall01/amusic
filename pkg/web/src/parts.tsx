@@ -1,4 +1,4 @@
-import type { CompRec, CompTrack, Part } from "@/api_client";
+import type { WorkRec, WorkTrack, Part } from "@/api_client";
 import { isExternal, useAttrs, Value } from "@/attrs";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { RadioGroup } from "@/components/ui/radio-group";
@@ -19,14 +19,14 @@ declare module "@tanstack/react-router" {
 }
 
 /** The one of a work's recordings that's chosen, or else the first, which is the longest. */
-export function useChosenRec(recs: CompRec[]) {
+export function useChosenRec(recs: WorkRec[]) {
   const chosen = useLocation({ select: ({ state }) => state.rec });
   return recs.find(({ id }) => id === chosen) ?? recs[0];
 }
 
 /** Chooses one of a work's recordings, for `useChosenRec`. */
-export function RecChoice(props: { comp: string; recs: CompRec[]; chosen: CompRec }) {
-  const { comp, recs, chosen } = props;
+export function RecChoice(props: { work: string; recs: WorkRec[]; chosen: WorkRec }) {
+  const { work, recs, chosen } = props;
   const navigate = useNavigate();
   return (
     <RadioGroup
@@ -48,7 +48,7 @@ export function RecChoice(props: { comp: string; recs: CompRec[]; chosen: CompRe
           </RadioCard>
           <div className="absolute top-1/2 right-1 -translate-y-1/2">
             <MoreMenu name={rec.name}>
-              <AddItems what={{ kind: "comp", comp_id: comp, rec_id: rec.id }} />
+              <AddItems what={{ kind: "work", work_id: work, rec_id: rec.id }} />
               <OpenItem id={rec.id} />
             </MoreMenu>
           </div>
@@ -60,15 +60,15 @@ export function RecChoice(props: { comp: string; recs: CompRec[]; chosen: CompRe
 
 /** All the parts of a work as a tree, each with the tracks that `rec` has of it. A line leads from
  * each part to what's under it. Parts that aren't in `rec` are faint. */
-export function Parts({ id, parts, rec }: { id: string; parts: Part[]; rec?: CompRec }) {
-  const tracks = new Map<string, CompTrack[]>();
+export function Parts({ id, parts, rec }: { id: string; parts: Part[]; rec?: WorkRec }) {
+  const tracks = new Map<string, WorkTrack[]>();
   for (const track of rec?.tracks ?? [])
-    for (const comp of track.comp_ids) tracks.set(comp, [...(tracks.get(comp) ?? []), track]);
+    for (const work of track.work_ids) tracks.set(work, [...(tracks.get(work) ?? []), track]);
   const whole = tracks.get(id) ?? [];
   // Without a recording, there's nothing to compare with
   const has = rec === undefined || whole.length > 0;
   return (
-    <Whole value={rec && { kind: "comp", comp_id: id, rec_id: rec.id }}>
+    <Whole value={rec && { kind: "work", work_id: id, rec_id: rec.id }}>
       <ul
         aria-label={parts.length > 0 ? "Parts" : "Tracks"}
         className="divide-y rounded-2xl border"
@@ -92,14 +92,14 @@ export function Parts({ id, parts, rec }: { id: string; parts: Part[]; rec?: Com
 /** What the page is about, in the chosen recording. All of it goes in the queue, wherever we start. */
 const Whole = createContext<ToPlay["what"] | undefined>(undefined);
 
-const isIn = (part: Part, tracks: Map<string, CompTrack[]>): boolean =>
+const isIn = (part: Part, tracks: Map<string, WorkTrack[]>): boolean =>
   tracks.has(part.id) || part.parts.some((below) => isIn(below, tracks));
 
 /** `has`: whether a track has all of what this is part of. */
 function Below(props: {
   part: Part;
-  rec?: CompRec;
-  tracks: Map<string, CompTrack[]>;
+  rec?: WorkRec;
+  tracks: Map<string, WorkTrack[]>;
   has: boolean;
 }) {
   const { part, rec, tracks } = props;
@@ -135,12 +135,12 @@ function Branch({ className, children }: { className: string; children: ReactNod
   );
 }
 
-function TrackLine({ track }: { track: CompTrack }) {
+function TrackLine({ track }: { track: WorkTrack }) {
   const what = use(Whole);
   return <TrackButton track={track} what={what} />;
 }
 
-function PartLine(props: { part: Part; before?: number; missing: boolean; rec?: CompRec }) {
+function PartLine(props: { part: Part; before?: number; missing: boolean; rec?: WorkRec }) {
   const { part, before, missing, rec } = props;
   const attrs = useAttrs();
   const whole = use(Whole);
@@ -173,7 +173,7 @@ function PartLine(props: { part: Part; before?: number; missing: boolean; rec?: 
           <PlayItems
             what={whole}
             from={part.id}
-            add={{ kind: "comp", comp_id: part.id, rec_id: rec.id }}
+            add={{ kind: "work", work_id: part.id, rec_id: rec.id }}
           />
         )}
         <OpenItem id={part.id} rec={rec?.id} />

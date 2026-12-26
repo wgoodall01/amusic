@@ -1,6 +1,6 @@
 # amusic
 
-A music library built around compositions and recordings, not albums. It runs as one container on a
+A music library built around works and recordings, not albums. It runs as one container on a
 home server. [README.md](README.md) says how to run it, and how logins and data work.
 
 ## Packages
@@ -8,7 +8,7 @@ home server. [README.md](README.md) says how to run it, and how logins and data 
 - [`pkg/api`](pkg/api/CLAUDE.md): the API server, in Rust, with SQLite.
 - [`pkg/web`](pkg/web/CLAUDE.md): the web app, a TanStack Start SPA that builds to static files.
 - [`prototype`](prototype/README.md): the design of the metadata and the queries, with the Python scripts
-  that proved it. Read this before working on compositions, recordings, tags or queries.
+  that proved it. Read this before changing works, recordings, tags or queries.
 
 `data` is scratch space, and `_data` is what `make dev` uses. Both hold somebody's real library. They're
 not in git: never commit anything from them, and ask before deleting any of it.

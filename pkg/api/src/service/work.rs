@@ -1,31 +1,31 @@
-//! Compositions. One without a parent is a work, and the others are parts of it.
+//! Works. One without a parent is a whole work, and any other is a work part.
 
 use crate::attr::{Attrs, COMPOSER, tag_sort_key};
 use crate::context::{Ctx, Permission};
 use crate::db::LibReadTxn;
 use crate::error::{Error, Result};
-use crate::model::{Comp, CompId, LibraryId, TagId, Tagging};
+use crate::model::{LibraryId, TagId, Tagging, Work, WorkId};
 use crate::page::{PageRef, Paged};
 use crate::repo;
 use crate::repo::tagging::Taggings;
-use crate::service::rec::CompRec;
+use crate::service::rec::WorkRec;
 use crate::text::{Query, sort_key};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use utoipa::ToSchema;
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct CompRef {
-    pub id: CompId,
+pub struct WorkRef {
+    pub id: WorkId,
     pub name: String,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct CompInfo {
-    pub id: CompId,
+pub struct WorkInfo {
+    pub id: WorkId,
     pub name: String,
-    /// What it's part of, from the work down. Empty if it is a work.
-    pub path: Vec<CompRef>,
+    /// What it's part of, from the whole work down. Empty if it is one.
+    pub path: Vec<WorkRef>,
     /// What's said about it. What's said about the work it's part of isn't repeated here.
     pub taggings: Vec<Tagging>,
     /// For attributes that lists show, and that it has nothing for: what's said about the closest thing
@@ -33,30 +33,30 @@ pub struct CompInfo {
     pub inherited: Vec<Tagging>,
 }
 
-/// A composition, and where it is.
+/// A work, and where it is.
 #[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct CompPath {
-    pub id: CompId,
+pub struct WorkPath {
+    pub id: WorkId,
     pub name: String,
-    /// What it's part of, from the work down. Empty if it is a work.
-    pub path: Vec<CompRef>,
+    /// What it's part of, from the whole work down. Empty if it is one.
+    pub path: Vec<WorkRef>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
-pub struct CompDetail {
+pub struct WorkDetail {
     #[serde(flatten)]
-    pub info: CompInfo,
+    pub info: WorkInfo,
     #[schema(required)]
     pub notes: Option<String>,
     /// Its parts, in order.
     pub parts: Vec<Part>,
     /// The recordings that have any of it, with the longest first.
-    pub recs: Vec<CompRec>,
+    pub recs: Vec<WorkRec>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Part {
-    pub id: CompId,
+    pub id: WorkId,
     pub name: String,
     /// What's said about it that isn't also true of what it's part of.
     pub taggings: Vec<Tagging>,
@@ -67,7 +67,7 @@ pub struct Part {
 
 /// What to look for.
 #[derive(Default)]
-pub struct CompFilter {
+pub struct WorkFilter {
     /// Words from its name, its tags, its searchable attributes, or those of what it's part of.
     pub q: String,
     /// Has this tag, or one that implies it...
@@ -80,93 +80,93 @@ pub struct CompFilter {
 /// work matches.
 pub async fn search(
     library: LibraryId,
-    filter: CompFilter,
+    filter: WorkFilter,
     page: PageRef,
     ctx: &Ctx,
-) -> Result<Paged<CompInfo>> {
+) -> Result<Paged<WorkInfo>> {
     ctx.require_permission(&[Permission::Read]).await?;
     let txn = ctx.read_library(library).await?;
-    let (comps, tagged) = match filter.tag_id {
+    let (works, tagged) = match filter.tag_id {
         Some(tag) => {
-            let tagged = repo::tagging::nodes("cmp", tag, filter.attr, &txn, ctx).await?;
-            let comps = Comps::some(&tagged, &txn, ctx).await?;
-            (comps, Some(HashSet::<CompId>::from_iter(tagged)))
+            let tagged = repo::tagging::nodes("wrk", tag, filter.attr, &txn, ctx).await?;
+            let works = Works::some(&tagged, &txn, ctx).await?;
+            (works, Some(HashSet::<WorkId>::from_iter(tagged)))
         }
-        None => (Comps::all(&txn, ctx).await?, None),
+        None => (Works::all(&txn, ctx).await?, None),
     };
     let q = Query::new(&filter.q);
-    let found = comps.by_id.values().filter(|comp| match &tagged {
-        Some(tagged) => tagged.contains(&comp.id) && q.all_in(&comps.text(comp.id)),
-        None if comp.parent_id.is_none() => q.all_in(&comps.text(comp.id)),
-        None => !q.is_empty() && q.any_in(&comp.name) && q.all_in(&comps.text(comp.id)),
+    let found = works.by_id.values().filter(|work| match &tagged {
+        Some(tagged) => tagged.contains(&work.id) && q.all_in(&works.text(work.id)),
+        None if work.parent_id.is_none() => q.all_in(&works.text(work.id)),
+        None => !q.is_empty() && q.any_in(&work.name) && q.all_in(&works.text(work.id)),
     });
-    let found = found.map(|comp| comp.id).collect();
-    let page = page.sorted(found, |id| comps.sort_key(*id))?;
+    let found = found.map(|work| work.id).collect();
+    let page = page.sorted(found, |id| works.sort_key(*id))?;
     Ok(Paged {
-        records: page.records.iter().map(|id| comps.info(*id)).collect(),
+        records: page.records.iter().map(|id| works.info(*id)).collect(),
         next_cursor: page.next_cursor,
     })
 }
 
-pub async fn get(library: LibraryId, id: CompId, ctx: &Ctx) -> Result<CompDetail> {
+pub async fn get(library: LibraryId, id: WorkId, ctx: &Ctx) -> Result<WorkDetail> {
     ctx.require_permission(&[Permission::Read]).await?;
     let txn = ctx.read_library(library).await?;
-    let needed = repo::comp::with_parts(id, &txn, ctx).await?;
-    let comps = Comps::some(&needed, &txn, ctx).await?;
-    let comp = comps.by_id.get(&id).ok_or(Error::NotFound("composition"))?;
-    Ok(CompDetail {
-        info: comps.info(id),
-        notes: comp.notes.clone(),
-        parts: comps.parts(id),
-        recs: super::rec::of_comp(id, &needed, &txn, ctx).await?,
+    let needed = repo::work::with_parts(id, &txn, ctx).await?;
+    let works = Works::some(&needed, &txn, ctx).await?;
+    let work = works.by_id.get(&id).ok_or(Error::NotFound("work"))?;
+    Ok(WorkDetail {
+        info: works.info(id),
+        notes: work.notes.clone(),
+        parts: works.parts(id),
+        recs: super::rec::of_work(id, &needed, &txn, ctx).await?,
     })
 }
 
-/// Comps, all that they're part of, and what's said about them.
-pub(super) struct Comps {
-    by_id: HashMap<CompId, Comp>,
-    taggings: Taggings<CompId>,
+/// Works, all that they're part of, and what's said about them.
+pub(super) struct Works {
+    by_id: HashMap<WorkId, Work>,
+    taggings: Taggings<WorkId>,
     attrs: Attrs,
 }
 
-impl Comps {
+impl Works {
     /// Takes about a quarter of a second in a library of 100,000 tracks, so get only some if possible.
     pub(super) async fn all(txn: &LibReadTxn, ctx: &Ctx) -> Result<Self> {
-        let all = repo::comp::all(txn, ctx).await?;
+        let all = repo::work::all(txn, ctx).await?;
         Ok(Self {
-            by_id: all.into_iter().map(|comp| (comp.id, comp)).collect(),
-            taggings: repo::tagging::of_all("cmp", txn, ctx).await?,
+            by_id: all.into_iter().map(|work| (work.id, work)).collect(),
+            taggings: repo::tagging::of_all("wrk", txn, ctx).await?,
             attrs: repo::attr::all(txn, ctx).await?,
         })
     }
 
-    pub(super) async fn some(ids: &[CompId], txn: &LibReadTxn, ctx: &Ctx) -> Result<Self> {
-        let found = repo::comp::with_ancestors(ids, txn, ctx).await?;
-        let found_ids: Vec<_> = found.iter().map(|comp| comp.id).collect();
+    pub(super) async fn some(ids: &[WorkId], txn: &LibReadTxn, ctx: &Ctx) -> Result<Self> {
+        let found = repo::work::with_ancestors(ids, txn, ctx).await?;
+        let found_ids: Vec<_> = found.iter().map(|work| work.id).collect();
         Ok(Self {
-            by_id: found.into_iter().map(|comp| (comp.id, comp)).collect(),
+            by_id: found.into_iter().map(|work| (work.id, work)).collect(),
             taggings: repo::tagging::of(&found_ids, txn, ctx).await?,
             attrs: repo::attr::all(txn, ctx).await?,
         })
     }
 
-    /// From the work down to this one. Empty if there's no such comp.
-    pub(super) fn path(&self, id: CompId) -> Vec<&Comp> {
+    /// From the whole work down to this one. Empty if there's no such work.
+    pub(super) fn path(&self, id: WorkId) -> Vec<&Work> {
         let mut path = Vec::new();
         let mut next = Some(id);
-        while let Some(comp) = next.and_then(|id| self.by_id.get(&id)) {
-            path.push(comp);
-            next = comp.parent_id;
+        while let Some(work) = next.and_then(|id| self.by_id.get(&id)) {
+            path.push(work);
+            next = work.parent_id;
         }
         path.reverse();
         path
     }
 
-    /// The smallest comps that have all of these in them, one for each work.
-    pub(super) fn common(&self, ids: &[CompId]) -> Vec<CompId> {
-        let mut common: Vec<Vec<CompId>> = Vec::new();
+    /// The smallest works that have all of these in them, one for each whole work.
+    pub(super) fn common(&self, ids: &[WorkId]) -> Vec<WorkId> {
+        let mut common: Vec<Vec<WorkId>> = Vec::new();
         for id in ids {
-            let path: Vec<_> = self.path(*id).iter().map(|comp| comp.id).collect();
+            let path: Vec<_> = self.path(*id).iter().map(|work| work.id).collect();
             match common
                 .iter_mut()
                 .find(|other| other.first() == path.first())
@@ -185,18 +185,18 @@ impl Comps {
     }
 
     /// Those that aren't in any of the others, in the order of lists.
-    pub(super) fn outermost(&self, ids: &[CompId]) -> Vec<CompId> {
-        let inside = |id: &CompId| {
+    pub(super) fn outermost(&self, ids: &[WorkId]) -> Vec<WorkId> {
+        let inside = |id: &WorkId| {
             let path = self.path(*id);
             let above = path.iter().rev().skip(1);
-            above.into_iter().any(|comp| ids.contains(&comp.id))
+            above.into_iter().any(|work| ids.contains(&work.id))
         };
         let mut found: Vec<_> = ids.iter().copied().filter(|id| !inside(id)).collect();
         found.sort_by_cached_key(|id| self.sort_key(*id));
         found
     }
 
-    pub(super) fn info(&self, id: CompId) -> CompInfo {
+    pub(super) fn info(&self, id: WorkId) -> WorkInfo {
         let mut above = self.path(id);
         above.pop();
         let taggings = self.taggings.get(&id).cloned().unwrap_or_default();
@@ -207,8 +207,8 @@ impl Comps {
                 inherited.extend(self.closest(&above, &attr.slug).into_iter().cloned());
             }
         }
-        let CompPath { id, name, path } = self.info_path(id);
-        CompInfo {
+        let WorkPath { id, name, path } = self.info_path(id);
+        WorkInfo {
             id,
             name,
             path,
@@ -217,48 +217,48 @@ impl Comps {
         }
     }
 
-    pub(super) fn info_path(&self, id: CompId) -> CompPath {
+    pub(super) fn info_path(&self, id: WorkId) -> WorkPath {
         let mut path = self.path(id);
-        let comp = path.pop();
-        let above = path.iter().map(|comp| CompRef {
-            id: comp.id,
-            name: comp.name.clone(),
+        let work = path.pop();
+        let above = path.iter().map(|work| WorkRef {
+            id: work.id,
+            name: work.name.clone(),
         });
-        CompPath {
+        WorkPath {
             id,
-            name: comp.map(|comp| comp.name.clone()).unwrap_or_default(),
+            name: work.map(|work| work.name.clone()).unwrap_or_default(),
             path: above.collect(),
         }
     }
 
     /// The parts of this one, and theirs, as far as they're here.
-    fn parts(&self, id: CompId) -> Vec<Part> {
-        let mut by_parent: HashMap<CompId, Vec<&Comp>> = HashMap::new();
-        for comp in self.by_id.values() {
-            if let Some(parent) = comp.parent_id {
-                by_parent.entry(parent).or_default().push(comp);
+    fn parts(&self, id: WorkId) -> Vec<Part> {
+        let mut by_parent: HashMap<WorkId, Vec<&Work>> = HashMap::new();
+        for work in self.by_id.values() {
+            if let Some(parent) = work.parent_id {
+                by_parent.entry(parent).or_default().push(work);
             }
         }
         for parts in by_parent.values_mut() {
-            parts.sort_by_key(|comp| comp.position);
+            parts.sort_by_key(|work| work.position);
         }
         self.parts_from(id, &by_parent)
     }
 
-    fn parts_from(&self, id: CompId, by_parent: &HashMap<CompId, Vec<&Comp>>) -> Vec<Part> {
+    fn parts_from(&self, id: WorkId, by_parent: &HashMap<WorkId, Vec<&Work>>) -> Vec<Part> {
         let parts = by_parent.get(&id).into_iter().flatten();
-        let part = |comp: &&Comp| Part {
-            id: comp.id,
-            name: comp.name.clone(),
-            taggings: self.not_inherited(comp.id),
-            parts: self.parts_from(comp.id, by_parent),
+        let part = |work: &&Work| Part {
+            id: work.id,
+            name: work.name.clone(),
+            taggings: self.not_inherited(work.id),
+            parts: self.parts_from(work.id, by_parent),
         };
         parts.map(part).collect()
     }
 
     /// Its taggings, without those that say the same as what it's part of. An attr is compared as a
     /// whole: if one of two composers is gone, that's a difference.
-    fn not_inherited(&self, id: CompId) -> Vec<Tagging> {
+    fn not_inherited(&self, id: WorkId) -> Vec<Tagging> {
         let mut above = self.path(id);
         above.pop();
         let said = |t: &Tagging| (t.tag.as_ref().map(|tag| tag.id), t.value.clone());
@@ -273,7 +273,7 @@ impl Comps {
             None => {
                 let mut theirs = above
                     .iter()
-                    .filter_map(|comp| self.taggings.get(&comp.id))
+                    .filter_map(|work| self.taggings.get(&work.id))
                     .flatten();
                 !theirs.any(|t| t.attr.is_none() && said(t) == said(tagging))
             }
@@ -281,9 +281,9 @@ impl Comps {
         own.iter().filter(differs).map(|t| (*t).clone()).collect()
     }
 
-    fn closest(&self, path: &[&Comp], attr: &str) -> Vec<&Tagging> {
-        let with_attr = |comp: &&Comp| -> Vec<&Tagging> {
-            let all = self.taggings.get(&comp.id).into_iter().flatten();
+    fn closest(&self, path: &[&Work], attr: &str) -> Vec<&Tagging> {
+        let with_attr = |work: &&Work| -> Vec<&Tagging> {
+            let all = self.taggings.get(&work.id).into_iter().flatten();
             all.filter(|t| t.attr.as_deref() == Some(attr)).collect()
         };
         let found = path.iter().rev().map(with_attr);
@@ -294,28 +294,28 @@ impl Comps {
     }
 
     /// What a search looks through.
-    pub(super) fn text(&self, id: CompId) -> String {
+    pub(super) fn text(&self, id: WorkId) -> String {
         let mut text = String::new();
-        for comp in self.path(id) {
-            text += &comp.name;
+        for work in self.path(id) {
+            text += &work.name;
             text += " ";
             text += &self
                 .attrs
-                .text(self.taggings.get(&comp.id).map_or(&[], |all| all));
+                .text(self.taggings.get(&work.id).map_or(&[], |all| all));
             text += " ";
         }
         text
     }
 
-    /// By composer, work, and place in the work. What has no composer is last.
-    pub(super) fn sort_key(&self, id: CompId) -> String {
+    /// By composer, whole work, and place in it. What has no composer is last.
+    pub(super) fn sort_key(&self, id: WorkId) -> String {
         let path = self.path(id);
         let composers = self.closest(&path, COMPOSER);
         let composer = composers.first().and_then(|t| t.tag.as_ref());
         let mut key = composer.map_or("~".into(), tag_sort_key);
-        for comp in path {
-            match comp.position {
-                None => key += &format!("\t{}\t{}", sort_key(&comp.name), comp.id),
+        for work in path {
+            match work.position {
+                None => key += &format!("\t{}\t{}", sort_key(&work.name), work.id),
                 Some(position) => key += &format!("\t{position:08}"),
             }
         }

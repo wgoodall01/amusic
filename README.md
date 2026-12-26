@@ -1,6 +1,6 @@
 # amusic
 
-A music library built around compositions and recordings, not albums. The design of the metadata and
+A music library built around works and recordings, not albums. The design of the metadata and
 the queries, with Python prototypes of both, is in [`prototype`](prototype/README.md). The app
 shows a library, and plays it on Sonos speakers.
 
@@ -168,7 +168,7 @@ its latest changes may still be in the `-wal` file beside it.
   what was there before. To undo it, move what's in that folder back and refresh. Nothing empties the
   trash.
 
-A fork keeps the ids of its compositions, recordings and so on, so an id means something only together
+A fork keeps the ids of its works, recordings and so on, so an id means something only together
 with its library's. In the API, everything in a library is under `/api/v1/libraries/{library_id}/`.
 
 SQLite's `application_id` says that a file is ours: the letters `amu`, and then a byte for the version of
