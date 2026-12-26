@@ -407,12 +407,16 @@ test("the leader of a group can leave it, and the panel follows the music", asyn
     page.getByRole("dialog", { name: "Group Players" }).getByRole("checkbox", { name });
   await box("Den").click();
   await expect.poll(() => told).toEqual([["sonos_den", "update", { grouped_to: null }]]);
+  // It takes speakers a moment
+  await expect(box("Den")).toHaveAttribute("aria-busy", "true");
+  await expect(box("Hall")).toHaveAttribute("aria-busy", "false");
   players[0] = speaker("den", "Den");
   players[1] = speaker("hall", "Hall", herd);
   players[2] = speaker("porch", "Porch", undefined, "sonos_hall");
   await expect(panel(page).getByRole("button", { name: "Hall + Porch" })).toBeVisible();
   await expect(panel(page).getByTestId("current")).toContainText("Wes Herd");
   await expect(box("Den")).not.toBeChecked();
+  await expect(box("Den")).toHaveAttribute("aria-busy", "false");
   await expect(box("Hall")).toBeChecked();
 
   // The last one can't leave itself

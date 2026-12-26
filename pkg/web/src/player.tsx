@@ -342,7 +342,7 @@ export function PlayerSummary({ leader }: { leader: PlayerInfo }) {
     <span className="flex min-w-0 items-center gap-3">
       <span
         data-chosen={leader.id === chosen?.id || undefined}
-        className="shrink-0 rounded-xl p-2 data-chosen:bg-primary data-chosen:text-primary-foreground"
+        className="shrink-0 rounded-xl bg-foreground/5 p-2 data-chosen:bg-primary data-chosen:text-primary-foreground"
       >
         <PlayerIcon of={leader} className="size-6" />
       </span>

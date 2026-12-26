@@ -39,7 +39,7 @@ export function CheckField({
   const id = useId();
   return (
     <Field orientation="horizontal" className="items-start">
-      <Checkbox id={id} className="mt-0.5" {...checkbox} />
+      <Checkbox id={id} className="mt-px" {...checkbox} />
       <FieldLabel htmlFor={id} className="block">
         {children}
       </FieldLabel>

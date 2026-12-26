@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import { Spinner } from "@/components/ui/spinner";
 import { Slider } from "@/components/ui/slider";
 import { CheckField, Problem } from "@/form";
 import { kinds } from "@/kind";
@@ -56,7 +57,6 @@ import {
   FastForwardIcon,
   SpeakerHighIcon,
   SpeakerXIcon,
-  SpinnerGapIcon,
   UserSoundIcon,
   PenNibIcon,
   XIcon,
@@ -73,8 +73,12 @@ function useChange() {
   return {
     control: (id: string, body: Action) =>
       control.mutateAsync({ path: { player_id: id }, body }).catch(() => {}),
+    /** Whether it worked. */
     update: (id: string, body: UpdatePlayer) =>
-      update.mutateAsync({ path: { player_id: id }, body }).catch(() => {}),
+      update.mutateAsync({ path: { player_id: id }, body }).then(
+        () => true,
+        () => false
+      ),
     error: control.error ?? update.error,
   };
 }
@@ -180,7 +184,7 @@ export function PlayerPanel({ close, className }: { close: () => void; className
             role="status"
             className="absolute inset-x-0 top-0 flex h-48 items-center justify-center gap-2 font-medium"
           >
-            <SpinnerGapIcon className="size-5 animate-spin" /> Connecting…
+            <Spinner aria-hidden className="size-5" /> Connecting…
           </p>
         )}
       </div>
@@ -434,56 +438,83 @@ function Group({ on }: { on: LivePlayer }) {
 }
 
 function Members({ on, able }: { on: PlayerInfo; able: PlayerInfo[] }) {
-  const { follow } = usePlayer();
-  const { update, error } = useChange();
-  const [joining, setJoining] = useState<PlayerInfo>();
-  const others = able.filter(({ grouped_to }) => grouped_to === on.id).map(({ id }) => id);
   return (
     <div className="space-y-3">
-      {/* The leader can leave too. Its music goes on in the other rooms, and so do we */}
-      {able.map((other) => (
-        <CheckField
-          key={other.id}
-          disabled={other.volume === null || (other.id === on.id && others.length === 0)}
-          checked={other.id === on.id || other.grouped_to === on.id}
-          onCheckedChange={(checked) => {
-            if (!checked) {
-              if (other.id === on.id) follow(others);
-              void update(other.id, { grouped_to: null });
-            } else if (isPlaying(other)) setJoining(other);
-            else void update(other.id, { grouped_to: on.id });
-          }}
-        >
-          <span className="flex gap-2">
-            <PlayerIcon of={other} className="size-5 shrink-0" /> {other.name}
-          </span>
-        </CheckField>
+      {able.map((player) => (
+        <Member
+          key={player.id}
+          player={player}
+          on={on}
+          others={able.filter(({ grouped_to }) => grouped_to === on.id).map(({ id }) => id)}
+        />
       ))}
-      <Problem error={error} />
-      <AlertDialog open={!!joining} onOpenChange={(open) => !open && setJoining(undefined)}>
-        {joining && (
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Interrupt {joining.name}?</AlertDialogTitle>
-              <AlertDialogDescription>
-                {doing(joining)}. It stops, and plays along with {on.name}.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => {
-                  void update(joining.id, { grouped_to: on.id });
-                  setJoining(undefined);
-                }}
-              >
-                Play along
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        )}
-      </AlertDialog>
     </div>
+  );
+}
+
+/** Whether a player plays along with `on`, which `others` do. */
+function Member(props: { player: PlayerInfo; on: PlayerInfo; others: string[] }) {
+  const { player, on, others } = props;
+  const { follow } = usePlayer();
+  const { update, error } = useChange();
+  const [asking, setAsking] = useState(false);
+  const leads = player.id === on.id;
+  const joined = leads || player.grouped_to === on.id;
+
+  // Speakers take a moment to do it, and we hear when they have
+  const [wanted, setWanted] = useState<boolean>();
+  if (wanted === joined) setWanted(undefined);
+  useEffect(() => {
+    if (wanted === undefined) return;
+    const giveUp = setTimeout(() => setWanted(undefined), 10_000);
+    return () => clearTimeout(giveUp);
+  }, [wanted]);
+
+  async function change(join: boolean) {
+    setWanted(join);
+    // The leader can leave too. Its music goes on in the other rooms, and so do we
+    if (leads) follow(others);
+    if (!(await update(player.id, { grouped_to: join ? on.id : null }))) setWanted(undefined);
+  }
+
+  return (
+    <>
+      <CheckField
+        disabled={player.volume === null || (leads && others.length === 0)}
+        busy={wanted !== undefined}
+        checked={wanted ?? joined}
+        onCheckedChange={(join) => {
+          if (join && isPlaying(player)) setAsking(true);
+          else void change(join);
+        }}
+      >
+        <span className="flex gap-2">
+          <PlayerIcon of={player} className="size-5 shrink-0" /> {player.name}
+        </span>
+      </CheckField>
+      <Problem error={error} />
+      <AlertDialog open={asking} onOpenChange={setAsking}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Interrupt {player.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {doing(player)}. It stops, and plays along with {on.name}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setAsking(false);
+                void change(true);
+              }}
+            >
+              Play along
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 
@@ -825,7 +856,7 @@ export function MiniPlayer() {
         {connected ? (
           <PlayerIcon of={chosen} className="size-6 shrink-0" />
         ) : (
-          <SpinnerGapIcon className="size-6 shrink-0 animate-spin" />
+          <Spinner className="size-6 shrink-0" />
         )}
         {!connected ? (
           <span>Connecting…</span>
