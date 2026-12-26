@@ -1,7 +1,7 @@
 use super::live::State;
 use super::*;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::time::{Instant, sleep};
 
@@ -106,6 +106,7 @@ struct Flaky {
     runs: Arc<AtomicUsize>,
     works: bool,
     stubborn: bool,
+    off: Arc<AtomicBool>,
     /// Another protocol, and its players.
     says: Option<(&'static str, Vec<Player>)>,
 }
@@ -118,6 +119,10 @@ impl MediaPlayer for Flaky {
 
     fn name(&self) -> &'static str {
         "Flaky"
+    }
+
+    async fn enabled(&self) -> Result<bool> {
+        Ok(!self.off.load(Ordering::SeqCst))
     }
 
     async fn monitor(&self, events: mpsc::Sender<Event>, stop: CancellationToken) -> Result<()> {
@@ -272,6 +277,40 @@ async fn monitors_restart_and_stop() {
     shutdown.cancel();
     task.await.unwrap();
     assert_eq!(began.elapsed().as_secs(), GRACE.as_secs());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_protocol_can_be_off() {
+    let flaky = Flaky {
+        works: true,
+        ..Flaky::default()
+    };
+    let off = flaky.off.clone();
+    off.store(true, Ordering::SeqCst);
+    let Running {
+        players,
+        runs,
+        shutdown,
+        task,
+    } = run(flaky);
+    let switch = async |to_off: bool| {
+        off.store(to_off, Ordering::SeqCst);
+        players.restart();
+        sleep(Duration::from_secs(1)).await;
+        let state = players.monitors()[0].state;
+        let reachable = players.of(&player("A").id).is_ok();
+        (state, players.list().len(), reachable)
+    };
+    sleep(Duration::from_secs(100)).await;
+    assert_eq!(runs.load(Ordering::SeqCst), 0);
+    // Also if it's told what it is already
+    assert_eq!(switch(true).await, (MonitorState::Off, 0, false));
+    assert_eq!(switch(false).await, (MonitorState::Running, 1, true));
+    assert_eq!(switch(true).await, (MonitorState::Off, 0, false));
+    assert_eq!(runs.load(Ordering::SeqCst), 1);
+    shutdown.cancel();
+    task.await.unwrap();
+    assert_eq!(players.monitors()[0].state, MonitorState::Stopped);
 }
 
 #[tokio::test(start_paused = true)]

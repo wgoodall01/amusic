@@ -259,6 +259,10 @@ pub trait MediaPlayer: Send + Sync {
     /// What people call it.
     fn name(&self) -> &'static str;
 
+    /// Whether to follow its players at all. Asked whenever its monitor would begin, so after changing
+    /// this, restart that.
+    async fn enabled(&self) -> Result<bool>;
+
     /// Finds the players, and reports what they do until `stop`. How it finds out is up to it. A
     /// player that doesn't answer for about ten seconds is no longer on the network.
     ///

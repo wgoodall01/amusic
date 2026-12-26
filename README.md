@@ -93,6 +93,7 @@ is invalid, the server logs an error and uses the default.
 | `library.favorite` | none | The id of the library that opens first. |
 | `media_player.sonos.bootstrap_host` | none | The IP address of any one Sonos speaker, if the server can't find them by itself. |
 | `media_player.sonos.discovery` | `true` | Whether to look for Sonos speakers on the network. |
+| `media_player.sonos.enabled` | `true` | Whether to use Sonos speakers at all. |
 | `media_server.cache_size` | 256 MB | How much converted music to keep, in bytes. With 0, nothing is kept. |
 | `password_reset.expiry_ms` | 48 hours | How long a link to accept an invitation or reset a password works. |
 | `session.expiry_ms` | 24 hours | How long someone stays logged in after they last used the app. |

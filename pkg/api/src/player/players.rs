@@ -21,6 +21,7 @@ const DELAYS: [Duration; 3] = [
 ];
 /// After this long, a monitor works, and the next failure is a new one.
 const WORKS: Duration = Duration::from_secs(60);
+const NO_PROTOCOL: Error = Error::NotFound("media player");
 /// How many events can wait for us.
 const EVENTS: usize = 64;
 
@@ -52,6 +53,8 @@ pub enum MonitorState {
     Running,
     /// It failed, and begins again soon.
     Waiting,
+    /// An admin turned its protocol off.
+    Off,
     /// The server is only starting, or shutting down.
     Stopped,
 }
@@ -110,9 +113,19 @@ impl Players {
         let name = protocol.player.name();
         let mut failures = 0;
         while !shutdown.is_cancelled() {
-            protocol.set(MonitorState::Running, None);
             let began = Instant::now();
-            let error = match self.follow(protocol, shutdown, grace).await {
+            let end = match protocol.player.enabled().await {
+                Ok(true) => {
+                    protocol.set(MonitorState::Running, None);
+                    self.follow(protocol, shutdown, grace).await
+                }
+                Ok(false) => {
+                    self.turn_off(protocol, shutdown).await;
+                    End::Restart
+                }
+                Err(error) => End::Failed(format!("{:#}", anyhow::Error::from(error))),
+            };
+            let error = match end {
                 End::Stopped => break,
                 End::Restart => {
                     failures = 0;
@@ -142,6 +155,17 @@ impl Players {
             }
         }
         protocol.set(MonitorState::Stopped, None);
+    }
+
+    /// Forgets its players, and waits until it may be on again.
+    async fn turn_off(&self, protocol: &Protocol, shutdown: &CancellationToken) {
+        lock(&protocol.monitor).error = None;
+        protocol.set(MonitorState::Off, None);
+        self.apply(protocol, Event::Players(Vec::new()));
+        tokio::select! {
+            () = shutdown.cancelled() => {}
+            () = protocol.restart.notified() => {}
+        }
     }
 
     /// Runs a monitor once, and takes in what it reports.
@@ -210,6 +234,12 @@ impl Players {
         }
     }
 
+    /// It may take a moment until the monitor has caught up with this.
+    pub async fn enabled(&self, protocol_id: &str) -> Result<bool> {
+        let protocol = self.speaking(protocol_id);
+        protocol.ok_or(NO_PROTOCOL)?.player.enabled().await
+    }
+
     pub fn monitors(&self) -> Vec<MonitorInfo> {
         let info = |protocol: &Protocol| {
             let monitor = lock(&protocol.monitor).clone();
@@ -230,19 +260,21 @@ impl Players {
     pub fn callback(&self, protocol_id: &str, token: &str, body: String) -> Result<()> {
         self.speaking(protocol_id)
             .ok_or(Error::NotFound("callback"))?
+            .player
             .callback(token, body)
     }
 
     /// Who to talk to about a player.
     pub fn of(&self, id: &PlayerId) -> Result<&dyn MediaPlayer> {
-        self.speaking(id.protocol_id())
+        let protocol = self.speaking(id.protocol_id());
+        let on = protocol.filter(|protocol| lock(&protocol.monitor).state != MonitorState::Off);
+        on.map(|protocol| &*protocol.player)
             .ok_or(Error::NotFound("player"))
     }
 
-    fn speaking(&self, protocol_id: &str) -> Option<&dyn MediaPlayer> {
-        let mut players = self.protocols.iter().map(|protocol| &protocol.player);
-        let found = players.find(|player| player.protocol_id() == protocol_id);
-        found.map(AsRef::as_ref)
+    fn speaking(&self, protocol_id: &str) -> Option<&Protocol> {
+        let mut protocols = self.protocols.iter();
+        protocols.find(|protocol| protocol.player.protocol_id() == protocol_id)
     }
 
     /// Makes a player play what the leader does, if the two can.

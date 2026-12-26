@@ -328,6 +328,10 @@ export type Me = {
  */
 export type MediaPlayerInfo = {
     /**
+     * Whether an admin wants it. If not, it has no players, and nobody looks for them.
+     */
+    enabled: boolean;
+    /**
      * Why following them last failed. It may work again by now.
      */
     error: string | null;
@@ -342,7 +346,7 @@ export type MediaPlayerInfo = {
     state: MonitorState;
 };
 
-export type MonitorState = 'running' | 'waiting' | 'stopped';
+export type MonitorState = 'running' | 'waiting' | 'off' | 'stopped';
 
 export type NewPasswordReset = {
     /**
@@ -1034,6 +1038,13 @@ export type UpdateMe = {
 /**
  * What's absent stays the same.
  */
+export type UpdateMediaPlayer = {
+    enabled?: boolean | null;
+};
+
+/**
+ * What's absent stays the same.
+ */
 export type UpdatePlayer = {
     /**
      * Of its whole group, which it has to lead. Keeps the differences between the players.
@@ -1650,6 +1661,27 @@ export type AdminMediaPlayerRestartResponses = {
 };
 
 export type AdminMediaPlayerRestartResponse = AdminMediaPlayerRestartResponses[keyof AdminMediaPlayerRestartResponses];
+
+export type AdminMediaPlayerUpdateData = {
+    body: UpdateMediaPlayer;
+    path: {
+        protocol_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/media_player/{protocol_id}';
+};
+
+export type AdminMediaPlayerUpdateErrors = {
+    default: ErrorResponse;
+};
+
+export type AdminMediaPlayerUpdateError = AdminMediaPlayerUpdateErrors[keyof AdminMediaPlayerUpdateErrors];
+
+export type AdminMediaPlayerUpdateResponses = {
+    204: void;
+};
+
+export type AdminMediaPlayerUpdateResponse = AdminMediaPlayerUpdateResponses[keyof AdminMediaPlayerUpdateResponses];
 
 export type AdminServerGetData = {
     body?: never;

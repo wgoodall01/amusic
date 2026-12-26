@@ -66,7 +66,7 @@ static files. There is no server rendering and no server code, so don't use TanS
   making your own, and add one with `bunx --bun shadcn@latest add NAME`, in this folder.
 - They're made for fingers, on a large iPad. We changed these in `src/components/ui`, so don't overwrite
   them: buttons, inputs and menu items are a step taller than shadcn's. A new component has to fit in.
-  Checkboxes and radio dots are shadcn's own size.
+  Checkboxes, radio dots and switches are shadcn's own size.
 - To choose one of a few things, use `RadioCard` from `src/form.tsx`, never a bare radio button. All of
   the card can be tapped. A checkbox has no card: use `CheckField`.
 - Where something scrolls inside a page, use `ScrollFade` from `src/components/scroll_fade.tsx`, so that nothing

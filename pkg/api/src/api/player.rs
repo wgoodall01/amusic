@@ -5,7 +5,7 @@ use crate::error::Result;
 use crate::player::{Action, PlayerId, Seen};
 use crate::service::player::{
     self, MediaPlayerInfo, PlayOn, PlayerChange, PlayerEntry, PlayerInfo, TracksToPlay,
-    UpdatePlayer,
+    UpdateMediaPlayer, UpdatePlayer,
 };
 use axum::Json;
 use axum::extract::{Path, Request, State};
@@ -105,6 +105,27 @@ impl Listener {
 )]
 pub async fn protocols(ctx: Ctx) -> ApiResult<Json<Vec<MediaPlayerInfo>>> {
     Ok(Json(player::protocols(&ctx).await?))
+}
+
+/// Turns a protocol on or off
+///
+/// The players of one that's off are gone from amusic. What they play goes on.
+#[utoipa::path(
+    patch,
+    path = "/media_player/{protocol_id}",
+    tag = "Player",
+    operation_id = "admin_media_player_update",
+    params(("protocol_id" = String, Path, example = "sonos")),
+    request_body = UpdateMediaPlayer,
+    responses((status = 204), (status = "default", body = ErrorResponse))
+)]
+pub async fn update_protocol(
+    mut ctx: Ctx,
+    Path(protocol_id): Path<String>,
+    Body(body): Body<UpdateMediaPlayer>,
+) -> ApiResult<StatusCode> {
+    player::update_protocol(&protocol_id, body, &mut ctx).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Looks for every player again, from the beginning

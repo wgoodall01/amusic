@@ -13,7 +13,7 @@ mod subscription;
 mod tests;
 
 use crate::args::Args;
-use crate::config::{self, ApiHost, ApiPort};
+use crate::config::{self, ApiHost, ApiPort, SonosEnabled};
 use crate::db::AppDb;
 use crate::error::{Error, Result};
 use crate::player::{
@@ -477,6 +477,12 @@ impl MediaPlayer for Sonos {
 
     fn name(&self) -> &'static str {
         "Sonos"
+    }
+
+    async fn enabled(&self) -> Result<bool> {
+        let txn = self.settings.read().await?;
+        let SonosEnabled(enabled) = config::read(&txn).await?;
+        Ok(enabled)
     }
 
     async fn monitor(&self, events: mpsc::Sender<Event>, stop: CancellationToken) -> Result<()> {

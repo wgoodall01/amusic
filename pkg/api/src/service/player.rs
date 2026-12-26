@@ -1,5 +1,6 @@
 //! Playing a library's music on speakers and such, which keep the queue. We only make it.
 
+use super::config::{self, SetConfig};
 use super::rec::{RecRef, Recs};
 use super::work::{WorkPath, Works};
 use crate::attr::COMPOSER;
@@ -119,6 +120,8 @@ pub struct MediaPlayerInfo {
     #[schema(example = "sonos")]
     pub protocol_id: String,
     pub name: String,
+    /// Whether an admin wants it. If not, it has no players, and nobody looks for them.
+    pub enabled: bool,
     pub state: MonitorState,
     /// When that began.
     pub since: DateTime<Utc>,
@@ -194,6 +197,12 @@ pub struct UpdatePlayer {
     pub grouped_to: Option<Option<PlayerId>>,
 }
 
+/// What's absent stays the same.
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct UpdateMediaPlayer {
+    pub enabled: Option<bool>,
+}
+
 /// The players on the network, by name.
 pub async fn list(ctx: &Ctx) -> Result<Vec<PlayerInfo>> {
     ctx.require_permission(&[Permission::Play]).await?;
@@ -235,6 +244,7 @@ pub async fn protocols(ctx: &Ctx) -> Result<Vec<MediaPlayerInfo>> {
         all.push(MediaPlayerInfo {
             protocol_id: protocol_id.into(),
             name: name.into(),
+            enabled: ctx.app().players.enabled(protocol_id).await?,
             state,
             since,
             error,
@@ -243,6 +253,22 @@ pub async fn protocols(ctx: &Ctx) -> Result<Vec<MediaPlayerInfo>> {
         });
     }
     Ok(all)
+}
+
+/// Saves this as a setting, and the monitor begins or stops at once.
+pub async fn update_protocol(
+    protocol_id: &str,
+    update: UpdateMediaPlayer,
+    ctx: &mut Ctx,
+) -> Result<()> {
+    ctx.require_permission(&[Permission::Admin]).await?;
+    ctx.app().players.enabled(protocol_id).await?; // There is one
+    if let Some(enabled) = update.enabled {
+        let id = format!("media_player.{protocol_id}.enabled");
+        let value = enabled.into();
+        config::set(id, SetConfig { value }, ctx).await?;
+    }
+    Ok(())
 }
 
 /// Looks for all the players again, from the beginning.

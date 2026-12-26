@@ -1239,6 +1239,27 @@ async fn says_what_players_do_as_it_happens() {
         .ok("POST", "/admin/media_player/restart", &admin, Value::Null)
         .await;
 
+    // Turned off, its players are gone. Turned on, they're back
+    let (sonos, on) = ("/admin/media_player/sonos", json!({"enabled": true}));
+    server.fails(403, "PATCH", sonos, &reader, on.clone()).await;
+    let other = "/admin/media_player/other";
+    server.fails(404, "PATCH", other, &admin, on.clone()).await;
+    let off = json!({"enabled": false});
+    server.ok("PATCH", sonos, &admin, off).await;
+    until(r#""kind":"players","players":[]"#).await;
+    let kinds = server
+        .ok("GET", "/admin/media_player", &admin, Value::Null)
+        .await;
+    assert_eq!(
+        (&kinds[0]["enabled"], &kinds[0]["state"]),
+        (&json!(false), &json!("off"))
+    );
+    let volume = json!({"volume": 5});
+    let den = "/player/sonos_RINCON_0";
+    server.fails(404, "PATCH", den, &admin, volume).await;
+    server.ok("PATCH", sonos, &admin, on).await;
+    until(r#""players":[{"id":"sonos_RINCON_0""#).await;
+
     // Nobody has to hang up first
     server.app.shutdown.cancel();
     let end = async { while body.frame().await.is_some() {} };

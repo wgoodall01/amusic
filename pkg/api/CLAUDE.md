@@ -133,6 +133,8 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - Each protocol has a `monitor`, the only thing that reads from players. It finds them, and reports what
   they do as `Event`s. How it finds out is up to it. `Players` runs the monitors, begins them again when they
   fail, and keeps the last of what they said in memory, in `player/live.rs`. Services read that.
+- An admin can turn a protocol off, with the setting `media_player.{protocol_id}.enabled`. `Players` asks
+  `MediaPlayer::enabled` whenever a monitor would begin. If it's off, it has no players until a restart.
 - Players that call us do so at `/player/callback/{protocol_id}/{token}`, without logging in. The token is random,
   and stands for one subscription. Sonos speakers do. If they can't reach us, the monitor asks them instead.
 - A command changes a player and returns. It doesn't change what's in memory: the monitor sees what came of it.

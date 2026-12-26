@@ -2,6 +2,7 @@
 
 use crate::config::{
     ApiHost, ApiPort, SETTINGS, Setting, SettingInfo, SonosBootstrapHost, SonosDiscovery,
+    SonosEnabled,
 };
 use crate::context::{Ctx, Permission};
 use crate::db::AppWriteTxn;
@@ -113,6 +114,7 @@ fn changed(id: &str, ctx: &Ctx) {
         ApiPort::ID,
         SonosBootstrapHost::ID,
         SonosDiscovery::ID,
+        SonosEnabled::ID,
     ];
     if players.contains(&id) {
         ctx.app().players.restart();

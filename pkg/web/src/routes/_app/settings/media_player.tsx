@@ -2,12 +2,14 @@ import type { MediaPlayerInfo, PlayerInfo } from "@/api_client";
 import {
   mutationAdminConfigReset,
   mutationAdminMediaPlayerRestart,
+  mutationAdminMediaPlayerUpdate,
   mutationAdminConfigSet,
   queryAdminConfigList,
   queryAdminMediaPlayerList,
 } from "@/api_client/@tanstack/react-query.gen";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -26,12 +28,10 @@ import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/_app/settings/media_player")({ component: MediaPlayers });
 
 function MediaPlayers() {
-  const queryClient = useQueryClient();
   const protocols = useQuery({ ...queryAdminMediaPlayerList(), refetchInterval: 2000 });
   const restart = useMutation({
     ...mutationAdminMediaPlayerRestart(),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: queryAdminMediaPlayerList().queryKey }),
+    onSuccess: useLookAgain(),
   });
   return (
     <>
@@ -39,11 +39,7 @@ function MediaPlayers() {
       {protocols.isPending && <Skeleton className="h-40 w-full rounded-2xl" />}
       <Sections>
         {protocols.data?.map((protocol) => (
-          <Section key={protocol.protocol_id} title={protocol.name}>
-            <State protocol={protocol} />
-            <PlayerTable players={protocol.players} />
-            {protocol.protocol_id === "sonos" && <SonosBootstrapHost />}
-          </Section>
+          <Protocol key={protocol.protocol_id} protocol={protocol} />
         ))}
       </Sections>
       <Button
@@ -58,6 +54,44 @@ function MediaPlayers() {
   );
 }
 
+function useLookAgain() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: queryAdminMediaPlayerList().queryKey });
+}
+
+function Protocol({ protocol }: { protocol: MediaPlayerInfo }) {
+  const { protocol_id, name } = protocol;
+  const update = useMutation({ ...mutationAdminMediaPlayerUpdate(), onSuccess: useLookAgain() });
+  // What was asked for, until we know what came of it
+  const enabled = (update.isPending ? update.variables.body.enabled : null) ?? protocol.enabled;
+  return (
+    <Section
+      title={name}
+      action={
+        <label className="flex items-center gap-2 text-sm">
+          {enabled ? "Enabled" : "Disabled"}
+          <Switch
+            aria-label={name}
+            checked={enabled}
+            onCheckedChange={(enabled) =>
+              update.mutate({ path: { protocol_id }, body: { enabled } })
+            }
+          />
+        </label>
+      }
+    >
+      <Problem error={update.error} />
+      {enabled && (
+        <>
+          <State protocol={protocol} />
+          <PlayerTable players={protocol.players} />
+          {protocol_id === "sonos" && <SonosBootstrapHost />}
+        </>
+      )}
+    </Section>
+  );
+}
+
 const time = (date: string) =>
   new Date(date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
 
@@ -67,7 +101,8 @@ function State({ protocol }: { protocol: MediaPlayerInfo }) {
     <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 [&>dt]:text-muted-foreground">
       <dt>Monitor</dt>
       <dd>
-        {{ running: "Running", waiting: "Failed", stopped: "Stopped" }[state]} since {time(since)}
+        {{ running: "Running", waiting: "Failed", off: "Off", stopped: "Stopped" }[state]} since{" "}
+        {time(since)}
       </dd>
       {next_try_at && (
         <>

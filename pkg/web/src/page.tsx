@@ -60,17 +60,25 @@ export function Page({
 export function Section({
   title,
   description,
+  action,
   children,
 }: {
   title: string;
   description?: string;
+  /** To the right of the title. */
+  action?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section className="space-y-4 not-first:border-t not-first:pt-6">
-      <div className="space-y-1">
-        <h2 className="text-lg">{title}</h2>
-        {description && <p className="max-w-prose text-sm text-muted-foreground">{description}</p>}
+      <div className="flex items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="text-lg">{title}</h2>
+          {description && (
+            <p className="max-w-prose text-sm text-muted-foreground">{description}</p>
+          )}
+        </div>
+        {action}
       </div>
       {children}
     </section>

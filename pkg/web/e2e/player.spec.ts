@@ -612,6 +612,7 @@ test("an admin sees how the server follows the speakers", async ({ page }) => {
   const kind = {
     protocol_id: "sonos",
     name: "Sonos",
+    enabled: true,
     state: "waiting",
     since: "2026-12-25T10:00:00Z",
     error: "The player doesn't answer",
@@ -626,6 +627,10 @@ test("an admin sees how the server follows the speakers", async ({ page }) => {
     Object.assign(kind, { state: "running", error: null, next_try_at: null });
     return route.fulfill({ status: 204 });
   });
+  await page.route("**/api/v1/admin/media_player/sonos", (route) => {
+    Object.assign(kind, route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
   await page.goto("/settings");
   await page.getByRole("link", { name: "Media Players" }).click();
   const main = page.getByRole("main");
@@ -638,6 +643,16 @@ test("an admin sees how the server follows the speakers", async ({ page }) => {
   await main.getByRole("button", { name: "Restart All" }).click();
   await expect(main).toContainText("Running since");
   expect(restarts).toBe(1);
+
+  const toggle = main.getByRole("switch", { name: "Sonos" });
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(main).toContainText("Disabled");
+  await expect(main).not.toContainText("Running since");
+  expect(kind.enabled).toBe(false);
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await expect(main).toContainText("Running since");
 
   // This is the real setting
   const host = main.getByLabel("Speaker address");

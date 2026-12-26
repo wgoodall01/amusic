@@ -29,6 +29,7 @@ pub const SETTINGS: &[SettingInfo] = &[
     SettingInfo::of::<FavoriteLibrary>(),
     SettingInfo::of::<SonosBootstrapHost>(),
     SettingInfo::of::<SonosDiscovery>(),
+    SettingInfo::of::<SonosEnabled>(),
     SettingInfo::of::<TranscodeCacheSize>(),
     SettingInfo::of::<PasswordResetExpiry>(),
     SettingInfo::of::<SessionExpiry>(),
@@ -176,6 +177,23 @@ impl Setting for SonosDiscovery {
     const NAME: &'static str = "Look for speakers";
     const DESCRIPTION: &'static str = "Whether to look for Sonos speakers on the network. If not, amusic \
         only knows the one in media_player.sonos.bootstrap_host, and the others that it knows of.";
+}
+
+/// Each protocol has one of these, called `media_player.{protocol_id}.enabled`.
+#[derive(Serialize, Deserialize)]
+pub struct SonosEnabled(pub bool);
+
+impl Default for SonosEnabled {
+    fn default() -> Self {
+        Self(true)
+    }
+}
+
+impl Setting for SonosEnabled {
+    const ID: &'static str = "media_player.sonos.enabled";
+    const NAME: &'static str = "Use Sonos";
+    const DESCRIPTION: &'static str =
+        "Whether to use Sonos speakers. If not, amusic doesn't look for them or listen to them.";
 }
 
 /// In bytes.
