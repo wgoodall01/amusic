@@ -6,6 +6,7 @@ pub mod config;
 pub mod context;
 pub mod db;
 pub mod error;
+pub mod ffmpeg;
 pub mod http_server;
 pub mod libraries;
 pub mod media_file;

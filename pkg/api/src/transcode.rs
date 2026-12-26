@@ -266,15 +266,14 @@ impl Cache {
             .kill_on_drop(true)
             .output()
             .await
-            .context("ffmpeg didn't start")?;
+            .context("ffmpeg didn't start. Is it installed?")?;
         if !output.status.success() {
             bail!("{}", String::from_utf8_lossy(&output.stderr).trim());
         }
         Ok(())
     }
 
-    /// Deletes what was last used longest ago, until the rest fits. One that wouldn't fit by itself is
-    /// only there while it's used, and the others don't have to make room for it.
+    /// Deletes what was last used longest ago, until the rest fits.
     fn trim(&self, state: &State) -> std::io::Result<()> {
         let size = self.size.load(Ordering::Relaxed);
         let mut total = 0;

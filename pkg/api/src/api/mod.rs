@@ -56,6 +56,7 @@ pub fn router() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(config::list))
         .routes(routes!(config::set, config::reset))
         .routes(routes!(system::server))
+        .routes(routes!(system::ffmpeg))
         .routes(routes!(player::protocols))
         .routes(routes!(player::restart))
         .routes(routes!(library::create))

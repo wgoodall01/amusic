@@ -16,6 +16,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 | `context.rs` | `Ctx`, which lasts as long as a request: who is asking, and what they may do. |
 | `libraries.rs` | `Libraries`: the library files. The only code that adds, moves or removes one. |
 | `media_file.rs` | Finding a music file on the disk, however its name is spelled there. |
+| `transcode.rs`, `ffmpeg.rs` | Converting music with the `ffmpeg` program, and what an admin sees about it. |
 | `player.rs` | The `MediaPlayer` trait, what a player can say and do, and `Players`, the ones found. |
 | `sonos/` | Sonos speakers, as a `MediaPlayer`. `fake.rs` has pretend ones, for tests. |
 | `model.rs` | A struct for each table, and the ids. |

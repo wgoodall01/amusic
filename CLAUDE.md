@@ -28,7 +28,8 @@ not in git: never commit anything from them, and ask before deleting any of it.
 
 ## Building and testing
 
-[mise](https://mise.jdx.dev) installs every tool but Docker, at the versions in `mise.toml`: `mise install`.
+[mise](https://mise.jdx.dev) installs every tool but Docker and ffmpeg, at the versions in `mise.toml`:
+`mise install`. For ffmpeg: `brew install ffmpeg`.
 Add new tools there, with an exact version. For JavaScript and TypeScript, use only Bun: never Node, npm
 or npx.
 

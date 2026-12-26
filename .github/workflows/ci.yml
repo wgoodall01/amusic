@@ -21,7 +21,8 @@ jobs:
       - uses: jdx/mise-action@v5
         with:
           version: 2026.12.18
-          install_args: bun rust shellcheck conda:ffmpeg
+          install_args: bun rust shellcheck
+      - run: sudo apt-get update && sudo apt-get install --yes ffmpeg
       - uses: Swatinem/rust-cache@v2
       - run: make lint
       - run: make test

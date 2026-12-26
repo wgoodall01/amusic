@@ -1,6 +1,7 @@
 use super::error::{ApiResult, ErrorResponse};
 use crate::app::App;
 use crate::context::Ctx;
+use crate::ffmpeg::FfmpegInfo;
 use crate::service::system::{self, ServerInfo};
 use axum::Json;
 use axum::extract::State;
@@ -114,4 +115,16 @@ pub async fn version() -> Json<Version> {
 )]
 pub async fn server(ctx: Ctx) -> ApiResult<Json<ServerInfo>> {
     Ok(Json(system::info(&ctx).await?))
+}
+
+/// Which ffmpeg the server converts music with, and what it can do
+#[utoipa::path(
+    get,
+    path = "/ffmpeg",
+    tag = "System",
+    operation_id = "getFfmpeg",
+    responses((status = 200, body = FfmpegInfo), (status = "default", body = ErrorResponse))
+)]
+pub async fn ffmpeg(ctx: Ctx) -> ApiResult<Json<FfmpegInfo>> {
+    Ok(Json(system::ffmpeg(&ctx).await?))
 }

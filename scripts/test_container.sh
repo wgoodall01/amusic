@@ -33,7 +33,7 @@ expect() {
 	fail "expected $1 to be $2, not $actual"
 }
 
-# The image has no shell or kill, so another container does it
+# From outside, so that it can answer after the container has stopped
 kill_process() {
 	docker run --rm --pid "container:$id" --user "$(id -u)" busybox pkill -KILL -x "$1"
 }
@@ -43,6 +43,13 @@ start "${mounts[@]}"
 expect '{{.State.Health.Status}}' healthy
 url="http://$(docker port "$id" 8080)"
 (cd pkg/web && BASE_URL=$url bun run e2e)
+
+echo "== It has the ffmpeg that it needs"
+encoders=$(docker exec "$id" ffmpeg -hide_banner -encoders)
+for encoder in flac libopus; do
+	grep -q " $encoder " <<<"$encoders" || fail "ffmpeg can't write $encoder"
+done
+docker exec "$id" ffprobe -version >/dev/null || fail "there's no ffprobe"
 
 echo "== It caches only what never changes"
 headers() { curl -sS -o /dev/null -D - "$url$1" | tr -d '\r'; }

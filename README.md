@@ -14,7 +14,8 @@ shows a library, and plays it on Sonos speakers.
 
 ## Development
 
-Install [mise](https://mise.jdx.dev), which gets every other tool at the right version, except Docker:
+Install [mise](https://mise.jdx.dev), which gets every other tool at the right version, except Docker and
+ffmpeg. On a Mac, `brew install ffmpeg` has all that the server needs:
 
 ```sh
 mise install

@@ -24,15 +24,13 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM caddy:2.11.9-alpine AS caddy
 RUN cp /usr/bin/caddy /caddy
 
-# Converts music to other formats. It's a static binary too.
-# Keep the version the same as in mise.toml.
-FROM mwader/static-ffmpeg:9.1 AS ffmpeg
-
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM alpine:3.23
+# The API server runs ffmpeg and ffprobe
+RUN apk add --no-cache ffmpeg
+USER 65532:65532
 # Links the published image to this repo
 LABEL org.opencontainers.image.source=https://github.com/wgoodall01/amusic
 COPY --from=caddy /caddy /bin/caddy
-COPY --from=ffmpeg /ffmpeg /bin/ffmpeg
 COPY --from=api /out/ /bin/
 COPY --from=web /src/pkg/web/dist/client /srv
 COPY Caddyfile /etc/caddy/Caddyfile

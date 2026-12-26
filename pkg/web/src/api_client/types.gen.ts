@@ -275,6 +275,24 @@ export type ErrorResponse = {
     error: string;
 };
 
+/**
+ * What there is to know about ffmpeg when something doesn't play.
+ */
+export type FfmpegInfo = {
+    /**
+     * The kinds of audio that it can read, by its own names.
+     */
+    audio_decoders: Array<string>;
+    /**
+     * What we need to convert music, and this ffmpeg can't write.
+     */
+    missing_encoders: Array<string>;
+    /**
+     * `ffmpeg` and `ffprobe`.
+     */
+    programs: Array<ProgramInfo>;
+};
+
 export type FirstTimeSetup = {
     email: string;
     name: string;
@@ -722,6 +740,23 @@ export type PlayerTrack = {
 };
 
 export type PrincipalKind = 'user' | 'api_key';
+
+export type ProgramInfo = {
+    /**
+     * All that it says about its version: how it was built, and its libraries.
+     */
+    details: string | null;
+    /**
+     * Why it doesn't run.
+     */
+    error: string | null;
+    name: string;
+    /**
+     * Null if it isn't installed.
+     */
+    path: string | null;
+    version: string | null;
+};
 
 export type RecDetail = RecInfo & {
     notes: string | null;
@@ -1337,6 +1372,25 @@ export type SetConfigResponses = {
 };
 
 export type SetConfigResponse = SetConfigResponses[keyof SetConfigResponses];
+
+export type GetFfmpegData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/ffmpeg';
+};
+
+export type GetFfmpegErrors = {
+    default: ErrorResponse;
+};
+
+export type GetFfmpegError = GetFfmpegErrors[keyof GetFfmpegErrors];
+
+export type GetFfmpegResponses = {
+    200: FfmpegInfo;
+};
+
+export type GetFfmpegResponse = GetFfmpegResponses[keyof GetFfmpegResponses];
 
 export type CreateLibraryData = {
     body: CreateLibrary;

@@ -2,6 +2,7 @@
 
 use crate::context::{Ctx, Permission};
 use crate::error::Result;
+use crate::ffmpeg::{self, FfmpegInfo};
 use serde::Serialize;
 use std::path::{Path, absolute};
 use utoipa::ToSchema;
@@ -27,4 +28,9 @@ pub async fn info(ctx: &Ctx) -> Result<ServerInfo> {
         app_dir: whole(&args.app_dir)?,
         media_root: whole(&args.media_root)?,
     })
+}
+
+pub async fn ffmpeg(ctx: &Ctx) -> Result<FfmpegInfo> {
+    ctx.require_permission(&[Permission::Admin]).await?;
+    Ok(ffmpeg::info().await)
 }

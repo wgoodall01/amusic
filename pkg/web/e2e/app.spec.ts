@@ -17,6 +17,10 @@ test("the web app shows what the API says", async ({ page, baseURL }) => {
   await expect(page.getByTestId("version")).toHaveText(/^\d+\.\d+\.\d+$/);
   await expect(page.getByTestId("app-dir")).toHaveText("healthy");
   await expect(page.getByTestId("media-root")).toHaveText("healthy");
+  for (const name of ["ffmpeg", "ffprobe"])
+    await expect(page.getByTestId(name)).toContainText(/^n?\d+\..*\/ff/);
+  await page.getByText("Build details").click();
+  await expect(page.getByText(/configuration:.*--enable-libopus/).first()).toBeVisible();
 
   const again = page.waitForResponse("**/api/v1/health");
   await page.getByRole("button", { name: "Check again" }).click();

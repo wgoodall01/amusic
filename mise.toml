@@ -1,4 +1,4 @@
-# Every tool this repo needs, except Docker: `mise install` gets them all.
+# Every tool this repo needs, except Docker and ffmpeg: `mise install` gets them all.
 
 # Older versions can't verify the signatures of some of these
 min_version = { soft = "2026.12.16" }
@@ -12,7 +12,6 @@ UV_PYTHON = "3.13.18" # The same as below. Otherwise uv may find another first
 [tools]
 bun = "1.5.0" # Keep the version the same in the Dockerfile
 shellcheck = "0.12.0"
-"conda:ffmpeg" = "9.1.0" # The API runs it. Keep the version the same in the Dockerfile
 watchexec = "2.9.1" # Restarts the API in `make dev`
 
 # For the prototypes
