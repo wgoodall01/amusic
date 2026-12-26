@@ -246,12 +246,27 @@ test("the panel controls the speaker and its group", async ({ page }) => {
 
   // Leaving is harmless. Joining stops what it was playing
   told.length = 0;
-  await panel(page).getByRole("button", { name: "Den + Hall" }).click();
-  await panel(page).getByRole("checkbox", { name: "Hall" }).click();
+  const button = panel(page).getByRole("button", { name: "Group", exact: true });
+  await button.click();
+  const popover = page.getByRole("dialog", { name: "Play along with Den" });
+  await expect
+    .poll(async () => {
+      const [box, by] = [(await popover.boundingBox())!, (await button.boundingBox())!];
+      return Math.hypot(box.x + box.width - by.x, box.y - by.y);
+    })
+    .toBeLessThan(1.5);
+  await popover.getByRole("checkbox", { name: "Hall" }).click();
   await expect.poll(() => told).toEqual([["sonos_hall", "update", { grouped_to: null }]]);
-  await panel(page).getByRole("checkbox", { name: "Lounge" }).click();
+  await popover.getByRole("checkbox", { name: "Lounge" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Play along" }).click();
   await expect.poll(() => told[1]).toEqual(["sonos_tv", "update", { grouped_to: "sonos_den" }]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/player");
+  await button.click();
+  await expect(popover.getByRole("checkbox", { name: "Hall" })).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(popover).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   // It's there on every page, and after a refresh
   await page.goto("/library");

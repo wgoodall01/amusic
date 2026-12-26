@@ -25,11 +25,19 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
   DropdownMenuItem,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Slider } from "@/components/ui/slider";
@@ -39,6 +47,7 @@ import { duration, pageOf } from "@/music";
 import { doing, isPlaying, MoreMenu, PlayerSummary, roomsOf, usePlayer, useSmall } from "@/player";
 import type { LivePlayer } from "@/player_stream";
 import { usePermission } from "@/settings";
+import { SpeakerGroupIcon } from "@/speaker_group_icon";
 import {
   CaretDownIcon,
   CaretUpIcon,
@@ -185,14 +194,11 @@ export function PlayerPanel({ close, className }: { close: () => void; className
   );
 }
 
-/** Chooses the player to control, and what's grouped to it. */
+/** Chooses the player to control. */
 function Players({ close }: { close: () => void }) {
   const { all, chosen, choose, missing } = usePlayer();
   const isAdmin = usePermission()?.admin;
-  const { update, error } = useChange();
-  const [joining, setJoining] = useState<PlayerInfo>();
   const leaders = all?.filter(({ grouped_to }) => !grouped_to) ?? [];
-  const others = all?.filter(({ id, can_group }) => can_group && id !== chosen?.id) ?? [];
   return (
     <>
       {missing && <p className="text-sm text-muted-foreground">{missing} isn’t on the network.</p>}
@@ -220,49 +226,6 @@ function Players({ close }: { close: () => void }) {
           </RadioCard>
         ))}
       </RadioGroup>
-      {chosen?.can_group && others.length > 0 && (
-        <fieldset className="space-y-3">
-          <legend className="mb-3 font-medium">Play along with {chosen.name}</legend>
-          {others.map((other) => (
-            <CheckField
-              key={other.id}
-              disabled={other.volume === null}
-              checked={other.grouped_to === chosen.id}
-              onCheckedChange={(checked) => {
-                if (!checked) void update(other.id, { grouped_to: null });
-                else if (isPlaying(other)) setJoining(other);
-                else void update(other.id, { grouped_to: chosen.id });
-              }}
-            >
-              {other.name}
-            </CheckField>
-          ))}
-        </fieldset>
-      )}
-      <Problem error={error} />
-      <AlertDialog open={!!joining} onOpenChange={(open) => !open && setJoining(undefined)}>
-        {joining && chosen && (
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Interrupt {joining.name}?</AlertDialogTitle>
-              <AlertDialogDescription>
-                {doing(joining)}. It stops, and plays along with {chosen.name}.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => {
-                  void update(joining.id, { grouped_to: chosen.id });
-                  setJoining(undefined);
-                }}
-              >
-                Play along
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        )}
-      </AlertDialog>
     </>
   );
 }
@@ -427,11 +390,92 @@ function Transport({ on, control }: { on: LivePlayer; control: (action: Action) 
       >
         <FastForwardIcon weight="light" className="size-7" />
       </Button>
-      {track && (
-        <div className="-mr-2 ml-auto">
-          <GoTo key={track.id} track={track} />
-        </div>
-      )}
+      <div className="-mr-2 ml-auto flex">
+        <Group on={on} />
+        {track && <GoTo key={track.id} track={track} />}
+      </div>
+    </div>
+  );
+}
+
+/** Chooses the others that play along. */
+function Group({ on }: { on: LivePlayer }) {
+  const { all } = usePlayer();
+  const small = useSmall();
+  const others = all?.filter(({ id, can_group }) => can_group && id !== on.id) ?? [];
+  if (!on.can_group || others.length === 0) return null;
+  const button = (
+    <Button variant="ghost" size="icon-lg" aria-label="Group">
+      <SpeakerGroupIcon className="size-7" />
+    </Button>
+  );
+  const title = `Play along with ${on.name}`;
+  if (small)
+    return (
+      <Dialog>
+        <DialogTrigger render={button} />
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+          </DialogHeader>
+          <Others on={on} others={others} />
+        </DialogContent>
+      </Dialog>
+    );
+  return (
+    <Popover>
+      <PopoverTrigger render={button} />
+      <PopoverContent side="left" align="start" sideOffset={0} className="w-auto max-w-72">
+        <PopoverTitle>{title}</PopoverTitle>
+        <Others on={on} others={others} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function Others({ on, others }: { on: PlayerInfo; others: PlayerInfo[] }) {
+  const { update, error } = useChange();
+  const [joining, setJoining] = useState<PlayerInfo>();
+  return (
+    <div className="space-y-3">
+      {others.map((other) => (
+        <CheckField
+          key={other.id}
+          disabled={other.volume === null}
+          checked={other.grouped_to === on.id}
+          onCheckedChange={(checked) => {
+            if (!checked) void update(other.id, { grouped_to: null });
+            else if (isPlaying(other)) setJoining(other);
+            else void update(other.id, { grouped_to: on.id });
+          }}
+        >
+          {other.name}
+        </CheckField>
+      ))}
+      <Problem error={error} />
+      <AlertDialog open={!!joining} onOpenChange={(open) => !open && setJoining(undefined)}>
+        {joining && (
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Interrupt {joining.name}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {doing(joining)}. It stops, and plays along with {on.name}.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  void update(joining.id, { grouped_to: on.id });
+                  setJoining(undefined);
+                }}
+              >
+                Play along
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        )}
+      </AlertDialog>
     </div>
   );
 }
