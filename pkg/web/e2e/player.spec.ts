@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { L, withMusic } from "./music";
@@ -368,7 +369,7 @@ test("the bar without a handle can be dragged to another place in the track", as
   const told = await withPlayers(page, [speaker("den", "Den", { ...herd, state: "paused" })]);
   await page.goto(`${L}/cmp_work`);
   await page.getByRole("button", { name: "Player" }).click();
-  await panel(page).getByRole("list", { name: "Players" }).getByRole("button").first().click();
+  await panel(page).getByRole("list", { name: "Players" }).getByRole("button").nth(1).click();
   const slider = panel(page).getByRole("slider", { name: "Position" });
   await expect(slider).toHaveValue("60000");
   const bar = (await panel(page).locator("[data-slot=slider]").first().boundingBox())!;
@@ -394,12 +395,12 @@ test("the leader of a group can leave it, and the panel follows the music", asyn
   await page.goto(`${L}/cmp_work`);
   await page.getByRole("button", { name: "Player" }).click();
   const list = panel(page).getByRole("list", { name: "Players" }).getByRole("button");
-  await list.first().click();
+  await list.nth(1).click();
 
   // Choosing the same one again only closes the list
   await panel(page).getByRole("button", { name: "Den + Hall + Porch" }).click();
-  await expect(list.first()).toHaveAttribute("aria-current", "true");
-  await list.first().click();
+  await expect(list.nth(1)).toHaveAttribute("aria-current", "true");
+  await list.nth(1).click();
   await expect(list).toBeHidden();
   await expect(panel(page).getByTestId("current")).toContainText("Wes Herd");
 
@@ -467,7 +468,7 @@ test("a menu leads to what's playing, if it's from a library", async ({ page }) 
   );
   await page.goto(`${L}/work`);
   await page.getByRole("button", { name: "Player" }).click();
-  await panel(page).getByRole("list", { name: "Players" }).getByRole("button").first().click();
+  await panel(page).getByRole("list", { name: "Players" }).getByRole("button").nth(1).click();
   const more = panel(page).getByRole("button", { name: "More about what’s playing" });
   const go = (to: string) => page.getByRole("menuitem", { name: `Go to ${to}` });
   for (const [to, url] of [
@@ -505,7 +506,7 @@ test("the panel can be made wider, and long names fit in it", async ({ page }) =
   ]);
   await page.goto(`${L}/cmp_work`);
   await page.getByRole("button", { name: "Player" }).click();
-  await panel(page).getByRole("list", { name: "Players" }).getByRole("button").first().click();
+  await panel(page).getByRole("list", { name: "Players" }).getByRole("button").nth(1).click();
   const width = async () => Math.round((await panel(page).boundingBox())!.width);
   const fits = () =>
     panel(page).evaluate((aside) =>
@@ -549,7 +550,7 @@ test("the panel can be made wider, and long names fit in it", async ({ page }) =
 
   await panel(page).getByRole("button", { name: long }).first().click();
   await expect(panel(page).getByRole("list", { name: "Players" }).getByRole("button")).toHaveCount(
-    2
+    3
   );
   expect(await fits()).toBe(true);
 });
@@ -672,4 +673,119 @@ test("an admin sees how the server follows the speakers", async ({ page }) => {
   await expect(main.getByRole("button", { name: "Save" })).toBeEnabled();
   await page.reload();
   await expect(host).toHaveValue("");
+});
+
+/** Answers for the music, and says which files were asked for, without what's after the `?`. */
+async function withFiles(page: Page) {
+  const tone = readFileSync(new URL("tone.ogg", import.meta.url)); // 3 seconds
+  const asked: string[] = [];
+  await page.route("**/api/v1/media/**", (route) => {
+    const { pathname } = new URL(route.request().url());
+    asked.push(pathname.split("/media/")[1]!);
+    const [, from = "0", to] =
+      /bytes=(\d+)-(\d*)/.exec(route.request().headers().range ?? "") ?? [];
+    const end = to ? Math.min(Number(to), tone.length - 1) : tone.length - 1;
+    return route.fulfill({
+      status: 206,
+      contentType: "audio/ogg",
+      headers: {
+        "accept-ranges": "bytes",
+        "content-range": `bytes ${from}-${end}/${tone.length}`,
+      },
+      body: tone.subarray(Number(from), end + 1),
+    });
+  });
+  const track = (n: number) => {
+    const { track, ...rest } = entry({ ...herd, title: `Track ${n}` });
+    return { ...rest, duration_ms: 3000, track: { ...track, id: `trk_${n}` } };
+  };
+  const wanted: unknown[] = [];
+  await page.route("**/api/v1/tracks-to-play", (route) => {
+    const body = route.request().postDataJSON();
+    wanted.push(body);
+    const entries = body.when === "last" ? [track(4)] : [track(1), track(2), track(3)];
+    return route.fulfill({ json: { entries, start_at: 0 } });
+  });
+  return { asked, wanted };
+}
+
+test("music plays on this device, one track after another", async ({ page }) => {
+  const told = await withPlayers(page, [speaker("den", "Den")]);
+  const { asked, wanted } = await withFiles(page);
+  await page.goto(`${L}/rec_solti`);
+  await play(page).click();
+  const choices = page.getByRole("dialog").getByRole("list").getByRole("button");
+  await expect(choices).toHaveText([/^This Device/, /^Den/]);
+  await choices.first().click();
+  const current = panel(page).getByTestId("current");
+  const pause = panel(page).getByRole("button", { name: "Pause" });
+  await expect(current).toContainText("Track 1");
+  await expect(pause).toBeEnabled();
+  // The next one is ready before this one ends
+  const file = (n: number) => `${L.slice(1)}/trk_${n}/transcode.ogg`;
+  await expect.poll(() => asked).toContain(file(2));
+  await expect(current).toContainText("Track 1");
+  await expect(current).toContainText("Track 2");
+  await pause.click();
+  await expect(panel(page).getByRole("button", { name: "Play", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "More about playing this" }).click();
+  await page.getByRole("menuitem", { name: "Play last" }).click();
+  const queue = panel(page).getByRole("list", { name: "Queue" }).getByRole("button");
+  await expect(queue).toHaveCount(4);
+  expect(wanted).toHaveLength(2);
+  await expect(panel(page).getByRole("button", { name: "Group", exact: true })).toBeHidden();
+  const volume = panel(page).getByRole("slider", { name: "Volume" });
+  await volume.press("ArrowLeft");
+  await expect(volume).toHaveValue("99");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("volume"))).toBe("99");
+
+  // A refresh keeps the queue, but can't play on by itself
+  await panel(page).getByRole("slider", { name: "Position" }).press("End");
+  await page.reload();
+  await expect(current).toContainText("Track 2");
+  await expect(volume).toHaveValue("99");
+  await expect(queue).toHaveCount(4);
+  await queue.nth(3).click();
+  await expect(current).toContainText("Track 4");
+  // After the last one, it's back at the beginning
+  await expect(current).toContainText("Track 1");
+  await expect(panel(page).getByRole("button", { name: "Play", exact: true })).toBeEnabled();
+  expect(told).toEqual([]);
+
+  // The server is away, but this goes on
+  streams[0]!.connect(false);
+  await panel(page).getByRole("button", { name: "This Device", exact: true }).click();
+  await expect(panel(page).getByRole("button", { name: /^Den/ })).toBeDisabled();
+  await panel(page).getByRole("list", { name: "Players" }).getByRole("button").first().click();
+  await panel(page).getByRole("button", { name: "Play", exact: true }).click();
+  await expect(pause).toBeEnabled();
+});
+
+test("this device says why it can't play something", async ({ page }) => {
+  await withPlayers(page, []);
+  await withFiles(page);
+  await page.route("**/api/v1/media/**", (route) =>
+    route.fulfill({ status: 500, json: { error: "The file is gone" } })
+  );
+  await page.addInitScript(() => localStorage.setItem("player", "browser_this"));
+  await page.goto(`${L}/rec_solti`);
+  await play(page).click();
+  await expect(panel(page).getByRole("alert")).toContainText("couldn't play");
+  await expect(panel(page).getByRole("button", { name: "Play", exact: true })).toBeEnabled();
+});
+
+test("whoever may not use the speakers can still listen on this device", async ({ page }) => {
+  await withPlayers(page, [speaker("den", "Den")]);
+  await withFiles(page);
+  const permission = { admin: false, write: false, play: false, read: true };
+  const me = { id: "usr_1", name: "Ada", email: "ada@example.com", kind: "user", permission };
+  await page.route("**/api/v1/me", (route) => route.fulfill({ json: me }));
+  await page.goto(`${L}/rec_solti`);
+  await play(page).click();
+  await expect(panel(page).getByTestId("current")).toContainText("Track 1");
+  await panel(page).getByRole("button", { name: "This Device", exact: true }).click();
+  const list = panel(page).getByRole("list", { name: "Players" });
+  await expect(list.getByRole("button")).toHaveCount(1);
+  await expect(panel(page)).not.toContainText("No other players");
 });

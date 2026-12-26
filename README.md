@@ -145,7 +145,8 @@ speakers can't log in: whoever knows the ids can get it. The name can end in any
 
 The first request makes all of the file, even if it asks for a part. From the beginning, it gets the music as
 it's made, and otherwise once it's done. The results are in `/data/app/cache/transcode`, up to
-`media_server.cache_size`, and the ones used longest ago go first. That folder can be deleted while the
+`media_server.cache_size`, and the ones used longest ago go first. The last one stays, even if
+it's bigger than that by itself. That folder can be deleted while the
 server is stopped, and needs no backup.
 
 The database code uses [derepo](https://crates.io/crates/derepo), with plain SQL where a join is

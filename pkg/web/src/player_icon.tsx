@@ -1,5 +1,11 @@
 import type { PlayerInfo } from "@/api_client";
-import { SpeakerHifiIcon } from "@phosphor-icons/react";
+import { HERE } from "@/local_player";
+import {
+  DeviceMobileIcon,
+  DeviceTabletIcon,
+  LaptopIcon,
+  SpeakerHifiIcon,
+} from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 
 // Phosphor has no icons for these, so they're drawn like its own: "regular" lines are 16 wide, and "light" 12
@@ -35,8 +41,19 @@ export function SpeakerGroupIcon({ className }: { className?: string }) {
   );
 }
 
+/** This device. A phone or tablet has no mouse. */
+function DeviceIcon({ className }: { className?: string }) {
+  const Icon = window.matchMedia("(pointer: fine)").matches
+    ? LaptopIcon
+    : Math.min(screen.width, screen.height) < 600
+      ? DeviceMobileIcon
+      : DeviceTabletIcon;
+  return <Icon className={className} />;
+}
+
 /** What a player looks like. */
 export function PlayerIcon({ of, className }: { of?: PlayerInfo; className?: string }) {
+  if (of?.id === HERE) return <DeviceIcon className={className} />;
   switch (of?.icon) {
     case "soundbar":
       return (

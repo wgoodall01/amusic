@@ -80,6 +80,7 @@ pub fn router() -> OpenApiRouter<Arc<App>> {
         .route(player::CALLBACK, any(player::callback))
         .routes(routes!(player::queue))
         .routes(routes!(player::play))
+        .routes(routes!(player::tracks_to_play))
         .routes(routes!(player::control))
         .routes(routes!(attr::config))
         .routes(routes!(attr::create))

@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 const KEY = "token";
 const listeners = new Set<() => void>();
 
-function getToken() {
+export function getToken() {
   return localStorage.getItem(KEY) ?? undefined;
 }
 
@@ -16,7 +16,8 @@ export function setToken(token?: string) {
   listeners.forEach((listener) => listener());
 }
 
-function subscribe(listener: () => void) {
+/** Calls it when somebody logs in or out. */
+export function onToken(listener: () => void) {
   listeners.add(listener);
   window.addEventListener("storage", listener); // Another tab logged in or out
   return () => {
@@ -27,7 +28,7 @@ function subscribe(listener: () => void) {
 
 /** Undefined when nobody is logged in. */
 export function useToken() {
-  return useSyncExternalStore(subscribe, getToken, () => undefined);
+  return useSyncExternalStore(onToken, getToken, () => undefined);
 }
 
 client.setConfig({ auth: getToken });

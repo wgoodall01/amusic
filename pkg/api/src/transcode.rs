@@ -289,14 +289,15 @@ impl Cache {
             if is_part(&path) {
                 continue;
             }
-            if file.len() <= size {
-                total += file.len();
-                files.push((file.modified()?, file.len(), used, path));
-            } else if !used {
-                fs::remove_file(path)?;
-            }
+            total += file.len();
+            files.push((file.modified()?, file.len(), used, path));
         }
         files.sort();
+        // Even if it's too big by itself, the last one stays: skipping around in it would convert it
+        // each time. Unless there's no cache at all
+        if size > 0 {
+            files.pop();
+        }
         for (_, len, used, path) in files {
             if total <= size {
                 break;
@@ -453,9 +454,17 @@ mod tests {
             async |name| matches!(test.get(name, true, room).await, Ok(Transcoded::Whole(..)));
         assert!(has("a").await && has("c").await);
 
-        // One that never fits doesn't push the others out, and is there for as long as it's used
-        assert!(!test.whole("long", room).await.is_empty());
-        assert_eq!(test.cached(), 2);
+        // One that never fits stays until something else is used
+        assert!(!test.whole("long", size / 2).await.is_empty());
+        assert_eq!(test.cached(), 1);
+        assert!(matches!(
+            test.get("long", true, size / 2).await,
+            Ok(Transcoded::Whole(..))
+        ));
+        test.whole("a", room).await;
+        assert_eq!(test.cached(), 1);
+
+        // Without a cache, it's there for as long as it's used
         let Ok(Transcoded::Whole(path, lease)) = test.get("b", false, 0).await else {
             panic!("it isn't whole");
         };

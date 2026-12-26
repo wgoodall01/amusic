@@ -4,7 +4,8 @@ use crate::context::Ctx;
 use crate::error::Result;
 use crate::player::{Action, PlayerId, Seen};
 use crate::service::player::{
-    self, MediaPlayerInfo, PlayOn, PlayerChange, PlayerEntry, PlayerInfo, UpdatePlayer,
+    self, MediaPlayerInfo, PlayOn, PlayerChange, PlayerEntry, PlayerInfo, TracksToPlay,
+    UpdatePlayer,
 };
 use axum::Json;
 use axum::extract::{Path, Request, State};
@@ -149,6 +150,21 @@ pub async fn play(
 ) -> ApiResult<StatusCode> {
     player::play(&id, body, &ctx).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Lists the tracks that `play` would, for a device that plays them by itself
+///
+/// It changes nothing, so `when` doesn't matter. The music of each is at `/media`.
+#[utoipa::path(
+    post,
+    path = "/tracks-to-play",
+    tag = "Player",
+    operation_id = "listTracksToPlay",
+    request_body = PlayOn,
+    responses((status = 200, body = TracksToPlay), (status = "default", body = ErrorResponse))
+)]
+pub async fn tracks_to_play(ctx: Ctx, Body(body): Body<PlayOn>) -> ApiResult<Json<TracksToPlay>> {
+    Ok(Json(player::tracks_to_play(body, &ctx).await?))
 }
 
 /// Pauses, skips, and so on. The player has to lead its group

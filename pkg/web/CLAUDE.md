@@ -22,6 +22,7 @@ static files. There is no server rendering and no server code, so don't use TanS
 | `src/parts.tsx`                   | A work's recordings, and its parts with the tracks of the chosen one. |
 | `src/player.tsx`                  | `usePlayer`, playing something, and the Play buttons and menus.       |
 | `src/player_stream.ts`            | What the players are doing, which the server says as it happens.      |
+| `src/local_player.ts`             | Plays music in this tab, as the player called This Device.            |
 | `src/player_panel.tsx`            | The player: what's on, its controls and queue, and the bar on phones. |
 | `src/track.tsx`                   | A track that plays when it's tapped.                                  |
 | `src/kind.ts`                     | The kinds of things in a library, with their names and icons.         |
@@ -72,6 +73,10 @@ static files. There is no server rendering and no server code, so don't use TanS
   to leave room for `env(safe-area-inset-*)`.
 - A page about one thing says what it is under its name: give `Page` a `kind`. A kind always has the same
   icon, from `src/kind.ts`. Order: its name, what it is, what it's part of.
+- This Device is a player in the browser, that the server doesn't know about. It needs only `read`, always plays
+  `transcode.ogg`, and keeps its queue in the tab. It has two audio elements, so that the next track is ready
+  when one ends. Safari only lets an element play by itself after one tap has started it, which `unlock` is for:
+  call it before anything asynchronous.
 - The player is down the right of every page, with a divider to resize it. Below `lg` there's no room, so it's
   a page itself, at `/player`. From `lg` up, the page and
   the player each scroll by themselves, and the window never does. Below it, the window scrolls.

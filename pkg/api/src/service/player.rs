@@ -88,6 +88,15 @@ pub struct PlayerTrack {
     pub comps: Vec<CompPath>,
 }
 
+/// What a device needs to play something by itself.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TracksToPlay {
+    /// In order.
+    pub entries: Vec<PlayerEntry>,
+    /// Which of those to begin with, from 0.
+    pub start_at: usize,
+}
+
 /// Something that changed.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -264,6 +273,21 @@ pub async fn play(id: &PlayerId, play: PlayOn, ctx: &Ctx) -> Result<()> {
         When::Next => player.enqueue(id, &items, Place::Next).await,
         When::Last => player.enqueue(id, &items, Place::Last).await,
     }
+}
+
+/// The tracks that a player would get, for a device that keeps its own queue.
+pub async fn tracks_to_play(play: PlayOn, ctx: &Ctx) -> Result<TracksToPlay> {
+    ctx.require_permission(&[Permission::Read]).await?;
+    let (items, start_at) = items(&play, ctx).await?;
+    let entry = |item: QueueItem| QueueEntry {
+        url: item.path,
+        title: Some(item.title),
+        artist: Some(item.artist),
+        album: Some(item.album),
+        duration_ms: item.duration_ms,
+    };
+    let entries = entries(items.into_iter().map(entry).collect(), ctx).await?;
+    Ok(TracksToPlay { entries, start_at })
 }
 
 pub async fn control(id: &PlayerId, action: Action, ctx: &Ctx) -> Result<()> {

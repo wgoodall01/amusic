@@ -1,5 +1,13 @@
-import type { Playable, PlayerInfo, PlayOn, StartAt, When } from "@/api_client";
-import { mutationPlay, queryGetPlayerQueue } from "@/api_client/@tanstack/react-query.gen";
+import {
+  play as playThere,
+  type ErrorResponse,
+  type Playable,
+  type PlayerInfo,
+  type PlayOn,
+  type StartAt,
+  type When,
+} from "@/api_client";
+import { queryGetPlayerQueue } from "@/api_client/@tanstack/react-query.gen";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,7 +34,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { HERE, playHere, unlock, useHere } from "@/local_player";
 import { useLibrary } from "@/music";
+import { Spinner } from "@/components/ui/spinner";
 import { usePlayerStream, type LivePlayer } from "@/player_stream";
 import { usePermission } from "@/settings";
 import {
@@ -37,6 +47,7 @@ import {
   ShuffleIcon,
 } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   createContext,
   type ReactNode,
@@ -55,10 +66,12 @@ type Request = Pick<PlayOn, "library_id" | "what" | "start_at" | "when" | "shuff
 type Player = {
   /** False if the user may not play music. Then there's nothing about it in the app. */
   allowed: boolean;
-  /** Whether we hear what the players do. If not, the rest is what it was before. */
+  /** Whether we hear what the chosen player does. If not, that's what it did before. */
   connected: boolean;
-  /** Every player, whether it leads a group or not. Undefined until we know. */
-  all?: LivePlayer[];
+  /** The same, but about the players that the server knows. */
+  online: boolean;
+  /** This device, and then every other player, whether it leads a group or not. */
+  all: LivePlayer[];
   /** The one that this device controls: always a leader. */
   chosen?: LivePlayer;
   /** The name of the one that it would control, if that were on the network. */
@@ -66,8 +79,6 @@ type Player = {
   choose: (id: string) => void;
   /** The chosen player is about to leave these, which it led. Then the one that takes over is chosen. */
   follow: (others: string[]) => void;
-  /** Whether one was ever chosen, which we know before we hear about any. */
-  remembered: boolean;
   play: (request: Request) => void;
   /** Whether it's beside the page, if there's room. */
   open: boolean;
@@ -119,22 +130,35 @@ export const useSmall = () =>
 
 /** Around every page, so that the music doesn't depend on where we are. */
 export function PlayerProvider({ children }: { children: ReactNode }) {
-  const allowed = usePermission()?.play ?? false;
+  const permission = usePermission();
+  const allowed = permission?.read ?? false;
+  // Without this, music only plays on this device
+  const others = permission?.play ?? false;
   const queryClient = useQueryClient();
-  const [id, setId] = useState(() => localStorage.getItem("player"));
+  const [remembered, setId] = useState(() => localStorage.getItem("player"));
+  const id = permission && !others ? HERE : remembered;
   const [name, setName] = useState(() => localStorage.getItem("playerName"));
   const [open, setOpenNow] = useState(() => localStorage.getItem("playerOpen") === "1");
-  const { all, connected } = usePlayerStream(allowed);
-  const found = all?.find((player) => player.id === id);
+  const stream = usePlayerStream(others);
+  const { player: here } = useHere();
+  const known = !others || !!stream.all;
+  const online = !others || stream.connected;
+  const all = [here, ...((others && stream.all) || [])];
+  const found = all.find((player) => player.id === id);
   // If it was grouped to another meanwhile, that's the one to control
-  const chosen = found?.grouped_to ? all?.find((player) => player.id === found.grouped_to) : found;
+  const chosen = found?.grouped_to ? all.find((player) => player.id === found.grouped_to) : found;
 
   const [choosing, setChoosing] = useState<Request>();
   // Until we know whether the player from last time is there
   const [waiting, setWaiting] = useState<Request>();
   const [left, setLeft] = useState<{ leader: string; others: string[] }>();
   const [replacing, setReplacing] = useState<{ on: PlayerInfo; why: string; request: Request }>();
-  const send = useMutation(mutationPlay());
+  const send = useMutation<void, ErrorResponse, { on: PlayerInfo; body: Request }>({
+    mutationFn: async ({ on, body }) => {
+      if (on.id === HERE) await playHere(body);
+      else await playThere({ path: { player_id: on.id }, body, throwOnError: true });
+    },
+  });
 
   function setOpen(open: boolean) {
     localStorage.setItem("playerOpen", open ? "1" : "0");
@@ -145,18 +169,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("player", id);
     setId(id);
     setLeft(undefined);
-    const name = all?.find((player) => player.id === id)?.name ?? "";
+    const name = all.find((player) => player.id === id)?.name ?? "";
     localStorage.setItem("playerName", name);
     setName(name);
   }
 
   function start(on: PlayerInfo, body: Request) {
-    send.mutate({ path: { player_id: on.id }, body });
+    if (on.id === HERE) unlock();
+    send.mutate({ on, body });
     if (!small()) setOpen(true);
   }
 
   async function playOn(on: PlayerInfo, request: Request) {
-    if ((request.when ?? "now") === "now") {
+    // What plays here is the user's own, and Safari only lets it begin right after a tap
+    if (on.id !== HERE && (request.when ?? "now") === "now") {
       const why = await whyAsk(on);
       if (why) return setReplacing({ on, why, request });
     }
@@ -177,28 +203,28 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   function play(request: Request) {
     if (chosen) void playOn(chosen, request);
-    else if (id && !all) setWaiting(request);
+    else if (id && !known) setWaiting(request);
     else setChoosing(request);
   }
 
   const player: Player = {
     allowed,
-    connected,
+    // Nothing chosen is nothing to wait for
+    connected: online || !id || chosen?.id === HERE,
+    online,
     all,
     chosen,
-    remembered: !!id,
-    missing: (all && id && !chosen && name) || undefined,
+    missing: (known && id && !chosen && name) || undefined,
     choose,
     follow: (others) => chosen && setLeft({ leader: chosen.id, others }),
     play,
     open,
     setOpen,
   };
-  const leaders = all?.filter(({ grouped_to }) => !grouped_to) ?? [];
   return (
     <Context value={player}>
       {children}
-      {left && <Follow heir={heirOf(left, all ?? [])} choose={choose} />}
+      {left && <Follow heir={heirOf(left, all)} choose={choose} />}
       <Dialog open={!!choosing} onOpenChange={(open) => !open && setChoosing(undefined)}>
         {choosing && (
           <DialogContent>
@@ -207,36 +233,21 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
               {player.missing && (
                 <DialogDescription>{player.missing} isn’t on the network.</DialogDescription>
               )}
-              {leaders.length === 0 && (
-                <DialogDescription>
-                  {connected ? "No players found." : "Connecting…"}
-                </DialogDescription>
-              )}
             </DialogHeader>
-            <ul className="divide-y rounded-2xl border">
-              {leaders.map((leader) => (
-                <li key={leader.id}>
-                  <button
-                    disabled={!leader.status}
-                    className="w-full px-4 py-2.5 text-left outline-none hover:bg-muted/50 focus-visible:bg-muted active:bg-muted disabled:opacity-50"
-                    onClick={() => {
-                      choose(leader.id);
-                      setChoosing(undefined);
-                      void playOn(leader, choosing);
-                    }}
-                  >
-                    <PlayerSummary leader={leader} />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <PlayerList
+              pick={(leader) => {
+                choose(leader.id);
+                setChoosing(undefined);
+                void playOn(leader, choosing);
+              }}
+            />
           </DialogContent>
         )}
       </Dialog>
       {waiting && (
         <Waiting
           name={name}
-          over={!!all}
+          over={known}
           goOn={() => {
             setWaiting(undefined);
             play(waiting);
@@ -248,7 +259,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         {replacing && (
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Interrupt {roomsOf(replacing.on, all ?? [])}?</AlertDialogTitle>
+              <AlertDialogTitle>Interrupt {roomsOf(replacing.on, all)}?</AlertDialogTitle>
               <AlertDialogDescription>
                 {replacing.why} Playing this replaces it.
               </AlertDialogDescription>
@@ -339,13 +350,60 @@ function Waiting({
   );
 }
 
-export function PlayerSummary({ leader }: { leader: PlayerInfo }) {
+/** Whatever can play by itself: this device, and below a line, everything that the server knows. */
+export function PlayerList({ pick }: { pick: (leader: PlayerInfo) => void }) {
+  const { all, chosen, online } = usePlayer();
+  const permission = usePermission();
+  const [here, ...others] = all.filter(({ grouped_to }) => !grouped_to);
+  const row = (leader: PlayerInfo) => (
+    <button
+      aria-current={leader.id === chosen?.id || undefined}
+      disabled={!leader.status || (leader.id !== HERE && !online)}
+      className="w-full rounded-2xl p-2 text-left outline-none hover:bg-foreground/5 focus-visible:bg-foreground/5 active:bg-foreground/5 disabled:opacity-50"
+      onClick={() => pick(leader)}
+    >
+      <PlayerSummary leader={leader} />
+    </button>
+  );
+  return (
+    <div className="-mx-2">
+      <ul aria-label="Players" className="space-y-1">
+        <li>{row(here!)}</li>
+        {others.map((leader) => (
+          <li key={leader.id} className="nth-2:mt-2 nth-2:border-t nth-2:pt-2">
+            {row(leader)}
+          </li>
+        ))}
+      </ul>
+      {permission?.play && others.length === 0 && (
+        <div className="mt-2 border-t px-2 pt-4 text-sm text-muted-foreground">
+          {online ? (
+            <p>
+              No other players found.{" "}
+              {permission.admin && (
+                <Link to="/settings/media-player" className="underline underline-offset-4">
+                  Media Players
+                </Link>
+              )}
+            </p>
+          ) : (
+            <p role="status" className="flex items-center gap-2">
+              <Spinner aria-hidden /> Connecting…
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PlayerSummary({ leader }: { leader: PlayerInfo }) {
   const { all, chosen } = usePlayer();
   return (
     <span className="flex min-w-0 items-center gap-3">
       <PlayerWell of={leader} chosen={leader.id === chosen?.id} />
       <span className="block min-w-0">
-        <span className="block font-medium">{roomsOf(leader, all ?? [])}</span>
+        <span className="block font-medium">{roomsOf(leader, all)}</span>
         <span className="block truncate text-sm font-normal text-muted-foreground">
           {doing(leader)}
         </span>

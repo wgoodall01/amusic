@@ -935,6 +935,20 @@ export type TrackInfo = {
     title: string;
 };
 
+/**
+ * What a device needs to play something by itself.
+ */
+export type TracksToPlay = {
+    /**
+     * In order.
+     */
+    entries: Array<PlayerEntry>;
+    /**
+     * Which of those to begin with, from 0.
+     */
+    start_at: number;
+};
+
 export type UpdateApiKey = {
     name?: string | null;
     permission?: null | Permission;
@@ -2463,6 +2477,25 @@ export type GetPlayerQueueResponses = {
 };
 
 export type GetPlayerQueueResponse = GetPlayerQueueResponses[keyof GetPlayerQueueResponses];
+
+export type ListTracksToPlayData = {
+    body: PlayOn;
+    path?: never;
+    query?: never;
+    url: '/api/v1/tracks-to-play';
+};
+
+export type ListTracksToPlayErrors = {
+    default: ErrorResponse;
+};
+
+export type ListTracksToPlayError = ListTracksToPlayErrors[keyof ListTracksToPlayErrors];
+
+export type ListTracksToPlayResponses = {
+    200: TracksToPlay;
+};
+
+export type ListTracksToPlayResponse = ListTracksToPlayResponses[keyof ListTracksToPlayResponses];
 
 export type GetVersionData = {
     body?: never;

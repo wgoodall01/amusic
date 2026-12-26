@@ -1321,6 +1321,17 @@ async fn players_play_what_you_choose() {
         assert!(shown.await.is_ok(), "{what}: {}", shows(&ctx).await);
     }
 
+    // A device that plays by itself gets the same tracks
+    let body = json!({"library_id": library, "what": rec(1), "start_at": id("trk", 2)});
+    let alone = player::tracks_to_play(serde_json::from_value(body).unwrap(), &ctx).await;
+    let alone = alone.unwrap();
+    let ids: Vec<_> = alone
+        .entries
+        .iter()
+        .map(|entry| entry.track.as_ref().unwrap().id.to_string())
+        .collect();
+    assert_eq!((ids, alone.start_at), (vec![id("trk", 1), id("trk", 2)], 1));
+
     // Shuffled, a recording stays whole if there are others. Otherwise its tracks are mixed
     let release = json!({"kind": "release", "release_id": id("rel", 1)});
     let queued = || {

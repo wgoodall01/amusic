@@ -38,11 +38,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { Slider } from "@/components/ui/slider";
 import { Problem } from "@/form";
 import { kinds } from "@/kind";
+import { controlHere, HERE, updateHere, useHere } from "@/local_player";
 import { duration, pageOf } from "@/music";
-import { doing, isPlaying, MoreMenu, PlayerSummary, roomsOf, usePlayer, useSmall } from "@/player";
+import { doing, isPlaying, MoreMenu, PlayerList, roomsOf, usePlayer, useSmall } from "@/player";
 import { PlayerIcon, SpeakerGroupIcon, PlayerWell } from "@/player_icon";
 import type { LivePlayer } from "@/player_stream";
-import { usePermission } from "@/settings";
 import {
   CaretDownIcon,
   CaretUpIcon,
@@ -68,14 +68,21 @@ function useChange() {
   const control = useMutation(mutationControlPlayer());
   const update = useMutation(mutationUpdatePlayer());
   return {
-    control: (id: string, body: Action) =>
-      control.mutateAsync({ path: { player_id: id }, body }).catch(() => {}),
+    control: async (id: string, body: Action) => {
+      if (id === HERE) return controlHere(body);
+      await control.mutateAsync({ path: { player_id: id }, body }).catch(() => {});
+    },
     /** Whether it worked. */
-    update: (id: string, body: UpdatePlayer) =>
-      update.mutateAsync({ path: { player_id: id }, body }).then(
+    update: async (id: string, body: UpdatePlayer) => {
+      if (id === HERE) {
+        updateHere(body);
+        return true;
+      }
+      return update.mutateAsync({ path: { player_id: id }, body }).then(
         () => true,
         () => false
-      ),
+      );
+    },
     error: control.error ?? update.error,
   };
 }
@@ -139,6 +146,7 @@ export function PlayerPanel({ close, className }: { close: () => void; className
   const { chosen, all, connected } = usePlayer();
   const [choosing, setChoosing] = useState(false);
   const pick = choosing || !chosen;
+  const waits = !pick && !connected;
   return (
     <aside
       aria-label="Player"
@@ -150,13 +158,11 @@ export function PlayerPanel({ close, className }: { close: () => void; className
           size="lg"
           className="-ml-2 min-w-0 flex-1 justify-start px-2"
           aria-expanded={pick}
-          disabled={!chosen || !connected}
+          disabled={!chosen}
           onClick={() => setChoosing(!choosing)}
         >
           <PlayerIcon of={chosen} className="size-5" />
-          <span className="truncate">
-            {chosen ? roomsOf(chosen, all ?? []) : "Choose a player"}
-          </span>
+          <span className="truncate">{chosen ? roomsOf(chosen, all) : "Choose a player"}</span>
           {chosen && (pick ? <CaretUpIcon /> : <CaretDownIcon />)}
         </Button>
         <Button
@@ -171,12 +177,12 @@ export function PlayerPanel({ close, className }: { close: () => void; className
       </div>
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
-          inert={!connected}
+          inert={waits}
           className="flex min-h-0 flex-1 flex-col gap-4 transition-opacity inert:opacity-30"
         >
           {pick ? <Players close={() => setChoosing(false)} /> : <Now on={chosen} />}
         </div>
-        {!connected && (
+        {waits && (
           <p
             role="status"
             className="absolute inset-x-0 top-0 flex h-48 items-center justify-center gap-2 font-medium"
@@ -191,39 +197,16 @@ export function PlayerPanel({ close, className }: { close: () => void; className
 
 /** Chooses the player to control. */
 function Players({ close }: { close: () => void }) {
-  const { all, chosen, choose, missing } = usePlayer();
-  const isAdmin = usePermission()?.admin;
-  const leaders = all?.filter(({ grouped_to }) => !grouped_to) ?? [];
+  const { chosen, choose, missing } = usePlayer();
   return (
     <>
       {missing && <p className="text-sm text-muted-foreground">{missing} isn’t on the network.</p>}
-      {all && all.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          No players found.{" "}
-          {isAdmin && (
-            <Link to="/settings/media-player" className="underline underline-offset-4">
-              Media Players
-            </Link>
-          )}
-        </p>
-      )}
-      <ul aria-label="Players" className="space-y-1">
-        {leaders.map((leader) => (
-          <li key={leader.id} className="-mx-2">
-            <button
-              aria-current={leader.id === chosen?.id || undefined}
-              disabled={!leader.status}
-              className="w-full rounded-2xl p-2 text-left outline-none hover:bg-sidebar-accent focus-visible:bg-sidebar-accent active:bg-sidebar-accent disabled:opacity-50"
-              onClick={() => {
-                if (leader.id !== chosen?.id) choose(leader.id);
-                close();
-              }}
-            >
-              <PlayerSummary leader={leader} />
-            </button>
-          </li>
-        ))}
-      </ul>
+      <PlayerList
+        pick={({ id }) => {
+          if (id !== chosen?.id) choose(id);
+          close();
+        }}
+      />
     </>
   );
 }
@@ -231,6 +214,7 @@ function Players({ close }: { close: () => void }) {
 /** What's on, and everything to change about it. */
 function Now({ on }: { on: LivePlayer }) {
   const { control, error } = useChange();
+  const here = useHere();
   const { status } = on;
   if (!status) return <p className="text-sm text-muted-foreground">{on.name} doesn’t answer.</p>;
   return (
@@ -251,7 +235,7 @@ function Now({ on }: { on: LivePlayer }) {
         <Transport on={on} control={(action) => void control(on.id, action)} />
         <Volume key={`volume ${on.id}`} on={on} />
       </div>
-      <Problem error={error} />
+      <Problem error={on.id === HERE ? here.error : error} />
       <Queue on={on} jump={(index) => void control(on.id, { kind: "jump", index })} />
     </>
   );
@@ -298,7 +282,7 @@ function Current({ entry, tv }: { entry: PlayerEntry; tv: boolean }) {
 /** What a slider shows. A player goes on reporting the old value for a while after a change, so this
  * keeps to the new one until the player reports the `same`, or for 4 seconds at most. */
 function useHeld<T>(reported: T, same: (held: T, reported: T) => boolean) {
-  const { all = [] } = usePlayer();
+  const { all } = usePlayer();
   const heardAt = Math.max(0, ...all.map((player) => player.heardAt));
   const [held, setHeld] = useState<{ value: T; down: boolean; sentAt?: number }>();
   const { sentAt } = held ?? {};
@@ -404,11 +388,9 @@ function Transport({ on, control }: { on: LivePlayer; control: (action: Action) 
 function Group({ on }: { on: LivePlayer }) {
   const { all } = usePlayer();
   const small = useSmall();
-  const able =
-    all?.filter(
-      ({ groupable, protocol_id }) =>
-        groupable === "same_protocol" && protocol_id === on.protocol_id
-    ) ?? [];
+  const able = all.filter(
+    ({ groupable, protocol_id }) => groupable === "same_protocol" && protocol_id === on.protocol_id
+  );
   if (on.groupable === "never" || able.length < 2) return null;
   const [Root, Trigger, Content, Title] = small
     ? [Dialog, DialogTrigger, DialogContent, DialogTitle]
@@ -700,7 +682,7 @@ function useVolumes(on: PlayerInfo, rooms: PlayerInfo[]) {
 function Volume({ on }: { on: PlayerInfo }) {
   const { all } = usePlayer();
   const [each, setEach] = useState(false);
-  const rooms = [on, ...(all?.filter(({ grouped_to }) => grouped_to === on.id) ?? [])];
+  const rooms = [on, ...all.filter(({ grouped_to }) => grouped_to === on.id)];
   const { volumes, change, error } = useVolumes(on, rooms);
   const slider = (id: string, label: string) => (
     <Loudness
@@ -709,6 +691,7 @@ function Volume({ on }: { on: PlayerInfo }) {
       change={(volume, down) => change(id, volume, down)}
     />
   );
+  if (on.id === HERE && on.volume === null) return null; // It has buttons for that
   if (rooms.length === 1)
     return (
       <>
@@ -794,7 +777,13 @@ function Loudness(props: {
 
 function Queue({ on, jump }: { on: PlayerInfo; jump: (index: number) => void }) {
   const index = on.status?.index;
-  const { data: queue = [] } = useQuery(queryGetPlayerQueue({ path: { player_id: on.id } }));
+  const isHere = on.id === HERE;
+  const { queue: ours } = useHere();
+  const { data: theirs = [] } = useQuery({
+    ...queryGetPlayerQueue({ path: { player_id: on.id } }),
+    enabled: !isHere,
+  });
+  const queue = isHere ? ours : theirs;
   const list = useRef<HTMLOListElement>(null);
   const current = useRef<HTMLLIElement>(null);
   const known = queue.length > 0;
@@ -858,11 +847,10 @@ function Played({ on }: { on: LivePlayer }) {
 
 /** On a phone, above the bar along the bottom. Leads to the player's page. */
 export function MiniPlayer() {
-  const { allowed, all, chosen, connected, missing, remembered } = usePlayer();
+  const { allowed, all, chosen, connected, missing } = usePlayer();
   const { control } = useChange();
   const here = useLocation({ select: ({ pathname }) => pathname === "/player" });
-  const any = all ? all.length > 0 || missing : remembered;
-  if (here || !allowed || !any) return null;
+  if (here || !allowed) return null;
   return (
     <div
       data-connected={connected || undefined}
@@ -888,9 +876,7 @@ export function MiniPlayer() {
             <span className="block truncate font-medium">
               {chosen.status?.current?.title ?? doing(chosen)}
             </span>
-            <span className="block truncate text-muted-foreground">
-              {roomsOf(chosen, all ?? [])}
-            </span>
+            <span className="block truncate text-muted-foreground">{roomsOf(chosen, all)}</span>
           </span>
         ) : (
           <span>{missing ? `${missing} isn’t on the network` : "Choose a player"}</span>
