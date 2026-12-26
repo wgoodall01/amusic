@@ -64,6 +64,8 @@ type Player = {
   /** The name of the one that it would control, if that were on the network. */
   missing?: string;
   choose: (id: string) => void;
+  /** The chosen player is about to leave these, which it led. Then the one that takes over is chosen. */
+  follow: (others: string[]) => void;
   play: (request: Request) => void;
   /** Whether it's beside the page, if there's room. */
   open: boolean;
@@ -128,6 +130,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [choosing, setChoosing] = useState<Request>();
   // Until we know whether the player from last time is there
   const [waiting, setWaiting] = useState<Request>();
+  const [left, setLeft] = useState<{ leader: string; others: string[] }>();
   const [replacing, setReplacing] = useState<{ on: PlayerInfo; why: string; request: Request }>();
   const send = useMutation(mutationPlay());
 
@@ -139,6 +142,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   function choose(id: string) {
     localStorage.setItem("player", id);
     setId(id);
+    setLeft(undefined);
     const name = all?.find((player) => player.id === id)?.name ?? "";
     localStorage.setItem("playerName", name);
     setName(name);
@@ -182,6 +186,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     chosen,
     missing: (all && id && !chosen && name) || undefined,
     choose,
+    follow: (others) => chosen && setLeft({ leader: chosen.id, others }),
     play,
     open,
     setOpen,
@@ -190,6 +195,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   return (
     <Context value={player}>
       {children}
+      {left && <Follow heir={heirOf(left, all ?? [])} choose={choose} />}
       <Dialog open={!!choosing} onOpenChange={(open) => !open && setChoosing(undefined)}>
         {choosing && (
           <DialogContent>
@@ -277,6 +283,21 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Who leads the others now, once we know what it's playing. */
+function heirOf({ leader, others }: { leader: string; others: string[] }, all: PlayerInfo[]) {
+  const other = all.find(({ id, grouped_to }) => others.includes(id) && grouped_to !== leader);
+  const heir = all.find(({ id }) => id === (other?.grouped_to ?? other?.id));
+  return heir?.status ? heir.id : undefined;
+}
+
+function Follow({ heir, choose }: { heir?: string; choose: (id: string) => void }) {
+  const onHeir = useEffectEvent(choose);
+  useEffect(() => {
+    if (heir) onHeir(heir);
+  }, [heir]);
+  return null;
+}
+
 /** Usually it takes no time, so this only shows if it does. */
 function Waiting({
   name,
@@ -316,10 +337,15 @@ function Waiting({
 }
 
 export function PlayerSummary({ leader }: { leader: PlayerInfo }) {
-  const { all } = usePlayer();
+  const { all, chosen } = usePlayer();
   return (
     <span className="flex min-w-0 items-center gap-3">
-      <PlayerIcon of={leader} className="size-6 shrink-0" />
+      <span
+        data-chosen={leader.id === chosen?.id || undefined}
+        className="shrink-0 rounded-xl p-2 data-chosen:bg-primary data-chosen:text-primary-foreground"
+      >
+        <PlayerIcon of={leader} className="size-6" />
+      </span>
       <span className="block min-w-0">
         <span className="block font-medium">{roomsOf(leader, all ?? [])}</span>
         <span className="block truncate text-sm font-normal text-muted-foreground">

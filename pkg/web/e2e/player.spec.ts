@@ -282,7 +282,10 @@ test("the volume doesn't jump back while the speaker catches up", async ({ page 
   const told = await withPlayers(page, players);
   await page.goto(`${L}/cmp_work`);
   await page.getByRole("button", { name: "Player" }).click();
-  await panel(page).getByRole("radio", { name: "Den" }).click();
+  await panel(page)
+    .getByRole("list", { name: "Players" })
+    .getByRole("button", { name: "Den" })
+    .click();
   const slider = panel(page).getByRole("slider", { name: "Volume" });
   await expect(slider).toHaveValue("20");
   const thumb = (await slider.locator("..").boundingBox())!;
@@ -323,7 +326,10 @@ test("the rooms of a group and the group itself move together", async ({ page })
   const told = await withPlayers(page, players);
   await page.goto(`${L}/cmp_work`);
   await page.getByRole("button", { name: "Player" }).click();
-  await panel(page).getByRole("radio", { name: "Den" }).click();
+  await panel(page)
+    .getByRole("list", { name: "Players" })
+    .getByRole("button", { name: "Den" })
+    .click();
   await panel(page).getByRole("button", { name: "Volume of each room" }).click();
   const slider = (name: string) => panel(page).getByRole("slider", { name, exact: true });
   const [group, den, hall] = ["the group", "Den", "Hall"].map((of) => slider(`Volume of ${of}`));
@@ -361,7 +367,7 @@ test("the bar without a handle can be dragged to another place in the track", as
   const told = await withPlayers(page, [speaker("den", "Den", { ...herd, state: "paused" })]);
   await page.goto(`${L}/cmp_work`);
   await page.getByRole("button", { name: "Player" }).click();
-  await panel(page).getByRole("radio").first().click();
+  await panel(page).getByRole("list", { name: "Players" }).getByRole("button").first().click();
   const slider = panel(page).getByRole("slider", { name: "Position" });
   await expect(slider).toHaveValue("60000");
   const bar = (await panel(page).locator("[data-slot=slider]").first().boundingBox())!;
@@ -375,6 +381,44 @@ test("the bar without a handle can be dragged to another place in the track", as
   const { kind, position_ms } = told[0]![2] as { kind: string; position_ms: number };
   expect(kind).toBe("seek");
   expect(Math.abs(position_ms - 121_000)).toBeLessThan(2000);
+});
+
+test("the leader of a group can leave it, and the panel follows the music", async ({ page }) => {
+  const players = [
+    speaker("den", "Den", herd),
+    speaker("hall", "Hall", undefined, "sonos_den"),
+    speaker("porch", "Porch", undefined, "sonos_den"),
+  ];
+  const told = await withPlayers(page, players);
+  await page.goto(`${L}/cmp_work`);
+  await page.getByRole("button", { name: "Player" }).click();
+  const list = panel(page).getByRole("list", { name: "Players" }).getByRole("button");
+  await list.first().click();
+
+  // Choosing the same one again only closes the list
+  await panel(page).getByRole("button", { name: "Den + Hall + Porch" }).click();
+  await expect(list.first()).toHaveAttribute("aria-current", "true");
+  await list.first().click();
+  await expect(list).toBeHidden();
+  await expect(panel(page).getByTestId("current")).toContainText("Wes Herd");
+
+  await panel(page).getByRole("button", { name: "Group", exact: true }).click();
+  const box = (name: string) =>
+    page.getByRole("dialog", { name: "Group Players" }).getByRole("checkbox", { name });
+  await box("Den").click();
+  await expect.poll(() => told).toEqual([["sonos_den", "update", { grouped_to: null }]]);
+  players[0] = speaker("den", "Den");
+  players[1] = speaker("hall", "Hall", herd);
+  players[2] = speaker("porch", "Porch", undefined, "sonos_hall");
+  await expect(panel(page).getByRole("button", { name: "Hall + Porch" })).toBeVisible();
+  await expect(panel(page).getByTestId("current")).toContainText("Wes Herd");
+  await expect(box("Den")).not.toBeChecked();
+  await expect(box("Hall")).toBeChecked();
+
+  // The last one can't leave itself
+  players[2] = speaker("porch", "Porch");
+  await expect(box("Porch")).not.toBeChecked();
+  await expect(box("Hall")).toBeDisabled();
 });
 
 test("a menu leads to what's playing, if it's from a library", async ({ page }) => {
@@ -418,7 +462,7 @@ test("a menu leads to what's playing, if it's from a library", async ({ page }) 
   );
   await page.goto(`${L}/work`);
   await page.getByRole("button", { name: "Player" }).click();
-  await panel(page).getByRole("radio").first().click();
+  await panel(page).getByRole("list", { name: "Players" }).getByRole("button").first().click();
   const more = panel(page).getByRole("button", { name: "More about what’s playing" });
   const go = (to: string) => page.getByRole("menuitem", { name: `Go to ${to}` });
   for (const [to, url] of [
@@ -456,7 +500,7 @@ test("the panel can be made wider, and long names fit in it", async ({ page }) =
   ]);
   await page.goto(`${L}/cmp_work`);
   await page.getByRole("button", { name: "Player" }).click();
-  await panel(page).getByRole("radio").first().click();
+  await panel(page).getByRole("list", { name: "Players" }).getByRole("button").first().click();
   const width = async () => Math.round((await panel(page).boundingBox())!.width);
   const fits = () =>
     panel(page).evaluate((aside) =>
@@ -499,7 +543,9 @@ test("the panel can be made wider, and long names fit in it", async ({ page }) =
   await expect.poll(() => top(main)).toEqual([100, 0]);
 
   await panel(page).getByRole("button", { name: long }).first().click();
-  await expect(panel(page).getByRole("radio")).toHaveCount(2);
+  await expect(panel(page).getByRole("list", { name: "Players" }).getByRole("button")).toHaveCount(
+    2
+  );
   expect(await fits()).toBe(true);
 });
 
@@ -508,7 +554,10 @@ test("a phone has a small player that opens", async ({ page }) => {
   const told = await withPlayers(page, [speaker("den", "Den", herd)]);
   await page.goto(`${L}/work`);
   await page.getByRole("link", { name: "Open the player" }).click();
-  await panel(page).getByRole("radio", { name: "Den" }).click();
+  await panel(page)
+    .getByRole("list", { name: "Players" })
+    .getByRole("button", { name: "Den" })
+    .click();
   await panel(page).getByRole("link", { name: "Solti, 1965" }).click();
   await expect(page).toHaveURL(`${L}/rec_solti`);
   await expect(panel(page)).toBeHidden();
@@ -534,7 +583,10 @@ test("the player waits for the server, and for a speaker that's away", async ({ 
   await withPlayers(page, players);
   await page.goto(`${L}/work`);
   await page.getByRole("button", { name: "Player" }).click();
-  await panel(page).getByRole("radio", { name: "Den" }).click();
+  await panel(page)
+    .getByRole("list", { name: "Players" })
+    .getByRole("button", { name: "Den" })
+    .click();
   const pause = panel(page).getByRole("button", { name: "Pause" });
   await expect(pause).toBeEnabled();
 

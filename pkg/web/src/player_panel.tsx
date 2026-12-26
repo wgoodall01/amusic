@@ -38,10 +38,9 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { RadioGroup } from "@/components/ui/radio-group";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Slider } from "@/components/ui/slider";
-import { CheckField, Problem, RadioCard } from "@/form";
+import { CheckField, Problem } from "@/form";
 import { kinds } from "@/kind";
 import { duration, pageOf } from "@/music";
 import { doing, isPlaying, MoreMenu, PlayerSummary, roomsOf, usePlayer, useSmall } from "@/player";
@@ -174,11 +173,7 @@ export function PlayerPanel({ close, className }: { close: () => void; className
           inert={!connected}
           className="flex min-h-0 flex-1 flex-col gap-4 transition-opacity inert:opacity-30"
         >
-          {pick ? (
-            <Players close={() => setChoosing(false)} />
-          ) : (
-            <Now key={chosen.id} on={chosen} />
-          )}
+          {pick ? <Players close={() => setChoosing(false)} /> : <Now on={chosen} />}
         </div>
         {!connected && (
           <p
@@ -211,20 +206,23 @@ function Players({ close }: { close: () => void }) {
           )}
         </p>
       )}
-      <RadioGroup
-        aria-label="Players"
-        value={chosen?.id ?? null}
-        onValueChange={(id: string) => {
-          choose(id);
-          close();
-        }}
-      >
+      <ul aria-label="Players" className="space-y-1">
         {leaders.map((leader) => (
-          <RadioCard key={leader.id} value={leader.id} disabled={!leader.status}>
-            <PlayerSummary leader={leader} />
-          </RadioCard>
+          <li key={leader.id} className="-mx-2">
+            <button
+              aria-current={leader.id === chosen?.id || undefined}
+              disabled={!leader.status}
+              className="w-full rounded-2xl p-2 text-left outline-none hover:bg-sidebar-accent focus-visible:bg-sidebar-accent active:bg-sidebar-accent disabled:opacity-50"
+              onClick={() => {
+                if (leader.id !== chosen?.id) choose(leader.id);
+                close();
+              }}
+            >
+              <PlayerSummary leader={leader} />
+            </button>
+          </li>
         ))}
-      </RadioGroup>
+      </ul>
     </>
   );
 }
@@ -244,9 +242,13 @@ function Now({ on }: { on: LivePlayer }) {
         </p>
       )}
       <div className="space-y-2">
-        <Position on={on} seek={(position_ms) => control(on.id, { kind: "seek", position_ms })} />
+        <Position
+          key={`position ${on.id}`}
+          on={on}
+          seek={(position_ms) => control(on.id, { kind: "seek", position_ms })}
+        />
         <Transport on={on} control={(action) => void control(on.id, action)} />
-        <Volume on={on} />
+        <Volume key={`volume ${on.id}`} on={on} />
       </div>
       <Problem error={error} />
       <Queue on={on} jump={(index) => void control(on.id, { kind: "jump", index })} />
@@ -397,12 +399,12 @@ function Transport({ on, control }: { on: LivePlayer; control: (action: Action) 
   );
 }
 
-/** Chooses the others that play along. */
+/** Chooses which players play this together. */
 function Group({ on }: { on: LivePlayer }) {
   const { all } = usePlayer();
   const small = useSmall();
-  const others = all?.filter(({ id, can_group }) => can_group && id !== on.id) ?? [];
-  if (!on.can_group || others.length === 0) return null;
+  const able = all?.filter(({ can_group }) => can_group) ?? [];
+  if (!on.can_group || able.length < 2) return null;
   const button = (
     <Button variant="ghost" size="icon-lg" aria-label="Group">
       <SpeakerGroupIcon className="size-7" />
@@ -416,7 +418,7 @@ function Group({ on }: { on: LivePlayer }) {
           <DialogHeader>
             <DialogTitle>Group Players</DialogTitle>
           </DialogHeader>
-          <Others on={on} others={others} />
+          <Members on={on} able={able} />
         </DialogContent>
       </Dialog>
     );
@@ -425,25 +427,30 @@ function Group({ on }: { on: LivePlayer }) {
       <PopoverTrigger render={button} />
       <PopoverContent side="left" align="start" sideOffset={0}>
         <PopoverTitle className="font-sans">Group Players</PopoverTitle>
-        <Others on={on} others={others} />
+        <Members on={on} able={able} />
       </PopoverContent>
     </Popover>
   );
 }
 
-function Others({ on, others }: { on: PlayerInfo; others: PlayerInfo[] }) {
+function Members({ on, able }: { on: PlayerInfo; able: PlayerInfo[] }) {
+  const { follow } = usePlayer();
   const { update, error } = useChange();
   const [joining, setJoining] = useState<PlayerInfo>();
+  const others = able.filter(({ grouped_to }) => grouped_to === on.id).map(({ id }) => id);
   return (
     <div className="space-y-3">
-      {others.map((other) => (
+      {/* The leader can leave too. Its music goes on in the other rooms, and so do we */}
+      {able.map((other) => (
         <CheckField
           key={other.id}
-          disabled={other.volume === null}
-          checked={other.grouped_to === on.id}
+          disabled={other.volume === null || (other.id === on.id && others.length === 0)}
+          checked={other.id === on.id || other.grouped_to === on.id}
           onCheckedChange={(checked) => {
-            if (!checked) void update(other.id, { grouped_to: null });
-            else if (isPlaying(other)) setJoining(other);
+            if (!checked) {
+              if (other.id === on.id) follow(others);
+              void update(other.id, { grouped_to: null });
+            } else if (isPlaying(other)) setJoining(other);
             else void update(other.id, { grouped_to: on.id });
           }}
         >
