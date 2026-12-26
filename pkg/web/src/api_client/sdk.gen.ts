@@ -82,7 +82,7 @@ export const createSession = <ThrowOnError extends boolean = false>(options: Opt
  */
 export const createApiKey = <ThrowOnError extends boolean = false>(options: Options<CreateApiKeyData, ThrowOnError>): RequestResult<CreateApiKeyResponses, CreateApiKeyErrors, ThrowOnError> => (options.client ?? client).post<CreateApiKeyResponses, CreateApiKeyErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/admin/api-key',
+    url: '/api/v1/admin/api_key',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -95,7 +95,7 @@ export const createApiKey = <ThrowOnError extends boolean = false>(options: Opti
  */
 export const searchApiKeys = <ThrowOnError extends boolean = false>(options?: Options<SearchApiKeysData, ThrowOnError>): RequestResult<SearchApiKeysResponses, SearchApiKeysErrors, ThrowOnError> => (options?.client ?? client).get<SearchApiKeysResponses, SearchApiKeysErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/admin/api-key/search',
+    url: '/api/v1/admin/api_key/search',
     ...options
 });
 
@@ -104,7 +104,7 @@ export const searchApiKeys = <ThrowOnError extends boolean = false>(options?: Op
  */
 export const deleteApiKey = <ThrowOnError extends boolean = false>(options: Options<DeleteApiKeyData, ThrowOnError>): RequestResult<DeleteApiKeyResponses, DeleteApiKeyErrors, ThrowOnError> => (options.client ?? client).delete<DeleteApiKeyResponses, DeleteApiKeyErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/admin/api-key/{id}',
+    url: '/api/v1/admin/api_key/{id}',
     ...options
 });
 
@@ -113,7 +113,7 @@ export const deleteApiKey = <ThrowOnError extends boolean = false>(options: Opti
  */
 export const getApiKey = <ThrowOnError extends boolean = false>(options: Options<GetApiKeyData, ThrowOnError>): RequestResult<GetApiKeyResponses, GetApiKeyErrors, ThrowOnError> => (options.client ?? client).get<GetApiKeyResponses, GetApiKeyErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/admin/api-key/{id}',
+    url: '/api/v1/admin/api_key/{id}',
     ...options
 });
 
@@ -122,7 +122,7 @@ export const getApiKey = <ThrowOnError extends boolean = false>(options: Options
  */
 export const updateApiKey = <ThrowOnError extends boolean = false>(options: Options<UpdateApiKeyData, ThrowOnError>): RequestResult<UpdateApiKeyResponses, UpdateApiKeyErrors, ThrowOnError> => (options.client ?? client).patch<UpdateApiKeyResponses, UpdateApiKeyErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/admin/api-key/{id}',
+    url: '/api/v1/admin/api_key/{id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -234,7 +234,7 @@ export const forkLibrary = <ThrowOnError extends boolean = false>(options: Optio
  */
 export const replaceLibrary = <ThrowOnError extends boolean = false>(options: Options<ReplaceLibraryData, ThrowOnError>): RequestResult<ReplaceLibraryResponses, ReplaceLibraryErrors, ThrowOnError> => (options.client ?? client).post<ReplaceLibraryResponses, ReplaceLibraryErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/admin/library/{library_id}/replace-with',
+    url: '/api/v1/admin/library/{library_id}/replace_with',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -247,7 +247,7 @@ export const replaceLibrary = <ThrowOnError extends boolean = false>(options: Op
  */
 export const listMediaPlayers = <ThrowOnError extends boolean = false>(options?: Options<ListMediaPlayersData, ThrowOnError>): RequestResult<ListMediaPlayersResponses, ListMediaPlayersErrors, ThrowOnError> => (options?.client ?? client).get<ListMediaPlayersResponses, ListMediaPlayersErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/admin/media-player',
+    url: '/api/v1/admin/media_player',
     ...options
 });
 
@@ -256,7 +256,7 @@ export const listMediaPlayers = <ThrowOnError extends boolean = false>(options?:
  */
 export const restartMediaPlayers = <ThrowOnError extends boolean = false>(options?: Options<RestartMediaPlayersData, ThrowOnError>): RequestResult<RestartMediaPlayersResponses, RestartMediaPlayersErrors, ThrowOnError> => (options?.client ?? client).post<RestartMediaPlayersResponses, RestartMediaPlayersErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/admin/media-player/restart',
+    url: '/api/v1/admin/media_player/restart',
     ...options
 });
 
@@ -351,7 +351,7 @@ export const setUserPassword = <ThrowOnError extends boolean = false>(options: O
  */
 export const createPasswordReset = <ThrowOnError extends boolean = false>(options: Options<CreatePasswordResetData, ThrowOnError>): RequestResult<CreatePasswordResetResponses, CreatePasswordResetErrors, ThrowOnError> => (options.client ?? client).post<CreatePasswordResetResponses, CreatePasswordResetErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/admin/user/{id}/password-reset',
+    url: '/api/v1/admin/user/{id}/password_reset',
     ...options
 });
 
@@ -686,7 +686,7 @@ export const getPlayerQueue = <ThrowOnError extends boolean = false>(options: Op
  */
 export const listTracksToPlay = <ThrowOnError extends boolean = false>(options: Options<ListTracksToPlayData, ThrowOnError>): RequestResult<ListTracksToPlayResponses, ListTracksToPlayErrors, ThrowOnError> => (options.client ?? client).post<ListTracksToPlayResponses, ListTracksToPlayErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/tracks-to-play',
+    url: '/api/v1/tracks_to_play',
     ...options,
     headers: {
         'Content-Type': 'application/json',

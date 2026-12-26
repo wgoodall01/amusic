@@ -620,8 +620,8 @@ test("an admin sees how the server follows the speakers", async ({ page }) => {
   };
   let restarts = 0;
   await withPlayers(page, [den]);
-  await page.route("**/api/v1/admin/media-player**", (route) => route.fulfill({ json: [kind] }));
-  await page.route("**/api/v1/admin/media-player/restart", (route) => {
+  await page.route("**/api/v1/admin/media_player**", (route) => route.fulfill({ json: [kind] }));
+  await page.route("**/api/v1/admin/media_player/restart", (route) => {
     restarts++;
     Object.assign(kind, { state: "running", error: null, next_try_at: null });
     return route.fulfill({ status: 204 });
@@ -681,7 +681,7 @@ async function withFiles(page: Page) {
     return { ...rest, duration_ms: 3000, track: { ...track, id: `rec_${n}` } };
   };
   const wanted: unknown[] = [];
-  await page.route("**/api/v1/tracks-to-play", (route) => {
+  await page.route("**/api/v1/tracks_to_play", (route) => {
     const body = route.request().postDataJSON();
     wanted.push(body);
     const entries = body.when === "last" ? [track(4)] : [track(1), track(2), track(3)];

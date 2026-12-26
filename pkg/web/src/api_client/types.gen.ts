@@ -1280,7 +1280,7 @@ export type CreateApiKeyData = {
     body: CreateApiKey;
     path?: never;
     query?: never;
-    url: '/api/v1/admin/api-key';
+    url: '/api/v1/admin/api_key';
 };
 
 export type CreateApiKeyErrors = {
@@ -1312,7 +1312,7 @@ export type SearchApiKeysData = {
          */
         cursor?: string;
     };
-    url: '/api/v1/admin/api-key/search';
+    url: '/api/v1/admin/api_key/search';
 };
 
 export type SearchApiKeysErrors = {
@@ -1333,7 +1333,7 @@ export type DeleteApiKeyData = {
         id: ApiKeyId;
     };
     query?: never;
-    url: '/api/v1/admin/api-key/{id}';
+    url: '/api/v1/admin/api_key/{id}';
 };
 
 export type DeleteApiKeyErrors = {
@@ -1354,7 +1354,7 @@ export type GetApiKeyData = {
         id: ApiKeyId;
     };
     query?: never;
-    url: '/api/v1/admin/api-key/{id}';
+    url: '/api/v1/admin/api_key/{id}';
 };
 
 export type GetApiKeyErrors = {
@@ -1375,7 +1375,7 @@ export type UpdateApiKeyData = {
         id: ApiKeyId;
     };
     query?: never;
-    url: '/api/v1/admin/api-key/{id}';
+    url: '/api/v1/admin/api_key/{id}';
 };
 
 export type UpdateApiKeyErrors = {
@@ -1577,7 +1577,7 @@ export type ReplaceLibraryData = {
         library_id: LibraryId;
     };
     query?: never;
-    url: '/api/v1/admin/library/{library_id}/replace-with';
+    url: '/api/v1/admin/library/{library_id}/replace_with';
 };
 
 export type ReplaceLibraryErrors = {
@@ -1596,7 +1596,7 @@ export type ListMediaPlayersData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/v1/admin/media-player';
+    url: '/api/v1/admin/media_player';
 };
 
 export type ListMediaPlayersErrors = {
@@ -1615,7 +1615,7 @@ export type RestartMediaPlayersData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/v1/admin/media-player/restart';
+    url: '/api/v1/admin/media_player/restart';
 };
 
 export type RestartMediaPlayersErrors = {
@@ -1816,7 +1816,7 @@ export type CreatePasswordResetData = {
         id: UserId;
     };
     query?: never;
-    url: '/api/v1/admin/user/{id}/password-reset';
+    url: '/api/v1/admin/user/{id}/password_reset';
 };
 
 export type CreatePasswordResetErrors = {
@@ -2590,7 +2590,7 @@ export type ListTracksToPlayData = {
     body: PlayOn;
     path?: never;
     query?: never;
-    url: '/api/v1/tracks-to-play';
+    url: '/api/v1/tracks_to_play';
 };
 
 export type ListTracksToPlayErrors = {

@@ -145,7 +145,7 @@ pub async fn remove_password(
 /// It works once. Any link they had before stops working.
 #[utoipa::path(
     post,
-    path = "/user/{id}/password-reset",
+    path = "/user/{id}/password_reset",
     tag = "User",
     operation_id = "createPasswordReset",
     params(("id" = UserId, Path)),

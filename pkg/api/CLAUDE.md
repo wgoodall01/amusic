@@ -98,7 +98,10 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 
 ## Endpoints
 
-- Resources are singular and in kebab case: `GET /{resource}/search`, `POST /{resource}`, and `GET`,
+- **Names are in `snake_case`, everywhere in the API**: paths, parameters, JSON fields and enum values. It's
+  `/api_key` and `/password_reset`, never `/api-key`. Only an
+  `operation_id` is in camel case, since it names a function in the web client. A test checks this.
+- Resources are singular: `GET /{resource}/search`, `POST /{resource}`, and `GET`,
   `PATCH` and `DELETE /{resource}/{id}`. In a `PATCH`, what's absent stays the same.
 - What's in a library is under `/library/{library_id}/`.
 - **What only admins may do is under `/admin/`**, where `guard_admin` turns everyone else away. The service

@@ -115,7 +115,7 @@ impl Server {
         allowed: [bool; 4],
     ) -> (String, String) {
         let body = json!({"name": "key", "owner": owner, "permission": permission(allowed)});
-        let key = self.ok("POST", "/admin/api-key", token, body).await;
+        let key = self.ok("POST", "/admin/api_key", token, body).await;
         let secret = key["secret"].as_str().unwrap();
         (key["api_key"]["id"].as_str().unwrap().into(), secret.into())
     }
@@ -182,6 +182,47 @@ async fn the_database_opens_again_but_not_if_it_is_newer() {
 }
 
 /// Whatever is added to the API has to ask for a login, unless the spec says it's public.
+#[test]
+fn names_are_in_snake_case() {
+    /// All the names in the spec: paths, parameters, fields, and values of enums.
+    fn names<'a>(spec: &'a Value, found: &mut Vec<&'a str>) {
+        match spec {
+            Value::Object(all) => {
+                for (key, value) in all {
+                    match (key.as_str(), value) {
+                        ("paths" | "properties", Value::Object(named)) => {
+                            found.extend(named.keys().map(String::as_str));
+                        }
+                        ("parameters", Value::Array(all)) => {
+                            found.extend(all.iter().filter_map(|one| one["name"].as_str()));
+                        }
+                        ("enum", Value::Array(values)) => {
+                            found.extend(values.iter().filter_map(Value::as_str));
+                        }
+                        _ => {}
+                    }
+                    names(value, found);
+                }
+            }
+            Value::Array(all) => all.iter().for_each(|one| names(one, found)),
+            _ => {}
+        }
+    }
+    let spec = serde_json::to_value(http_server::openapi()).unwrap();
+    let mut found = Vec::new();
+    names(&spec, &mut found);
+    for name in [
+        "/api/v1/admin/api_key/{id}",
+        "cursor",
+        "created_at",
+        "same_protocol",
+    ] {
+        assert!(found.contains(&name), "{name}");
+    }
+    found.retain(|name| name.contains(|c: char| c == '-' || c.is_uppercase()));
+    assert!(found.is_empty(), "{found:?}");
+}
+
 #[tokio::test]
 async fn everything_needs_a_login_unless_it_says_otherwise() {
     let server = Server::new().await;
@@ -421,7 +462,7 @@ async fn an_invited_user_chooses_a_password() {
         .await;
 
     let link = async || {
-        let path = format!("{bob}/password-reset");
+        let path = format!("{bob}/password_reset");
         server.ok("POST", &path, &admin, Value::Null).await
     };
     let get = |code: &Value| format!("/auth/password_reset?code={}", code.as_str().unwrap());
@@ -514,7 +555,7 @@ async fn a_disabled_user_cant_do_anything() {
     let (id, token) = server.add_user(&admin, "bob", READ).await;
     let (_, key) = server.add_key(&admin, Some(&id), READ).await;
     let bob = format!("/admin/user/{id}");
-    let link = format!("{bob}/password-reset");
+    let link = format!("{bob}/password_reset");
     let code = server.ok("POST", &link, &admin, Value::Null).await["code"].clone();
 
     let user = server
@@ -848,7 +889,7 @@ async fn an_api_key_does_no_more_than_its_owner() {
     assert_eq!(server.allowed(&key).await, permission(ALL));
     let body = json!({"permission": permission(READ)});
     server
-        .ok("PATCH", &format!("/admin/api-key/{key_id}"), &admin, body)
+        .ok("PATCH", &format!("/admin/api_key/{key_id}"), &admin, body)
         .await;
     assert_eq!(server.allowed(&key).await, permission(READ));
 
@@ -866,14 +907,14 @@ async fn admins_manage_api_keys() {
     let (bob, _) = server.add_user(&admin, "bob", READ).await;
     let (key_id, key) = server.add_key(&admin, Some(&bob), READ).await;
     server.add_key(&admin, None, READ).await;
-    let path = format!("/admin/api-key/{key_id}");
+    let path = format!("/admin/api_key/{key_id}");
     let nobody = json!({"name": "key", "owner": "usr_00000000000000000000000000", "permission": permission(READ)});
     server
-        .fails(400, "POST", "/admin/api-key", &admin, nobody)
+        .fails(400, "POST", "/admin/api_key", &admin, nobody)
         .await;
 
     let all = server
-        .ok("GET", "/admin/api-key/search", &admin, Value::Null)
+        .ok("GET", "/admin/api_key/search", &admin, Value::Null)
         .await;
     assert_eq!(all["records"][0]["owner"], Value::Null);
     assert_eq!(
@@ -963,7 +1004,7 @@ async fn admins_manage_libraries() {
     let fork = ok("POST", &format!("{manage}/fork"), json!({"name": "Fork"})).await;
     assert_eq!(fork["library"]["forked_from"], ids[0]);
     let source = json!({"source": fork["id"]});
-    let replaced = ok("POST", &format!("{manage}/replace-with"), source).await;
+    let replaced = ok("POST", &format!("{manage}/replace_with"), source).await;
     assert_eq!(replaced, renamed);
     ok("POST", "/admin/library/refresh", Value::Null).await;
     ok("DELETE", &manage, Value::Null).await;
@@ -1132,7 +1173,7 @@ async fn says_what_players_do_as_it_happens() {
         .fails(403, "GET", "/player/watch", &reader, Value::Null)
         .await;
     server
-        .fails(403, "GET", "/admin/media-player", &reader, Value::Null)
+        .fails(403, "GET", "/admin/media_player", &reader, Value::Null)
         .await;
     let request = Request::builder()
         .uri(url("/player/watch"))
@@ -1165,7 +1206,7 @@ async fn says_what_players_do_as_it_happens() {
     assert!(news.contains(r#""kind":"player","player":{"#), "{news}");
 
     let kinds = server
-        .ok("GET", "/admin/media-player", &admin, Value::Null)
+        .ok("GET", "/admin/media_player", &admin, Value::Null)
         .await;
     assert_eq!(
         (&kinds[0]["name"], &kinds[0]["state"]),
@@ -1173,7 +1214,7 @@ async fn says_what_players_do_as_it_happens() {
     );
     assert_eq!(kinds[0]["players"][0]["name"], "Den");
     server
-        .ok("POST", "/admin/media-player/restart", &admin, Value::Null)
+        .ok("POST", "/admin/media_player/restart", &admin, Value::Null)
         .await;
 
     // Nobody has to hang up first

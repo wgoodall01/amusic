@@ -98,7 +98,7 @@ impl Listener {
 /// Lists the protocols that players speak, and how the server follows the players of each
 #[utoipa::path(
     get,
-    path = "/media-player",
+    path = "/media_player",
     tag = "Player",
     operation_id = "listMediaPlayers",
     responses((status = 200, body = Vec<MediaPlayerInfo>), (status = "default", body = ErrorResponse))
@@ -110,7 +110,7 @@ pub async fn protocols(ctx: Ctx) -> ApiResult<Json<Vec<MediaPlayerInfo>>> {
 /// Looks for every player again, from the beginning
 #[utoipa::path(
     post,
-    path = "/media-player/restart",
+    path = "/media_player/restart",
     tag = "Player",
     operation_id = "restartMediaPlayers",
     responses((status = 204), (status = "default", body = ErrorResponse))
@@ -157,7 +157,7 @@ pub async fn play(
 /// It changes nothing, so `when` doesn't matter. The music of each is at `/media`.
 #[utoipa::path(
     post,
-    path = "/tracks-to-play",
+    path = "/tracks_to_play",
     tag = "Player",
     operation_id = "listTracksToPlay",
     request_body = PlayOn,

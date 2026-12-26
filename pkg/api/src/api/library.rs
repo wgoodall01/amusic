@@ -116,7 +116,7 @@ pub async fn fork(
 /// It keeps its id and its name. What it was moves to `library/.trash` on the server.
 #[utoipa::path(
     post,
-    path = "/library/{library_id}/replace-with",
+    path = "/library/{library_id}/replace_with",
     tag = "Library",
     operation_id = "replaceLibrary",
     params(("library_id" = LibraryId, Path)),
