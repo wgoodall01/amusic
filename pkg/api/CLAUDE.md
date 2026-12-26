@@ -66,7 +66,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 
 ## Database
 
-- Table names are singular. Tables are `STRICT`, with constraints for whatever SQLite can check in
+- Table names are singular, always. Tables are `STRICT`, with constraints for whatever SQLite can check in
   a row. There are no triggers.
 - A rule that a constraint can't hold belongs in the table's repo, in a `validate` that every create and update
   there calls. So nobody else can store something that breaks it.
@@ -90,7 +90,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   open one with `media_file::find`, which also keeps it in
   the media root. `ServerLibrary::path_from_root` puts the library's folder before the track's path.
 - A slug, and the kind of value, never change. The API returns values as they are, and the web app formats them
-  with `GET /libraries/{library_id}/config`. Only search uses `display_format` here.
+  with `GET /library/{library_id}/config`. Only search uses `display_format` here.
 - `admin` implies the other permissions, and a constraint makes sure. So only check for `admin`.
 - After a change that could take away the last admin who can log in, check
   `permission::any_admin_can_log_in` before you commit.
@@ -98,9 +98,9 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 
 ## Endpoints
 
-- Resources are plural and in kebab case: `GET /{resources}/search`, `POST /{resources}`, and `GET`,
-  `PATCH` and `DELETE /{resources}/{id}`. In a `PATCH`, what's absent stays the same.
-- What's in a library is under `/libraries/{library_id}/`.
+- Resources are singular and in kebab case: `GET /{resource}/search`, `POST /{resource}`, and `GET`,
+  `PATCH` and `DELETE /{resource}/{id}`. In a `PATCH`, what's absent stays the same.
+- What's in a library is under `/library/{library_id}/`.
 - **What only admins may do is under `/admin/`**, where `guard_admin` turns everyone else away. The service
   checks the permission too.
 - **What people do to their own account is under `/me`, and never takes a user's id.** It's for whoever the
@@ -124,10 +124,10 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - Each protocol has a `monitor`, the only thing that reads from players. It finds them, and reports what
   they do as `Event`s. How it finds out is up to it. `Players` runs the monitors, begins them again when they
   fail, and keeps the last of what they said in memory, in `player/live.rs`. Services read that.
-- Players that call us do so at `/players/callback/{protocol_id}/{token}`, without logging in. The token is random,
+- Players that call us do so at `/player/callback/{protocol_id}/{token}`, without logging in. The token is random,
   and stands for one subscription. Sonos speakers do. If they can't reach us, the monitor asks them instead.
 - A command changes a player and returns. It doesn't change what's in memory: the monitor sees what came of it.
-- `GET /players/changes` tells the web app what's different, as server-sent events. Each thing has a version, a
+- `GET /player/watch` tells the web app what's different, as server-sent events. Each thing has a version, a
   `u16` that wraps around soon after the start. Compare two with `!=`, never with `<`.
 - Whatever would run on by itself has to end when `App::shutdown` is cancelled, within `app::GRACE`.
 - `grouped_to` names the player that leads a group, and is `None` for one that leads or is alone. Only a leader
@@ -139,7 +139,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   it's `groupable`, and `Players::join` refuses two that can't be together.
 - `App::run` follows the players, not `App::new`, so tests never touch the network.
 - **Never play on a real speaker, or change one, without asking the person whose it is.** Other people live with
-  them. What we know about Sonos is in [`SONOS_PLAYBACK_DESIGN.md`](../../SONOS_PLAYBACK_DESIGN.md).
+  them.
 
 ## Build and test
 

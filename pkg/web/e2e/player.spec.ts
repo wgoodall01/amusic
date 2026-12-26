@@ -96,10 +96,10 @@ async function withPlayers(page: Page, players: ReturnType<typeof speaker>[]) {
   const told: unknown[][] = [];
   const changes = await stream(players);
   streams.push(changes);
-  await page.route("**/api/v1/players/**", (route) => {
+  await page.route("**/api/v1/player/**", (route) => {
     const request = route.request();
-    const [id, verb] = new URL(request.url()).pathname.split("/players/")[1]?.split("/") ?? [];
-    if (id === "changes") return route.continue({ url: changes.url });
+    const [id, verb] = new URL(request.url()).pathname.split("/player/")[1]?.split("/") ?? [];
+    if (id === "watch") return route.continue({ url: changes.url });
     if (request.method() === "GET") {
       const current = players.find((player) => player.id === id)?.status?.current;
       return route.fulfill({ json: current ? [current, current] : [] });
@@ -437,7 +437,7 @@ test("a menu leads to what's playing, if it's from a library", async ({ page }) 
     note: null,
   });
   let artists = [person("solti", "Georg Solti"), person("live", "Birgit Nilsson")];
-  await page.route(`**${L}/recs/rec_solti`, (route) =>
+  await page.route(`**${L}/rec/rec_solti`, (route) =>
     route.fulfill({
       json: {
         id: "rec_solti",
@@ -452,7 +452,7 @@ test("a menu leads to what's playing, if it's from a library", async ({ page }) 
     })
   );
   // What's playing has composers from what it's part of
-  await page.route(`**${L}/works/wrk_act`, (route) =>
+  await page.route(`**${L}/work/wrk_act`, (route) =>
     route.fulfill({
       json: {
         id: "wrk_act",
@@ -639,8 +639,8 @@ test("an admin sees how the server follows the speakers", async ({ page }) => {
   };
   let restarts = 0;
   await withPlayers(page, [den]);
-  await page.route("**/api/v1/admin/media-players**", (route) => route.fulfill({ json: [kind] }));
-  await page.route("**/api/v1/admin/media-players/restart", (route) => {
+  await page.route("**/api/v1/admin/media-player**", (route) => route.fulfill({ json: [kind] }));
+  await page.route("**/api/v1/admin/media-player/restart", (route) => {
     restarts++;
     Object.assign(kind, { state: "running", error: null, next_try_at: null });
     return route.fulfill({ status: 204 });

@@ -265,7 +265,7 @@ pub trait MediaPlayer: Send + Sync {
     /// Whoever runs this begins it again if it fails, or drops it if it takes too long to stop.
     async fn monitor(&self, events: mpsc::Sender<Event>, stop: CancellationToken) -> Result<()>;
 
-    /// Takes a request that somebody sent to `/players/callback/{protocol_id}/{token}`. Players can't log in,
+    /// Takes a request that somebody sent to `/player/callback/{protocol_id}/{token}`. Players can't log in,
     /// so this has to check the token, which only the player should know.
     fn callback(&self, _token: &str, _body: String) -> Result<()> {
         Err(Error::NotFound("callback"))

@@ -23,7 +23,7 @@ pub struct SearchWorks {
 /// Finds works in a library, in alphabetical order by composer and name
 #[utoipa::path(
     get,
-    path = "/libraries/{library_id}/works/search",
+    path = "/library/{library_id}/work/search",
     tag = "Work",
     operation_id = "searchWorks",
     params(("library_id" = LibraryId, Path), SearchWorks, PageRef),
@@ -46,7 +46,7 @@ pub async fn search(
 /// Gets a work
 #[utoipa::path(
     get,
-    path = "/libraries/{library_id}/works/{work_id}",
+    path = "/library/{library_id}/work/{work_id}",
     tag = "Work",
     operation_id = "getWork",
     params(("library_id" = LibraryId, Path), ("work_id" = WorkId, Path)),

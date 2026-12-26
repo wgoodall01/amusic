@@ -187,7 +187,7 @@ impl<'a> Subscriptions<'a> {
         // Before asking, because the first event can overtake the answer
         let token = self.sonos.callbacks.expect(&self.sender);
         let url = format!(
-            "{}/api/v1/players/callback/{PROTOCOL_ID}/{token}",
+            "{}/api/v1/player/callback/{PROTOCOL_ID}/{token}",
             about.server
         );
         match self.ask(&about, Subscribe::To(&url)).await {

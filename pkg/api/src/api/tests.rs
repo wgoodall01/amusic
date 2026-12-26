@@ -94,7 +94,7 @@ impl Server {
     async fn add_user(&self, admin: &str, name: &str, allowed: [bool; 4]) -> (String, String) {
         let email = format!("{name}@example.com");
         let body = json!({"name": name, "email": email, "password": PASSWORD, "permission": permission(allowed)});
-        let user = self.ok("POST", "/admin/users", admin, body).await;
+        let user = self.ok("POST", "/admin/user", admin, body).await;
         (
             user["id"].as_str().unwrap().into(),
             self.login(&email, PASSWORD).await,
@@ -115,7 +115,7 @@ impl Server {
         allowed: [bool; 4],
     ) -> (String, String) {
         let body = json!({"name": "key", "owner": owner, "permission": permission(allowed)});
-        let key = self.ok("POST", "/admin/api-keys", token, body).await;
+        let key = self.ok("POST", "/admin/api-key", token, body).await;
         let secret = key["secret"].as_str().unwrap();
         (key["api_key"]["id"].as_str().unwrap().into(), secret.into())
     }
@@ -364,7 +364,7 @@ async fn a_new_password_can_end_sessions() {
     // The same when an admin does it
     let admin = server.login("ada@example.com", PASSWORD).await;
     let (id, token) = server.add_user(&admin, "bob", READ).await;
-    let path = format!("/admin/users/{id}/password");
+    let path = format!("/admin/user/{id}/password");
     let set =
         |end_sessions: bool| json!({"password": "something new", "end_sessions": end_sessions});
     server.ok("POST", &path, &admin, set(false)).await;
@@ -409,12 +409,12 @@ async fn only_admins_get_into_admin() {
 async fn an_invited_user_chooses_a_password() {
     let (server, admin) = Server::with_admin().await;
     let body = json!({"name": "bob", "email": "bob@example.com", "permission": permission(READ)});
-    let bob = server.ok("POST", "/admin/users", &admin, body).await;
+    let bob = server.ok("POST", "/admin/user", &admin, body).await;
     assert_eq!(
         (&bob["state"], &bob["has_password"]),
         (&json!("invited"), &json!(false))
     );
-    let bob = format!("/admin/users/{}", bob["id"].as_str().unwrap());
+    let bob = format!("/admin/user/{}", bob["id"].as_str().unwrap());
     let login = |password: &str| json!({"email": "bob@example.com", "password": password});
     server
         .fails(401, "POST", "/auth/session", "", login(""))
@@ -513,7 +513,7 @@ async fn a_disabled_user_cant_do_anything() {
     let (server, admin) = Server::with_admin().await;
     let (id, token) = server.add_user(&admin, "bob", READ).await;
     let (_, key) = server.add_key(&admin, Some(&id), READ).await;
-    let bob = format!("/admin/users/{id}");
+    let bob = format!("/admin/user/{id}");
     let link = format!("{bob}/password-reset");
     let code = server.ok("POST", &link, &admin, Value::Null).await["code"].clone();
 
@@ -564,9 +564,9 @@ async fn sessions_can_be_seen_and_ended() {
     let two = server.login("bob@example.com", PASSWORD).await;
     server.login("bob@example.com", PASSWORD).await;
     let (_, eve) = server.add_user(&admin, "eve", NONE).await;
-    let theirs = format!("/admin/users/{id}/sessions");
+    let theirs = format!("/admin/user/{id}/session");
 
-    let request = Request::get("/api/v1/me/sessions")
+    let request = Request::get("/api/v1/me/session")
         .header("authorization", format!("Bearer {two}"))
         .header("user-agent", "Test/1.0")
         .header("x-forwarded-for", "10.9.9.9, 192.168.1.20")
@@ -592,7 +592,7 @@ async fn sessions_can_be_seen_and_ended() {
     assert!(sessions.iter().all(|s| s["is_this"] == false));
     assert!(!json!(sessions).to_string().contains("am_ss_"));
 
-    let mine = async |token: &str| server.ok("GET", "/me/sessions", token, Value::Null).await;
+    let mine = async |token: &str| server.ok("GET", "/me/session", token, Value::Null).await;
     let sessions = mine(&one).await;
     let this = |s: &&Value| s["is_this"] == true;
     let sessions = sessions.as_array().unwrap();
@@ -600,7 +600,7 @@ async fn sessions_can_be_seen_and_ended() {
     let one_id = sessions.iter().find(this).unwrap()["id"].as_str().unwrap();
 
     // Not someone else's
-    let path = format!("/me/sessions/{one_id}");
+    let path = format!("/me/session/{one_id}");
     server.fails(404, "DELETE", &path, &eve, Value::Null).await;
     server.ok("DELETE", &path, &two, Value::Null).await;
     server.fails(401, "GET", "/me", &one, Value::Null).await;
@@ -623,7 +623,7 @@ async fn sessions_can_be_seen_and_ended() {
         json!([])
     );
 
-    server.ok("DELETE", "/me/sessions", &eve, Value::Null).await;
+    server.ok("DELETE", "/me/session", &eve, Value::Null).await;
     server.fails(401, "GET", "/me", &eve, Value::Null).await;
     server.ok("GET", "/me", &admin, Value::Null).await;
 }
@@ -662,7 +662,7 @@ async fn people_change_their_own_name_and_email() {
         .fails(403, "PATCH", "/me", &key, json!({"name": "x"}))
         .await;
     server
-        .fails(403, "GET", "/me/sessions", &key, Value::Null)
+        .fails(403, "GET", "/me/session", &key, Value::Null)
         .await;
 }
 
@@ -726,11 +726,11 @@ async fn settings_are_checked() {
 async fn admins_manage_users() {
     let (server, admin) = Server::with_admin().await;
     let (bob, bob_token) = server.add_user(&admin, "bob", READ).await;
-    let path = format!("/admin/users/{bob}");
+    let path = format!("/admin/user/{bob}");
     assert_eq!(server.allowed(&bob_token).await, permission(READ));
 
     for (method, path, body) in [
-        ("GET", "/admin/users/search", Value::Null),
+        ("GET", "/admin/user/search", Value::Null),
         ("GET", path.as_str(), Value::Null),
         (
             "PATCH",
@@ -770,7 +770,7 @@ async fn admins_manage_users() {
         .fails(422, "PATCH", &path, &admin, json!({"nmae": "Bob"}))
         .await;
     server
-        .fails(404, "GET", "/admin/users/nonsense", &admin, Value::Null)
+        .fails(404, "GET", "/admin/user/nonsense", &admin, Value::Null)
         .await;
 
     server.ok("DELETE", &path, &admin, Value::Null).await;
@@ -784,7 +784,7 @@ async fn admins_manage_users() {
 async fn there_is_always_an_admin() {
     let (server, admin) = Server::with_admin().await;
     let me = server.ok("GET", "/me", &admin, Value::Null).await;
-    let path = format!("/admin/users/{}", me["id"].as_str().unwrap());
+    let path = format!("/admin/user/{}", me["id"].as_str().unwrap());
     // An API key can't stand in for one
     server.add_key(&admin, None, ALL).await;
     server
@@ -810,7 +810,7 @@ async fn there_is_always_an_admin() {
 
     // Nor can one who can't log in
     let invited = json!({"name": "eve", "email": "eve@example.com", "permission": permission(ALL)});
-    server.ok("POST", "/admin/users", &admin, invited).await;
+    server.ok("POST", "/admin/user", &admin, invited).await;
     server
         .fails(409, "DELETE", &path, &admin, Value::Null)
         .await;
@@ -833,13 +833,13 @@ async fn an_api_key_does_no_more_than_its_owner() {
     assert_eq!(key.len(), 40);
     assert_eq!(server.allowed(&key).await, permission(READ));
     server
-        .fails(403, "GET", "/admin/users/search", &key, Value::Null)
+        .fails(403, "GET", "/admin/user/search", &key, Value::Null)
         .await;
 
     let set = async |allowed| {
         let body = json!({"permission": permission(allowed)});
         server
-            .ok("PATCH", &format!("/admin/users/{bob}"), &admin, body)
+            .ok("PATCH", &format!("/admin/user/{bob}"), &admin, body)
             .await;
     };
     set(NONE).await;
@@ -848,18 +848,13 @@ async fn an_api_key_does_no_more_than_its_owner() {
     assert_eq!(server.allowed(&key).await, permission(ALL));
     let body = json!({"permission": permission(READ)});
     server
-        .ok("PATCH", &format!("/admin/api-keys/{key_id}"), &admin, body)
+        .ok("PATCH", &format!("/admin/api-key/{key_id}"), &admin, body)
         .await;
     assert_eq!(server.allowed(&key).await, permission(READ));
 
     // Its keys and permissions go with a user
     server
-        .ok(
-            "DELETE",
-            &format!("/admin/users/{bob}"),
-            &admin,
-            Value::Null,
-        )
+        .ok("DELETE", &format!("/admin/user/{bob}"), &admin, Value::Null)
         .await;
     server.fails(401, "GET", "/me", &key, Value::Null).await;
     assert_eq!(server.sql("SELECT count(*) FROM permission").await, 2);
@@ -871,14 +866,14 @@ async fn admins_manage_api_keys() {
     let (bob, _) = server.add_user(&admin, "bob", READ).await;
     let (key_id, key) = server.add_key(&admin, Some(&bob), READ).await;
     server.add_key(&admin, None, READ).await;
-    let path = format!("/admin/api-keys/{key_id}");
+    let path = format!("/admin/api-key/{key_id}");
     let nobody = json!({"name": "key", "owner": "usr_00000000000000000000000000", "permission": permission(READ)});
     server
-        .fails(400, "POST", "/admin/api-keys", &admin, nobody)
+        .fails(400, "POST", "/admin/api-key", &admin, nobody)
         .await;
 
     let all = server
-        .ok("GET", "/admin/api-keys/search", &admin, Value::Null)
+        .ok("GET", "/admin/api-key/search", &admin, Value::Null)
         .await;
     assert_eq!(all["records"][0]["owner"], Value::Null);
     assert_eq!(
@@ -914,7 +909,7 @@ async fn lists_have_pages() {
     let mut names = Vec::new();
     let mut cursor = String::new();
     loop {
-        let path = format!("/admin/users/search?limit=2{cursor}");
+        let path = format!("/admin/user/search?limit=2{cursor}");
         let page = server.ok("GET", &path, &admin, Value::Null).await;
         for user in page["records"].as_array().unwrap() {
             names.push(user["name"].as_str().unwrap().to_string());
@@ -927,11 +922,11 @@ async fn lists_have_pages() {
     assert_eq!(names, ["eve", "Bobby", "bob", "Ada"]);
 
     let page = server
-        .ok("GET", "/admin/users/search?q=BOB", &admin, Value::Null)
+        .ok("GET", "/admin/user/search?q=BOB", &admin, Value::Null)
         .await;
     assert_eq!(page["records"].as_array().unwrap().len(), 2);
     for bad in ["limit=0", "limit=201", "limit=x", "cursor=nonsense"] {
-        let path = format!("/admin/users/search?{bad}");
+        let path = format!("/admin/user/search?{bad}");
         server.fails(400, "GET", &path, &admin, Value::Null).await;
     }
 }
@@ -942,26 +937,26 @@ async fn admins_manage_libraries() {
     let ok = async |method, path: &str, body| server.ok(method, path, &admin, body).await;
     let mut ids = Vec::new();
     for name in ["One", "Two", "Three"] {
-        let library = ok("POST", "/admin/libraries", json!({"name": name})).await;
+        let library = ok("POST", "/admin/library", json!({"name": name})).await;
         assert_eq!(library["library"]["name"], name);
         assert_eq!(library["problem"], Value::Null);
         ids.push(library["id"].as_str().unwrap().to_string());
     }
-    let one = format!("/libraries/{}", ids[0]);
+    let one = format!("/library/{}", ids[0]);
     let manage = format!("/admin{one}");
     let renamed = ok("PATCH", &manage, json!({"name": "First"})).await;
     assert_eq!(renamed["library"]["name"], "First");
     assert_eq!(ok("GET", &one, Value::Null).await, renamed);
 
-    let first = ok("GET", "/libraries/search?limit=2", Value::Null).await;
+    let first = ok("GET", "/library/search?limit=2", Value::Null).await;
     assert_eq!(first["records"][0]["id"], ids[2]);
     assert_eq!(first["records"].as_array().unwrap().len(), 2);
     let next = first["next_cursor"].as_str().unwrap();
-    let next = format!("/libraries/search?limit=2&cursor={next}");
+    let next = format!("/library/search?limit=2&cursor={next}");
     let last = ok("GET", &next, Value::Null).await;
     assert_eq!(last["records"], json!([renamed]));
     assert_eq!(last["next_cursor"], Value::Null);
-    let found = ok("GET", "/libraries/search?q=THR", Value::Null).await;
+    let found = ok("GET", "/library/search?q=THR", Value::Null).await;
     assert_eq!(found["records"][0]["id"], ids[2]);
     assert_eq!(found["records"].as_array().unwrap().len(), 1);
 
@@ -970,7 +965,7 @@ async fn admins_manage_libraries() {
     let source = json!({"source": fork["id"]});
     let replaced = ok("POST", &format!("{manage}/replace-with"), source).await;
     assert_eq!(replaced, renamed);
-    ok("POST", "/admin/libraries/refresh", Value::Null).await;
+    ok("POST", "/admin/library/refresh", Value::Null).await;
     ok("DELETE", &manage, Value::Null).await;
 
     let fails = async |code, method, path: &str, body| {
@@ -978,10 +973,10 @@ async fn admins_manage_libraries() {
     };
     fails(404, "GET", &one, Value::Null).await;
     fails(404, "DELETE", &manage, Value::Null).await;
-    fails(404, "GET", "/libraries/..%2Famusic", Value::Null).await;
-    fails(400, "POST", "/admin/libraries", json!({"name": " "})).await;
-    fails(400, "GET", "/libraries/search?cursor=x", Value::Null).await;
-    fails(400, "GET", "/libraries/search?limit=0", Value::Null).await;
+    fails(404, "GET", "/library/..%2Famusic", Value::Null).await;
+    fails(400, "POST", "/admin/library", json!({"name": " "})).await;
+    fails(400, "GET", "/library/search?cursor=x", Value::Null).await;
+    fails(400, "GET", "/library/search?limit=0", Value::Null).await;
 }
 
 #[tokio::test]
@@ -997,10 +992,10 @@ async fn players_get_music_without_a_login() {
     std::fs::write(music.join("notes.txt"), "secret").unwrap();
 
     let library = json!({"name": "One"});
-    let library = server.ok("POST", "/admin/libraries", &admin, library).await;
+    let library = server.ok("POST", "/admin/library", &admin, library).await;
     assert_eq!(library["media_root_subpath"], Value::Null);
     let id = library["id"].as_str().unwrap();
-    let manage = format!("/admin/libraries/{id}");
+    let manage = format!("/admin/library/{id}");
     let track = |n: u8| format!("trk_0000000000000000000000000{n}");
     let paths = [
         "Dvo\u{159}\u{e1}k/a.M4A",
@@ -1133,13 +1128,13 @@ async fn says_what_players_do_as_it_happens() {
         .add_user(&admin, "reader", [false, true, false, false])
         .await;
     server
-        .fails(403, "GET", "/players/changes", &reader, Value::Null)
+        .fails(403, "GET", "/player/watch", &reader, Value::Null)
         .await;
     server
-        .fails(403, "GET", "/admin/media-players", &reader, Value::Null)
+        .fails(403, "GET", "/admin/media-player", &reader, Value::Null)
         .await;
     let request = Request::builder()
-        .uri(url("/players/changes"))
+        .uri(url("/player/watch"))
         .header("authorization", format!("Bearer {admin}"))
         .body(Body::empty())
         .unwrap();
@@ -1163,13 +1158,13 @@ async fn says_what_players_do_as_it_happens() {
     .await;
     let volume = json!({"volume": 33});
     server
-        .ok("PATCH", "/players/sonos_RINCON_0", &admin, volume)
+        .ok("PATCH", "/player/sonos_RINCON_0", &admin, volume)
         .await;
     let news = until(r#""volume":33"#).await;
     assert!(news.contains(r#""kind":"player","player":{"#), "{news}");
 
     let kinds = server
-        .ok("GET", "/admin/media-players", &admin, Value::Null)
+        .ok("GET", "/admin/media-player", &admin, Value::Null)
         .await;
     assert_eq!(
         (&kinds[0]["name"], &kinds[0]["state"]),
@@ -1177,7 +1172,7 @@ async fn says_what_players_do_as_it_happens() {
     );
     assert_eq!(kinds[0]["players"][0]["name"], "Den");
     server
-        .ok("POST", "/admin/media-players/restart", &admin, Value::Null)
+        .ok("POST", "/admin/media-player/restart", &admin, Value::Null)
         .await;
 
     // Nobody has to hang up first

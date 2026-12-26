@@ -22,7 +22,7 @@ pub struct SearchTags {
 /// Finds tags in a library, in alphabetical order, people by their last names
 #[utoipa::path(
     get,
-    path = "/libraries/{library_id}/tags/search",
+    path = "/library/{library_id}/tag/search",
     tag = "Tag",
     operation_id = "searchTags",
     params(("library_id" = LibraryId, Path), SearchTags, PageRef),
@@ -45,7 +45,7 @@ pub async fn search(
 /// Gets a tag
 #[utoipa::path(
     get,
-    path = "/libraries/{library_id}/tags/{tag_id}",
+    path = "/library/{library_id}/tag/{tag_id}",
     tag = "Tag",
     operation_id = "getTag",
     params(("library_id" = LibraryId, Path), ("tag_id" = TagId, Path)),

@@ -25,7 +25,7 @@ const CHECK_LOGIN: Duration = Duration::from_secs(60);
 /// All that are on the network now, by name: a house doesn't have that many.
 #[utoipa::path(
     get,
-    path = "/players",
+    path = "/player",
     tag = "Player",
     operation_id = "listPlayers",
     responses((status = 200, body = Vec<PlayerInfo>), (status = "default", body = ErrorResponse))
@@ -40,7 +40,7 @@ pub async fn list(ctx: Ctx) -> ApiResult<Json<Vec<PlayerInfo>>> {
 /// losing the connection, open another and forget what was before.
 #[utoipa::path(
     get,
-    path = "/players/changes",
+    path = "/player/watch",
     tag = "Player",
     operation_id = "watchPlayers",
     responses(
@@ -98,7 +98,7 @@ impl Listener {
 /// Lists the protocols that players speak, and how the server follows the players of each
 #[utoipa::path(
     get,
-    path = "/media-players",
+    path = "/media-player",
     tag = "Player",
     operation_id = "listMediaPlayers",
     responses((status = 200, body = Vec<MediaPlayerInfo>), (status = "default", body = ErrorResponse))
@@ -110,7 +110,7 @@ pub async fn protocols(ctx: Ctx) -> ApiResult<Json<Vec<MediaPlayerInfo>>> {
 /// Looks for every player again, from the beginning
 #[utoipa::path(
     post,
-    path = "/media-players/restart",
+    path = "/media-player/restart",
     tag = "Player",
     operation_id = "restartMediaPlayers",
     responses((status = 204), (status = "default", body = ErrorResponse))
@@ -123,7 +123,7 @@ pub async fn restart(ctx: Ctx) -> ApiResult<StatusCode> {
 /// Gets all of a player's queue. The player has to lead its group, if it's in one
 #[utoipa::path(
     get,
-    path = "/players/{player_id}/queue",
+    path = "/player/{player_id}/queue",
     tag = "Player",
     operation_id = "getPlayerQueue",
     params(("player_id" = PlayerId, Path)),
@@ -136,7 +136,7 @@ pub async fn queue(ctx: Ctx, PathId(id): PathId<PlayerId>) -> ApiResult<Json<Vec
 /// Plays something from a library, or adds it to the queue. The player has to lead its group
 #[utoipa::path(
     post,
-    path = "/players/{player_id}/play",
+    path = "/player/{player_id}/play",
     tag = "Player",
     operation_id = "play",
     params(("player_id" = PlayerId, Path)),
@@ -170,7 +170,7 @@ pub async fn tracks_to_play(ctx: Ctx, Body(body): Body<PlayOn>) -> ApiResult<Jso
 /// Pauses, skips, and so on. The player has to lead its group
 #[utoipa::path(
     post,
-    path = "/players/{player_id}/control",
+    path = "/player/{player_id}/control",
     tag = "Player",
     operation_id = "controlPlayer",
     params(("player_id" = PlayerId, Path)),
@@ -189,7 +189,7 @@ pub async fn control(
 /// Changes a player's volume or its group. What's absent stays the same
 #[utoipa::path(
     patch,
-    path = "/players/{player_id}",
+    path = "/player/{player_id}",
     tag = "Player",
     operation_id = "updatePlayer",
     params(("player_id" = PlayerId, Path)),
@@ -206,7 +206,7 @@ pub async fn update(
 }
 
 /// Whatever a player that we follow wants to tell us, with `NOTIFY`.
-pub const CALLBACK: &str = "/players/callback/{protocol_id}/{token}";
+pub const CALLBACK: &str = "/player/callback/{protocol_id}/{token}";
 
 /// Weird: players can't log in. The token stands for that.
 pub async fn callback(

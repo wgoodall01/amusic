@@ -50,7 +50,7 @@ pub async fn set_password(mut ctx: Ctx, Body(body): Body<SetMyPassword>) -> ApiR
 /// Lists where you're logged in, last used first
 #[utoipa::path(
     get,
-    path = "/me/sessions",
+    path = "/me/session",
     tag = "Me",
     operation_id = "listMySessions",
     responses((status = 200, body = Vec<SessionInfo>), (status = "default", body = ErrorResponse))
@@ -62,7 +62,7 @@ pub async fn sessions(ctx: Ctx) -> ApiResult<Json<Vec<SessionInfo>>> {
 /// Logs you out everywhere, here too
 #[utoipa::path(
     delete,
-    path = "/me/sessions",
+    path = "/me/session",
     tag = "Me",
     operation_id = "endMySessions",
     responses((status = 204), (status = "default", body = ErrorResponse))
@@ -75,7 +75,7 @@ pub async fn end_sessions(mut ctx: Ctx) -> ApiResult<StatusCode> {
 /// Ends one of your sessions
 #[utoipa::path(
     delete,
-    path = "/me/sessions/{id}",
+    path = "/me/session/{id}",
     tag = "Me",
     operation_id = "endMySession",
     params(("id" = SessionId, Path)),

@@ -23,7 +23,7 @@ pub struct SearchUsers {
 /// Finds users
 #[utoipa::path(
     get,
-    path = "/users/search",
+    path = "/user/search",
     tag = "User",
     operation_id = "searchUsers",
     params(SearchUsers, PageRef),
@@ -40,7 +40,7 @@ pub async fn search(
 /// Gets a user
 #[utoipa::path(
     get,
-    path = "/users/{id}",
+    path = "/user/{id}",
     tag = "User",
     operation_id = "getUser",
     params(("id" = UserId, Path)),
@@ -53,7 +53,7 @@ pub async fn get(ctx: Ctx, PathId(id): PathId<UserId>) -> ApiResult<Json<UserInf
 /// Adds a user, or invites one
 #[utoipa::path(
     post,
-    path = "/users",
+    path = "/user",
     tag = "User",
     operation_id = "createUser",
     request_body = CreateUser,
@@ -66,7 +66,7 @@ pub async fn create(mut ctx: Ctx, Body(body): Body<CreateUser>) -> ApiResult<Jso
 /// Changes a user. What's absent stays the same
 #[utoipa::path(
     patch,
-    path = "/users/{id}",
+    path = "/user/{id}",
     tag = "User",
     operation_id = "updateUser",
     params(("id" = UserId, Path)),
@@ -84,7 +84,7 @@ pub async fn update(
 /// Deletes a user, with their sessions and API keys
 #[utoipa::path(
     delete,
-    path = "/users/{id}",
+    path = "/user/{id}",
     tag = "User",
     operation_id = "deleteUser",
     params(("id" = UserId, Path)),
@@ -98,7 +98,7 @@ pub async fn delete(mut ctx: Ctx, PathId(id): PathId<UserId>) -> ApiResult<Statu
 /// Sets a user's password
 #[utoipa::path(
     post,
-    path = "/users/{id}/password",
+    path = "/user/{id}/password",
     tag = "User",
     operation_id = "setUserPassword",
     params(("id" = UserId, Path)),
@@ -125,7 +125,7 @@ pub struct RemovePassword {
 /// Removes a user's password, so that they can't log in with one
 #[utoipa::path(
     delete,
-    path = "/users/{id}/password",
+    path = "/user/{id}/password",
     tag = "User",
     operation_id = "removeUserPassword",
     params(("id" = UserId, Path), RemovePassword),
@@ -145,7 +145,7 @@ pub async fn remove_password(
 /// It works once. Any link they had before stops working.
 #[utoipa::path(
     post,
-    path = "/users/{id}/password-reset",
+    path = "/user/{id}/password-reset",
     tag = "User",
     operation_id = "createPasswordReset",
     params(("id" = UserId, Path)),
@@ -161,7 +161,7 @@ pub async fn create_password_reset(
 /// Lists where a user is logged in, last used first
 #[utoipa::path(
     get,
-    path = "/users/{id}/sessions",
+    path = "/user/{id}/session",
     tag = "User",
     operation_id = "listUserSessions",
     params(("id" = UserId, Path)),
@@ -174,7 +174,7 @@ pub async fn sessions(ctx: Ctx, PathId(id): PathId<UserId>) -> ApiResult<Json<Ve
 /// Logs a user out everywhere
 #[utoipa::path(
     delete,
-    path = "/users/{id}/sessions",
+    path = "/user/{id}/session",
     tag = "User",
     operation_id = "endUserSessions",
     params(("id" = UserId, Path)),
@@ -188,7 +188,7 @@ pub async fn end_sessions(mut ctx: Ctx, PathId(id): PathId<UserId>) -> ApiResult
 /// Ends one of a user's sessions
 #[utoipa::path(
     delete,
-    path = "/users/{user_id}/sessions/{id}",
+    path = "/user/{user_id}/session/{id}",
     tag = "User",
     operation_id = "endUserSession",
     params(("user_id" = UserId, Path), ("id" = SessionId, Path)),

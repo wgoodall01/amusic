@@ -19,7 +19,7 @@ pub struct SearchApiKeys {
 /// Finds API keys
 #[utoipa::path(
     get,
-    path = "/api-keys/search",
+    path = "/api-key/search",
     tag = "API key",
     operation_id = "searchApiKeys",
     params(SearchApiKeys, PageRef),
@@ -36,7 +36,7 @@ pub async fn search(
 /// Gets an API key
 #[utoipa::path(
     get,
-    path = "/api-keys/{id}",
+    path = "/api-key/{id}",
     tag = "API key",
     operation_id = "getApiKey",
     params(("id" = ApiKeyId, Path)),
@@ -49,7 +49,7 @@ pub async fn get(ctx: Ctx, PathId(id): PathId<ApiKeyId>) -> ApiResult<Json<ApiKe
 /// Creates an API key
 #[utoipa::path(
     post,
-    path = "/api-keys",
+    path = "/api-key",
     tag = "API key",
     operation_id = "createApiKey",
     request_body = CreateApiKey,
@@ -65,7 +65,7 @@ pub async fn create(
 /// Changes an API key. What's absent stays the same
 #[utoipa::path(
     patch,
-    path = "/api-keys/{id}",
+    path = "/api-key/{id}",
     tag = "API key",
     operation_id = "updateApiKey",
     params(("id" = ApiKeyId, Path)),
@@ -83,7 +83,7 @@ pub async fn update(
 /// Deletes an API key, which stops working at once
 #[utoipa::path(
     delete,
-    path = "/api-keys/{id}",
+    path = "/api-key/{id}",
     tag = "API key",
     operation_id = "deleteApiKey",
     params(("id" = ApiKeyId, Path)),

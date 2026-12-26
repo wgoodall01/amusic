@@ -83,7 +83,7 @@ const attrs = [
 export async function withMusic(page: Page) {
   const asked: URL[] = [];
   const list = (records: object[], next_cursor: string | null = null) => ({ records, next_cursor });
-  await page.route(`**/api/v1/libraries${L}{,/**}`, (route) => {
+  await page.route(`**/api/v1/library${L}{,/**}`, (route) => {
     const url = new URL(route.request().url());
     asked.push(url);
     const q = url.searchParams.get("q") ?? "";
@@ -96,12 +96,12 @@ export async function withMusic(page: Page) {
         problem: null,
       }),
       "/config": () => ({ attrs }),
-      "/works/search": () => {
+      "/work/search": () => {
         if (q) return list(has([work, act, scene]));
         const second = url.searchParams.get("cursor") === "more";
         return second ? list([aWork("last", "Parsifal")]) : list([work], "more");
       },
-      "/works/wrk_work": () => ({
+      "/work/wrk_work": () => ({
         ...work,
         notes: null,
         taggings: [
@@ -132,9 +132,9 @@ export async function withMusic(page: Page) {
           ]),
         ],
       }),
-      "/works/wrk_scene": () => ({ ...scene, notes: null, parts: [], recs: [] }),
-      "/recs/search": () => list([rec]),
-      "/recs/rec_solti": () => ({
+      "/work/wrk_scene": () => ({ ...scene, notes: null, parts: [], recs: [] }),
+      "/rec/search": () => list([rec]),
+      "/rec/rec_solti": () => ({
         ...rec,
         notes: null,
         releases: [{ id: ring.id, name: ring.name, notes: null }],
@@ -144,13 +144,13 @@ export async function withMusic(page: Page) {
           track("3", "Applause", []),
         ],
       }),
-      "/releases/search": () => list(has([ring])),
-      "/releases/rel_ring": () => ({
+      "/release/search": () => list(has([ring])),
+      "/release/rel_ring": () => ({
         ...ring,
         notes: null,
         recs: [rec],
       }),
-      "/tags/search": () => {
+      "/tag/search": () => {
         const kind = url.searchParams.get("kind");
         const all = has([wagner, opera, tag("live", null, "live")]);
         const found = all.filter((t) => kind === null || (t.kind ?? "") === kind);
@@ -161,14 +161,14 @@ export async function withMusic(page: Page) {
             .map((t) => ({ ...t, taggings: [], uses: 1 }))
         );
       },
-      "/tags/tag_live": () => ({
+      "/tag/tag_live": () => ({
         ...tag("live", null, "live"),
         taggings: [],
         implies: [],
         implied_by: [],
         uses: [],
       }),
-      "/tags/tag_wagner": () => ({
+      "/tag/tag_wagner": () => ({
         ...wagner,
         taggings: [],
         implies: [],

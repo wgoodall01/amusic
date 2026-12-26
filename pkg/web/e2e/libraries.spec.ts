@@ -198,7 +198,7 @@ test("a library has attributes of its own", async ({ page }) => {
 });
 
 test("a library with a problem doesn't hide the others", async ({ page }) => {
-  await page.route("**/api/v1/libraries/search?*", (route) => {
+  await page.route("**/api/v1/library/search?*", (route) => {
     const library = { name: "Fine", created_at: "2026-12-25T00:00:00Z", forked_from: null };
     const records = [
       { id: "lib_x", library: null, problem: "newer" },
@@ -223,10 +223,10 @@ test("the favorite library opens first", async ({ page }) => {
     media_root_subpath: null,
   };
   const opera = { ...jazz, id: "lib_opera", library: { ...library, name: "Opera" } };
-  await page.route("**/api/v1/libraries/search?*", (route) =>
+  await page.route("**/api/v1/library/search?*", (route) =>
     route.fulfill({ json: { records: [opera, jazz], next_cursor: null } })
   );
-  await page.route(`**/api/v1/{,admin/}libraries/${jazz.id}{,/**}`, (route) => {
+  await page.route(`**/api/v1/{,admin/}library/${jazz.id}{,/**}`, (route) => {
     if (route.request().method() === "PATCH") Object.assign(jazz, route.request().postDataJSON());
     const url = route.request().url();
     if (url.endsWith("/config")) return route.fulfill({ json: { attrs: [] } });

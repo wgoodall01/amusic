@@ -22,7 +22,7 @@ pub struct SearchReleases {
 /// Finds releases in a library, in alphabetical order
 #[utoipa::path(
     get,
-    path = "/libraries/{library_id}/releases/search",
+    path = "/library/{library_id}/release/search",
     tag = "Release",
     operation_id = "searchReleases",
     params(("library_id" = LibraryId, Path), SearchReleases, PageRef),
@@ -45,7 +45,7 @@ pub async fn search(
 /// Gets a release
 #[utoipa::path(
     get,
-    path = "/libraries/{library_id}/releases/{release_id}",
+    path = "/library/{library_id}/release/{release_id}",
     tag = "Release",
     operation_id = "getRelease",
     params(("library_id" = LibraryId, Path), ("release_id" = ReleaseId, Path)),

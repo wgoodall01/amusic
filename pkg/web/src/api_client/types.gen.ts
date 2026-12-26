@@ -1202,7 +1202,7 @@ export type CreateApiKeyData = {
     body: CreateApiKey;
     path?: never;
     query?: never;
-    url: '/api/v1/admin/api-keys';
+    url: '/api/v1/admin/api-key';
 };
 
 export type CreateApiKeyErrors = {
@@ -1234,7 +1234,7 @@ export type SearchApiKeysData = {
          */
         cursor?: string;
     };
-    url: '/api/v1/admin/api-keys/search';
+    url: '/api/v1/admin/api-key/search';
 };
 
 export type SearchApiKeysErrors = {
@@ -1255,7 +1255,7 @@ export type DeleteApiKeyData = {
         id: ApiKeyId;
     };
     query?: never;
-    url: '/api/v1/admin/api-keys/{id}';
+    url: '/api/v1/admin/api-key/{id}';
 };
 
 export type DeleteApiKeyErrors = {
@@ -1276,7 +1276,7 @@ export type GetApiKeyData = {
         id: ApiKeyId;
     };
     query?: never;
-    url: '/api/v1/admin/api-keys/{id}';
+    url: '/api/v1/admin/api-key/{id}';
 };
 
 export type GetApiKeyErrors = {
@@ -1297,7 +1297,7 @@ export type UpdateApiKeyData = {
         id: ApiKeyId;
     };
     query?: never;
-    url: '/api/v1/admin/api-keys/{id}';
+    url: '/api/v1/admin/api-key/{id}';
 };
 
 export type UpdateApiKeyErrors = {
@@ -1396,7 +1396,7 @@ export type CreateLibraryData = {
     body: CreateLibrary;
     path?: never;
     query?: never;
-    url: '/api/v1/admin/libraries';
+    url: '/api/v1/admin/library';
 };
 
 export type CreateLibraryErrors = {
@@ -1415,7 +1415,7 @@ export type RefreshLibrariesData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/v1/admin/libraries/refresh';
+    url: '/api/v1/admin/library/refresh';
 };
 
 export type RefreshLibrariesErrors = {
@@ -1436,7 +1436,7 @@ export type DeleteLibraryData = {
         library_id: LibraryId;
     };
     query?: never;
-    url: '/api/v1/admin/libraries/{library_id}';
+    url: '/api/v1/admin/library/{library_id}';
 };
 
 export type DeleteLibraryErrors = {
@@ -1457,7 +1457,7 @@ export type UpdateLibraryData = {
         library_id: LibraryId;
     };
     query?: never;
-    url: '/api/v1/admin/libraries/{library_id}';
+    url: '/api/v1/admin/library/{library_id}';
 };
 
 export type UpdateLibraryErrors = {
@@ -1478,7 +1478,7 @@ export type ForkLibraryData = {
         library_id: LibraryId;
     };
     query?: never;
-    url: '/api/v1/admin/libraries/{library_id}/fork';
+    url: '/api/v1/admin/library/{library_id}/fork';
 };
 
 export type ForkLibraryErrors = {
@@ -1499,7 +1499,7 @@ export type ReplaceLibraryData = {
         library_id: LibraryId;
     };
     query?: never;
-    url: '/api/v1/admin/libraries/{library_id}/replace-with';
+    url: '/api/v1/admin/library/{library_id}/replace-with';
 };
 
 export type ReplaceLibraryErrors = {
@@ -1518,7 +1518,7 @@ export type ListMediaPlayersData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/v1/admin/media-players';
+    url: '/api/v1/admin/media-player';
 };
 
 export type ListMediaPlayersErrors = {
@@ -1537,7 +1537,7 @@ export type RestartMediaPlayersData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/v1/admin/media-players/restart';
+    url: '/api/v1/admin/media-player/restart';
 };
 
 export type RestartMediaPlayersErrors = {
@@ -1575,7 +1575,7 @@ export type CreateUserData = {
     body: CreateUser;
     path?: never;
     query?: never;
-    url: '/api/v1/admin/users';
+    url: '/api/v1/admin/user';
 };
 
 export type CreateUserErrors = {
@@ -1607,7 +1607,7 @@ export type SearchUsersData = {
          */
         cursor?: string;
     };
-    url: '/api/v1/admin/users/search';
+    url: '/api/v1/admin/user/search';
 };
 
 export type SearchUsersErrors = {
@@ -1628,7 +1628,7 @@ export type DeleteUserData = {
         id: UserId;
     };
     query?: never;
-    url: '/api/v1/admin/users/{id}';
+    url: '/api/v1/admin/user/{id}';
 };
 
 export type DeleteUserErrors = {
@@ -1649,7 +1649,7 @@ export type GetUserData = {
         id: UserId;
     };
     query?: never;
-    url: '/api/v1/admin/users/{id}';
+    url: '/api/v1/admin/user/{id}';
 };
 
 export type GetUserErrors = {
@@ -1670,7 +1670,7 @@ export type UpdateUserData = {
         id: UserId;
     };
     query?: never;
-    url: '/api/v1/admin/users/{id}';
+    url: '/api/v1/admin/user/{id}';
 };
 
 export type UpdateUserErrors = {
@@ -1696,7 +1696,7 @@ export type RemoveUserPasswordData = {
          */
         end_sessions?: boolean;
     };
-    url: '/api/v1/admin/users/{id}/password';
+    url: '/api/v1/admin/user/{id}/password';
 };
 
 export type RemoveUserPasswordErrors = {
@@ -1717,7 +1717,7 @@ export type SetUserPasswordData = {
         id: UserId;
     };
     query?: never;
-    url: '/api/v1/admin/users/{id}/password';
+    url: '/api/v1/admin/user/{id}/password';
 };
 
 export type SetUserPasswordErrors = {
@@ -1738,7 +1738,7 @@ export type CreatePasswordResetData = {
         id: UserId;
     };
     query?: never;
-    url: '/api/v1/admin/users/{id}/password-reset';
+    url: '/api/v1/admin/user/{id}/password-reset';
 };
 
 export type CreatePasswordResetErrors = {
@@ -1759,7 +1759,7 @@ export type EndUserSessionsData = {
         id: UserId;
     };
     query?: never;
-    url: '/api/v1/admin/users/{id}/sessions';
+    url: '/api/v1/admin/user/{id}/session';
 };
 
 export type EndUserSessionsErrors = {
@@ -1780,7 +1780,7 @@ export type ListUserSessionsData = {
         id: UserId;
     };
     query?: never;
-    url: '/api/v1/admin/users/{id}/sessions';
+    url: '/api/v1/admin/user/{id}/session';
 };
 
 export type ListUserSessionsErrors = {
@@ -1802,7 +1802,7 @@ export type EndUserSessionData = {
         id: SessionId;
     };
     query?: never;
-    url: '/api/v1/admin/users/{user_id}/sessions/{id}';
+    url: '/api/v1/admin/user/{user_id}/session/{id}';
 };
 
 export type EndUserSessionErrors = {
@@ -1859,7 +1859,7 @@ export type SearchLibrariesData = {
          */
         cursor?: string;
     };
-    url: '/api/v1/libraries/search';
+    url: '/api/v1/library/search';
 };
 
 export type SearchLibrariesErrors = {
@@ -1880,7 +1880,7 @@ export type GetLibraryData = {
         library_id: LibraryId;
     };
     query?: never;
-    url: '/api/v1/libraries/{library_id}';
+    url: '/api/v1/library/{library_id}';
 };
 
 export type GetLibraryErrors = {
@@ -1901,7 +1901,7 @@ export type CreateAttrData = {
         library_id: LibraryId;
     };
     query?: never;
-    url: '/api/v1/libraries/{library_id}/attrs';
+    url: '/api/v1/library/{library_id}/attr';
 };
 
 export type CreateAttrErrors = {
@@ -1923,7 +1923,7 @@ export type DeleteAttrData = {
         slug: string;
     };
     query?: never;
-    url: '/api/v1/libraries/{library_id}/attrs/{slug}';
+    url: '/api/v1/library/{library_id}/attr/{slug}';
 };
 
 export type DeleteAttrErrors = {
@@ -1945,7 +1945,7 @@ export type GetAttrData = {
         slug: string;
     };
     query?: never;
-    url: '/api/v1/libraries/{library_id}/attrs/{slug}';
+    url: '/api/v1/library/{library_id}/attr/{slug}';
 };
 
 export type GetAttrErrors = {
@@ -1967,7 +1967,7 @@ export type UpdateAttrData = {
         slug: string;
     };
     query?: never;
-    url: '/api/v1/libraries/{library_id}/attrs/{slug}';
+    url: '/api/v1/library/{library_id}/attr/{slug}';
 };
 
 export type UpdateAttrErrors = {
@@ -1988,7 +1988,7 @@ export type GetLibraryConfigData = {
         library_id: LibraryId;
     };
     query?: never;
-    url: '/api/v1/libraries/{library_id}/config';
+    url: '/api/v1/library/{library_id}/config';
 };
 
 export type GetLibraryConfigErrors = {
@@ -2034,7 +2034,7 @@ export type SearchRecsData = {
          */
         cursor?: string;
     };
-    url: '/api/v1/libraries/{library_id}/recs/search';
+    url: '/api/v1/library/{library_id}/rec/search';
 };
 
 export type SearchRecsErrors = {
@@ -2056,7 +2056,7 @@ export type GetRecData = {
         rec_id: RecId;
     };
     query?: never;
-    url: '/api/v1/libraries/{library_id}/recs/{rec_id}';
+    url: '/api/v1/library/{library_id}/rec/{rec_id}';
 };
 
 export type GetRecErrors = {
@@ -2098,7 +2098,7 @@ export type SearchReleasesData = {
          */
         cursor?: string;
     };
-    url: '/api/v1/libraries/{library_id}/releases/search';
+    url: '/api/v1/library/{library_id}/release/search';
 };
 
 export type SearchReleasesErrors = {
@@ -2120,7 +2120,7 @@ export type GetReleaseData = {
         release_id: ReleaseId;
     };
     query?: never;
-    url: '/api/v1/libraries/{library_id}/releases/{release_id}';
+    url: '/api/v1/library/{library_id}/release/{release_id}';
 };
 
 export type GetReleaseErrors = {
@@ -2162,7 +2162,7 @@ export type SearchTagsData = {
          */
         cursor?: string;
     };
-    url: '/api/v1/libraries/{library_id}/tags/search';
+    url: '/api/v1/library/{library_id}/tag/search';
 };
 
 export type SearchTagsErrors = {
@@ -2184,7 +2184,7 @@ export type GetTagData = {
         tag_id: TagId;
     };
     query?: never;
-    url: '/api/v1/libraries/{library_id}/tags/{tag_id}';
+    url: '/api/v1/library/{library_id}/tag/{tag_id}';
 };
 
 export type GetTagErrors = {
@@ -2227,7 +2227,7 @@ export type SearchWorksData = {
          */
         cursor?: string;
     };
-    url: '/api/v1/libraries/{library_id}/works/search';
+    url: '/api/v1/library/{library_id}/work/search';
 };
 
 export type SearchWorksErrors = {
@@ -2249,7 +2249,7 @@ export type GetWorkData = {
         work_id: WorkId;
     };
     query?: never;
-    url: '/api/v1/libraries/{library_id}/works/{work_id}';
+    url: '/api/v1/library/{library_id}/work/{work_id}';
 };
 
 export type GetWorkErrors = {
@@ -2325,7 +2325,7 @@ export type EndMySessionsData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/v1/me/sessions';
+    url: '/api/v1/me/session';
 };
 
 export type EndMySessionsErrors = {
@@ -2344,7 +2344,7 @@ export type ListMySessionsData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/v1/me/sessions';
+    url: '/api/v1/me/session';
 };
 
 export type ListMySessionsErrors = {
@@ -2365,7 +2365,7 @@ export type EndMySessionData = {
         id: SessionId;
     };
     query?: never;
-    url: '/api/v1/me/sessions/{id}';
+    url: '/api/v1/me/session/{id}';
 };
 
 export type EndMySessionErrors = {
@@ -2414,7 +2414,7 @@ export type ListPlayersData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/v1/players';
+    url: '/api/v1/player';
 };
 
 export type ListPlayersErrors = {
@@ -2433,7 +2433,7 @@ export type WatchPlayersData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/v1/players/changes';
+    url: '/api/v1/player/watch';
 };
 
 export type WatchPlayersErrors = {
@@ -2454,7 +2454,7 @@ export type UpdatePlayerData = {
         player_id: PlayerId;
     };
     query?: never;
-    url: '/api/v1/players/{player_id}';
+    url: '/api/v1/player/{player_id}';
 };
 
 export type UpdatePlayerErrors = {
@@ -2475,7 +2475,7 @@ export type ControlPlayerData = {
         player_id: PlayerId;
     };
     query?: never;
-    url: '/api/v1/players/{player_id}/control';
+    url: '/api/v1/player/{player_id}/control';
 };
 
 export type ControlPlayerErrors = {
@@ -2496,7 +2496,7 @@ export type PlayData = {
         player_id: PlayerId;
     };
     query?: never;
-    url: '/api/v1/players/{player_id}/play';
+    url: '/api/v1/player/{player_id}/play';
 };
 
 export type PlayErrors = {
@@ -2517,7 +2517,7 @@ export type GetPlayerQueueData = {
         player_id: PlayerId;
     };
     query?: never;
-    url: '/api/v1/players/{player_id}/queue';
+    url: '/api/v1/player/{player_id}/queue';
 };
 
 export type GetPlayerQueueErrors = {

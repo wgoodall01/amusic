@@ -84,7 +84,7 @@ test("a work leads to its parts and recordings", async ({ page }) => {
     "Akt I",
   ]);
   await expect(page.getByRole("main")).toContainText("Richard Wagner");
-  const works = asked.filter((url) => url.pathname.includes("/works/"));
+  const works = asked.filter((url) => url.pathname.includes("/work/"));
   expect(works).toHaveLength(1);
   await page.getByLabel("breadcrumb").getByRole("link", { name: "Die Walküre" }).click();
   await expect(page).toHaveURL(`${L}/wrk_work`);

@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 /// Gets what it takes to show what's in a library, such as its attributes
 #[utoipa::path(
     get,
-    path = "/libraries/{library_id}/config",
+    path = "/library/{library_id}/config",
     tag = "Attribute",
     operation_id = "getLibraryConfig",
     params(("library_id" = LibraryId, Path)),
@@ -25,7 +25,7 @@ pub async fn config(
 /// Creates an attribute, with a slug that begins with an underscore
 #[utoipa::path(
     post,
-    path = "/libraries/{library_id}/attrs",
+    path = "/library/{library_id}/attr",
     tag = "Attribute",
     operation_id = "createAttr",
     params(("library_id" = LibraryId, Path)),
@@ -43,7 +43,7 @@ pub async fn create(
 /// Gets an attribute, and how much it's used
 #[utoipa::path(
     get,
-    path = "/libraries/{library_id}/attrs/{slug}",
+    path = "/library/{library_id}/attr/{slug}",
     tag = "Attribute",
     operation_id = "getAttr",
     params(("library_id" = LibraryId, Path), ("slug" = String, Path)),
@@ -59,7 +59,7 @@ pub async fn get(
 /// Changes an attribute that isn't built in. What's absent stays the same
 #[utoipa::path(
     patch,
-    path = "/libraries/{library_id}/attrs/{slug}",
+    path = "/library/{library_id}/attr/{slug}",
     tag = "Attribute",
     operation_id = "updateAttr",
     params(("library_id" = LibraryId, Path), ("slug" = String, Path)),
@@ -77,7 +77,7 @@ pub async fn update(
 /// Deletes an attribute that isn't built in, and everything said with it
 #[utoipa::path(
     delete,
-    path = "/libraries/{library_id}/attrs/{slug}",
+    path = "/library/{library_id}/attr/{slug}",
     tag = "Attribute",
     operation_id = "deleteAttr",
     params(("library_id" = LibraryId, Path), ("slug" = String, Path)),

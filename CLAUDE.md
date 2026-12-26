@@ -20,6 +20,9 @@ not in git: never commit anything from them, and ask before deleting any of it.
 - **No "holding it wrong".** A module that manages state upholds its own invariants, and no use of its
   public interface can break them. Make misuse impossible with types, visibility and ownership before
   reaching for a check, and a check before a comment.
+- **Collections are named in the singular.** Whatever holds many of a thing, in API paths (`/work/{work_id}`,
+  `/work/search`), in the web app's routes (`/settings/user`) and in the database (`work`, `api_key`). Never
+  `/works`. What isn't a collection can be plural, such as `/settings`.
 - **Be reasonable.** Expect a few requests a second, from a few clients on the local network, and
   libraries of about 100,000 tracks. Choose the simple thing that works at that size. Don't build for
   scale, configurability or futures that nobody asked for.

@@ -24,7 +24,7 @@ pub struct SearchRecs {
 /// Finds recordings in a library, in alphabetical order by what they play, and then by date
 #[utoipa::path(
     get,
-    path = "/libraries/{library_id}/recs/search",
+    path = "/library/{library_id}/rec/search",
     tag = "Rec",
     operation_id = "searchRecs",
     params(("library_id" = LibraryId, Path), SearchRecs, PageRef),
@@ -48,7 +48,7 @@ pub async fn search(
 /// Gets a recording
 #[utoipa::path(
     get,
-    path = "/libraries/{library_id}/recs/{rec_id}",
+    path = "/library/{library_id}/rec/{rec_id}",
     tag = "Rec",
     operation_id = "getRec",
     params(("library_id" = LibraryId, Path), ("rec_id" = RecId, Path)),

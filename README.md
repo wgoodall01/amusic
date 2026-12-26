@@ -158,7 +158,7 @@ better. Ids are derepo's, such as `usr_` and 26 characters, and sort by when the
 The files in `library/` are the list of libraries, and there's no other. The name of the file is the
 library's id, and what people call it is inside. So a library can be backed up, moved to another server
 or removed as a file, with the server stopped. If the server is running, an admin has to tell it to look
-again, with `POST /api/v1/admin/libraries/refresh`. To copy one while the server is running, fork it: some of
+again, with `POST /api/v1/admin/library/refresh`. To copy one while the server is running, fork it: some of
 its latest changes may still be in the `-wal` file beside it.
 
 - **Fork** makes a new library that starts as a copy of another.
@@ -169,7 +169,7 @@ its latest changes may still be in the `-wal` file beside it.
   trash.
 
 A fork keeps the ids of its works, recordings and so on, so an id means something only together
-with its library's. In the API, everything in a library is under `/api/v1/libraries/{library_id}/`.
+with its library's. In the API, everything in a library is under `/api/v1/library/{library_id}/`.
 
 SQLite's `application_id` says that a file is ours: the letters `amu`, and then a byte for the version of
 the format, which is 1. A file that isn't ours, is damaged, or is from a newer amusic is listed with that
