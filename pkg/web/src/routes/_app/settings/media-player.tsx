@@ -27,21 +27,21 @@ export const Route = createFileRoute("/_app/settings/media-player")({ component:
 
 function MediaPlayers() {
   const queryClient = useQueryClient();
-  const kinds = useQuery({ ...queryListMediaPlayers(), refetchInterval: 2000 });
+  const protocols = useQuery({ ...queryListMediaPlayers(), refetchInterval: 2000 });
   const restart = useMutation({
     ...mutationRestartMediaPlayers(),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryListMediaPlayers().queryKey }),
   });
   return (
     <>
-      <Problem error={kinds.error ?? restart.error} />
-      {kinds.isPending && <Skeleton className="h-40 w-full rounded-2xl" />}
+      <Problem error={protocols.error ?? restart.error} />
+      {protocols.isPending && <Skeleton className="h-40 w-full rounded-2xl" />}
       <Sections>
-        {kinds.data?.map((kind) => (
-          <Section key={kind.kind} title={kind.name}>
-            <State kind={kind} />
-            <PlayerTable players={kind.players} />
-            {kind.kind === "sonos" && <SonosBootstrapHost />}
+        {protocols.data?.map((protocol) => (
+          <Section key={protocol.protocol_id} title={protocol.name}>
+            <State protocol={protocol} />
+            <PlayerTable players={protocol.players} />
+            {protocol.protocol_id === "sonos" && <SonosBootstrapHost />}
           </Section>
         ))}
       </Sections>
@@ -60,8 +60,8 @@ function MediaPlayers() {
 const time = (date: string) =>
   new Date(date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
 
-function State({ kind }: { kind: MediaPlayerInfo }) {
-  const { state, since, error, next_try_at } = kind;
+function State({ protocol }: { protocol: MediaPlayerInfo }) {
+  const { state, since, error, next_try_at } = protocol;
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 [&>dt]:text-muted-foreground">
       <dt>Monitor</dt>

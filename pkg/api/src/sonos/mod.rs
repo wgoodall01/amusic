@@ -17,8 +17,8 @@ use crate::config::{self, ApiHost, ApiPort};
 use crate::db::AppDb;
 use crate::error::{Error, Result};
 use crate::player::{
-    Action, ActionKind, Event, Grouping, MediaPlayer, Place, PlayState, PlayerIcon, PlayerId,
-    QueueEntry, QueueItem, Source, Status, Volume,
+    Action, ActionKind, Event, MediaPlayer, Place, PlayState, PlayerIcon, PlayerId, QueueEntry,
+    QueueItem, Source, Status, Volume,
 };
 use anyhow::Context;
 use async_trait::async_trait;
@@ -35,7 +35,7 @@ use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-const KIND: &str = "sonos";
+const PROTOCOL_ID: &str = "sonos";
 const PORT: u16 = 1400;
 /// The most that a speaker adds to its queue in one go.
 const BATCH: usize = 16;
@@ -178,7 +178,9 @@ impl Sonos {
     }
 
     async fn speaker(&self, id: &PlayerId) -> Result<Speaker> {
-        let id = id.of_kind(KIND).ok_or(Error::NotFound("player"))?;
+        let id = id
+            .of_protocol(PROTOCOL_ID)
+            .ok_or(Error::NotFound("player"))?;
         let known = self.known();
         if known.is_empty() {
             return Err(Error::NotFound("player"));
@@ -469,8 +471,8 @@ fn parse_house(xml: &str) -> anyhow::Result<Vec<Speaker>> {
 
 #[async_trait]
 impl MediaPlayer for Sonos {
-    fn kind(&self) -> &'static str {
-        KIND
+    fn protocol_id(&self) -> &'static str {
+        PROTOCOL_ID
     }
 
     fn name(&self) -> &'static str {
@@ -583,13 +585,6 @@ impl MediaPlayer for Sonos {
         Ok(())
     }
 
-    fn grouping(&self) -> Option<&dyn Grouping> {
-        Some(self)
-    }
-}
-
-#[async_trait]
-impl Grouping for Sonos {
     async fn join(&self, player: &PlayerId, leader: &PlayerId) -> Result<()> {
         let _poke = self.poke.after(Look::Everything);
         let (speaker, leader) = tokio::try_join!(self.speaker(player), self.speaker(leader))?;

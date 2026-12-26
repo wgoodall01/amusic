@@ -3,10 +3,10 @@
 
 use super::soap::{self, Service};
 use super::subscription::Subscriptions;
-use super::{KIND, Sonos, Speaker, discovery};
+use super::{PROTOCOL_ID, Sonos, Speaker, discovery};
 use crate::config::{self, SonosBootstrapHost, SonosDiscovery};
 use crate::error::{Error, Result};
-use crate::player::{Event, Player, PlayerIcon, PlayerId, Volume};
+use crate::player::{Event, Groupable, Player, PlayerIcon, PlayerId, Volume};
 use futures_util::future::join_all;
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
@@ -161,7 +161,7 @@ impl Monitor<'_> {
     /// Takes in what a speaker says. Returns what to look at because of that.
     async fn hear(&mut self, id: &str, service: Service, body: &str) -> Option<Look> {
         let speaker = self.house.iter().find(|speaker| speaker.id == id)?;
-        let player = PlayerId::new(KIND, id);
+        let player = PlayerId::new(PROTOCOL_ID, id);
         let event = match soap::parse_event(body) {
             Ok(event) => event,
             Err(error) => {
@@ -315,11 +315,12 @@ impl Monitor<'_> {
     }
 
     fn player(&self, speaker: &Speaker) -> Player {
-        let id = |id: &str| PlayerId::new(KIND, id);
+        let id = |id: &str| PlayerId::new(PROTOCOL_ID, id);
         Player {
             id: id(&speaker.id),
             name: speaker.name.clone(),
             icon: self.icons.get(&speaker.id).copied().unwrap_or_default(),
+            groupable: Groupable::SameProtocol,
             grouped_to: (!speaker.is_leader()).then(|| id(&speaker.leader)),
         }
     }
@@ -330,7 +331,7 @@ impl Monitor<'_> {
         speaker: &Speaker,
         look: Look,
     ) -> Result<(Volume, Option<QueueVersion>)> {
-        let id = PlayerId::new(KIND, &speaker.id);
+        let id = PlayerId::new(PROTOCOL_ID, &speaker.id);
         let volume = self.sonos.volume(speaker).await?;
         self.send(Event::Volume(id.clone(), volume)).await;
         if !speaker.is_leader() {
@@ -354,7 +355,7 @@ impl Monitor<'_> {
             return Ok(None);
         }
         let queue = self.sonos.queue(speaker).await?;
-        let id = PlayerId::new(KIND, &speaker.id);
+        let id = PlayerId::new(PROTOCOL_ID, &speaker.id);
         self.send(Event::Queue(id, queue)).await;
         Ok(Some(now))
     }

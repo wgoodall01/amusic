@@ -1,7 +1,7 @@
-//! Players of music, such as speakers, whoever makes them. `sonos` is the only kind yet.
+//! Players of music, such as speakers, whoever makes them. `sonos` is the only protocol yet.
 //!
 //! A player keeps its own queue, and its buttons and other apps can change everything here at any
-//! time. So each kind has a `monitor`, which reports what its players do. `Players` keeps those
+//! time. So each protocol has a `monitor`, which reports what its players do. `Players` keeps those
 //! running, and remembers the last they said, in `live`. That's the only copy: nothing else asks the
 //! players how they are, except a command that has to be sure.
 
@@ -19,22 +19,35 @@ use std::fmt;
 use std::str::FromStr;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use utoipa::ToSchema;
+use utoipa::openapi::RefOr;
+use utoipa::openapi::schema::{ObjectBuilder, Schema, Type};
+use utoipa::{PartialSchema, ToSchema};
 
-/// The kind of player and its own id, such as `sonos_RINCON_000000000000`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+/// Which protocol a player speaks, and its id there. Written as `sonos_RINCON_000000000000`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
-#[schema(value_type = String, example = "sonos_RINCON_000000000000")]
-pub struct PlayerId(String);
+pub struct PlayerId {
+    /// Without a `_`, since that ends it.
+    protocol_id: String,
+    /// Only the protocol knows what this means.
+    id: String,
+}
 
 impl PlayerId {
-    pub fn new(kind: &str, id: &str) -> Self {
-        Self(format!("{kind}_{id}"))
+    pub fn new(protocol_id: &str, id: &str) -> Self {
+        Self {
+            protocol_id: protocol_id.into(),
+            id: id.into(),
+        }
     }
 
-    /// Its own id, if it's of this kind.
-    pub fn of_kind(&self, kind: &str) -> Option<&str> {
-        self.0.strip_prefix(kind)?.strip_prefix('_')
+    pub fn protocol_id(&self) -> &str {
+        &self.protocol_id
+    }
+
+    /// Its id there, if it speaks this protocol.
+    pub fn of_protocol(&self, protocol_id: &str) -> Option<&str> {
+        (self.protocol_id == protocol_id).then_some(&self.id)
     }
 }
 
@@ -43,10 +56,9 @@ impl FromStr for PlayerId {
 
     fn from_str(id: &str) -> Result<Self, Self::Err> {
         let valid = |c: char| c.is_ascii_alphanumeric() || "_-:.".contains(c);
-        if id.contains('_') && id.chars().all(valid) {
-            Ok(Self(id.into()))
-        } else {
-            Err("That isn't the id of a player")
+        match id.split_once('_') {
+            Some((protocol_id, own)) if id.chars().all(valid) => Ok(Self::new(protocol_id, own)),
+            _ => Err("That isn't the id of a player"),
         }
     }
 }
@@ -61,15 +73,27 @@ impl TryFrom<String> for PlayerId {
 
 impl From<PlayerId> for String {
     fn from(id: PlayerId) -> Self {
-        id.0
+        id.to_string()
     }
 }
 
 impl fmt::Display for PlayerId {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(&self.0)
+        write!(f, "{}_{}", self.protocol_id, self.id)
     }
 }
+
+impl PartialSchema for PlayerId {
+    fn schema() -> RefOr<Schema> {
+        ObjectBuilder::new()
+            .schema_type(Type::String)
+            .description(Some("The id of its protocol, a `_`, and its id there"))
+            .examples(["sonos_RINCON_000000000000"])
+            .into()
+    }
+}
+
+impl ToSchema for PlayerId {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Player {
@@ -77,10 +101,22 @@ pub struct Player {
     /// Mostly the room it's in.
     pub name: String,
     pub icon: PlayerIcon,
+    pub groupable: Groupable,
     /// The player whose music this one plays, which plays its own. None if this one plays its own,
     /// alone or as the leader of a group.
     pub grouped_to: Option<PlayerId>,
 }
+
+/// Which others a player can play together with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Groupable {
+    Never,
+    /// Those that speak its protocol, and say this too.
+    SameProtocol,
+}
+
+const NOT_GROUPABLE: &str = "This player can't be in a group";
 
 /// What it looks like, more or less.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, ToSchema)]
@@ -119,7 +155,7 @@ pub struct Status {
 /// What a monitor saw. It may report what hasn't changed: that wakes nobody.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
-    /// Every player of its kind that's on the network now. Any other is gone.
+    /// Every player of its protocol that's on the network now. Any other is gone.
     Players(Vec<Player>),
     /// Of a leader, as is `GroupVolume` and `Queue`.
     Status(PlayerId, Status),
@@ -209,7 +245,7 @@ pub enum ActionKind {
     Jump,
 }
 
-/// Every player of one kind.
+/// Every player that speaks one protocol.
 ///
 /// Commands return once the player has accepted them. What came of it, the monitor reports.
 ///
@@ -217,8 +253,8 @@ pub enum ActionKind {
 /// nothing happens: otherwise there could be music in a room that nobody chose.
 #[async_trait]
 pub trait MediaPlayer: Send + Sync {
-    /// What the ids of its players begin with.
-    fn kind(&self) -> &'static str;
+    /// What the ids of its players begin with. It has no `_`.
+    fn protocol_id(&self) -> &'static str;
 
     /// What people call it.
     fn name(&self) -> &'static str;
@@ -229,7 +265,7 @@ pub trait MediaPlayer: Send + Sync {
     /// Whoever runs this begins it again if it fails, or drops it if it takes too long to stop.
     async fn monitor(&self, events: mpsc::Sender<Event>, stop: CancellationToken) -> Result<()>;
 
-    /// Takes a request that somebody sent to `/players/callback/{kind}/{token}`. Players can't log in,
+    /// Takes a request that somebody sent to `/players/callback/{protocol_id}/{token}`. Players can't log in,
     /// so this has to check the token, which only the player should know.
     fn callback(&self, _token: &str, _body: String) -> Result<()> {
         Err(Error::NotFound("callback"))
@@ -250,17 +286,14 @@ pub trait MediaPlayer: Send + Sync {
 
     async fn set_muted(&self, player: &PlayerId, muted: bool) -> Result<()>;
 
-    /// None if players of this kind can't play together.
-    fn grouping(&self) -> Option<&dyn Grouping> {
-        None
+    /// Plays what the leader does, instead of its own. `Players` only asks this if both players are
+    /// `groupable`.
+    async fn join(&self, _player: &PlayerId, _leader: &PlayerId) -> Result<()> {
+        Err(Error::Invalid(NOT_GROUPABLE))
     }
-}
-
-#[async_trait]
-pub trait Grouping: Send + Sync {
-    /// Plays what the leader does, instead of its own.
-    async fn join(&self, player: &PlayerId, leader: &PlayerId) -> Result<()>;
 
     /// Leaves its group. If it led that, the others go on without it.
-    async fn leave(&self, player: &PlayerId) -> Result<()>;
+    async fn leave(&self, _player: &PlayerId) -> Result<()> {
+        Err(Error::Invalid(NOT_GROUPABLE))
+    }
 }

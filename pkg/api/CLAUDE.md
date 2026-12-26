@@ -120,10 +120,10 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 ## Players
 
 - A player keeps its own queue, and other apps change it. So nothing about it is in our databases.
-- Each kind of player has a `monitor`, the only thing that reads from players. It finds them, and reports what
+- Each protocol has a `monitor`, the only thing that reads from players. It finds them, and reports what
   they do as `Event`s. How it finds out is up to it. `Players` runs the monitors, begins them again when they
   fail, and keeps the last of what they said in memory, in `player/live.rs`. Services read that.
-- Players that call us do so at `/players/callback/{kind}/{token}`, without logging in. The token is random,
+- Players that call us do so at `/players/callback/{protocol_id}/{token}`, without logging in. The token is random,
   and stands for one subscription. Sonos speakers do. If they can't reach us, the monitor asks them instead.
 - A command changes a player and returns. It doesn't change what's in memory: the monitor sees what came of it.
 - `GET /players/changes` tells the web app what's different, as server-sent events. Each thing has a version, a
@@ -132,8 +132,10 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - `grouped_to` names the player that leads a group, and is `None` for one that leads or is alone. Only a leader
   takes commands. Refuse one to a member, and never pass it on: music must not start in a room that nobody chose.
 - Check everything that will be played before touching the player. A replaced queue can't be brought back.
-- `PlayerIcon` has a few kinds that suit any brand. Each kind of player picks from those.
-- Only `sonos/` knows about Sonos. Another kind of player implements `MediaPlayer`, and `Grouping` if it can.
+- `PlayerIcon` has a few kinds that suit any brand. Each protocol picks from those.
+- Only `sonos/` knows about Sonos. Another protocol implements `MediaPlayer`.
+- A `PlayerId` is the protocol's id, a `_`, and an id that only the protocol understands. Each player says whether
+  it's `groupable`, and `Players::join` refuses two that can't be together.
 - `App::run` follows the players, not `App::new`, so tests never touch the network.
 - **Never play on a real speaker, or change one, without asking the person whose it is.** Other people live with
   them. What we know about Sonos is in [`SONOS_PLAYBACK_DESIGN.md`](../../SONOS_PLAYBACK_DESIGN.md).

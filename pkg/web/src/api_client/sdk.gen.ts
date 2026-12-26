@@ -234,7 +234,7 @@ export const replaceLibrary = <ThrowOnError extends boolean = false>(options: Op
 });
 
 /**
- * Lists the kinds of player, and how the server follows each
+ * Lists the protocols that players speak, and how the server follows the players of each
  */
 export const listMediaPlayers = <ThrowOnError extends boolean = false>(options?: Options<ListMediaPlayersData, ThrowOnError>): RequestResult<ListMediaPlayersResponses, ListMediaPlayersErrors, ThrowOnError> => (options?.client ?? client).get<ListMediaPlayersResponses, ListMediaPlayersErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

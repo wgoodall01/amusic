@@ -8,8 +8,8 @@ use crate::error::{Error, Result};
 use crate::media_file;
 use crate::model::{CompId, LibraryId, RecId, ReleaseId, TagId, TrackId};
 use crate::player::{
-    Action, ActionKind, Live, MonitorInfo, MonitorState, Place, PlayState, PlayerIcon, PlayerId,
-    QueueEntry, QueueItem, Seen, Source, Status,
+    Action, ActionKind, Groupable, Live, MonitorInfo, MonitorState, Place, PlayState, PlayerIcon,
+    PlayerId, QueueEntry, QueueItem, Seen, Source, Status,
 };
 use crate::repo;
 use crate::repo::track::TrackRow;
@@ -23,6 +23,9 @@ use utoipa::ToSchema;
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PlayerInfo {
     pub id: PlayerId,
+    /// What the id begins with.
+    #[schema(example = "sonos")]
+    pub protocol_id: String,
     /// Mostly the room it's in.
     pub name: String,
     pub icon: PlayerIcon,
@@ -34,8 +37,7 @@ pub struct PlayerInfo {
     #[schema(required)]
     pub volume: Option<u8>,
     pub muted: bool,
-    /// Whether it can play together with others of its kind.
-    pub can_group: bool,
+    pub groupable: Groupable,
     /// What it's doing. Null for one that's grouped to another, and one that hasn't said yet.
     #[schema(required)]
     pub status: Option<PlayerStatus>,
@@ -98,11 +100,11 @@ pub enum PlayerChange {
     Queue { player_id: PlayerId },
 }
 
-/// Players of one kind, and how the server follows them.
+/// Players that speak one protocol, and how the server follows them.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct MediaPlayerInfo {
     #[schema(example = "sonos")]
-    pub kind: String,
+    pub protocol_id: String,
     pub name: String,
     pub state: MonitorState,
     /// When that began.
@@ -212,13 +214,13 @@ pub async fn changes(seen: &mut Seen, ctx: &Ctx) -> Result<Vec<PlayerChange>> {
     Ok(all)
 }
 
-/// Every kind of player.
-pub async fn kinds(ctx: &Ctx) -> Result<Vec<MediaPlayerInfo>> {
+/// Every protocol.
+pub async fn protocols(ctx: &Ctx) -> Result<Vec<MediaPlayerInfo>> {
     ctx.require_permission(&[Permission::Admin]).await?;
     let mut all = Vec::new();
     for monitor in ctx.app().players.monitors() {
         let MonitorInfo {
-            kind,
+            protocol_id,
             name,
             state,
             since,
@@ -227,7 +229,7 @@ pub async fn kinds(ctx: &Ctx) -> Result<Vec<MediaPlayerInfo>> {
             players,
         } = monitor;
         all.push(MediaPlayerInfo {
-            kind: kind.into(),
+            protocol_id: protocol_id.into(),
             name: name.into(),
             state,
             since,
@@ -277,11 +279,9 @@ pub async fn update(id: &PlayerId, update: UpdatePlayer, ctx: &Ctx) -> Result<()
     }
     let player = ctx.app().players.of(id)?;
     if let Some(leader) = update.grouped_to {
-        let grouping = player.grouping();
-        let grouping = grouping.ok_or(Error::Invalid("This player can't be in a group"))?;
         match leader {
-            Some(leader) => grouping.join(id, &leader).await?,
-            None => grouping.leave(id).await?,
+            Some(leader) => ctx.app().players.join(id, &leader).await?,
+            None => player.leave(id).await?,
         }
     }
     if let Some(volume) = update.group_volume {
@@ -305,7 +305,8 @@ async fn infos(players: Vec<Live>, ctx: &Ctx) -> Result<Vec<PlayerInfo>> {
         };
         let player = live.player;
         infos.push(PlayerInfo {
-            can_group: ctx.app().players.of(&player.id)?.grouping().is_some(),
+            protocol_id: player.id.protocol_id().into(),
+            groupable: player.groupable,
             id: player.id,
             name: player.name,
             icon: player.icon,

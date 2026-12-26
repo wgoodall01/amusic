@@ -1152,7 +1152,10 @@ async fn says_what_players_do_as_it_happens() {
         timeout(Duration::from_secs(5), more).await.expect(what);
         std::mem::take(&mut heard)
     };
-    until(r#""kind":"players","players":[{"id":"sonos_RINCON_0","name":"Den""#).await;
+    until(
+        r#""kind":"players","players":[{"id":"sonos_RINCON_0","protocol_id":"sonos","name":"Den""#,
+    )
+    .await;
     let volume = json!({"volume": 33});
     server
         .ok("PATCH", "/players/sonos_RINCON_0", &admin, volume)

@@ -94,7 +94,7 @@ impl Listener {
     }
 }
 
-/// Lists the kinds of player, and how the server follows each
+/// Lists the protocols that players speak, and how the server follows the players of each
 #[utoipa::path(
     get,
     path = "/media-players",
@@ -102,8 +102,8 @@ impl Listener {
     operation_id = "listMediaPlayers",
     responses((status = 200, body = Vec<MediaPlayerInfo>), (status = "default", body = ErrorResponse))
 )]
-pub async fn kinds(ctx: Ctx) -> ApiResult<Json<Vec<MediaPlayerInfo>>> {
-    Ok(Json(player::kinds(&ctx).await?))
+pub async fn protocols(ctx: Ctx) -> ApiResult<Json<Vec<MediaPlayerInfo>>> {
+    Ok(Json(player::protocols(&ctx).await?))
 }
 
 /// Looks for every player again, from the beginning
@@ -190,18 +190,18 @@ pub async fn update(
 }
 
 /// Whatever a player that we follow wants to tell us, with `NOTIFY`.
-pub const CALLBACK: &str = "/players/callback/{kind}/{token}";
+pub const CALLBACK: &str = "/players/callback/{protocol_id}/{token}";
 
 /// Weird: players can't log in. The token stands for that.
 pub async fn callback(
     State(app): State<Arc<App>>,
-    Path((kind, token)): Path<(String, String)>,
+    Path((protocol_id, token)): Path<(String, String)>,
     method: Method,
     body: String,
 ) -> ApiResult<StatusCode> {
     if method.as_str() != "NOTIFY" {
         return Ok(StatusCode::METHOD_NOT_ALLOWED);
     }
-    app.players.callback(&kind, &token, body)?;
+    app.players.callback(&protocol_id, &token, body)?;
     Ok(StatusCode::OK)
 }

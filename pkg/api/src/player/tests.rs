@@ -5,13 +5,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::time::{Instant, sleep};
 
-const KIND: &str = "fake";
+const PROTOCOL_ID: &str = "fake";
 
 fn player(name: &str) -> Player {
     Player {
-        id: PlayerId::new(KIND, name),
+        id: PlayerId::new(PROTOCOL_ID, name),
         name: name.into(),
         icon: PlayerIcon::Speaker,
+        groupable: Groupable::SameProtocol,
         grouped_to: None,
     }
 }
@@ -41,32 +42,32 @@ fn status(position_ms: i64) -> Status {
 fn says_only_what_changed() {
     let mut state = State::new();
     let mut seen = Seen::default();
-    state.apply(KIND, Event::Players(vec![player("b"), player("A")]));
+    state.apply(PROTOCOL_ID, Event::Players(vec![player("b"), player("A")]));
     let first = state.changes(&mut seen);
     let names = first.list.unwrap().into_iter().map(|live| live.player.name);
     assert_eq!(Vec::from_iter(names), ["A", "b"]);
     assert!(state.changes(&mut seen).is_empty());
 
-    assert!(state.apply(KIND, volume("A", 5)));
-    assert!(!state.apply(KIND, volume("A", 5)));
-    assert!(!state.apply(KIND, volume("nobody", 5)));
+    assert!(state.apply(PROTOCOL_ID, volume("A", 5)));
+    assert!(!state.apply(PROTOCOL_ID, volume("A", 5)));
+    assert!(!state.apply(PROTOCOL_ID, volume("nobody", 5)));
     let next = state.changes(&mut seen);
     assert!(next.list.is_none() && next.queues.is_empty());
     assert_eq!(next.players[0].player.name, "A");
 
     let queue = Event::Queue(player("A").id, vec![QueueEntry::default()]);
-    assert!(state.apply(KIND, queue.clone()));
-    assert!(!state.apply(KIND, queue));
+    assert!(state.apply(PROTOCOL_ID, queue.clone()));
+    assert!(!state.apply(PROTOCOL_ID, queue));
     let next = state.changes(&mut seen);
     assert!(next.players.is_empty());
     assert_eq!(next.queues, [player("A").id]);
 
-    // Another kind of player has nothing to do with it
+    // Another protocol has nothing to do with it
     state.apply("other", Event::Players(Vec::new()));
     assert!(state.changes(&mut seen).is_empty());
     // One that left and came back isn't what it was
-    state.apply(KIND, Event::Players(vec![player("b")]));
-    state.apply(KIND, Event::Players(vec![player("b"), player("A")]));
+    state.apply(PROTOCOL_ID, Event::Players(vec![player("b")]));
+    state.apply(PROTOCOL_ID, Event::Players(vec![player("b"), player("A")]));
     let next = state.changes(&mut seen);
     assert_eq!(next.list.unwrap()[0].volume, None);
     assert_eq!(next.queues, [player("A").id]);
@@ -75,12 +76,12 @@ fn says_only_what_changed() {
 #[test]
 fn versions_wrap_around() {
     let mut state = State::new();
-    state.apply(KIND, Event::Players(vec![player("A")]));
+    state.apply(PROTOCOL_ID, Event::Players(vec![player("A")]));
     let mut seen = Seen::default();
     state.changes(&mut seen);
     // More than there are numbers. Everybody hears of each, also across the end
     for n in 0..70_000_u32 {
-        state.apply(KIND, volume("A", (n % 2) as u8));
+        state.apply(PROTOCOL_ID, volume("A", (n % 2) as u8));
         assert_eq!(state.changes(&mut seen).players.len(), 1, "{n}");
     }
 }
@@ -88,15 +89,15 @@ fn versions_wrap_around() {
 #[tokio::test(start_paused = true)]
 async fn time_goes_by_without_news() {
     let mut state = State::new();
-    state.apply(KIND, Event::Players(vec![player("A")]));
-    assert!(state.apply(KIND, Event::Status(player("A").id, status(10_000))));
+    state.apply(PROTOCOL_ID, Event::Players(vec![player("A")]));
+    assert!(state.apply(PROTOCOL_ID, Event::Status(player("A").id, status(10_000))));
     sleep(Duration::from_secs(5)).await;
     let now = state.list(None)[0].status().unwrap();
     assert_eq!(now.position_ms, Some(15_000));
     // Where anybody would expect it
-    assert!(!state.apply(KIND, Event::Status(player("A").id, status(14_000))));
+    assert!(!state.apply(PROTOCOL_ID, Event::Status(player("A").id, status(14_000))));
     // Somebody skipped ahead
-    assert!(state.apply(KIND, Event::Status(player("A").id, status(60_000))));
+    assert!(state.apply(PROTOCOL_ID, Event::Status(player("A").id, status(60_000))));
 }
 
 /// Fails every time, unless told otherwise.
@@ -105,12 +106,14 @@ struct Flaky {
     runs: Arc<AtomicUsize>,
     works: bool,
     stubborn: bool,
+    /// Another protocol, and its players.
+    says: Option<(&'static str, Vec<Player>)>,
 }
 
 #[async_trait]
 impl MediaPlayer for Flaky {
-    fn kind(&self) -> &'static str {
-        KIND
+    fn protocol_id(&self) -> &'static str {
+        self.says.as_ref().map_or(PROTOCOL_ID, |says| says.0)
     }
 
     fn name(&self) -> &'static str {
@@ -120,10 +123,9 @@ impl MediaPlayer for Flaky {
     async fn monitor(&self, events: mpsc::Sender<Event>, stop: CancellationToken) -> Result<()> {
         let run = self.runs.fetch_add(1, Ordering::SeqCst);
         if run == 0 || self.works {
-            events
-                .send(Event::Players(vec![player("A")]))
-                .await
-                .unwrap();
+            let says = self.says.as_ref();
+            let players = says.map_or_else(|| vec![player("A")], |says| says.1.clone());
+            events.send(Event::Players(players)).await.unwrap();
         }
         if self.stubborn {
             std::future::pending::<()>().await;
@@ -154,6 +156,9 @@ impl MediaPlayer for Flaky {
     async fn set_muted(&self, _: &PlayerId, _: bool) -> Result<()> {
         unimplemented!()
     }
+    async fn join(&self, _: &PlayerId, _: &PlayerId) -> Result<()> {
+        Ok(())
+    }
 }
 
 struct Running {
@@ -166,8 +171,13 @@ struct Running {
 const GRACE: Duration = Duration::from_secs(8);
 
 fn run(player: Flaky) -> Running {
-    let runs = player.runs.clone();
-    let players = Arc::new(Players::new(vec![Box::new(player)]));
+    run_all(vec![player])
+}
+
+fn run_all(all: Vec<Flaky>) -> Running {
+    let runs = all[0].runs.clone();
+    let boxed = |player| Box::new(player) as Box<dyn MediaPlayer>;
+    let players = Arc::new(Players::new(all.into_iter().map(boxed).collect()));
     let shutdown = CancellationToken::new();
     let task = tokio::spawn({
         let (players, shutdown) = (players.clone(), shutdown.clone());
@@ -262,4 +272,42 @@ async fn monitors_restart_and_stop() {
     shutdown.cancel();
     task.await.unwrap();
     assert_eq!(began.elapsed().as_secs(), GRACE.as_secs());
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_players_of_one_protocol_join() {
+    let speaking = |protocol_id, names: [(&str, Groupable); 3]| Flaky {
+        works: true,
+        says: Some((
+            protocol_id,
+            Vec::from(names.map(|(name, groupable)| Player {
+                id: PlayerId::new(protocol_id, name),
+                groupable,
+                ..player(name)
+            })),
+        )),
+        ..Flaky::default()
+    };
+    let names = [
+        ("a_1", Groupable::SameProtocol),
+        ("b", Groupable::SameProtocol),
+        ("alone", Groupable::Never),
+    ];
+    let running = run_all(vec![speaking("one", names), speaking("two", names)]);
+    sleep(Duration::from_secs(1)).await;
+    let cases = [
+        ("one_b", "one_a_1", "Ok(())"),
+        ("one_b", "two_b", "together"),
+        ("one_alone", "one_b", "can't be in a group"),
+        ("one_b", "one_alone", "can't be in a group"),
+        ("one_b", "one_nobody", "NotFound"),
+        ("three_b", "one_b", "NotFound"),
+    ];
+    for (id, leader, expected) in cases {
+        let (id, leader) = (id.parse().unwrap(), leader.parse().unwrap());
+        let result = format!("{:?}", running.players.join(&id, &leader).await);
+        assert!(result.contains(expected), "{id} to {leader}: {result}");
+    }
+    running.shutdown.cancel();
+    running.task.await.unwrap();
 }

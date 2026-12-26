@@ -404,8 +404,12 @@ function Transport({ on, control }: { on: LivePlayer; control: (action: Action) 
 function Group({ on }: { on: LivePlayer }) {
   const { all } = usePlayer();
   const small = useSmall();
-  const able = all?.filter(({ can_group }) => can_group) ?? [];
-  if (!on.can_group || able.length < 2) return null;
+  const able =
+    all?.filter(
+      ({ groupable, protocol_id }) =>
+        groupable === "same_protocol" && protocol_id === on.protocol_id
+    ) ?? [];
+  if (on.groupable === "never" || able.length < 2) return null;
   const [Root, Trigger, Content, Title] = small
     ? [Dialog, DialogTrigger, DialogContent, DialogTitle]
     : [Popover, PopoverTrigger, PopoverContent, PopoverTitle];

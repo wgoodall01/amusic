@@ -452,7 +452,7 @@ export const mutationReplaceLibrary = (options?: Partial<Options<ReplaceLibraryD
 export const listMediaPlayersQueryKey = (options?: Options<ListMediaPlayersData>) => createQueryKey('listMediaPlayers', options);
 
 /**
- * Lists the kinds of player, and how the server follows each
+ * Lists the protocols that players speak, and how the server follows the players of each
  */
 export const queryListMediaPlayers = (options?: Options<ListMediaPlayersData>) => queryOptions<ListMediaPlayersResponse, ListMediaPlayersError, ListMediaPlayersResponse, ReturnType<typeof listMediaPlayersQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {

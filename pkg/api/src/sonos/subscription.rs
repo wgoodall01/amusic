@@ -2,7 +2,7 @@
 //! that GENA.
 
 use super::soap::{Service, Subscribe};
-use super::{KIND, Sonos, Speaker};
+use super::{PROTOCOL_ID, Sonos, Speaker};
 use crate::error::{Error, Result};
 use futures_util::future::join_all;
 use rand::distr::{Alphanumeric, SampleString};
@@ -186,7 +186,10 @@ impl<'a> Subscriptions<'a> {
     async fn begin(&self, about: About) -> Option<Subscription> {
         // Before asking, because the first event can overtake the answer
         let token = self.sonos.callbacks.expect(&self.sender);
-        let url = format!("{}/api/v1/players/callback/{KIND}/{token}", about.server);
+        let url = format!(
+            "{}/api/v1/players/callback/{PROTOCOL_ID}/{token}",
+            about.server
+        );
         match self.ask(&about, Subscribe::To(&url)).await {
             Ok(id) => Some(Subscription {
                 about,

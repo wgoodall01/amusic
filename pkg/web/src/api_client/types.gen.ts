@@ -288,6 +288,11 @@ export type ForkLibrary = {
     name: string;
 };
 
+/**
+ * Which others a player can play together with.
+ */
+export type Groupable = 'never' | 'same_protocol';
+
 export type Health = {
     /**
      * Whether the folder for the library can be written to.
@@ -375,17 +380,17 @@ export type Me = {
 };
 
 /**
- * Players of one kind, and how the server follows them.
+ * Players that speak one protocol, and how the server follows them.
  */
 export type MediaPlayerInfo = {
     /**
      * Why following them last failed. It may work again by now.
      */
     error: string | null;
-    kind: string;
     name: string;
     next_try_at: string | null;
     players: Array<PlayerInfo>;
+    protocol_id: string;
     /**
      * When that began.
      */
@@ -661,15 +666,12 @@ export type PlayerEntry = {
 export type PlayerIcon = 'speaker' | 'soundbar' | 'portable';
 
 /**
- * The kind of player and its own id, such as `sonos_RINCON_000000000000`.
+ * The id of its protocol, a `_`, and its id there
  */
 export type PlayerId = string;
 
 export type PlayerInfo = {
-    /**
-     * Whether it can play together with others of its kind.
-     */
-    can_group: boolean;
+    groupable: Groupable;
     grouped_to: null | PlayerId;
     icon: PlayerIcon;
     id: PlayerId;
@@ -678,6 +680,10 @@ export type PlayerInfo = {
      * Mostly the room it's in.
      */
     name: string;
+    /**
+     * What the id begins with.
+     */
+    protocol_id: string;
     status: null | PlayerStatus;
     /**
      * From 0 to 100. Null if it hasn't said yet.

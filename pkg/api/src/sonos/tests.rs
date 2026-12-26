@@ -54,7 +54,7 @@ impl Server {
 }
 
 fn id(n: usize) -> PlayerId {
-    PlayerId::new(KIND, &format!("RINCON_{n}"))
+    PlayerId::new(PROTOCOL_ID, &format!("RINCON_{n}"))
 }
 
 fn items(count: usize) -> Vec<QueueItem> {
@@ -155,9 +155,8 @@ async fn groups_have_one_leader() {
     };
     groups([None, None, None]).await;
     sonos.play(&id(0), &items(2), 0).await.unwrap();
-    let grouping = sonos.grouping().unwrap();
-    grouping.join(&id(1), &id(0)).await.unwrap();
-    grouping.join(&id(2), &id(0)).await.unwrap();
+    sonos.join(&id(1), &id(0)).await.unwrap();
+    sonos.join(&id(2), &id(0)).await.unwrap();
     let all = groups([None, Some(id(0)), Some(id(0))]).await;
     assert!(all[1].status().is_none());
     let refused = server.app.players.queue(&id(1));
@@ -170,7 +169,7 @@ async fn groups_have_one_leader() {
         sonos.enqueue(&id(1), &items(1), Place::Last).await,
         sonos.control(&id(1), Action::Pause).await,
         sonos.set_group_volume(&id(1), 5).await,
-        grouping.join(&id(0), &id(1)).await,
+        sonos.join(&id(0), &id(1)).await,
     ];
     let all_refused = to_member
         .iter()
@@ -201,7 +200,7 @@ async fn groups_have_one_leader() {
     assert_eq!(house.log()[0], "Den: SnapshotGroupVolume");
 
     // Without its leader, the music goes on in the other rooms
-    grouping.leave(&id(0)).await.unwrap();
+    sonos.leave(&id(0)).await.unwrap();
     groups([None, None, Some(id(1))]).await;
     let plays = |status: Status| status.state == PlayState::Playing;
     server.until(|all| all[1].status().is_some_and(plays)).await;
@@ -300,8 +299,8 @@ async fn speakers_say_what_they_do() {
     assert_eq!(asked.get("GetVolume"), None, "{asked:?}");
 
     // A member has nothing of its own to say but its volume
-    let grouping = server.sonos().grouping().unwrap();
-    grouping.join(&id(1), &id(0)).await.unwrap();
+    let sonos = server.sonos();
+    sonos.join(&id(1), &id(0)).await.unwrap();
     server
         .until(|all| all[1].player.grouped_to == Some(id(0)))
         .await;
@@ -310,7 +309,10 @@ async fn speakers_say_what_they_do() {
     server.until_queue(vec![0, 1, 2]).await;
 
     // Nobody else can say something for them
-    let refused = server.app.players.callback(KIND, "guess", "<x/>".into());
+    let refused = server
+        .app
+        .players
+        .callback(PROTOCOL_ID, "guess", "<x/>".into());
     assert!(matches!(refused, Err(Error::NotFound(_))));
     // What's no event does no harm
     let callback = house
@@ -325,7 +327,7 @@ async fn speakers_say_what_they_do() {
     server
         .app
         .players
-        .callback(KIND, token, "nonsense".into())
+        .callback(PROTOCOL_ID, token, "nonsense".into())
         .unwrap();
 
     server.app.shutdown.cancel();

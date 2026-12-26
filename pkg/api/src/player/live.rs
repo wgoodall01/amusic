@@ -27,7 +27,6 @@ pub struct State {
 }
 
 struct Entry {
-    kind: &'static str,
     live: Live,
     version: Version,
     queue_version: Version,
@@ -128,10 +127,10 @@ impl State {
         self.last
     }
 
-    /// Takes in what the monitor of this kind saw. False if that was nothing new.
-    pub fn apply(&mut self, kind: &'static str, event: Event) -> bool {
+    /// Takes in what the monitor of this protocol saw. False if that was nothing new.
+    pub fn apply(&mut self, protocol_id: &str, event: Event) -> bool {
         match event {
-            Event::Players(players) => self.set_players(kind, players),
+            Event::Players(players) => self.set_players(protocol_id, players),
             Event::Status(id, status) => self.change(&id, |live| {
                 let last = live.status.as_ref();
                 let new = !last.is_some_and(|last| goes_on(last, &status));
@@ -174,11 +173,11 @@ impl State {
         true
     }
 
-    /// Forgets those of this kind that aren't in the list.
-    fn set_players(&mut self, kind: &'static str, players: Vec<Player>) -> bool {
+    /// Forgets those of this protocol that aren't in the list.
+    fn set_players(&mut self, protocol_id: &str, players: Vec<Player>) -> bool {
         let before = self.players.len();
-        self.players.retain(|id, entry| {
-            entry.kind != kind || players.iter().any(|player| player.id == *id)
+        self.players.retain(|id, _| {
+            id.protocol_id() != protocol_id || players.iter().any(|player| player.id == *id)
         });
         let mut changed = self.players.len() != before;
         for player in players {
@@ -201,7 +200,6 @@ impl State {
                 (live.status, live.queue, live.group_volume) = (None, None, None);
             }
             let entry = Entry {
-                kind,
                 live,
                 version,
                 queue_version: version,
@@ -235,15 +233,20 @@ impl State {
         changes
     }
 
-    /// By name. Only those of one kind, if you say which.
-    pub fn list(&self, kind: Option<&str>) -> Vec<Live> {
-        let entries = self.players.values();
-        let wanted = entries.filter(|entry| kind.is_none_or(|kind| kind == entry.kind));
-        let mut all: Vec<_> = wanted.map(|entry| entry.live.clone()).collect();
+    /// By name. Only those of one protocol, if you say which.
+    pub fn list(&self, protocol_id: Option<&str>) -> Vec<Live> {
+        let wanted = |id: &PlayerId| protocol_id.is_none_or(|wanted| wanted == id.protocol_id());
+        let entries = self.players.iter().filter(|(id, _)| wanted(id));
+        let mut all: Vec<_> = entries.map(|(_, entry)| entry.live.clone()).collect();
         all.sort_by_cached_key(|live| {
             (live.player.name.to_lowercase(), live.player.id.to_string())
         });
         all
+    }
+
+    pub fn player(&self, id: &PlayerId) -> Result<&Player> {
+        let entry = self.players.get(id).ok_or(Error::NotFound("player"))?;
+        Ok(&entry.live.player)
     }
 
     /// Empty until the player has said.

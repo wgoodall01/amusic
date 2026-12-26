@@ -39,7 +39,8 @@ function speaker(id: string, name: string, doing?: Status, grouped_to: string | 
     grouped_to,
     volume: 20,
     muted: false,
-    can_group: true,
+    protocol_id: "sonos",
+    groupable: "same_protocol",
     status: grouped_to ? null : status,
   };
 }
@@ -627,7 +628,7 @@ test("the player waits for the server, and for a speaker that's away", async ({ 
 test("an admin sees how the server follows the speakers", async ({ page }) => {
   const den = speaker("den", "Den", herd);
   const kind = {
-    kind: "sonos",
+    protocol_id: "sonos",
     name: "Sonos",
     state: "waiting",
     since: "2026-12-25T10:00:00Z",
