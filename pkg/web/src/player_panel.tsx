@@ -52,12 +52,17 @@ function useChange() {
   const onSettled = () => queryClient.invalidateQueries({ predicate: isAboutPlayers });
   const control = useMutation({ ...mutationControlPlayer(), onSettled });
   const update = useMutation({ ...mutationUpdatePlayer(), onSettled });
+  const quietly = useMutation(mutationUpdatePlayer());
   return {
     control: (id: string, body: Action) =>
       control.mutateAsync({ path: { player_id: id }, body }).catch(() => {}),
     update: (id: string, body: UpdatePlayer) =>
       update.mutateAsync({ path: { player_id: id }, body }).catch(() => {}),
-    error: control.error ?? update.error,
+    /** While a slider moves. Asking how every player is each time would slow it down. */
+    updateQuietly: (id: string, body: UpdatePlayer) =>
+      quietly.mutateAsync({ path: { player_id: id }, body }).catch(() => {}),
+    refresh: onSettled,
+    error: control.error ?? update.error ?? quietly.error,
   };
 }
 
@@ -246,7 +251,7 @@ function Players({ close }: { close: () => void }) {
 
 /** What's on, and everything to change about it. */
 function Now({ on }: { on: PlayerInfo }) {
-  const { control, update, error } = useChange();
+  const { control, error } = useChange();
   const { status } = on;
   if (!status) return <p className="text-sm text-muted-foreground">{on.name} doesn’t answer.</p>;
   return (
@@ -260,7 +265,7 @@ function Now({ on }: { on: PlayerInfo }) {
       )}
       <Position on={on} seek={(position_ms) => control(on.id, { kind: "seek", position_ms })} />
       <Transport on={on} control={(action) => void control(on.id, action)} />
-      <Volume on={on} update={update} />
+      <Volume on={on} />
       <Problem error={error} />
       <Queue on={on} jump={(index) => void control(on.id, { kind: "jump", index })} />
     </>
@@ -306,12 +311,12 @@ function Current({ entry, tv }: { entry: PlayerEntry; tv: boolean }) {
 }
 
 /** What a slider shows. A player goes on reporting the old value for a while after a change, so this
- * keeps to the new one until the player reports it, within `near`, or for 4 seconds at most. */
-function useHeld(reported: number, near: number) {
+ * keeps to the new one until the player reports the `same`, or for 4 seconds at most. */
+function useHeld<T>(reported: T, same: (held: T, reported: T) => boolean) {
   const { heardAt } = usePlayer();
-  const [held, setHeld] = useState<{ value: number; down: boolean; sentAt?: number }>();
+  const [held, setHeld] = useState<{ value: T; down: boolean; sentAt?: number }>();
   const { sentAt } = held ?? {};
-  const arrived = !!sentAt && heardAt > sentAt && Math.abs(reported - held!.value) <= near;
+  const arrived = !!sentAt && heardAt > sentAt && same(held!.value, reported);
   useEffect(() => {
     if (!sentAt) return;
     const left = arrived ? 0 : sentAt + 4000 - Date.now();
@@ -320,10 +325,10 @@ function useHeld(reported: number, near: number) {
   }, [sentAt, arrived]);
   return {
     shown: held?.value ?? reported,
-    drag: (value: number) => setHeld({ value, down: true }),
-    drop: (value: number) => setHeld({ value, down: false }),
+    drag: (value: T) => setHeld({ value, down: true }),
+    drop: (value: T) => setHeld({ value, down: false }),
     /** The player has been told. If it was moved again meanwhile, this isn't about that. */
-    sent: (value: number) =>
+    sent: (value: T) =>
       setHeld((now) =>
         now && !now.down && now.value === value ? { ...now, sentAt: Date.now() } : now
       ),
@@ -347,7 +352,7 @@ function usePosition(on: PlayerInfo) {
 
 function Position({ on, seek }: { on: PlayerInfo; seek: (ms: number) => Promise<unknown> }) {
   const position = usePosition(on);
-  const { shown, drag, drop, sent } = useHeld(position, 5000);
+  const { shown, drag, drop, sent } = useHeld(position, (a, b) => Math.abs(a - b) < 5000);
   const length = on.status?.current?.duration_ms;
   if (!length) return null;
   return (
@@ -428,24 +433,111 @@ function PlayPause(props: {
   );
 }
 
-function Volume(props: {
-  on: PlayerInfo;
-  update: (id: string, body: UpdatePlayer) => Promise<unknown>;
-}) {
-  const { on, update } = props;
+/** How loud each room is by its player's id, and the `group` as a whole. */
+type Volumes = Record<string, number>;
+
+function withoutGroup({ ...rooms }: Volumes) {
+  delete rooms.group;
+  return rooms;
+}
+
+const average = (volumes: number[]) => volumes.reduce((a, b) => a + b, 0) / volumes.length;
+
+/** What Sonos does to each room when the group's volume changes: they all go the same part of the way to
+ * 0, or to 100. So they keep their order, and get there together. */
+function withGroup(volumes: Volumes, group: number): Volumes {
+  const rooms = withoutGroup(volumes);
+  const from = average(Object.values(rooms));
+  const move = (volume: number) =>
+    group < from
+      ? (volume * group) / from
+      : volume + ((100 - volume) * (group - from)) / (100 - from || 1);
+  return { ...Object.fromEntries(Object.entries(rooms).map(([id, v]) => [id, move(v)])), group };
+}
+
+function withRoom(volumes: Volumes, id: string, volume: number): Volumes {
+  const rooms = { ...withoutGroup(volumes), [id]: volume };
+  return { ...rooms, group: average(Object.values(rooms)) };
+}
+
+/** The volumes of a leader and its group, which move together. While one is dragged, each change is sent at
+ * least 50 ms after the one before, without those that it's only dragged past. */
+function useVolumes(on: PlayerInfo, rooms: PlayerInfo[]) {
+  const { updateQuietly, refresh, error } = useChange();
+  const reported: Volumes = { group: on.status?.group_volume ?? 0 };
+  for (const { id, volume } of rooms) if (volume !== null) reported[id] = volume;
+  // Our guess may be off by a little, since Sonos rounds
+  const { shown, drag, drop, sent } = useHeld(reported, (held, now) =>
+    Object.keys(held).every((id) => Math.abs(held[id]! - (now[id] ?? held[id]!)) < 2)
+  );
+  const wanted = useRef(new Map<string, Volumes>());
+  const sending = useRef(false);
+  // As the server does, so that dragging to 0 and back restores the differences between the rooms
+  const before = useRef<{ volumes: Volumes; at: number }>(undefined);
+
+  async function send() {
+    if (sending.current) return;
+    sending.current = true;
+    for (;;) {
+      await new Promise((done) => setTimeout(done, 50));
+      const [next] = wanted.current;
+      if (!next) break;
+      const [id, volumes] = next;
+      wanted.current.delete(id);
+      const volume = Math.round(volumes[id]!);
+      await (id === "group"
+        ? updateQuietly(on.id, { group_volume: volume })
+        : updateQuietly(id, { volume }));
+      sent(volumes);
+    }
+    sending.current = false;
+    void refresh();
+  }
+
+  function change(id: string, volume: number, down: boolean) {
+    let volumes: Volumes;
+    if (id === "group") {
+      const now = Date.now();
+      if (!before.current || now - before.current.at > 3000)
+        before.current = { volumes: shown, at: now };
+      before.current.at = now;
+      volumes = withGroup(before.current.volumes, volume);
+    } else {
+      before.current = undefined;
+      volumes = withRoom(shown, id, volume);
+    }
+    (down ? drag : drop)(volumes);
+    wanted.current.set(id, volumes);
+    void send();
+  }
+
+  return { volumes: { ...reported, ...shown }, change, error };
+}
+
+function Volume({ on }: { on: PlayerInfo }) {
   const { all } = usePlayer();
   const [each, setEach] = useState(false);
   const rooms = [on, ...(all?.filter(({ grouped_to }) => grouped_to === on.id) ?? [])];
-  if (rooms.length === 1) return <Room room={on} update={update} label="Volume" />;
+  const { volumes, change, error } = useVolumes(on, rooms);
+  const slider = (id: string, label: string) => (
+    <Loudness
+      label={label}
+      volume={volumes[id] ?? 0}
+      change={(volume, down) => change(id, volume, down)}
+    />
+  );
+  if (rooms.length === 1)
+    return (
+      <>
+        <Room room={on}>{slider(on.id, "Volume")}</Room>
+        <Problem error={error} />
+      </>
+    );
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2">
         <SpeakerHighIcon className="m-2 size-5 shrink-0" />
-        <Loudness
-          label="Volume of the group"
-          volume={on.status?.group_volume ?? 0}
-          change={(group_volume) => update(on.id, { group_volume })}
-        />
+        {slider("group", "Volume of the group")}
         <Button
           variant="ghost"
           size="icon"
@@ -460,84 +552,58 @@ function Volume(props: {
         rooms.map((room) => (
           <div key={room.id}>
             <p className="ml-11 text-sm">{room.name}</p>
-            <Room room={room} update={update} label={`Volume of ${room.name}`} />
+            <Room room={room}>{slider(room.id, `Volume of ${room.name}`)}</Room>
           </div>
         ))}
+      <Problem error={error} />
     </div>
   );
 }
 
-function Room(props: {
-  room: PlayerInfo;
-  update: (id: string, body: UpdatePlayer) => Promise<unknown>;
-  label: string;
-}) {
-  const { room, update, label } = props;
+function Room({ room, children }: { room: PlayerInfo; children: ReactNode }) {
+  const { update, error } = useChange();
   if (room.volume === null)
     return <p className="ml-11 text-sm text-muted-foreground">Not answering</p>;
   return (
-    <div className="flex items-center gap-2">
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`Mute ${room.name}`}
-        aria-pressed={room.muted}
-        onClick={() => void update(room.id, { muted: !room.muted })}
-      >
-        {room.muted ? <SpeakerXIcon className="size-5" /> : <SpeakerHighIcon className="size-5" />}
-      </Button>
-      <Loudness
-        label={label}
-        volume={room.volume}
-        change={(volume) => update(room.id, { volume })}
-      />
-    </div>
+    <>
+      <div className="flex items-center gap-2">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Mute ${room.name}`}
+          aria-pressed={room.muted}
+          onClick={() => void update(room.id, { muted: !room.muted })}
+        >
+          {room.muted ? (
+            <SpeakerXIcon className="size-5" />
+          ) : (
+            <SpeakerHighIcon className="size-5" />
+          )}
+        </Button>
+        {children}
+      </div>
+      <Problem error={error} />
+    </>
   );
 }
 
-/** Changes while it's dragged, but sends one value at a time, at least 50 ms apart, and at last the
- * final one. */
 function Loudness(props: {
   label: string;
   volume: number;
-  change: (volume: number) => Promise<unknown>;
+  change: (volume: number, down: boolean) => void;
 }) {
-  const { label, volume, change } = props;
-  const { shown, drag, drop, sent } = useHeld(volume, 1); // A group may round it
-  const sending = useRef(false);
-  const wanted = useRef<number>(undefined);
-
-  async function send(value: number) {
-    wanted.current = value;
-    if (sending.current) return;
-    sending.current = true;
-    while (wanted.current !== undefined) {
-      // Skips what it's only dragged past
-      await new Promise((done) => setTimeout(done, 50));
-      const next: number = wanted.current;
-      wanted.current = undefined;
-      await change(next);
-      sent(next);
-    }
-    sending.current = false;
-  }
-
+  const { label, change } = props;
+  const volume = Math.round(props.volume);
   return (
     <>
       <Slider
         aria-label={label}
-        value={shown}
-        onValueChange={(value) => {
-          drag(Number(value));
-          void send(Number(value));
-        }}
-        onValueCommitted={(value) => {
-          drop(Number(value));
-          void send(Number(value));
-        }}
+        value={volume}
+        onValueChange={(value) => change(Number(value), true)}
+        onValueCommitted={(value) => change(Number(value), false)}
       />
       <span className="w-7 shrink-0 text-right text-sm text-muted-foreground tabular-nums">
-        {shown}
+        {volume}
       </span>
     </>
   );

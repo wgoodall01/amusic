@@ -153,6 +153,9 @@ async fn groups_have_one_leader() {
     let volumes = sonos.list().await.unwrap();
     let volumes: Vec<_> = volumes.iter().map(|player| player.volume).collect();
     assert_eq!(volumes, [Some(6), Some(7), Some(6)]);
+    // They're different now
+    sonos.set_group_volume(&id(0), 8).await.unwrap();
+    assert_eq!(house.log()[0], "Den: SnapshotGroupVolume");
 
     // Without its leader, the music goes on in the other rooms
     sonos.leave(&id(0)).await.unwrap();

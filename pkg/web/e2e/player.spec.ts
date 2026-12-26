@@ -201,6 +201,7 @@ test("the volume doesn't jump back while the speaker catches up", async ({ page 
   const thumb = (await slider.locator("..").boundingBox())!;
   const [x, y] = [thumb.x + thumb.width / 2, thumb.y + thumb.height / 2];
   await page.mouse.move(x, y);
+  const began = Date.now();
   await page.mouse.down();
   await page.mouse.move(x + 60, y, { steps: 60 });
   await page.mouse.up();
@@ -215,8 +216,8 @@ test("the volume doesn't jump back while the speaker catches up", async ({ page 
     return [...values];
   });
   await expect.poll(() => told.at(-1)).toEqual(["sonos_den", "update", { volume: wanted }]);
-  // Not one for each step
-  expect(told.length).toBeLessThan(15);
+  // Not one for each step, but at least 50 ms apart
+  expect(told.length).toBeLessThanOrEqual((Date.now() - began) / 50);
   // It answers with the old volume at first
   await page.waitForTimeout(1500);
   players[0]!.volume = wanted;
@@ -224,6 +225,49 @@ test("the volume doesn't jump back while the speaker catches up", async ({ page 
   // And from then on, it follows the speaker again
   players[0]!.volume = 5;
   await expect(slider).toHaveValue("5");
+});
+
+test("the rooms of a group and the group itself move together", async ({ page }) => {
+  // The example in Sonos's documentation: from 13 to 27, it says 34 and 20, whose rounding is odd
+  const players = [speaker("den", "Den", herd), speaker("hall", "Hall", undefined, "sonos_den")];
+  players[0]!.volume = 22;
+  players[0]!.status!.group_volume = 13;
+  players[1]!.volume = 4;
+  const told = await withPlayers(page, players);
+  await page.goto(`${L}/cmp_work`);
+  await page.getByRole("button", { name: "Player" }).click();
+  await panel(page).getByRole("radio", { name: "Den" }).click();
+  await panel(page).getByRole("button", { name: "Volume of each room" }).click();
+  const slider = (name: string) => panel(page).getByRole("slider", { name, exact: true });
+  const [group, den, hall] = ["the group", "Den", "Hall"].map((of) => slider(`Volume of ${of}`));
+  const values = () => Promise.all([group, den, hall].map((one) => one!.inputValue()));
+  await group!.focus();
+  for (let n = 0; n < 14; n++) await page.keyboard.press("ArrowRight");
+  expect(await values()).toEqual(["27", "35", "19"]);
+  await expect.poll(() => told.at(-1)).toEqual(["sonos_den", "update", { group_volume: 27 }]);
+
+  // To nothing and back, the difference returns
+  await page.keyboard.press("Home");
+  expect(await values()).toEqual(["0", "0", "0"]);
+  for (let n = 0; n < 13; n++) await page.keyboard.press("ArrowRight");
+  expect(await values()).toEqual(["13", "22", "4"]);
+  await den!.focus();
+  for (let n = 0; n < 10; n++) await page.keyboard.press("ArrowRight");
+  expect(await values()).toEqual(["18", "32", "4"]);
+  await expect.poll(() => told.at(-1)).toEqual(["sonos_den", "update", { volume: 32 }]);
+
+  // What somebody else changes, it glides to
+  const places = hall!.locator("..").evaluate(async (thumb) => {
+    const seen = new Set<number>();
+    for (const end = Date.now() + 6500; Date.now() < end;) {
+      seen.add(Math.round(thumb.getBoundingClientRect().x));
+      await new Promise(requestAnimationFrame);
+    }
+    return seen.size;
+  });
+  players[1]!.volume = 60;
+  await expect(hall!).toHaveValue("60", { timeout: 6000 });
+  expect(await places).toBeGreaterThan(4);
 });
 
 test("the panel can be made wider, and long names fit in it", async ({ page }) => {

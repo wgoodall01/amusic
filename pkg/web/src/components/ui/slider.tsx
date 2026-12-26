@@ -1,5 +1,6 @@
 import { Slider as SliderPrimitive } from "@base-ui/react/slider";
 import { cn } from "cn";
+import { useEffect, useState } from "react";
 
 function Slider({
   className,
@@ -10,6 +11,12 @@ function Slider({
   "aria-label": label,
   ...props
 }: SliderPrimitive.Root.Props) {
+  // It glides to a new value, unless it's dragged there, or has only just appeared
+  const [glides, setGlides] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setGlides(true), 100);
+    return () => clearTimeout(timer);
+  }, []);
   const _values = [value ?? defaultValue ?? min].flat();
 
   return (
@@ -30,7 +37,10 @@ function Slider({
         >
           <SliderPrimitive.Indicator
             data-slot="slider-range"
-            className="bg-primary select-none data-horizontal:h-full data-vertical:w-full"
+            className={cn(
+              "bg-primary select-none data-horizontal:h-full data-vertical:w-full",
+              glides && "transition-[width] duration-150 data-dragging:transition-none"
+            )}
           />
         </SliderPrimitive.Track>
         {Array.from({ length: _values.length }, (_, index) => (
@@ -38,7 +48,10 @@ function Slider({
             data-slot="slider-thumb"
             key={index}
             aria-label={label}
-            className="block size-5 shrink-0 rounded-2xl bg-white shadow-md ring-1 ring-black/10 transition-[color,box-shadow] duration-200 select-none not-dark:bg-clip-padding hover:ring-4 hover:ring-ring/30 focus-visible:ring-4 focus-visible:ring-ring/30 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50"
+            className={cn(
+              "block size-5 shrink-0 rounded-2xl bg-white shadow-md ring-1 ring-black/10 transition-[color,box-shadow] duration-150 select-none not-dark:bg-clip-padding hover:ring-4 hover:ring-ring/30 focus-visible:ring-4 focus-visible:ring-ring/30 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50",
+              glides && "not-data-dragging:transition-[color,box-shadow,inset-inline-start]"
+            )}
           />
         ))}
       </SliderPrimitive.Control>

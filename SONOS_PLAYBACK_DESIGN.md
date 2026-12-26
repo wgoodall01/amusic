@@ -54,6 +54,7 @@ editing a queue other than adding to it.
   a `HEAD`.
 - Seeking, skipping, jumping in the queue, playing next, pausing, joining and leaving all work.
 - A member of a group answers a change of the group's volume with HTTP 500.
+- A group's volume is the average of its rooms.
 - When the leader leaves a group, the others play on.
 - Speakers don't answer an `M-SEARCH` that's sent to them directly.
 
@@ -73,6 +74,15 @@ nobody chose. Groups change at any time, from the Sonos app, so ask again before
 
 Leave out members with `Invisible="1"`. From memory, that's how the second speaker of a stereo pair
 appears. There were none to check.
+
+### The volume of a group
+
+Sonos keeps the balance between the rooms as it was at the last `SnapshotGroupVolume`. Its
+[documentation](https://docs.sonos.com/docs/volume) says "proportionally", with one example: rooms at 22 and 4,
+so a group at 13, go to 34 and 20 when the group goes to 27. That fits each room going the same part of the way
+to 100, and to 0 on the way down. Real speakers do the same, to the nearest number. The web app shows that while a slider moves, and then what the speakers report.
+
+Take a snapshot only when a drag begins. Otherwise, dragging to 0 and back makes all rooms the same.
 
 ## Discovery
 

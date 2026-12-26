@@ -278,6 +278,12 @@ impl Sonos {
         let last = dragged.insert(leader.id.clone(), Instant::now());
         last.is_none_or(|last| last.elapsed() > DRAG)
     }
+
+    /// The rooms compare differently now, so the next change of a group's volume is a new drag.
+    fn end_drags(&self) {
+        let mut dragged = self.dragged.lock().unwrap_or_else(PoisonError::into_inner);
+        dragged.clear();
+    }
 }
 
 impl MediaUrl {
@@ -511,6 +517,7 @@ impl MediaPlayer for Sonos {
         self.client
             .call(speaker.address, service, "SetVolume", &args)
             .await?;
+        self.end_drags();
         Ok(())
     }
 
