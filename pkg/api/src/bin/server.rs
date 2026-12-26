@@ -40,8 +40,9 @@ async fn main() -> Result<()> {
                 _ = terminate.recv() => {}
                 _ = tokio::signal::ctrl_c() => {}
             }
-            tracing::info!("shutting down");
+            // First, since logging panics if nobody reads the output any more
             shutdown.cancel();
+            tracing::info!("shutting down");
         }
     });
     let service = http_server::build_server(app);
