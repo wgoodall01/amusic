@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { account, logIn } from "./user";
+import { choose, logIn } from "./user";
 
 test("the web app shows what the API says", async ({ page, baseURL }) => {
   const origins = new Set<string>();
@@ -12,8 +12,8 @@ test("the web app shows what the API says", async ({ page, baseURL }) => {
   page.on("pageerror", (e) => problems.push(e.message));
 
   await logIn(page);
-  await account(page, "Settings");
-  await page.getByRole("link", { name: "Server" }).click();
+  await choose(page, "Server Settings");
+  await page.getByRole("link", { name: "Server", exact: true }).click();
   await expect(page.getByTestId("version")).toHaveText(/^\d+\.\d+\.\d+$/);
   await expect(page.getByTestId("app-dir")).toHaveText("healthy");
   await expect(page.getByTestId("media-root")).toHaveText("healthy");
@@ -38,8 +38,8 @@ test("the web app says which folder is unhealthy", async ({ page }) => {
     })
   );
   await logIn(page);
-  await account(page, "Settings");
-  await page.getByRole("link", { name: "Server" }).click();
+  await choose(page, "Server Settings");
+  await page.getByRole("link", { name: "Server", exact: true }).click();
   await expect(page.getByTestId("app-dir")).toHaveText("healthy");
   await expect(page.getByTestId("media-root")).toHaveText("unhealthy");
 });

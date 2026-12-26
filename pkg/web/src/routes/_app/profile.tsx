@@ -1,5 +1,6 @@
 import type { Me } from "@/api_client";
 import {
+  mutationDeleteSession,
   mutationEndMySession,
   mutationEndMySessions,
   mutationSetMyPassword,
@@ -13,8 +14,9 @@ import { onSubmit, Problem, TextField } from "@/form";
 import { Page, Section, Sections } from "@/page";
 import { Sessions } from "@/sessions";
 import { EndSessions, permissionNames } from "@/users";
+import { SignOutIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 export const Route = createFileRoute("/_app/profile")({ component: Profile });
@@ -23,7 +25,7 @@ function Profile() {
   const me = useQuery(queryGetMe());
 
   return (
-    <Page title="Profile">
+    <Page title="Profile" actions={<LogOut />}>
       <Problem error={me.error} />
       {me.data && (
         <Sections>
@@ -33,6 +35,22 @@ function Profile() {
         </Sections>
       )}
     </Page>
+  );
+}
+
+function LogOut() {
+  const navigate = useNavigate();
+  const logOut = useMutation({
+    ...mutationDeleteSession(),
+    onSettled: async () => {
+      await navigate({ to: "/library" }); // The next login, maybe somebody else's, doesn't start here
+      setToken();
+    },
+  });
+  return (
+    <Button variant="outline" disabled={logOut.isPending} onClick={() => logOut.mutate({})}>
+      <SignOutIcon data-icon="inline-start" /> Log out
+    </Button>
   );
 }
 

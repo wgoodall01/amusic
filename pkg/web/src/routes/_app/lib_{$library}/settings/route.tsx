@@ -10,7 +10,7 @@ function LibrarySettings() {
   const admin = usePermission()?.admin;
   return (
     <Settings
-      title="Library Setup"
+      title="Library Settings"
       need="write"
       tabs={
         <>

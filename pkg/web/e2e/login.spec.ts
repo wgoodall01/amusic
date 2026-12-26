@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { account, ada, fillIn, logIn } from "./user";
+import { ada, choose, fillIn, logIn, logOut } from "./user";
 
 test("pages need a login", async ({ page }) => {
   await page.goto("/");
@@ -49,14 +49,14 @@ test("logging in never leads to another site", async ({ page, baseURL }) => {
 
 test("logging out ends the session, in every tab", async ({ page, context, request }) => {
   await logIn(page);
-  await account(page, "Profile");
+  await choose(page, "Profile");
   await expect(page.getByLabel("Name")).toHaveValue(ada.name);
   const token = await page.evaluate(() => localStorage.getItem("token"));
   const other = await context.newPage();
   await other.goto("/");
   await expect(other.getByRole("heading", { name: "Libraries" })).toBeVisible();
 
-  await account(page, "Log out");
+  await logOut(page);
   await expect(page).toHaveURL("/login");
   await expect(other).toHaveURL("/login");
   const headers = { authorization: `Bearer ${token}` };

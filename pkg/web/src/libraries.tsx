@@ -4,7 +4,7 @@ import {
   mutationDeleteLibrary,
   mutationForkLibrary,
   mutationReplaceLibrary,
-  mutationUpdateLibrary,
+  queryGetLibrary,
   querySearchLibraries,
 } from "@/api_client/@tanstack/react-query.gen";
 import {
@@ -26,9 +26,9 @@ import {
 } from "@/components/ui/dialog";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { onSubmit, Problem, RadioCard, TextField } from "@/form";
-import { StarIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useParams } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 
 export const problems: Record<LibraryProblem, string> = {
   not_a_library: "This file isn't an amusic library.",
@@ -51,48 +51,11 @@ export function useDone(close: () => void, first?: () => Promise<void>) {
   };
 }
 
-/** The star of a library. For anyone but an admin, it only says which one is the favorite. */
-export function Favorite({ info, admin }: { info: LibraryInfo; admin: boolean }) {
-  const queryClient = useQueryClient();
-  const update = useMutation({
-    ...mutationUpdateLibrary(),
-    onSettled: () => queryClient.invalidateQueries(),
-  });
-  const star = (
-    <StarIcon
-      weight={info.favorite ? "fill" : "regular"}
-      className={info.favorite ? "size-6 text-primary" : "size-6 text-muted-foreground"}
-    />
-  );
-  if (!admin)
-    return (
-      info.favorite && (
-        <span role="img" aria-label="Favorite" className="grid size-10 place-items-center">
-          {star}
-        </span>
-      )
-    );
-  return (
-    <Button
-      variant="ghost"
-      size="icon-lg"
-      aria-label={`Favorite ${nameOf(info)}`}
-      aria-pressed={info.favorite}
-      disabled={update.isPending}
-      onClick={() =>
-        update.mutate({ path: { library_id: info.id }, body: { favorite: !info.favorite } })
-      }
-    >
-      {star}
-    </Button>
-  );
-}
-
 export function CreateDialog({ close }: { close: () => void }) {
   const create = useMutation({ ...mutationCreateLibrary(), onSuccess: useDone(close) });
   return (
     <NameDialog
-      title="New library"
+      title="New Library"
       button="Create"
       request={create}
       submit={(name) => create.mutate({ body: { name } })}
@@ -100,17 +63,19 @@ export function CreateDialog({ close }: { close: () => void }) {
   );
 }
 
-export function RenameDialog({ info, close }: { info: LibraryInfo; close: () => void }) {
-  const rename = useMutation({ ...mutationUpdateLibrary(), onSuccess: useDone(close) });
-  return (
-    <NameDialog
-      title="Rename library"
-      name={nameOf(info)}
-      button="Rename"
-      request={rename}
-      submit={(name) => rename.mutate({ path: { library_id: info.id }, body: { name } })}
-    />
-  );
+/** The library in the address, or else the last one that was, unless it's gone. Each browser tab has
+ * its own, and a refresh keeps it. */
+export function useCurrentLibrary() {
+  const { library } = useParams({ strict: false });
+  useEffect(() => {
+    if (library) sessionStorage.setItem("library", library);
+  }, [library]);
+  const current = library ?? sessionStorage.getItem("library") ?? undefined;
+  const { isError } = useQuery({
+    ...queryGetLibrary({ path: { library_id: `lib_${current}` } }),
+    enabled: !!current,
+  });
+  return library ?? (isError ? undefined : current);
 }
 
 type ForOne = { info: LibraryInfo; close: () => void; onDone?: () => Promise<void> };

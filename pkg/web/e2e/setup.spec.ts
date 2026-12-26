@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { account, ada } from "./user";
+import { ada, choose, logOut } from "./user";
 
 test("a new server asks for its first user", async ({ page }) => {
   await page.goto("/");
@@ -14,11 +14,11 @@ test("a new server asks for its first user", async ({ page }) => {
   await page.getByLabel("Password").fill(ada.password);
   await page.getByRole("button", { name: "Create user" }).click();
   await expect(page).toHaveURL("/library");
-  await account(page, "Profile");
+  await choose(page, "Profile");
   await expect(page.getByLabel("Name")).toHaveValue(ada.name);
 
   // Only once
-  await account(page, "Log out");
+  await logOut(page);
   await expect(page).toHaveURL("/login");
   await page.goto("/setup");
   await expect(page).toHaveURL("/login");

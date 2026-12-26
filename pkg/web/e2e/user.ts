@@ -15,8 +15,17 @@ export async function fillIn(page: Page, password = ada.password, email = ada.em
   await page.getByRole("button", { name: "Log in" }).click();
 }
 
-/** Chooses something in the account menu. */
-export async function account(page: Page, item: string) {
-  await page.getByRole("button", { name: "Account" }).click();
-  await page.getByRole("menuitem", { name: item }).click();
+/** What the logo opens. */
+export async function openMenu(page: Page) {
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  return page.getByRole("dialog", { name: "Menu" });
+}
+
+export async function choose(page: Page, item: "Profile" | "Server Settings") {
+  await (await openMenu(page)).getByRole("link", { name: item }).click();
+}
+
+export async function logOut(page: Page) {
+  await choose(page, "Profile");
+  await page.getByRole("button", { name: "Log out", exact: true }).click();
 }

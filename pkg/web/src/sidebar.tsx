@@ -1,46 +1,21 @@
-import { mutationDeleteSession, queryGetLibrary } from "@/api_client/@tanstack/react-query.gen";
-import { setToken } from "@/auth";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import logo from "../../../assets/generated/logo-on-light.svg";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Home } from "@/home";
 import { kinds } from "@/kind";
+import { useCurrentLibrary } from "@/libraries";
 import { usePlayer, useSmall } from "@/player";
 import { MiniPlayer, useLeave } from "@/player_panel";
-import { usePermission } from "@/settings";
-import {
-  DotsNineIcon,
-  DotsThreeIcon,
-  GearIcon,
-  PenNibIcon,
-  SignOutIcon,
-  SlidersHorizontalIcon,
-  SpeakerHifiIcon,
-  UserCircleIcon,
-  UserIcon,
-  type Icon,
-} from "@phosphor-icons/react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { PenNibIcon, SpeakerHifiIcon, type Icon } from "@phosphor-icons/react";
 import {
   linkOptions,
   Link,
   useLocation,
   useNavigate,
-  useParams,
   type LinkProps,
 } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useState } from "react";
 
 type Place = { icon: Icon; label: string; link: LinkProps };
-
-const libraries: Place = {
-  icon: DotsNineIcon,
-  label: "Libraries",
-  link: linkOptions({ to: "/library" }),
-};
 
 const inLibrary = (library: string): Place[] => {
   const params = { library };
@@ -68,23 +43,8 @@ const inLibrary = (library: string): Place[] => {
   ];
 };
 
-/** The library in the address, or else the last one that was, unless it's gone. Each browser tab has
- * its own, and a refresh keeps it. */
-function useCurrentLibrary() {
-  const { library } = useParams({ strict: false });
-  useEffect(() => {
-    if (library) sessionStorage.setItem("library", library);
-  }, [library]);
-  const current = library ?? sessionStorage.getItem("library") ?? undefined;
-  const { isError } = useQuery({
-    ...queryGetLibrary({ path: { library_id: `lib_${current}` } }),
-    enabled: !!current,
-  });
-  return library ?? (isError ? undefined : current);
-}
-
 /** Goes down the left of every page, or on a phone, along the bottom. Inside a library, it has the
- * library's pages, and a phone has everything else in one menu. */
+ * library's pages. */
 export function Sidebar() {
   const library = useCurrentLibrary();
   return (
@@ -96,16 +56,8 @@ export function Sidebar() {
       >
         {library && inLibrary(library).map((place) => <Item key={place.label} {...place} />)}
         <div className="grow max-md:hidden" />
-        <div className={library ? "contents max-md:hidden" : "contents"}>
-          <PlayerButton />
-          <Item {...libraries} />
-          <Menu icon={UserCircleIcon} label="Account" library={library} />
-        </div>
-        {library && (
-          <div className="contents md:hidden">
-            <Menu icon={DotsThreeIcon} label="More" library={library} places={[libraries]} />
-          </div>
-        )}
+        <PlayerButton />
+        <HomeButton />
       </nav>
     </div>
   );
@@ -160,58 +112,44 @@ function PlayerButton() {
   );
 }
 
-/** What's about the user, and the settings that they may change. */
-function Menu(props: { icon: Icon; label: string; library?: string; places?: Place[] }) {
-  const { icon: Icon, label, library, places = [] } = props;
-  const permission = usePermission();
-  const navigate = useNavigate();
-  const active = useLocation({
-    select: ({ pathname }) =>
-      /^\/(lib_[^/]+\/)?(settings|profile)(\/|$)/.test(pathname) ||
-      places.some(({ link }) => link.to === pathname),
-  });
-  const logOut = useMutation({
-    ...mutationDeleteSession(),
-    onSettled: async () => {
-      await navigate({ to: "/library" }); // The next login, maybe somebody else's, doesn't start here
-      setToken();
-    },
-  });
-  const all = [
-    ...places,
-    { icon: UserIcon, label: "Profile", link: linkOptions({ to: "/profile" }) },
-  ];
-  if (permission?.write && library)
-    all.push({
-      icon: SlidersHorizontalIcon,
-      label: "Library Setup",
-      link: linkOptions({ to: "/lib_{$library}/settings", params: { library } }),
-    });
-  if (permission?.admin)
-    all.push({
-      icon: GearIcon,
-      label: "Settings",
-      link: linkOptions({ to: "/settings" }),
-    });
+const isHome = ({ pathname }: { pathname: string }) =>
+  /^\/(library|profile|(lib_[^/]+\/)?settings)(\/|$)/.test(pathname);
+const logoClass =
+  "grid size-14 place-items-center rounded-2xl outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 data-active:bg-sidebar-primary/15";
+
+/** The logo, which opens `Home`: beside it, or on a phone, as a page. */
+function HomeButton() {
+  const [open, setOpen] = useState(false);
+  const active = useLocation({ select: isHome });
+  const icon = <img src={logo} alt="" className="size-10 max-md:size-8" />;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger className={itemClass} data-status={active ? "active" : undefined}>
-        <span className={iconClass}>
-          <Icon className="size-6" weight={active ? "fill" : "regular"} />
-        </span>
-        <span className="group-data-[status=active]:font-medium">{label}</span>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start" className="w-52">
-        {all.map(({ icon: Icon, label, link }) => (
-          <DropdownMenuItem key={label} render={<Link {...link} />}>
-            <Icon /> {label}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={logOut.isPending} onClick={() => logOut.mutate({})}>
-          <SignOutIcon /> Log out
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <Link
+        to="/library"
+        aria-label="Menu"
+        data-active={active || undefined}
+        className={`${logoClass} md:hidden max-md:h-auto max-md:w-auto max-md:flex-1`}
+      >
+        {icon}
+      </Link>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          aria-label="Menu"
+          data-active={active || open || undefined}
+          className={`${logoClass} self-center max-md:hidden`}
+        >
+          {icon}
+        </PopoverTrigger>
+        <PopoverContent
+          side="right"
+          align="end"
+          sideOffset={8}
+          aria-label="Menu"
+          className="max-h-(--available-height) w-96 overflow-y-auto overscroll-contain"
+        >
+          <Home close={() => setOpen(false)} />
+        </PopoverContent>
+      </Popover>
+    </>
   );
 }

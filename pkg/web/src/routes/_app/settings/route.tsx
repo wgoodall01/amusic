@@ -14,7 +14,7 @@ export const Route = createFileRoute("/_app/settings")({ component: ServerSettin
 function ServerSettings() {
   return (
     <Settings
-      title="Settings"
+      title="Server Settings"
       need="admin"
       tabs={
         <>

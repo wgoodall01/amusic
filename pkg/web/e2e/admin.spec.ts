@@ -1,9 +1,9 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { account, fillIn, logIn } from "./user";
+import { choose, openMenu, fillIn, logIn } from "./user";
 
 async function openSettings(page: Page) {
   await logIn(page);
-  await account(page, "Settings");
+  await choose(page, "Server Settings");
   await expect(page).toHaveURL("/settings/user");
 }
 
@@ -63,9 +63,12 @@ test("an invited user chooses a password, and manages their own account", async 
   await expect(theirs.getByRole("link", { name: "Users" })).toHaveCount(0);
   await expect(theirs.getByTestId("users")).toHaveCount(0);
 
-  await theirs.getByRole("button", { name: "Account" }).click();
-  await expect(theirs.getByRole("menuitem")).toHaveText(["Profile", "Log out"]);
-  await theirs.getByRole("menuitem", { name: "Profile" }).click();
+  const menu = await openMenu(theirs);
+  await expect(menu.getByRole("link", { name: "Profile" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Server Settings" })).toHaveCount(0);
+  await expect(menu.getByRole("button", { name: "New Library" })).toHaveCount(0);
+  await menu.getByRole("link", { name: "Profile" }).click();
+  await expect(menu).toBeHidden();
   await expect(theirs.getByLabel("Name")).toHaveValue("Grace");
   await expect(theirs.getByText("Permissions: Read, Play")).toBeVisible();
   await expect(theirs.getByTestId("sessions").getByRole("listitem")).toHaveCount(1);

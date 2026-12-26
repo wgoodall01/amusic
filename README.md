@@ -60,7 +60,7 @@ and arm64.
 ### Speakers
 
 The server looks for Sonos speakers when it starts, and every 10 minutes. An admin sees what it found in
-Settings → Media Players, and can make it start over. The speakers fetch the music from the server by
+Server Settings → Media Players, and can make it start over. The speakers fetch the music from the server by
 themselves, and call it when something changes, so they have to be able to reach it. Give the server a
 fixed IP address, or set `api.host` to its DNS name: a queue on a speaker has that address in it, and stops
 working if it changes.
@@ -71,7 +71,7 @@ to be free. Without it, use `-p 8080:8080`, and:
 - Under [Settings](#settings), set `api.host` to the NAS's IP address, or a DNS name for it.
   The container only knows its own address.
 - For any other port than 8080, such as `-p 9000:8080`, also set `api.port` to 9000.
-- In Settings → Media Players, enter the IP address of any one speaker, which knows about the others.
+- In Server Settings → Media Players, enter the IP address of any one speaker, which knows about the others.
 
 On a Mac, the firewall may hide the speakers from the server in development. Enter an address there too. Use
 `HOST=::` so that they can reach the server.
@@ -82,7 +82,7 @@ use one of the folders.
 
 ### Settings
 
-Nothing is set with environment variables. An admin changes these under Settings → ⋯ → Advanced
+Nothing is set with environment variables. An admin changes these under Server Settings → ⋯ → Advanced
 Configuration, and they take effect at once. They're in the `config` table of `amusic.db`. If a value there
 is invalid, the server logs an error and uses the default.
 
@@ -131,7 +131,7 @@ setup, and authenticating itself.
 
 What's said about the music is up to each library. A few attributes are built in: the composer, and ids in
 MusicBrainz. The others, such as the conductor, are the library's own. A new library starts with some, and
-they can be changed under Library Setup → Attributes.
+they can be changed under Library Settings → Attributes.
 
 All music is in one folder, the media root. Each library's is there or in a folder inside, and its tracks'
 paths start from that folder. `library.media_root_subpath` in `amusic.db` says which: `Classical/Opera`, or
@@ -140,7 +140,7 @@ plays.
 
 When a new library file turns up, the server looks for its first 100 tracks in the media root, and then in
 each folder directly inside. The one with more than half of them is the library's. If there's none, or
-several, an admin has to set it under Library Setup → General. A fork starts with the same folder.
+several, an admin has to set it under Library Settings → General. A fork starts with the same folder.
 
 `GET /api/v1/media/{library_id}/{track_id}/original` is a track's file. It needs no login, because
 speakers can't log in: whoever knows the ids can get it. The name can end in any extension, such as
