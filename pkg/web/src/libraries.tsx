@@ -40,10 +40,12 @@ export const nameOf = ({ id, library }: LibraryInfo) => library?.name ?? id;
 
 export const useLibraries = () => useQuery(querySearchLibraries({ query: { limit: 200 } }));
 
-/** What to do when a change is done: show it, and close the dialog. */
-export function useDone(close: () => void) {
+/** What to do when a change is done: show it, and close the dialog. `first` is for leaving a page that
+ * won't be there any more. */
+export function useDone(close: () => void, first?: () => Promise<void>) {
   const queryClient = useQueryClient();
   return async () => {
+    await first?.();
     await queryClient.invalidateQueries();
     close();
   };
@@ -111,8 +113,10 @@ export function RenameDialog({ info, close }: { info: LibraryInfo; close: () => 
   );
 }
 
-export function ForkDialog({ info, close }: { info: LibraryInfo; close: () => void }) {
-  const fork = useMutation({ ...mutationForkLibrary(), onSuccess: useDone(close) });
+type ForOne = { info: LibraryInfo; close: () => void; onDone?: () => Promise<void> };
+
+export function ForkDialog({ info, close, onDone }: ForOne) {
+  const fork = useMutation({ ...mutationForkLibrary(), onSuccess: useDone(close, onDone) });
   return (
     <NameDialog
       title={`Fork ${nameOf(info)}`}
@@ -192,8 +196,8 @@ export function ReplaceDialog(props: {
   );
 }
 
-export function DeleteDialog({ info, close }: { info: LibraryInfo; close: () => void }) {
-  const remove = useMutation({ ...mutationDeleteLibrary(), onSuccess: useDone(close) });
+export function DeleteDialog({ info, close, onDone }: ForOne) {
+  const remove = useMutation({ ...mutationDeleteLibrary(), onSuccess: useDone(close, onDone) });
   return (
     <AlertDialogContent>
       <AlertDialogHeader>

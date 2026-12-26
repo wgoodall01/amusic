@@ -1,9 +1,9 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { fillIn, logIn } from "./user";
+import { account, fillIn, logIn } from "./user";
 
 async function openSettings(page: Page) {
   await logIn(page);
-  await page.getByRole("link", { name: "Settings" }).click();
+  await account(page, "Server Settings");
   await expect(page).toHaveURL("/settings/user");
 }
 
@@ -58,12 +58,14 @@ test("an invited user chooses a password, and manages their own account", async 
   await expect(again.getByRole("alert")).toContainText("already been used");
 
   // They aren't an admin
-  await theirs.getByRole("link", { name: "Settings" }).click();
-  await expect(theirs).toHaveURL("/settings/server");
+  await theirs.goto("/settings/user");
+  await expect(theirs.getByRole("alert")).toHaveText("Only an admin can change these.");
   await expect(theirs.getByRole("link", { name: "Users" })).toHaveCount(0);
-  await expect(theirs.getByRole("button", { name: "More settings" })).toHaveCount(0);
+  await expect(theirs.getByTestId("users")).toHaveCount(0);
 
-  await theirs.getByRole("link", { name: "Profile" }).click();
+  await theirs.getByRole("button", { name: "Account" }).click();
+  await expect(theirs.getByRole("menuitem")).toHaveText(["Profile", "Log out"]);
+  await theirs.getByRole("menuitem", { name: "Profile" }).click();
   await expect(theirs.getByLabel("Name")).toHaveValue("Grace");
   await expect(theirs.getByText("Permissions: Read, Play")).toBeVisible();
   await expect(theirs.getByTestId("sessions").getByRole("listitem")).toHaveCount(1);

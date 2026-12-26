@@ -24,6 +24,7 @@ import { Route as AppLib_Char123libraryChar125ComposerRouteImport } from './rout
 import { Route as AppLib_Char123libraryChar125Rec_Char123recChar125RouteImport } from './routes/_app/lib_{$library}/rec_{$rec}'
 import { Route as AppLib_Char123libraryChar125Rel_Char123releaseChar125RouteImport } from './routes/_app/lib_{$library}/rel_{$release}'
 import { Route as AppLib_Char123libraryChar125ReleaseRouteImport } from './routes/_app/lib_{$library}/release'
+import { Route as AppLib_Char123libraryChar125SettingsRouteRouteImport } from './routes/_app/lib_{$library}/settings/route'
 import { Route as AppLib_Char123libraryChar125TagRouteImport } from './routes/_app/lib_{$library}/tag'
 import { Route as AppLib_Char123libraryChar125Tag_Char123tagChar125RouteImport } from './routes/_app/lib_{$library}/tag_{$tag}'
 import { Route as AppLib_Char123libraryChar125WorkRouteImport } from './routes/_app/lib_{$library}/work'
@@ -33,6 +34,8 @@ import { Route as AppSettingsConfigRouteImport } from './routes/_app/settings/co
 import { Route as AppSettingsServerRouteImport } from './routes/_app/settings/server'
 import { Route as AppSettingsUserRouteImport } from './routes/_app/settings/user'
 import { Route as AppSettingsUsr_Char123userChar125RouteImport } from './routes/_app/settings_/usr_{$user}'
+import { Route as AppLib_Char123libraryChar125SettingsIndexRouteImport } from './routes/_app/lib_{$library}/settings/index'
+import { Route as AppLib_Char123libraryChar125SettingsGeneralRouteImport } from './routes/_app/lib_{$library}/settings/general'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -115,6 +118,12 @@ const AppLib_Char123libraryChar125ReleaseRoute =
     path: '/release',
     getParentRoute: () => AppLib_Char123libraryChar125RouteRoute,
   } as any)
+const AppLib_Char123libraryChar125SettingsRouteRoute =
+  AppLib_Char123libraryChar125SettingsRouteRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => AppLib_Char123libraryChar125RouteRoute,
+  } as any)
 const AppLib_Char123libraryChar125TagRoute =
   AppLib_Char123libraryChar125TagRouteImport.update({
     id: '/tag',
@@ -164,6 +173,18 @@ const AppSettingsUsr_Char123userChar125Route =
     path: '/settings/usr_{$user}',
     getParentRoute: () => AppRoute,
   } as any)
+const AppLib_Char123libraryChar125SettingsIndexRoute =
+  AppLib_Char123libraryChar125SettingsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppLib_Char123libraryChar125SettingsRouteRoute,
+  } as any)
+const AppLib_Char123libraryChar125SettingsGeneralRoute =
+  AppLib_Char123libraryChar125SettingsGeneralRouteImport.update({
+    id: '/general',
+    path: '/general',
+    getParentRoute: () => AppLib_Char123libraryChar125SettingsRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -174,6 +195,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AppSettingsRouteRouteWithChildren
   '/library': typeof AppLibraryRoute
   '/profile': typeof AppProfileRoute
+  '/lib_{$library}/settings': typeof AppLib_Char123libraryChar125SettingsRouteRouteWithChildren
   '/lib_{$library}/cmp_{$comp}': typeof AppLib_Char123libraryChar125Cmp_Char123compChar125Route
   '/lib_{$library}/composer': typeof AppLib_Char123libraryChar125ComposerRoute
   '/lib_{$library}/rec_{$rec}': typeof AppLib_Char123libraryChar125Rec_Char123recChar125Route
@@ -189,6 +211,8 @@ export interface FileRoutesByFullPath {
   '/settings/usr_{$user}': typeof AppSettingsUsr_Char123userChar125Route
   '/lib_{$library}/': typeof AppLib_Char123libraryChar125IndexRoute
   '/settings/': typeof AppSettingsIndexRoute
+  '/lib_{$library}/settings/general': typeof AppLib_Char123libraryChar125SettingsGeneralRoute
+  '/lib_{$library}/settings/': typeof AppLib_Char123libraryChar125SettingsIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -212,6 +236,8 @@ export interface FileRoutesByTo {
   '/settings/usr_{$user}': typeof AppSettingsUsr_Char123userChar125Route
   '/lib_{$library}': typeof AppLib_Char123libraryChar125IndexRoute
   '/settings': typeof AppSettingsIndexRoute
+  '/lib_{$library}/settings/general': typeof AppLib_Char123libraryChar125SettingsGeneralRoute
+  '/lib_{$library}/settings': typeof AppLib_Char123libraryChar125SettingsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -224,6 +250,7 @@ export interface FileRoutesById {
   '/_app/library': typeof AppLibraryRoute
   '/_app/profile': typeof AppProfileRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/lib_{$library}/settings': typeof AppLib_Char123libraryChar125SettingsRouteRouteWithChildren
   '/_app/lib_{$library}/cmp_{$comp}': typeof AppLib_Char123libraryChar125Cmp_Char123compChar125Route
   '/_app/lib_{$library}/composer': typeof AppLib_Char123libraryChar125ComposerRoute
   '/_app/lib_{$library}/rec_{$rec}': typeof AppLib_Char123libraryChar125Rec_Char123recChar125Route
@@ -239,6 +266,8 @@ export interface FileRoutesById {
   '/_app/settings_/usr_{$user}': typeof AppSettingsUsr_Char123userChar125Route
   '/_app/lib_{$library}/': typeof AppLib_Char123libraryChar125IndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
+  '/_app/lib_{$library}/settings/general': typeof AppLib_Char123libraryChar125SettingsGeneralRoute
+  '/_app/lib_{$library}/settings/': typeof AppLib_Char123libraryChar125SettingsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -251,6 +280,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/library'
     | '/profile'
+    | '/lib_{$library}/settings'
     | '/lib_{$library}/cmp_{$comp}'
     | '/lib_{$library}/composer'
     | '/lib_{$library}/rec_{$rec}'
@@ -266,6 +296,8 @@ export interface FileRouteTypes {
     | '/settings/usr_{$user}'
     | '/lib_{$library}/'
     | '/settings/'
+    | '/lib_{$library}/settings/general'
+    | '/lib_{$library}/settings/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -289,6 +321,8 @@ export interface FileRouteTypes {
     | '/settings/usr_{$user}'
     | '/lib_{$library}'
     | '/settings'
+    | '/lib_{$library}/settings/general'
+    | '/lib_{$library}/settings'
   id:
     | '__root__'
     | '/_app'
@@ -300,6 +334,7 @@ export interface FileRouteTypes {
     | '/_app/library'
     | '/_app/profile'
     | '/_app/'
+    | '/_app/lib_{$library}/settings'
     | '/_app/lib_{$library}/cmp_{$comp}'
     | '/_app/lib_{$library}/composer'
     | '/_app/lib_{$library}/rec_{$rec}'
@@ -315,6 +350,8 @@ export interface FileRouteTypes {
     | '/_app/settings_/usr_{$user}'
     | '/_app/lib_{$library}/'
     | '/_app/settings/'
+    | '/_app/lib_{$library}/settings/general'
+    | '/_app/lib_{$library}/settings/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -431,6 +468,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLib_Char123libraryChar125ReleaseRouteImport
       parentRoute: typeof AppLib_Char123libraryChar125RouteRoute
     }
+    '/_app/lib_{$library}/settings': {
+      id: '/_app/lib_{$library}/settings'
+      path: '/settings'
+      fullPath: '/lib_{$library}/settings'
+      preLoaderRoute: typeof AppLib_Char123libraryChar125SettingsRouteRouteImport
+      parentRoute: typeof AppLib_Char123libraryChar125RouteRoute
+    }
     '/_app/lib_{$library}/tag': {
       id: '/_app/lib_{$library}/tag'
       path: '/tag'
@@ -494,10 +538,43 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsUsr_Char123userChar125RouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/lib_{$library}/settings/': {
+      id: '/_app/lib_{$library}/settings/'
+      path: '/'
+      fullPath: '/lib_{$library}/settings/'
+      preLoaderRoute: typeof AppLib_Char123libraryChar125SettingsIndexRouteImport
+      parentRoute: typeof AppLib_Char123libraryChar125SettingsRouteRoute
+    }
+    '/_app/lib_{$library}/settings/general': {
+      id: '/_app/lib_{$library}/settings/general'
+      path: '/general'
+      fullPath: '/lib_{$library}/settings/general'
+      preLoaderRoute: typeof AppLib_Char123libraryChar125SettingsGeneralRouteImport
+      parentRoute: typeof AppLib_Char123libraryChar125SettingsRouteRoute
+    }
   }
 }
 
+interface AppLib_Char123libraryChar125SettingsRouteRouteChildren {
+  AppLib_Char123libraryChar125SettingsGeneralRoute: typeof AppLib_Char123libraryChar125SettingsGeneralRoute
+  AppLib_Char123libraryChar125SettingsIndexRoute: typeof AppLib_Char123libraryChar125SettingsIndexRoute
+}
+
+const AppLib_Char123libraryChar125SettingsRouteRouteChildren: AppLib_Char123libraryChar125SettingsRouteRouteChildren =
+  {
+    AppLib_Char123libraryChar125SettingsGeneralRoute:
+      AppLib_Char123libraryChar125SettingsGeneralRoute,
+    AppLib_Char123libraryChar125SettingsIndexRoute:
+      AppLib_Char123libraryChar125SettingsIndexRoute,
+  }
+
+const AppLib_Char123libraryChar125SettingsRouteRouteWithChildren =
+  AppLib_Char123libraryChar125SettingsRouteRoute._addFileChildren(
+    AppLib_Char123libraryChar125SettingsRouteRouteChildren,
+  )
+
 interface AppLib_Char123libraryChar125RouteRouteChildren {
+  AppLib_Char123libraryChar125SettingsRouteRoute: typeof AppLib_Char123libraryChar125SettingsRouteRouteWithChildren
   AppLib_Char123libraryChar125Cmp_Char123compChar125Route: typeof AppLib_Char123libraryChar125Cmp_Char123compChar125Route
   AppLib_Char123libraryChar125ComposerRoute: typeof AppLib_Char123libraryChar125ComposerRoute
   AppLib_Char123libraryChar125Rec_Char123recChar125Route: typeof AppLib_Char123libraryChar125Rec_Char123recChar125Route
@@ -511,6 +588,8 @@ interface AppLib_Char123libraryChar125RouteRouteChildren {
 
 const AppLib_Char123libraryChar125RouteRouteChildren: AppLib_Char123libraryChar125RouteRouteChildren =
   {
+    AppLib_Char123libraryChar125SettingsRouteRoute:
+      AppLib_Char123libraryChar125SettingsRouteRouteWithChildren,
     AppLib_Char123libraryChar125Cmp_Char123compChar125Route:
       AppLib_Char123libraryChar125Cmp_Char123compChar125Route,
     AppLib_Char123libraryChar125ComposerRoute:

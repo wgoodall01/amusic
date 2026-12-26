@@ -1,6 +1,5 @@
 import type { Me } from "@/api_client";
 import {
-  mutationDeleteSession,
   mutationEndMySession,
   mutationEndMySessions,
   mutationSetMyPassword,
@@ -15,31 +14,16 @@ import { Page, Section, Sections } from "@/page";
 import { Sessions } from "@/sessions";
 import { EndSessions, permissionNames } from "@/users";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
 export const Route = createFileRoute("/_app/profile")({ component: Profile });
 
 function Profile() {
   const me = useQuery(queryGetMe());
-  const navigate = useNavigate();
-  const logOut = useMutation({
-    ...mutationDeleteSession(),
-    onSettled: async () => {
-      await navigate({ to: "/library" }); // The next login, maybe somebody else's, doesn't start here
-      setToken();
-    },
-  });
 
   return (
-    <Page
-      title="Profile"
-      actions={
-        <Button variant="outline" disabled={logOut.isPending} onClick={() => logOut.mutate({})}>
-          Log out
-        </Button>
-      }
-    >
+    <Page title="Profile">
       <Problem error={me.error} />
       {me.data && (
         <Sections>

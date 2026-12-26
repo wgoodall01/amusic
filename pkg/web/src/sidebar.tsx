@@ -1,27 +1,42 @@
+import { mutationDeleteSession } from "@/api_client/@tanstack/react-query.gen";
+import { setToken } from "@/auth";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { kinds } from "@/kind";
+import { useAdmin } from "@/settings";
 import {
   DotsNineIcon,
   DotsThreeIcon,
   GearIcon,
   PenNibIcon,
+  SignOutIcon,
+  SlidersHorizontalIcon,
   UserCircleIcon,
+  UserIcon,
   type Icon,
 } from "@phosphor-icons/react";
-import { linkOptions, Link, useParams, type LinkProps } from "@tanstack/react-router";
+import { useMutation } from "@tanstack/react-query";
+import {
+  linkOptions,
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  type LinkProps,
+} from "@tanstack/react-router";
 
 type Place = { icon: Icon; label: string; link: LinkProps };
 
-const everywhere: Place[] = [
-  { icon: DotsNineIcon, label: "Libraries", link: linkOptions({ to: "/library" }) },
-  { icon: GearIcon, label: "Settings", link: linkOptions({ to: "/settings" }) },
-  { icon: UserCircleIcon, label: "Profile", link: linkOptions({ to: "/profile" }) },
-];
+const libraries: Place = {
+  icon: DotsNineIcon,
+  label: "Libraries",
+  link: linkOptions({ to: "/library" }),
+};
 
 const inLibrary = (library: string): Place[] => {
   const params = { library };
@@ -50,7 +65,7 @@ const inLibrary = (library: string): Place[] => {
 };
 
 /** Goes down the left of every page, or on a phone, along the bottom. Inside a library, it has the
- * library's pages, and a phone has the others in a menu. */
+ * library's pages, and a phone has everything else in one menu. */
 export function Sidebar() {
   const { library } = useParams({ strict: false });
   return (
@@ -62,11 +77,14 @@ export function Sidebar() {
         {library && inLibrary(library).map((place) => <Item key={place.label} {...place} />)}
         <div className="grow max-md:hidden" />
         <div className={library ? "contents max-md:hidden" : "contents"}>
-          {everywhere.map((place) => (
-            <Item key={place.label} {...place} />
-          ))}
+          <Item {...libraries} />
+          <Menu icon={UserCircleIcon} label="Account" library={library} />
         </div>
-        {library && <More />}
+        {library && (
+          <div className="contents md:hidden">
+            <Menu icon={DotsThreeIcon} label="More" library={library} places={[libraries]} />
+          </div>
+        )}
       </nav>
     </div>
   );
@@ -92,21 +110,55 @@ function Item({ icon: Icon, label, link }: Place) {
   );
 }
 
-function More() {
+/** What's about the user, and the settings that they may change. */
+function Menu(props: { icon: Icon; label: string; library?: string; places?: Place[] }) {
+  const { icon: Icon, label, library, places = [] } = props;
+  const admin = useAdmin();
+  const navigate = useNavigate();
+  const active = useLocation({
+    select: ({ pathname }) => /^\/(lib_[^/]+\/)?(settings|profile)(\/|$)/.test(pathname),
+  });
+  const logOut = useMutation({
+    ...mutationDeleteSession(),
+    onSettled: async () => {
+      await navigate({ to: "/library" }); // The next login, maybe somebody else's, doesn't start here
+      setToken();
+    },
+  });
+  const all = [
+    ...places,
+    { icon: UserIcon, label: "Profile", link: linkOptions({ to: "/profile" }) },
+  ];
+  if (admin && library)
+    all.push({
+      icon: SlidersHorizontalIcon,
+      label: "Library Settings",
+      link: linkOptions({ to: "/lib_{$library}/settings", params: { library } }),
+    });
+  if (admin)
+    all.push({
+      icon: GearIcon,
+      label: "Server Settings",
+      link: linkOptions({ to: "/settings" }),
+    });
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className={`${itemClass} md:hidden`}>
+      <DropdownMenuTrigger className={itemClass} data-status={active ? "active" : undefined}>
         <span className={iconClass}>
-          <DotsThreeIcon className="size-6" weight="bold" />
+          <Icon className="size-6" weight={active ? "fill" : "regular"} />
         </span>
-        More
+        <span className="group-data-[status=active]:font-medium">{label}</span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="end" className="w-44">
-        {everywhere.map(({ icon: Icon, label, link }) => (
+      <DropdownMenuContent side="top" align="start" className="w-52">
+        {all.map(({ icon: Icon, label, link }) => (
           <DropdownMenuItem key={label} render={<Link {...link} />}>
             <Icon /> {label}
           </DropdownMenuItem>
         ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={logOut.isPending} onClick={() => logOut.mutate({})}>
+          <SignOutIcon /> Log out
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

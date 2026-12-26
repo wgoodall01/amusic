@@ -1,7 +1,6 @@
 import {
   mutationRefreshLibraries,
   queryGetHealth,
-  queryGetMe,
   queryGetVersion,
 } from "@/api_client/@tanstack/react-query.gen";
 import { Button } from "@/components/ui/button";
@@ -13,7 +12,6 @@ import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/_app/settings/server")({ component: Server });
 
 function Server() {
-  const me = useQuery(queryGetMe());
   const version = useQuery(queryGetVersion());
   const health = useQuery({ ...queryGetHealth(), retry: false });
   const queryClient = useQueryClient();
@@ -40,24 +38,18 @@ function Server() {
           Check again
         </Button>
       </Section>
-      {me.data?.permission.admin && (
-        <Section
-          title="Library files"
-          description="If you add or remove library files on the server by hand, refresh to see the change."
-        >
-          <div className="flex items-center gap-4">
-            <Button
-              variant="outline"
-              disabled={refresh.isPending}
-              onClick={() => refresh.mutate({})}
-            >
-              Refresh libraries
-            </Button>
-            {refresh.isSuccess && <p role="status">Refreshed.</p>}
-          </div>
-          <Problem error={refresh.error} />
-        </Section>
-      )}
+      <Section
+        title="Library files"
+        description="If you add or remove library files on the server by hand, refresh to see the change."
+      >
+        <div className="flex items-center gap-4">
+          <Button variant="outline" disabled={refresh.isPending} onClick={() => refresh.mutate({})}>
+            Refresh libraries
+          </Button>
+          {refresh.isSuccess && <p role="status">Refreshed.</p>}
+        </div>
+        <Problem error={refresh.error} />
+      </Section>
     </Sections>
   );
 }

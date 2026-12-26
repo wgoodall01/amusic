@@ -1,4 +1,3 @@
-import { queryGetMe } from "@/api_client/@tanstack/react-query.gen";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -6,35 +5,21 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Page } from "@/page";
+import { Settings, Tab } from "@/settings";
 import { DotsThreeIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Link, linkOptions } from "@tanstack/react-router";
 
-export const Route = createFileRoute("/_app/settings")({ component: Settings });
+export const Route = createFileRoute("/_app/settings")({ component: ServerSettings });
 
-const tabClass =
-  "-mb-px flex h-11 items-center border-b-2 border-transparent px-4 font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[status=active]:border-primary data-[status=active]:text-foreground";
-
-function Settings() {
-  const admin = useQuery(queryGetMe()).data?.permission.admin;
+function ServerSettings() {
   return (
-    <Page title="Settings">
-      <nav aria-label="Settings" className="flex items-center border-b">
-        {admin && (
-          <>
-            <Link to="/settings/user" className={tabClass}>
-              Users
-            </Link>
-            <Link to="/settings/api-key" className={tabClass}>
-              API Keys
-            </Link>
-          </>
-        )}
-        <Link to="/settings/server" className={tabClass}>
-          Server
-        </Link>
-        {admin && (
+    <Settings
+      title="Server Settings"
+      tabs={
+        <>
+          <Tab link={linkOptions({ to: "/settings/user" })}>Users</Tab>
+          <Tab link={linkOptions({ to: "/settings/api-key" })}>API Keys</Tab>
+          <Tab link={linkOptions({ to: "/settings/server" })}>Server</Tab>
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -54,9 +39,8 @@ function Settings() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-        )}
-      </nav>
-      <Outlet />
-    </Page>
+        </>
+      }
+    />
   );
 }

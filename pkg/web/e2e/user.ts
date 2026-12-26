@@ -14,3 +14,9 @@ export async function fillIn(page: Page, password = ada.password, email = ada.em
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Log in" }).click();
 }
+
+/** Chooses something in the account menu. */
+export async function account(page: Page, item: string) {
+  await page.getByRole("button", { name: "Account" }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}

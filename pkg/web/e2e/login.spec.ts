@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ada, fillIn, logIn } from "./user";
+import { account, ada, fillIn, logIn } from "./user";
 
 test("pages need a login", async ({ page }) => {
   await page.goto("/");
@@ -20,7 +20,7 @@ test("logging in returns to the page that needed it", async ({ page }) => {
   await expect(page).toHaveURL("/login?returnTo=%2Fsettings%2Fserver%3Fa%3D1%23b");
   await fillIn(page);
   await expect(page).toHaveURL("/settings/server?a=1#b");
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Server Settings" })).toBeVisible();
 });
 
 test("logging in never leads to another site", async ({ page, baseURL }) => {
@@ -49,14 +49,14 @@ test("logging in never leads to another site", async ({ page, baseURL }) => {
 
 test("logging out ends the session, in every tab", async ({ page, context, request }) => {
   await logIn(page);
-  await page.getByRole("link", { name: "Profile" }).click();
+  await account(page, "Profile");
   await expect(page.getByLabel("Name")).toHaveValue(ada.name);
   const token = await page.evaluate(() => localStorage.getItem("token"));
   const other = await context.newPage();
   await other.goto("/");
   await expect(other.getByRole("heading", { name: "Libraries" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Log out" }).click();
+  await account(page, "Log out");
   await expect(page).toHaveURL("/login");
   await expect(other).toHaveURL("/login");
   const headers = { authorization: `Bearer ${token}` };

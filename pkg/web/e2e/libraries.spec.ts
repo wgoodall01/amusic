@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logIn } from "./user";
+import { account, logIn } from "./user";
 
 const item = (page: Page, name: string) =>
   page.getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) });
@@ -50,7 +50,7 @@ test("a library has pages of its own", async ({ page }) => {
   await logIn(page);
   await create(page, "Jazz");
   const nav = page.getByRole("navigation");
-  await expect(nav.getByRole("link")).toHaveText(["Libraries", "Settings", "Profile"]);
+  await expect(nav.getByRole("link")).toHaveText(["Libraries"]);
 
   await page.getByRole("link", { name: "Jazz" }).click();
   await expect(page).toHaveURL(/\/lib_[0-9a-z]{26}\/composer$/);
@@ -60,8 +60,6 @@ test("a library has pages of its own", async ({ page }) => {
     "Releases",
     "Tags",
     "Libraries",
-    "Settings",
-    "Profile",
   ]);
   for (const name of ["Composers", "Releases", "Tags", "Works"]) {
     await nav.getByRole("link", { name }).click();
@@ -74,10 +72,44 @@ test("a library has pages of its own", async ({ page }) => {
   await expect(page).toHaveURL(/\/tag$/);
   await nav.getByRole("link", { name: "Libraries" }).click();
   await expect(page).toHaveURL("/library");
-  await expect(nav.getByRole("link")).toHaveCount(3);
+  await expect(nav.getByRole("link")).toHaveCount(1);
 
   await page.goto("/lib_01j5kq8x4v3nz9c0h2m6p7r8s0");
   await expect(page.getByRole("alert")).toHaveText("No such library");
+});
+
+test("a library has settings of its own", async ({ page }) => {
+  await logIn(page);
+  await create(page, "Chamber");
+  await page.getByRole("link", { name: "Chamber" }).click();
+  await account(page, "Library Settings");
+  await expect(page).toHaveURL(/\/lib_[0-9a-z]{26}\/settings\/general$/);
+  await expect(page.getByRole("heading", { name: "Library Settings" })).toBeVisible();
+
+  const name = page.getByLabel("Name", { exact: true });
+  await expect(name).toHaveValue("Chamber");
+  await name.fill("Chamber Music");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(name).toHaveValue("Chamber Music");
+  await expect(page.getByRole("status")).toHaveText("Saved.");
+
+  await page.getByRole("button", { name: "Fork…" }).click();
+  await page.getByRole("button", { name: "Fork", exact: true }).click();
+  await expect(page).toHaveURL("/library");
+  await expect(item(page, "Chamber Music (fork)")).toBeVisible();
+
+  await page.getByRole("link", { name: "Chamber Music", exact: true }).click();
+  await account(page, "Library Settings");
+  await page.getByRole("button", { name: "Replace with…" }).click();
+  await page.getByRole("radio", { name: "Chamber Music (fork)" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Replace" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(name).toHaveValue("Chamber Music");
+
+  await page.getByRole("button", { name: "Delete…" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page).toHaveURL("/library");
+  await expect(item(page, "Chamber Music")).toHaveCount(0);
 });
 
 test("a library with a problem doesn't hide the others", async ({ page }) => {

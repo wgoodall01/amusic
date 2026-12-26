@@ -298,7 +298,7 @@ test("a phone has a bar along the bottom", async ({ page }) => {
   await phone.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 34 } });
   await withMusic(page);
   const nav = page.getByRole("navigation", { name: "Main" });
-  await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Account" })).toBeVisible();
 
   for (const path of ["/tag", "/cmp_work", "/rec_solti", "/rel_ring", "/tag_wagner"]) {
     await page.goto(L + path);
@@ -312,10 +312,16 @@ test("a phone has a bar along the bottom", async ({ page }) => {
   }
   await expect(nav.getByRole("link")).toHaveText(["Composers", "Works", "Releases", "Tags"]);
   await nav.getByRole("button", { name: "More" }).click();
-  await expect(page.getByRole("menuitem")).toHaveText(["Libraries", "Settings", "Profile"]);
-  await page.getByRole("menuitem", { name: "Settings" }).click();
-  await expect(page).toHaveURL("/settings");
-  await expect(nav.getByRole("link")).toHaveText(["Libraries", "Settings", "Profile"]);
+  await expect(page.getByRole("menuitem")).toHaveText([
+    "Libraries",
+    "Profile",
+    "Library Settings",
+    "Server Settings",
+    "Log out",
+  ]);
+  await page.getByRole("menuitem", { name: "Server Settings" }).click();
+  await expect(page).toHaveURL("/settings/user");
+  await expect(nav.getByRole("link")).toHaveText(["Libraries"]);
 });
 
 test("a page says what kind of thing it's about", async ({ page }) => {
