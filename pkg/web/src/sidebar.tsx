@@ -1,4 +1,4 @@
-import logo from "../../../assets/generated/logo-on-light.svg";
+import logo from "../../../assets/generated/logo_on_light.svg";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Home } from "@/home";
 import { kinds } from "@/kind";

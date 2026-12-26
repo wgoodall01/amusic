@@ -27,7 +27,7 @@ export const Route = createRootRoute({
       { rel: "stylesheet", href: styles },
       { rel: "manifest", href: "/manifest.json" },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
-      { rel: "apple-touch-icon", href: "/icon-180.png", sizes: "180x180" },
+      { rel: "apple-touch-icon", href: "/icon_180.png", sizes: "180x180" },
     ],
   }),
   shellComponent: Shell,

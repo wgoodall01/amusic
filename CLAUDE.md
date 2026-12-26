@@ -26,6 +26,9 @@ not in git: never commit anything from them, and ask before deleting any of it.
 - **Collections are named in the singular.** Whatever holds many of a thing, in API paths (`/work/{work_id}`,
   `/work/search`), in the web app's routes (`/settings/user`) and in the database (`work`, `api_key`). Never
   `/works`. What isn't a collection can be plural, such as `/settings`.
+- **Names of several words are in `snake_case`**: API paths and fields, the web app's addresses
+  (`/settings/api_key`), tables, and files (`player_panel.tsx`). Never `api-key`. What others named keeps its
+  name, such as shadcn's `alert-dialog.tsx`.
 - **Be reasonable.** Expect a few requests a second, from a few clients on the local network, and
   libraries of about 100,000 tracks. Choose the simple thing that works at that size. Don't build for
   scale, configurability or futures that nobody asked for.

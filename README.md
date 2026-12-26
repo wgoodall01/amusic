@@ -1,8 +1,8 @@
 # amusic
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/generated/logo-on-dark.svg">
-  <img src="assets/generated/logo-on-light.svg" alt="The amusic logo" width="128">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/generated/logo_on_dark.svg">
+  <img src="assets/generated/logo_on_light.svg" alt="The amusic logo" width="128">
 </picture>
 
 A music library built around works and recordings, not albums. The design of the metadata and

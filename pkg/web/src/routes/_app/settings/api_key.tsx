@@ -49,14 +49,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
-export const Route = createFileRoute("/_app/settings/api-key")({ component: ApiKeys });
+export const Route = createFileRoute("/_app/settings/api_key")({ component: ApiKeys });
 
 const SERVICE = "Service Account";
 
 function ApiKeys() {
   const [issuing, setIssuing] = useState(false);
   const [deleting, setDeleting] = useState<ApiKeyInfo>();
-  const keys = usePages(["api-keys"], (page, signal) =>
+  const keys = usePages(["api_keys"], (page, signal) =>
     searchApiKeys({ query: page, signal, throwOnError: true })
   );
   return (

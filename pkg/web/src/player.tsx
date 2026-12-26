@@ -371,7 +371,7 @@ export function PlayerList({ pick }: { pick: (leader: PlayerInfo) => void }) {
             <p>
               No other players found.{" "}
               {permission.admin && (
-                <Link to="/settings/media-player" className="underline underline-offset-4">
+                <Link to="/settings/media_player" className="underline underline-offset-4">
                   Media Players
                 </Link>
               )}

@@ -23,7 +23,7 @@ import { doing } from "@/player";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
-export const Route = createFileRoute("/_app/settings/media-player")({ component: MediaPlayers });
+export const Route = createFileRoute("/_app/settings/media_player")({ component: MediaPlayers });
 
 function MediaPlayers() {
   const queryClient = useQueryClient();

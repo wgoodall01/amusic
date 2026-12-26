@@ -21,10 +21,10 @@ const icon = (color: string, background: string) => `<svg xmlns="http://www.w3.o
 `;
 
 const svgs = {
-  "logo-on-light": colored(TEAL),
-  "logo-on-dark": colored(LIGHT),
-  "app-icon": icon(TEAL, "#fff"),
-  "app-icon-dark": icon(LIGHT, TEAL),
+  logo_on_light: colored(TEAL),
+  logo_on_dark: colored(LIGHT),
+  app_icon: icon(TEAL, "#fff"),
+  app_icon_dark: icon(LIGHT, TEAL),
 };
 for (const [name, svg] of Object.entries(svgs))
   await Bun.write(`${generated}/${name}.svg`, svg);
@@ -39,7 +39,7 @@ await Bun.write(`${generated}/favicon.svg`, colored("currentColor").replace(/<sv
 const browser = await chromium.launch();
 for (const size of [180, 192, 512]) {
   const page = await browser.newPage({ viewport: { width: size, height: size } });
-  await page.setContent(`<style>body { margin: 0 } svg { display: block }</style>${svgs["app-icon"]}`);
-  await page.screenshot({ path: `${generated}/app-icon-${size}.png` });
+  await page.setContent(`<style>body { margin: 0 } svg { display: block }</style>${svgs.app_icon}`);
+  await page.screenshot({ path: `${generated}/app_icon_${size}.png` });
 }
 await browser.close();
