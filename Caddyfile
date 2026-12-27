@@ -3,6 +3,12 @@
 	admin off
 	persist_config off
 	auto_https off
+
+	# There may be another proxy in front, such as the NAS's own. If it's on this network, it may say who
+	# asked it. The last range is for VPNs such as Tailscale.
+	servers {
+		trusted_proxies static private_ranges 100.64.0.0/10
+	}
 }
 
 :8080 {

@@ -44,6 +44,7 @@ pub async fn create(user_id: UserId, ctx: &mut Ctx) -> Result<NewPasswordReset> 
     };
     repo::password_reset::save(&reset, &txn, ctx).await?;
     txn.commit().await?;
+    tracing::info!(id = %user_id, ?kind, "created a link to choose a password");
     Ok(NewPasswordReset {
         kind,
         code: reset.token,
@@ -101,7 +102,9 @@ pub async fn complete(input: CompletePasswordReset, app: &App) -> Result<()> {
         user.name = name;
     }
     repo::password_reset::complete(&user, &password, input.end_sessions, &txn).await?;
-    txn.commit().await
+    txn.commit().await?;
+    tracing::info!(id = %user.id, "chose a password, with a link");
+    Ok(())
 }
 
 /// Weird: one that still works.

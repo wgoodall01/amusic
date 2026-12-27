@@ -46,6 +46,8 @@ pub enum Error {
     PlayerGone,
     #[error("The player can't do that now")]
     PlayerRefused,
+    #[error("The server is stopping")]
+    Stopping,
     #[error("The player is in another group now. Choose where to play again")]
     NotLeader,
     #[error("The player is on something without a queue, such as a TV")]

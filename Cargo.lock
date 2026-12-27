@@ -103,6 +103,7 @@ dependencies = [
  "deunicode",
  "flate2",
  "futures-util",
+ "http-body",
  "http-body-util",
  "nix",
  "rand 0.9.5",
@@ -1975,7 +1976,6 @@ dependencies = [
  "tower",
  "tower-layer",
  "tower-service",
- "tracing",
  "url",
 ]
 

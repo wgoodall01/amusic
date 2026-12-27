@@ -354,6 +354,7 @@ async fn listen(
             }
             event = heard.recv() => {
                 let event = event.map_err(|error| anyhow!("missed what a speaker said: {error}"))?;
+                tracing::trace!(?event, "heard");
                 if let EventPayload::PlayerVolume(volume) = &event.payload
                     && event.player_id.as_ref() == Some(&me.id)
                 {

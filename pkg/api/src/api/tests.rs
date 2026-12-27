@@ -651,7 +651,7 @@ async fn sessions_can_be_seen_and_ended() {
     assert_eq!(sessions.len(), 3);
     assert_eq!(
         (&sessions[0]["ip"], &sessions[0]["user_agent"]),
-        (&json!("192.168.1.20"), &json!("Test/1.0"))
+        (&json!("10.9.9.9"), &json!("Test/1.0"))
     );
     assert!(sessions.iter().all(|s| s["is_this"] == false));
     assert!(!json!(sessions).to_string().contains("am_ss_"));
@@ -1327,12 +1327,14 @@ async fn admins_read_the_log() {
     let line = &page["lines"][1];
     assert_eq!(
         (&line["component"], &line["message"]),
-        (&json!("http"), &json!("finished"))
+        (&json!("api_metadata"), &json!("finished"))
     );
     let said = facts(line);
     assert_eq!(said["api_key_id"], json!(key_id));
     assert_eq!(said["library_id"], library);
-    assert_eq!(said["path"], "/api/v1/admin/library/{library_id}/fork");
+    assert_eq!(said["route"], "/api/v1/admin/library/{library_id}/fork");
+    assert_eq!(said["url"], format!("/api/v1/admin/library/{library}/fork"));
+    assert!(said["error"].as_str().unwrap().contains("admin"));
     assert_eq!(
         (&said["method"], &said["status_code"]),
         (&json!("POST"), &json!(403))

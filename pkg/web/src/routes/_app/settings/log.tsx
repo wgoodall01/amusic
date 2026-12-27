@@ -8,7 +8,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useLibraries } from "@/libraries";
 import { useLog, type LogEntry } from "@/log_stream";
 import { DownloadSimpleIcon, XIcon } from "@phosphor-icons/react";
 import { createFileRoute } from "@tanstack/react-router";
@@ -17,8 +16,9 @@ import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "r
 export const Route = createFileRoute("/_app/settings/log")({ component: Logs });
 
 /** From the worst. */
-const ORDER: LogLevel[] = ["error", "warn", "info", "debug"];
+const ORDER: LogLevel[] = ["fatal", "error", "warn", "info", "debug"];
 const LEVELS: Record<LogLevel, string> = {
+  fatal: "Fatal",
   error: ">= Error",
   warn: ">= Warning",
   info: ">= Info",
@@ -26,11 +26,10 @@ const LEVELS: Record<LogLevel, string> = {
 };
 
 const COMPONENTS: Record<LogComponent, string> = {
-  http: "Requests",
-  library: "Libraries",
-  media: "Media files",
-  media_player: "Media players",
   server: "Server",
+  media_player: "Media Players",
+  api_media: "API: Media",
+  api_metadata: "API: Metadata",
 };
 
 /** Fields to only show the lines with this value of. */
@@ -49,8 +48,7 @@ function fieldsOf(line: LogLine): [string, string][] {
 
 function Logs() {
   const { entries, connected } = useLog();
-  const libraries = useLibraries();
-  const [level, setLevel] = useState<LogLevel | null>(null);
+  const [level, setLevel] = useState<LogLevel>("info");
   const [component, setComponent] = useState<LogComponent | null>(null);
   const [fields, setFields] = useState<Fields>({});
   const [text, setText] = useState("");
@@ -68,7 +66,7 @@ function Logs() {
     const wanted = Object.entries(fields);
     return entries.filter(({ line }) => {
       if (!line) return true;
-      if (level && ORDER.indexOf(line.level) > ORDER.indexOf(level)) return false;
+      if (ORDER.indexOf(line.level) > ORDER.indexOf(level)) return false;
       if (component && line.component !== component) return false;
       if (wanted.length === 0 && words.length === 0) return true;
       const has = fieldsOf(line);
@@ -80,9 +78,6 @@ function Logs() {
   }, [entries, level, component, fields, text]);
   const count = found.filter(({ line }) => line).length;
   const total = entries.filter(({ line }) => line).length;
-
-  const { library_id = null, ...others } = fields;
-  const names = (libraries.data?.records ?? []).map(({ id, library }) => [id, library?.name ?? id]);
 
   return (
     <>
@@ -102,7 +97,12 @@ function Logs() {
             value={text}
             onChange={(event) => setText(event.target.value)}
           />
-          <Choice label="Level" all="All levels" options={LEVELS} value={level} choose={setLevel} />
+          <Choice
+            label="Level"
+            options={LEVELS}
+            value={level}
+            choose={(level) => level && setLevel(level)}
+          />
           <Choice
             label="Component"
             all="All components"
@@ -110,21 +110,10 @@ function Logs() {
             value={component}
             choose={setComponent}
           />
-          <Choice
-            label="Library"
-            all="All libraries"
-            options={Object.fromEntries([
-              // It may have been deleted since
-              ...(library_id ? [[library_id, library_id]] : []),
-              ...names,
-            ])}
-            value={library_id}
-            choose={(id) => setField("library_id", id)}
-          />
         </div>
-        {Object.keys(others).length > 0 && (
+        {Object.keys(fields).length > 0 && (
           <ul aria-label="Only lines with" className="flex flex-wrap gap-2">
-            {Object.entries(others).map(([name, value]) => (
+            {Object.entries(fields).map(([name, value]) => (
               <li key={name} className="max-w-full">
                 <Button
                   variant="secondary"
@@ -156,16 +145,17 @@ function Logs() {
   );
 }
 
+/** It's only ever null with `all`, for any of them. */
 function Choice<T extends string>(props: {
   label: string;
-  all: string;
+  all?: string;
   options: Record<T, string>;
   value: T | null;
   choose: (value: T | null) => void;
 }) {
   const { label, all, options, value, choose } = props;
   const items = [
-    { value: null, label: all },
+    ...(all ? [{ value: null, label: all }] : []),
     ...Object.entries<string>(options).map(([value, label]) => ({ value: value as T, label })),
   ];
   return (
@@ -220,6 +210,7 @@ function Lines(props: { entries: LogEntry[]; more?: () => void; setField: SetFie
 }
 
 const COLORS: Partial<Record<LogLevel, string>> = {
+  fatal: "rounded-sm bg-destructive px-1 text-white",
   error: "text-destructive",
   warn: "text-amber-700 dark:text-amber-400",
 };

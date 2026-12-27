@@ -6,7 +6,8 @@ use crate::error::{Error, Result};
 use crate::model::{ApiKeyId, LibraryId, PermissionSet, SessionId, UserId};
 use crate::service;
 use axum::extract::ConnectInfo;
-use axum::http::header::{AUTHORIZATION, HeaderName, USER_AGENT};
+use axum::http::Request;
+use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use std::fmt;
 use std::net::{IpAddr, SocketAddr};
@@ -49,20 +50,71 @@ pub enum Permission {
 pub struct Client {
     pub ip: Option<String>,
     pub user_agent: Option<String>,
+    /// The whole address they asked for, as they know it.
+    pub url: String,
 }
 
 impl Client {
-    pub fn from_request(request: &Parts) -> Self {
-        let header = |name| Some(request.headers.get(name)?.to_str().ok()?.trim());
-        // The proxy in front of us adds itself to the end, or replaces what was there
-        let forwarded = header(HeaderName::from_static("x-forwarded-for"))
-            .and_then(|ips| ips.rsplit(',').next()?.trim().parse::<IpAddr>().ok());
-        let peer = request.extensions.get::<ConnectInfo<SocketAddr>>();
-        let ip = forwarded.or_else(|| Some(peer?.0.ip()));
+    /// `http_server.rs` does this once for each request, and leaves it in the request's extensions.
+    /// `trust_proxy` is the setting `api.trust_proxy_headers`.
+    pub fn of<T>(request: &Request<T>, trust_proxy: bool) -> Self {
+        let all = |name: &'static str| {
+            let values = request.headers().get_all(name).into_iter();
+            values
+                .filter(move |_| trust_proxy || !name.starts_with("x-forwarded-"))
+                .filter_map(|value| value.to_str().ok())
+        };
+        // With more than one proxy, what the first one was asked for comes first
+        let first = |name| Some(all(name).next()?.split(',').next()?.trim());
+        let peer = request.extensions().get::<ConnectInfo<SocketAddr>>();
+        let forwarded = all("x-forwarded-for").flat_map(|ips| ips.split(','));
+        let hops = forwarded.filter_map(|ip| {
+            let ip = ip.trim();
+            let ip = ip
+                .parse()
+                .or_else(|_| ip.parse().map(|both: SocketAddr| both.ip()));
+            ip.ok()
+        });
+        let hops: Vec<IpAddr> = hops.chain(peer.map(|peer| peer.0.ip())).collect();
+
+        let scheme = first("x-forwarded-proto").unwrap_or("http");
+        let host = first("x-forwarded-host").or_else(|| first("host"));
+        let host = host.or(request.uri().authority().map(|host| host.as_str()));
+        let path = request
+            .uri()
+            .path_and_query()
+            .map_or("/", |path| path.as_str());
         Self {
-            ip: ip.map(|ip| ip.to_canonical().to_string()),
-            user_agent: header(USER_AGENT).map(|agent| agent.chars().take(500).collect()),
+            ip: farthest(&hops).map(|ip| ip.to_string()),
+            user_agent: all("user-agent")
+                .next()
+                .map(|agent| agent.chars().take(500).collect()),
+            url: host.map_or(path.into(), |host| format!("{scheme}://{host}{path}")),
         }
+    }
+}
+
+/// Who began a request that came through these addresses, in order. Each proxy says who asked it, but whoever
+/// is before the first one can say anything. So from the end, it's the first that isn't on our own network,
+/// where the proxies are. If they all are, it's the one at the beginning.
+fn farthest(hops: &[IpAddr]) -> Option<IpAddr> {
+    let hops = hops.iter().map(IpAddr::to_canonical);
+    hops.clone()
+        .rfind(|ip| !is_near(ip))
+        .or(hops.clone().next())
+}
+
+fn is_near(ip: &IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
+            let [a, b, ..] = ip.octets();
+            // The last is for carriers, and VPNs such as Tailscale
+            ip.is_loopback()
+                || ip.is_private()
+                || ip.is_link_local()
+                || (a == 100 && b & 0xc0 == 64)
+        }
+        IpAddr::V6(ip) => ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local(),
     }
 }
 
@@ -90,7 +142,8 @@ impl Ctx {
         let caller = if token.starts_with(service::api_key::PREFIX) {
             service::api_key::authenticate(token, &app).await?
         } else {
-            service::session::authenticate(token, Client::from_request(request), &app).await?
+            let client = request.extensions.get::<Client>().cloned();
+            service::session::authenticate(token, client.unwrap_or_default(), &app).await?
         };
         Ok(Self { app, caller })
     }
@@ -211,5 +264,71 @@ impl Ctx {
             permission,
         };
         Self { app, caller }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn client(headers: &[(&str, &str)], peer: &str, trust: bool) -> (String, String) {
+        let mut request = Request::get("/api/v1/work?q=a%20b");
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let mut request = request.body(()).unwrap();
+        let peer = SocketAddr::new(peer.parse().unwrap(), 5000);
+        request.extensions_mut().insert(ConnectInfo(peer));
+        let client = Client::of(&request, trust);
+        (client.ip.unwrap(), client.url)
+    }
+
+    #[test]
+    fn a_proxy_says_who_asks() {
+        for (forwarded, peer, ip) in [
+            // Nobody in between, and Caddy in the container
+            ("", "192.168.1.5", "192.168.1.5"),
+            ("192.168.1.5", "127.0.0.1", "192.168.1.5"),
+            ("100.101.102.103", "::1", "100.101.102.103"),
+            // The NAS in front of that, for somebody at home and somebody who isn't
+            ("192.168.1.5, 192.168.1.2", "127.0.0.1", "192.168.1.5"),
+            ("203.0.113.9, 192.168.1.2", "127.0.0.1", "203.0.113.9"),
+            ("[2001:db8::1]:4711, 172.17.0.1", "127.0.0.1", "2001:db8::1"),
+            // They can say what they like about where they are
+            (
+                "10.0.0.1, 198.51.100.7, 203.0.113.9",
+                "127.0.0.1",
+                "203.0.113.9",
+            ),
+            ("192.168.1.5", "203.0.113.9", "203.0.113.9"),
+            ("unknown, ::ffff:192.168.1.5", "127.0.0.1", "192.168.1.5"),
+        ] {
+            let found = client(&[("x-forwarded-for", forwarded)], peer, true);
+            assert_eq!(found.0, ip, "{forwarded} {peer}");
+            let found = client(&[("x-forwarded-for", forwarded)], peer, false);
+            assert_eq!(found.0, peer);
+        }
+    }
+
+    #[test]
+    fn the_url_is_the_one_they_asked_for() {
+        let headers = [
+            ("host", "127.0.0.1:8000"),
+            ("x-forwarded-proto", "https, http"),
+            ("x-forwarded-host", "music.example.com"),
+        ];
+        let url = |headers, trust| client(headers, "127.0.0.1", trust).1;
+        assert_eq!(
+            url(&headers, true),
+            "https://music.example.com/api/v1/work?q=a%20b"
+        );
+        assert_eq!(
+            url(&headers, false),
+            "http://127.0.0.1:8000/api/v1/work?q=a%20b"
+        );
+        assert_eq!(
+            url(&headers[..1], true),
+            "http://127.0.0.1:8000/api/v1/work?q=a%20b"
+        );
     }
 }

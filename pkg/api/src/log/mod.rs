@@ -15,12 +15,12 @@ use std::collections::VecDeque;
 use std::fmt::Debug;
 use std::io;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::Duration;
 use tokio::sync::watch;
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
-use tracing::{Event, Metadata, Subscriber};
+use tracing::{Event, Metadata, Span, Subscriber};
 use tracing_subscriber::Layer;
 use tracing_subscriber::layer::Context;
 use tracing_subscriber::registry::{LookupSpan, Scope};
@@ -28,19 +28,38 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 /// What it gets, unless `RUST_LOG` says otherwise. More than what's printed: whoever reads it can choose.
-pub const DEFAULT_FILTER: &str = "info,api=debug";
+pub const DEFAULT_FILTER: &str = "info,sinuous_client=warn,api=debug";
+/// What's printed, unless `RUST_LOG` says otherwise.
+pub const DEFAULT_PRINTED: &str = "info,sinuous_client=warn";
 /// Until the setting `log.buffer_size_bytes` is read.
 pub const DEFAULT_SIZE: usize = 1024 * 1024;
 /// How long the disk has for the last lines, when the server stops.
 const PATIENCE: Duration = Duration::from_secs(2);
 
-/// The spans that get a line of their own when they start, "started".
-const STARTS: [&str; 3] = ["request", "media_player", "speaker"];
+/// The spans that get a line of their own when they start, "started", and its level.
+const STARTS: [(&str, LogLevel); 3] = [
+    ("request", LogLevel::Debug),
+    ("media_player", LogLevel::Info),
+    ("speaker", LogLevel::Info),
+];
+
+/// Logs what should never happen, and what somebody has to know about at once: `error!`, but worse. `tracing`
+/// has nothing above that, so it's a field, which `LogBuffer` makes a level of.
+#[macro_export]
+macro_rules! fatal {
+    ($($said:tt)*) => { tracing::error!(fatal = true, $($said)*) };
+}
+
+/// Adds to what's known about the current request, for one of the fields in `http_server.rs` that are empty at
+/// first.
+pub fn note(field: &str, value: impl tracing::Value) {
+    Span::current().record(field, value);
+}
 
 /// Whether a request is about the log. Those aren't logged, or reading it would add to it, and there'd
 /// always be more to read.
-pub fn is_about_log(path: &str) -> bool {
-    path.starts_with("/api/v1/admin/log")
+pub fn is_about_log(route: &str) -> bool {
+    route.starts_with("/api/v1/admin/log")
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -75,6 +94,8 @@ pub struct LogSpan {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LogLevel {
+    /// It should never happen. Tell whoever looks after the server.
+    Fatal,
     Error,
     Warn,
     Info,
@@ -93,55 +114,52 @@ impl From<tracing::Level> for LogLevel {
     }
 }
 
-/// The part of the server that a line is from.
+/// What a line is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LogComponent {
-    /// Requests, except those for music files.
-    Http,
-    Library,
-    /// Music files, requests for them, and converting them.
-    Media,
-    MediaPlayer,
-    /// Everything else.
+    /// Starting, stopping, settings, users, and everything else.
     Server,
+    /// Speakers and such, and requests about them.
+    MediaPlayer,
+    /// Requests for music files, and converting those.
+    ApiMedia,
+    /// Libraries and what's in them, and requests about those.
+    ApiMetadata,
 }
 
 impl LogComponent {
+    /// By what was asked for, or else by the code that said it.
     fn of(target: &str, spans: &[LogSpan]) -> Self {
-        let is_for_media = |span: &LogSpan| {
-            let path = span.fields.get("path").and_then(Value::as_str);
-            span.name == "request" && path.is_some_and(|path| path.starts_with("/api/v1/media/"))
-        };
-        let is = |modules: &[&str]| {
-            let mut modules = modules.iter();
-            modules.any(|module| {
+        let request = spans.iter().find(|span| span.name == "request");
+        let route = request.and_then(|span| span.fields.get("route")?.as_str());
+        let route = route.unwrap_or_default();
+        let is_route = |paths: &[&str]| paths.iter().any(|path| route.starts_with(path));
+        let is_from = |modules: &[&str]| {
+            modules.iter().any(|module| {
                 let rest = target.strip_prefix(module);
                 rest.is_some_and(|rest| rest.is_empty() || rest.starts_with("::"))
             })
         };
-        if is(&[
+        if is_route(&["/api/v1/media/"])
+            || is_from(&["api::transcode", "api::media_file", "api::service::media"])
+        {
+            Self::ApiMedia
+        } else if is_route(&[
+            "/api/v1/player",
+            "/api/v1/tracks_to_play",
+            "/api/v1/admin/media_player",
+        ]) || is_from(&[
             "api::sonos",
             "api::player",
             "api::service::player",
             "sinuous_client",
         ]) {
             Self::MediaPlayer
-        } else if is(&[
-            "api::transcode",
-            "api::ffmpeg",
-            "api::media_file",
-            "api::service::media",
-        ]) {
-            Self::Media
-        } else if is(&["api::libraries", "api::service::library"]) {
-            Self::Library
-        } else if is(&["api::http_server", "api::api", "tower_http"]) {
-            if spans.iter().any(is_for_media) {
-                Self::Media
-            } else {
-                Self::Http
-            }
+        } else if is_route(&["/api/v1/library", "/api/v1/admin/library"])
+            || is_from(&["api::libraries", "api::service::library"])
+        {
+            Self::ApiMetadata
         } else {
             Self::Server
         }
@@ -308,17 +326,43 @@ impl LogBuffer {
         }
     }
 
-    fn say(&self, about: &Metadata, message: String, fields: Fields, spans: Vec<LogSpan>) {
+    fn say(
+        &self,
+        about: &Metadata,
+        level: LogLevel,
+        message: String,
+        fields: Fields,
+        spans: Vec<LogSpan>,
+    ) {
         self.add(LogLine {
             boot_id: self.0.boot_id,
             seq: 0,
             time: Utc::now(),
-            level: (*about.level()).into(),
+            level,
             component: LogComponent::of(about.target(), &spans),
             target: about.target().into(),
             message,
             fields: fields.0,
             spans,
+        });
+    }
+
+    /// Logs a panic. Not with `fatal!`, since that also prints, and a panic in there would end the server at once.
+    pub fn panicked(&self, message: String, location: String) {
+        // It may be in the middle of adding a line, and we'd wait for ourselves
+        if let Err(TryLockError::WouldBlock) = self.0.held.try_lock() {
+            return;
+        }
+        self.add(LogLine {
+            boot_id: self.0.boot_id,
+            seq: 0,
+            time: Utc::now(),
+            level: LogLevel::Fatal,
+            component: LogComponent::Server,
+            target: "panic".into(),
+            message: format!("the code panicked: {message}"),
+            fields: Map::from_iter([("location".into(), location.into())]),
+            spans: Vec::new(),
         });
     }
 
@@ -376,15 +420,18 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for LogBuffer {
     fn on_new_span(&self, attributes: &Attributes<'_>, id: &Id, ctx: Context<'_, S>) {
         let mut fields = Fields::default();
         attributes.record(&mut fields);
-        let path = fields.0.get("path").and_then(Value::as_str);
-        let says_so =
-            STARTS.contains(&attributes.metadata().name()) && !path.is_some_and(is_about_log);
+        let route = fields.0.get("route").and_then(Value::as_str);
+        let start = STARTS
+            .iter()
+            .find(|(name, _)| *name == attributes.metadata().name())
+            .filter(|_| !route.is_some_and(is_about_log));
         if let Some(span) = ctx.span(id) {
             span.extensions_mut().insert(SpanFields(fields));
-            if says_so {
+            if let Some((_, level)) = start {
                 let spans = known(Some(span.scope()));
                 self.say(
                     attributes.metadata(),
+                    *level,
                     "started".into(),
                     Fields::default(),
                     spans,
@@ -409,7 +456,11 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for LogBuffer {
             _ => String::new(),
         };
         let spans = known(ctx.event_scope(event));
-        self.say(event.metadata(), message, fields, spans);
+        let level = match fields.0.remove("fatal") {
+            Some(Value::Bool(true)) => LogLevel::Fatal,
+            _ => (*event.metadata().level()).into(),
+        };
+        self.say(event.metadata(), level, message, fields, spans);
     }
 }
 
@@ -470,7 +521,8 @@ mod tests {
     #[test]
     fn a_line_has_its_fields_and_those_around_it() {
         let (_, lines) = logged(|_| {
-            let request = tracing::info_span!("request", path = "/x", user = tracing::field::Empty);
+            let request =
+                tracing::info_span!("request", route = "/x", user = tracing::field::Empty);
             let _in_request = request.enter();
             request.record("user", "ada");
             let _inside = tracing::info_span!("inside", n = 3).entered();
@@ -479,7 +531,7 @@ mod tests {
         // Only some spans say that they start, with what they know by then
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0]["message"], "started");
-        let spans = json!([{"name": "request", "fields": {"path": "/x"}}]);
+        let spans = json!([{"name": "request", "fields": {"route": "/x"}}]);
         assert_eq!(lines[0]["spans"], spans);
         let line = &lines[1];
         assert_eq!((&line["seq"], &line["level"]), (&json!(1), &json!("warn")));
@@ -487,26 +539,65 @@ mod tests {
         assert_eq!(line["message"], "it works");
         assert_eq!(line["fields"], json!({"done": true, "name": "Den"}));
         let spans = json!([
-            {"name": "request", "fields": {"path": "/x", "user": "ada"}},
+            {"name": "request", "fields": {"route": "/x", "user": "ada"}},
             {"name": "inside", "fields": {"n": 3}},
         ]);
         assert_eq!(line["spans"], spans);
     }
 
     #[test]
-    fn a_request_for_music_is_about_media() {
-        let (_, lines) = logged(|_| {
-            for path in ["/api/v1/media/{library_id}", "/api/v1/work"] {
-                let _request =
-                    tracing::info_span!(target: "api::http_server", "request", path).entered();
-                tracing::info!(target: "api::http_server", "finished");
-            }
+    fn a_line_is_about_what_was_asked_for() {
+        for (route, target, component) in [
+            (
+                "/api/v1/media/{library_id}/{track_id}/{name}",
+                "api::http_server",
+                "api_media",
+            ),
+            (
+                "/api/v1/library/{library_id}/work/search",
+                "api::db",
+                "api_metadata",
+            ),
+            (
+                "/api/v1/admin/library/{library_id}/fork",
+                "api::http_server",
+                "api_metadata",
+            ),
+            (
+                "/api/v1/player/{player_id}/play",
+                "api::http_server",
+                "media_player",
+            ),
+            ("/api/v1/me", "api::http_server", "server"),
+            ("", "api::transcode", "api_media"),
+            ("", "api::libraries", "api_metadata"),
+            ("", "sinuous_client::socket", "media_player"),
+            ("", "api::app", "server"),
+        ] {
+            let request = LogSpan {
+                name: "request",
+                fields: Map::from_iter([("route".into(), route.into())]),
+            };
+            let found = LogComponent::of(target, &[request]);
+            assert_eq!(json!(found), component, "{route} {target}");
+        }
+    }
+
+    #[test]
+    fn some_lines_have_a_level_of_their_own() {
+        let (logs, lines) = logged(|_| {
+            crate::fatal!(size = 3, "oh no");
+            let _request = tracing::info_span!("request", route = "/x").entered();
+            let _speaker = tracing::info_span!("speaker").entered();
         });
-        let components = lines.iter().map(|line| line["component"].as_str().unwrap());
+        let level = |line: &Value| line["level"].as_str().unwrap().to_string();
         assert_eq!(
-            Vec::from_iter(components),
-            ["media", "media", "http", "http"]
+            Vec::from_iter(lines.iter().map(level)),
+            ["fatal", "debug", "info"]
         );
+        assert_eq!(lines[0]["fields"], json!({"size": 3}));
+        logs.panicked("why".into(), "a.rs:1".into());
+        assert_eq!(level(&read(&logs, 3, None)[0]), "fatal");
     }
 
     #[test]

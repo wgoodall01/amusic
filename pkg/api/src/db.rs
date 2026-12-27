@@ -13,7 +13,7 @@ use std::marker::PhantomData;
 use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// What's in a database. Transactions have it in their type, so that one in `amusic.db` can't be
 /// mixed up with one in a library.
@@ -55,6 +55,9 @@ pub type LibWriteTxn<'a> = WriteTxn<'a, LibSchema>;
 
 /// How long to wait for a turn to write.
 const WRITE_TIMEOUT: Duration = Duration::from_millis(if cfg!(test) { 500 } else { 5000 });
+
+/// A write that takes longer than this is one to look into.
+const LONG: Duration = Duration::from_secs(1);
 
 /// How many connections to keep for reading. More are opened when they're all busy, so that a read
 /// never waits for another.
@@ -105,7 +108,19 @@ impl<S: Schema> Db<S> {
     }
 
     pub async fn write<'a>(&self) -> Result<WriteTxn<'a, S>> {
+        let began = Instant::now();
         let txn = tokio::time::timeout(WRITE_TIMEOUT, self.writer.begin()).await;
+        let waited = began.elapsed();
+        let waited_ms = waited.as_millis() as u64;
+        if waited > LONG {
+            tracing::warn!(
+                database = S::NAME,
+                waited_ms,
+                "waited long for a turn to write"
+            );
+        } else {
+            tracing::trace!(database = S::NAME, waited_ms, "began to write");
+        }
         let txn = txn.map_err(|_| {
             anyhow!(
                 "Waited too long to write to {}. Is one write inside another?",
@@ -118,7 +133,11 @@ impl<S: Schema> Db<S> {
                 _reader: None,
                 schema: PhantomData,
             },
-            _held: Held(PhantomData),
+            _held: Held {
+                database: S::NAME,
+                since: Instant::now(),
+                borrowed: PhantomData,
+            },
         })
     }
 
@@ -160,6 +179,9 @@ fn migrate(conn: &mut rusqlite::Connection, migrations: &[&str]) -> anyhow::Resu
     for migration in &migrations[done..] {
         txn.execute_batch(migration)?;
     }
+    if done < migrations.len() {
+        tracing::info!(from = done, to = migrations.len(), "upgraded a database");
+    }
     txn.pragma_update(None, "user_version", migrations.len() as u32)?;
     txn.commit()?;
     Ok(())
@@ -196,11 +218,24 @@ pub struct WriteTxn<'a, S> {
     _held: Held<'a>,
 }
 
-struct Held<'a>(PhantomData<&'a mut ()>);
+struct Held<'a> {
+    database: &'static str,
+    since: Instant,
+    borrowed: PhantomData<&'a mut ()>,
+}
 
 /// Without this, the borrow would end at the transaction's last use, not when it's dropped.
 impl Drop for Held<'_> {
-    fn drop(&mut self) {}
+    fn drop(&mut self) {
+        let took = self.since.elapsed();
+        let (database, took_ms) = (self.database, took.as_millis() as u64);
+        if took > LONG {
+            // Nobody else could write meanwhile
+            tracing::warn!(database, took_ms, "a write took long");
+        } else {
+            tracing::trace!(database, took_ms, "a write is over");
+        }
+    }
 }
 
 impl<S> WriteTxn<'_, S> {

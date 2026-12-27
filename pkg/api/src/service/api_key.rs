@@ -115,6 +115,7 @@ pub async fn create(input: CreateApiKey, ctx: &mut Ctx) -> Result<CreatedApiKey>
     let secret = key.api_key.clone();
     let api_key = info(key, &txn, ctx).await?;
     txn.commit().await?;
+    tracing::info!(id = %api_key.id, "created an API key");
     Ok(CreatedApiKey { secret, api_key })
 }
 
@@ -138,6 +139,7 @@ pub async fn update(id: ApiKeyId, input: UpdateApiKey, ctx: &mut Ctx) -> Result<
     }
     let info = info(key, &txn, ctx).await?;
     txn.commit().await?;
+    tracing::info!(%id, "changed an API key");
     Ok(info)
 }
 
@@ -148,6 +150,7 @@ pub async fn delete(id: ApiKeyId, ctx: &mut Ctx) -> Result<()> {
     let key = find(id, &txn, ctx).await?;
     repo::api_key::delete(&key, &txn, ctx).await?;
     txn.commit().await?;
+    tracing::info!(%id, "deleted an API key");
     Ok(())
 }
 

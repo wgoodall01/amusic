@@ -2,7 +2,7 @@
 
 use crate::config::{
     ApiHost, ApiPort, SETTINGS, Setting, SettingInfo, SonosBootstrapHost, SonosDiscovery,
-    SonosEnabled,
+    SonosEnabled, TrustProxyHeaders,
 };
 use crate::context::{Ctx, Permission};
 use crate::db::AppWriteTxn;
@@ -93,6 +93,7 @@ pub async fn set(id: String, input: SetConfig, ctx: &mut Ctx) -> Result<ConfigEn
     let (txn, ctx) = ctx.write_app().await?;
     repo::config::save(&row, &txn, ctx).await?;
     txn.commit().await?;
+    tracing::info!(id = setting.id, value = %row.value, "changed a setting");
     changed(setting.id, ctx).await?;
     Ok(ConfigEntry::new(setting, Some(row.value)))
 }
@@ -103,6 +104,7 @@ pub async fn reset(id: String, ctx: &mut Ctx) -> Result<()> {
     let (txn, ctx) = ctx.write_app().await?;
     repo::config::delete(&id, &txn, ctx).await?;
     txn.commit().await?;
+    tracing::info!(id, "put a setting back to its default");
     changed(&id, ctx).await
 }
 
@@ -118,8 +120,8 @@ async fn changed(id: &str, ctx: &Ctx) -> Result<()> {
     if players.contains(&id) {
         ctx.app().players.restart();
     }
-    if id.starts_with("log.") {
-        ctx.app().set_up_logs().await?;
+    if id.starts_with("log.") || id == TrustProxyHeaders::ID {
+        ctx.app().apply_settings().await?;
     }
     Ok(())
 }

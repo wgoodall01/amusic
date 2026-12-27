@@ -159,16 +159,33 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 ## Logging
 
 - Log with `tracing`: a plain sentence, and what it's about in fields. The page for admins, its download and
-  the files all have the same lines, as a `LogLine`. Never put a password, a token or an API key in one.
-- Every request has a span, `request`, with its `request_id`, its `path`, who asks (`user_id` or `api_key_id`), and
-  the `library_id`. If that's only in the body, call `log_library`.
-- Each protocol's monitor runs in a span, `media_player`, which there's only while it's enabled, and each speaker has a task of its own inside, in a span
-  with its name, address and serial number. A command to a speaker is in that same kind of span, inside its request.
-  So whatever changed a speaker without a line that says who asked came from another app.
-- `tokio::spawn` leaves the span behind. Use `.in_current_span()`.
-- Every request has two lines, "started" and "finished", except those that read the log, or there'd always be more
-  to read. Who asks is only on the second: we don't know it yet at the first.
+  the files all have the same lines, as a `LogLine`. Never put a password, a token or an API key in a field. Addresses
+  are logged as they are, even with the code of a reset link: whoever can read the log can make one.
+- The levels:
+  - `fatal!` is for what should never happen, and is worth an email to whoever looks after the server: it can't start,
+    or the code panicked. It's ours: `tracing` only has a field for it.
+  - `error!` and `warn!` are for real problems, which somebody should look into. Not for a bad request.
+  - `info!` is for a person to watch. A change, a transcode, or what a speaker does.
+  - `debug!` has what helps to find out why something is slow or wrong. It's in the log's files and in the app, so not
+    for every row or packet.
+  - `trace!` can have anything, and is only ever printed. It's free while it's off, so leave it in.
+- Every request has a span, `request`, whose fields are in `http_server.rs`: `client_ip`, the `url` as they know it, the
+  `route` with its `{}`, `range` and `content_range`, and later who asks (`user_id` or `api_key_id`). Set the ones that
+  are empty at first with `log::note`. If the library is only in the body, call `log_library`.
+- A request says "started" at `debug`, then "finished" at `info` with its status, its `latency_ms`, and the `error` it
+  returned, then how much was sent at `debug`. Those that read the log aren't logged, or there'd always be more to read.
+- For music, the span also has the `track_id`, the `format`, and `transcode_cache`: `hit`, `miss`, or `in_progress` if
+  somebody else had just asked for the same. `transcode_waited_ms` is how long it waited for a whole file. "transcoded"
+  says how long ffmpeg took, how long it waited for its turn, and how full the cache is.
 - "started" comes from the span itself. `STARTS`, in `log/mod.rs`, has the names of the spans that do that.
+- Each protocol's monitor runs in a span, `media_player`, which there's only while it's enabled, and each speaker has a
+  task of its own inside, in a span with its name, address and serial number. A command to a speaker is in that same
+  kind of span, inside its request. So whatever changed a speaker without a line that says who asked came from another
+  app.
+- `tokio::spawn` leaves the span behind. Use `.in_current_span()`.
+- A line's component comes from its request's route, or else from the module: see `LogComponent::of`.
+- `Client::of` finds out who asks, once, in `http_server.rs`. Behind proxies, it's the last address that isn't on our own
+  network, since whoever asks can put anything before that.
 - `GET /admin/log/watch` only says how far the log goes. Whoever follows it asks for everything after the last line
   they have, so nothing is lost with the connection.
 - `info` and above is printed. The page and the files get our own `debug` lines too. `RUST_LOG` changes both, but

@@ -4,11 +4,11 @@ use crate::app::App;
 use crate::context::{Client, Ctx};
 use crate::error::Error;
 use crate::model::LibraryId;
-use axum::Json;
 use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use std::convert::Infallible;
@@ -19,6 +19,10 @@ use utoipa::ToSchema;
 /// What a failed request returns: a status, and a message.
 #[derive(Debug)]
 pub struct ApiError(StatusCode, String);
+
+/// Left in a response's extensions for the log.
+#[derive(Clone)]
+pub struct Refusal(pub String);
 
 pub type ApiResult<T> = Result<T, ApiError>;
 
@@ -53,6 +57,7 @@ impl From<Error> for ApiError {
             | Error::PlayerHasNoQueue
             | Error::NoMusicFolder => StatusCode::CONFLICT,
             Error::PlayerGone | Error::PlayerRefused => StatusCode::BAD_GATEWAY,
+            Error::Stopping => StatusCode::SERVICE_UNAVAILABLE,
             Error::Internal(error) => {
                 tracing::error!(error = format!("{error:#}"), "request failed");
                 return Self::new(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error");
@@ -65,7 +70,8 @@ impl From<Error> for ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let Self(code, error) = self;
-        (code, Json(ErrorResponse { error })).into_response()
+        let refusal = Extension(Refusal(error.clone()));
+        (code, refusal, Json(ErrorResponse { error })).into_response()
     }
 }
 
@@ -85,7 +91,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Client {
     type Rejection = Infallible;
 
     async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Infallible> {
-        Ok(Client::from_request(parts))
+        Ok(parts.extensions.get().cloned().unwrap_or_default())
     }
 }
 

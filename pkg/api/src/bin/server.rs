@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use api::app::{App, GRACE};
 use api::args::Args;
 use api::http_server;
-use api::log::{DEFAULT_FILTER, LogBuffer};
+use api::log::{DEFAULT_FILTER, DEFAULT_PRINTED, LogBuffer};
 use api::service::user::needs_first_time_setup;
 use clap::Parser;
 use std::io::IsTerminal;
@@ -23,15 +23,25 @@ async fn main() -> Result<()> {
     let logs = LogBuffer::default();
     let printed = tracing_subscriber::fmt::layer().with_ansi(std::io::stdout().is_terminal());
     tracing_subscriber::registry()
-        .with(printed.with_filter(filter("info")))
+        .with(printed.with_filter(filter(DEFAULT_PRINTED)))
         .with(
             logs.clone()
                 .with_filter(filter(DEFAULT_FILTER).and(LevelFilter::DEBUG)),
         )
         .init();
+    let print = std::panic::take_hook();
+    std::panic::set_hook(Box::new({
+        let logs = logs.clone();
+        move |panic| {
+            print(panic);
+            let message = panic.payload_as_str().unwrap_or("it didn't say why");
+            let location = panic.location().map(ToString::to_string);
+            logs.panicked(message.into(), location.unwrap_or_default());
+        }
+    }));
     let result = serve(args, logs.clone()).await;
     if let Err(error) = &result {
-        tracing::error!("the server failed: {error:#}");
+        api::fatal!("the server failed: {error:#}");
     }
     logs.close();
     result
@@ -39,9 +49,17 @@ async fn main() -> Result<()> {
 
 async fn serve(args: Args, logs: LogBuffer) -> Result<()> {
     let mut terminate = signal(SignalKind::terminate())?;
+    tracing::info!(
+        version = env!("CARGO_PKG_VERSION"),
+        os = std::env::consts::OS,
+        arch = std::env::consts::ARCH,
+        app_dir = %args.app_dir.display(),
+        media_root = %args.media_root.display(),
+        "starting"
+    );
     let app = App::new(args.clone(), logs).await?;
     if needs_first_time_setup(&app).await? {
-        tracing::warn!("There are no users yet. The first person to open the app creates one");
+        tracing::info!("there are no users yet. The first person to open the app creates one");
     }
     let listener = TcpListener::bind(args.listen)
         .await
@@ -78,5 +96,6 @@ async fn serve(args: Args, logs: LogBuffer) -> Result<()> {
         () = too_late => tracing::warn!("some requests didn't end in time"),
     }
     running.await?;
+    tracing::info!("stopped");
     Ok(())
 }

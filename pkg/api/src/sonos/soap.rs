@@ -7,7 +7,7 @@ use anyhow::Context;
 use reqwest::Url;
 use roxmltree::{Document, Node};
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// A portable speaker can go away at any time.
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -60,6 +60,8 @@ pub async fn call(
     );
     let mut url = speaker.clone();
     url.set_path(path);
+    tracing::trace!(action, body, "asking the speaker");
+    let began = Instant::now();
     let request = client
         .post(url)
         .header("content-type", "text/xml; charset=\"utf-8\"")
@@ -72,6 +74,14 @@ pub async fn call(
     let response = request.send().await.map_err(gone)?;
     let status = response.status();
     let text = response.text().await.map_err(gone)?;
+    let latency_ms = began.elapsed().as_millis() as u64;
+    tracing::debug!(
+        action,
+        latency_ms,
+        status_code = status.as_u16(),
+        "the speaker answered"
+    );
+    tracing::trace!(action, text, "what it answered");
     let answer = parse(&text).with_context(|| format!("{action}: {status}"));
     if !status.is_success() {
         let code = answer

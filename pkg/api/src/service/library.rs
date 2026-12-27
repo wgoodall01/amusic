@@ -286,6 +286,7 @@ async fn publish(
     repo::library::save(library, &txn, ctx).await?;
     txn.commit().await?;
     draft.publish(id).await?;
+    tracing::info!(%id, copy_of = copy_of.map(tracing::field::display), "made a library");
     // A copy's tracks have the same paths, so its music is in the same place
     let folder = info(copy_of.unwrap_or(id), ctx).await?.media_root_subpath;
     set_folder(id, folder, ctx).await?;

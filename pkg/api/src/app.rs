@@ -1,6 +1,7 @@
 use crate::args::Args;
 use crate::config::{
     self, LogBufferSize, LogDirEnabled, LogDirMaxFileSize, LogDirMaxFiles, Setting, SettingInfo,
+    TrustProxyHeaders,
 };
 use crate::db::{AppDb, AppReadTxn, AppWriteTxn, LibReadTxn};
 use crate::error::Result;
@@ -14,6 +15,7 @@ use crate::transcode::Transcoder;
 use crate::{repo, service};
 use anyhow::{Context, bail};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
@@ -27,6 +29,8 @@ pub struct App {
     pub players: Players,
     pub transcoder: Transcoder,
     pub logs: LogBuffer,
+    /// The setting `api.trust_proxy_headers`, which every request needs.
+    trusts_proxy: AtomicBool,
     /// Cancelled when the server shuts down. Whatever would go on by itself has to end then, within
     /// `GRACE`.
     pub shutdown: CancellationToken,
@@ -44,6 +48,7 @@ impl App {
         let app = Self {
             players,
             logs,
+            trusts_proxy: AtomicBool::new(true),
             transcoder: Transcoder::open(transcoded, shutdown.clone())?,
             shutdown,
             args,
@@ -52,7 +57,7 @@ impl App {
         };
         app.save_settings().await?;
         app.log_bad_settings().await?;
-        app.set_up_logs().await?;
+        app.apply_settings().await?;
         service::library::find_music(&app).await?;
         Ok(Arc::new(app))
     }
@@ -78,9 +83,15 @@ impl App {
         config::read(txn).await
     }
 
-    /// Does what the settings say, at the start and after a change.
-    pub async fn set_up_logs(&self) -> Result<()> {
+    pub fn trusts_proxy(&self) -> bool {
+        self.trusts_proxy.load(Ordering::Relaxed)
+    }
+
+    /// Does what the settings say about requests and the log, at the start and after a change.
+    pub async fn apply_settings(&self) -> Result<()> {
         let txn = self.weird_read_app().await?;
+        let TrustProxyHeaders(trusts_proxy) = self.setting(&txn).await?;
+        self.trusts_proxy.store(trusts_proxy, Ordering::Relaxed);
         let size: LogBufferSize = self.setting(&txn).await?;
         self.logs.set_max_bytes(size.get());
         let LogDirEnabled(enabled) = self.setting(&txn).await?;
@@ -123,9 +134,9 @@ impl App {
             match SettingInfo::find(id).map(|known| (known.check)(&row.value)) {
                 Some(Ok(())) => {}
                 Some(Err(error)) => {
-                    tracing::error!("The setting {id} is invalid, so it has its default: {error}");
+                    tracing::warn!(id, error, "a setting is invalid, so it has its default");
                 }
-                None => tracing::warn!("There's no setting called {id}"),
+                None => tracing::warn!(id, "there's no such setting"),
             }
         }
         Ok(())

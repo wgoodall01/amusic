@@ -26,6 +26,7 @@ pub trait Setting: Default + Serialize + DeserializeOwned {
 pub const SETTINGS: &[SettingInfo] = &[
     SettingInfo::of::<ApiHost>(),
     SettingInfo::of::<ApiPort>(),
+    SettingInfo::of::<TrustProxyHeaders>(),
     SettingInfo::of::<FavoriteLibrary>(),
     SettingInfo::of::<LogBufferSize>(),
     SettingInfo::of::<LogDirEnabled>(),
@@ -125,6 +126,24 @@ impl Setting for ApiPort {
     const NAME: &'static str = "Server port";
     const DESCRIPTION: &'static str = "The port on which speakers reach this server. If it's not set, \
         they get the one that the server was started with, which is 8080 in the container.";
+}
+
+/// Whether a proxy in front of us says who is asking.
+#[derive(Serialize, Deserialize)]
+pub struct TrustProxyHeaders(pub bool);
+
+impl Default for TrustProxyHeaders {
+    fn default() -> Self {
+        Self(true)
+    }
+}
+
+impl Setting for TrustProxyHeaders {
+    const ID: &'static str = "api.trust_proxy_headers";
+    const NAME: &'static str = "Trust proxies";
+    const DESCRIPTION: &'static str = "Whether to believe X-Forwarded-For, X-Forwarded-Host and \
+        X-Forwarded-Proto, which say who sent a request, and to which address. The container needs them, since \
+        everything goes through its own proxy. Turn this off if people reach the server directly.";
 }
 
 /// The library that the web app opens first. It may be gone.

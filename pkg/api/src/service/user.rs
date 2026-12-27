@@ -81,6 +81,7 @@ pub async fn create(input: CreateUser, ctx: &mut Ctx) -> Result<UserInfo> {
     }
     let info = info(user, &txn, ctx).await?;
     txn.commit().await?;
+    tracing::info!(id = %info.user.id, "created a user");
     Ok(info)
 }
 
@@ -128,6 +129,7 @@ pub async fn update(id: UserId, input: UpdateUser, ctx: &mut Ctx) -> Result<User
     }
     let info = info(user, &txn, ctx).await?;
     txn.commit().await?;
+    tracing::info!(%id, "changed a user");
     Ok(info)
 }
 
@@ -139,6 +141,7 @@ pub async fn delete(id: UserId, ctx: &mut Ctx) -> Result<()> {
     repo::user::delete(&user, &txn, ctx).await?;
     require_an_admin(&txn, ctx).await?;
     txn.commit().await?;
+    tracing::info!(%id, "deleted a user");
     Ok(())
 }
 
@@ -161,7 +164,9 @@ pub async fn set_password(id: UserId, input: SetPassword, ctx: &mut Ctx) -> Resu
         repo::user::save(&user, &txn, ctx).await?;
     }
     change_password(&password, input.end_sessions, &txn, ctx).await?;
-    txn.commit().await
+    txn.commit().await?;
+    tracing::info!(%id, "gave a user a password");
+    Ok(())
 }
 
 /// Leaves a user without a password, so that they can't log in with one.
@@ -175,7 +180,9 @@ pub async fn remove_password(id: UserId, end_sessions: bool, ctx: &mut Ctx) -> R
     if end_sessions {
         session::end_all_of(id, &txn, ctx).await?;
     }
-    txn.commit().await
+    txn.commit().await?;
+    tracing::info!(%id, "removed a user's password");
+    Ok(())
 }
 
 /// Who is asking.
@@ -272,7 +279,9 @@ pub async fn set_my_password(input: SetMyPassword, ctx: &mut Ctx) -> Result<()> 
     let password = new_password(id, input.new_password).await?;
     let (txn, ctx) = ctx.write_app().await?;
     change_password(&password, input.end_sessions, &txn, ctx).await?;
-    txn.commit().await
+    txn.commit().await?;
+    tracing::info!("changed their own password");
+    Ok(())
 }
 
 async fn check_my_password(password: String, id: UserId, ctx: &Ctx) -> Result<()> {

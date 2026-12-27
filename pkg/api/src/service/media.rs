@@ -4,11 +4,13 @@
 use crate::app::App;
 use crate::config::TranscodeCacheSize;
 use crate::error::{Error, Result};
+use crate::log::note;
 use crate::media_file;
 use crate::model::{LibraryId, RecId};
 use crate::repo;
 use crate::transcode::{Format, Source, Transcoded};
 use std::path::PathBuf;
+use std::time::Instant;
 
 /// Those that ffmpeg knows by these names have lost something already. Any other may not have.
 const LOSSY: [&str; 7] = ["aac", "ac3", "mp3", "opus", "vorbis", "wmav2", "wmapro"];
@@ -35,6 +37,7 @@ pub async fn find(
     app: &App,
 ) -> Result<Media> {
     let missing = || Error::NotFound("file");
+    note("track_id", tracing::field::display(track));
     let format = match name.split_once('.') {
         None if name == "original" => None,
         Some(("original", _)) => None,
@@ -42,6 +45,7 @@ pub async fn find(
         Some(("transcode", "ogg")) => Some(Format::Opus),
         _ => return Err(missing()),
     };
+    note("format", format.map_or("original", Format::name));
     let (path, codec) = {
         let txn = app.weird_read_library(library).await.map_err(|e| match e {
             Error::NotFound(_) | Error::BadLibrary(_) => missing(),
@@ -60,11 +64,15 @@ pub async fn find(
         (path.ok_or_else(missing)?, size)
     };
     let root = app.args.media_root.clone();
+    let began = Instant::now();
     let found = tokio::task::spawn_blocking(move || media_file::find(&root, &path)).await;
     let Some(path) = found.map_err(anyhow::Error::from)?? else {
         tracing::warn!(%library, %track, "the file of a track isn't there");
         return Err(missing());
     };
+    // The disk may be asleep, or at the other end of a network
+    let took_ms = began.elapsed().as_millis() as u64;
+    tracing::debug!(path = %path.display(), took_ms, "found the file");
     let Some(format) = format else {
         return Ok(Media::Original { path, mime });
     };

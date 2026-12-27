@@ -307,11 +307,11 @@ export type ListFormat = {
 };
 
 /**
- * The part of the server that a line is from.
+ * What a line is about.
  */
-export type LogComponent = 'http' | 'library' | 'media' | 'media_player' | 'server';
+export type LogComponent = 'server' | 'media_player' | 'api_media' | 'api_metadata';
 
-export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
+export type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug';
 
 export type LogLine = {
     /**

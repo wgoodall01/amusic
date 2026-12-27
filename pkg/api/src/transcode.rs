@@ -3,7 +3,8 @@
 //! A file is always made whole, whoever asked and whether or not they wait for it. Meanwhile, whoever
 //! wants it from the beginning gets what there is so far. Everybody else waits until it's done.
 
-use crate::error::Result;
+use crate::error::{Error, Result};
+use crate::log::note;
 use anyhow::{Context, anyhow, bail};
 use futures_util::stream::{self, Stream};
 use std::collections::HashMap;
@@ -12,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::sync::{Semaphore, watch};
@@ -35,6 +36,13 @@ pub enum Format {
 }
 
 impl Format {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Flac => "flac",
+            Self::Opus => "opus",
+        }
+    }
+
     pub fn mime(self) -> &'static str {
         match self {
             Self::Flac => "audio/flac",
@@ -87,6 +95,14 @@ struct State {
     leases: HashMap<String, usize>,
 }
 
+struct Stats {
+    files: u64,
+    bytes: u64,
+    max_bytes: u64,
+    /// Including those that wait for their turn.
+    making: usize,
+}
+
 /// None until it's done.
 type Progress = watch::Receiver<Option<Result<(), String>>>;
 
@@ -136,15 +152,23 @@ impl Transcoder {
             if let Ok(file) = File::options().append(true).open(&path) {
                 // The oldest go first
                 file.set_modified(SystemTime::now())?;
+                note("transcode_cache", "hit");
                 return Ok(Transcoded::Whole(path, lease));
             }
             let progress = match state.making.get(&key) {
-                Some(progress) => progress.clone(),
+                Some(progress) => {
+                    // Somebody else asked just before
+                    note("transcode_cache", "in_progress");
+                    progress.clone()
+                }
                 None => {
+                    note("transcode_cache", "miss");
                     File::create(&part)?;
                     let (sender, progress) = watch::channel(None);
                     state.making.insert(key.clone(), progress.clone());
-                    let making = cache.clone().make(key.clone(), source.path, args, sender);
+                    let making = cache
+                        .clone()
+                        .make(key.clone(), source.path, format, args, sender);
                     tokio::spawn(making.in_current_span());
                     progress
                 }
@@ -154,10 +178,13 @@ impl Transcoder {
             }
             progress
         };
+        let began = Instant::now();
         let done = progress.wait_for(Option::is_some).await;
+        note("transcode_waited_ms", ms(began.elapsed()));
         let done = done.ok().and_then(|done| done.clone());
         match done {
             Some(Ok(())) => Ok(Transcoded::Whole(path, lease)),
+            _ if cache.shutdown.is_cancelled() => Err(Error::Stopping),
             Some(Err(error)) => Err(anyhow!(error).into()),
             None => Err(anyhow!("it stopped by itself").into()),
         }
@@ -202,6 +229,10 @@ fn key(source: &Source, args: &[&str]) -> Result<String> {
     Ok(hash.to_hex().to_string())
 }
 
+fn ms(duration: Duration) -> u64 {
+    duration.as_millis() as u64
+}
+
 fn is_part(path: &Path) -> bool {
     path.extension().is_some_and(|extension| extension == PART)
 }
@@ -227,18 +258,35 @@ impl Cache {
         self: Arc<Self>,
         key: String,
         source: PathBuf,
+        format: Format,
         args: &'static [&'static str],
         done: watch::Sender<Option<Result<(), String>>>,
     ) {
         let _lease = self.lease(&key);
         let part = self.part(&key);
+        let source_bytes = fs::metadata(&source).map_or(0, |file| file.len());
+        let state = self.stats();
+        tracing::info!(
+            key,
+            format = format.name(),
+            source = %source.display(),
+            source_bytes,
+            transcodes = state.making,
+            cache_files = state.files,
+            cache_bytes = state.bytes,
+            cache_max_bytes = state.max_bytes,
+            "started transcoding"
+        );
+        let began = Instant::now();
         let made = tokio::select! {
             made = self.ffmpeg(&source, args, &part) => made,
             () = self.shutdown.cancelled() => Err(anyhow!("the server is shutting down")),
         };
         let mut state = self.lock();
         let made = match made {
-            Ok(()) => fs::rename(&part, self.folder.join(&key)).map_err(Into::into),
+            Ok(took) => fs::rename(&part, self.folder.join(&key))
+                .map(|()| took)
+                .map_err(Into::into),
             Err(error) => {
                 let _ = fs::remove_file(&part);
                 Err(error)
@@ -247,15 +295,40 @@ impl Cache {
         state.making.remove(&key);
         drop(state);
         let made = made.map_err(|error| {
-            let error = format!("Failed to transcode {}: {error:#}", source.display());
-            tracing::error!("{error}");
-            error
+            let took_ms = ms(began.elapsed());
+            let source = source.display();
+            if self.shutdown.is_cancelled() {
+                tracing::info!(key, %source, took_ms, "stopped transcoding, since the server is stopping");
+            } else {
+                let error = format!("{error:#}");
+                tracing::error!(key, %source, took_ms, error, "failed to transcode");
+            }
+            format!("Failed to transcode {source}: {error:#}")
+        });
+        let made = made.map(|took| {
+            let state = self.stats();
+            tracing::info!(
+                key,
+                format = format.name(),
+                source_bytes,
+                bytes = fs::metadata(self.folder.join(&key)).map_or(0, |file| file.len()),
+                // For a turn, since only so many run at once
+                waited_ms = ms(began.elapsed().saturating_sub(took)),
+                took_ms = ms(took),
+                transcodes = state.making,
+                cache_files = state.files,
+                cache_bytes = state.bytes,
+                cache_max_bytes = state.max_bytes,
+                "transcoded"
+            );
         });
         done.send_replace(Some(made));
     }
 
-    async fn ffmpeg(&self, source: &Path, args: &[&str], to: &Path) -> anyhow::Result<()> {
+    /// Returns how long it took, once it had its turn.
+    async fn ffmpeg(&self, source: &Path, args: &[&str], to: &Path) -> anyhow::Result<Duration> {
         let _slot = self.slots.acquire().await?;
+        let began = Instant::now();
         // It writes to a file and not to us, so that at the end it can put the length at the beginning
         let output = Command::new("ffmpeg")
             .args(["-nostdin", "-v", "error", "-y", "-i"])
@@ -271,7 +344,31 @@ impl Cache {
         if !output.status.success() {
             bail!("{}", String::from_utf8_lossy(&output.stderr).trim());
         }
-        Ok(())
+        let said = String::from_utf8_lossy(&output.stderr);
+        if !said.trim().is_empty() {
+            // There may be a gap in the music
+            let said: String = said.trim().chars().take(2000).collect();
+            tracing::warn!(source = %source.display(), said, "ffmpeg found something wrong with a file");
+        }
+        Ok(began.elapsed())
+    }
+
+    /// For the log. Zeros if the folder can't be read.
+    fn stats(&self) -> Stats {
+        let files = fs::read_dir(&self.folder).into_iter().flatten().flatten();
+        let files = files.filter(|file| !is_part(&file.path()));
+        let (files, bytes) = files.fold((0, 0), |(files, bytes), file| {
+            (
+                files + 1,
+                bytes + file.metadata().map_or(0, |file| file.len()),
+            )
+        });
+        Stats {
+            files,
+            bytes,
+            max_bytes: self.size.load(Ordering::Relaxed),
+            making: self.lock().making.len(),
+        }
     }
 
     /// Deletes what was last used longest ago, until the rest fits.
@@ -298,6 +395,7 @@ impl Cache {
         if size > 0 {
             files.pop();
         }
+        let (mut deleted, before) = (0, total);
         for (_, len, used, path) in files {
             if total <= size {
                 break;
@@ -305,7 +403,17 @@ impl Cache {
             if !used {
                 fs::remove_file(path)?;
                 total -= len;
+                deleted += 1;
             }
+        }
+        if deleted > 0 {
+            tracing::info!(
+                deleted,
+                deleted_bytes = before - total,
+                cache_bytes = total,
+                cache_max_bytes = size,
+                "deleted what was used longest ago from the transcode cache"
+            );
         }
         Ok(())
     }
@@ -321,7 +429,7 @@ impl Drop for Lease {
             }
         }
         if let Err(error) = self.cache.trim(&state) {
-            tracing::error!("Failed to delete old transcoded files: {error}");
+            tracing::error!(%error, "failed to delete old transcoded files");
         }
     }
 }

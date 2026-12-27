@@ -6,6 +6,7 @@ use crate::config::SessionExpiry;
 use crate::context::{Caller, Client, Ctx, Permission, Principal};
 use crate::db::AppWriteTxn;
 use crate::error::{Error, Result};
+use crate::log::note;
 use crate::model::{Session, SessionId, UserId, UserState};
 use crate::{password, repo};
 use chrono::{DateTime, TimeDelta, Utc};
@@ -140,6 +141,8 @@ pub async fn log_in(input: CreateSession, client: Client, app: &App) -> Result<N
         .ok_or(Error::WrongLogin)?;
     let session = start(known.user_id, client, &txn, app).await?;
     txn.commit().await?;
+    note("user_id", tracing::field::display(known.user_id));
+    tracing::info!("logged in");
     Ok(session)
 }
 

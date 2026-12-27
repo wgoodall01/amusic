@@ -70,6 +70,7 @@ pub async fn create(library: LibraryId, mut attr: Attr, ctx: &mut Ctx) -> Result
     }
     repo::attr::save(&attr, &txn, ctx).await?;
     txn.commit().await?;
+    tracing::info!(slug = %attr.slug, "created an attribute");
     Ok(attr.into())
 }
 
@@ -120,6 +121,7 @@ pub async fn update(
     };
     repo::attr::save(&attr, &txn, ctx).await?;
     txn.commit().await?;
+    tracing::info!(slug = %attr.slug, "changed an attribute");
     Ok(attr.into())
 }
 
@@ -129,7 +131,9 @@ pub async fn delete(library: LibraryId, slug: &str, ctx: &mut Ctx) -> Result<()>
     let (txn, ctx) = ctx.write_library(library).await?;
     find_own(slug, &txn, ctx).await?;
     repo::attr::delete(slug, &txn, ctx).await?;
-    txn.commit().await
+    txn.commit().await?;
+    tracing::info!(slug, "deleted an attribute");
+    Ok(())
 }
 
 async fn find(slug: &str, txn: &LibReadTxn, ctx: &Ctx) -> Result<Attr> {
