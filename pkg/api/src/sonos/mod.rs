@@ -1,15 +1,17 @@
 //! Sonos speakers, over the local network.
 //!
 //! There's one connection to each speaker, and speakers send what happens over that. Once it's closed, they
-//! forget us. So there's nothing to renew, and nothing to leave behind. Each belongs to the speaker's task in
-//! `monitor`, and closes when that ends. Sonos doesn't document this API.
+//! forget us. So there's nothing to renew, and nothing to leave behind. Each belongs to the speaker's task, in
+//! `speaker`, and closes when that ends. `monitor` runs those. Sonos doesn't document this API.
 //!
 //! What it can't do goes through `soap`: a queue, and who plays with whom.
 
+mod about;
 #[cfg(test)]
 pub mod fake;
 mod monitor;
 mod soap;
+mod speaker;
 #[cfg(test)]
 mod tests;
 mod wake;
@@ -19,11 +21,11 @@ use crate::config::{self, ApiHost, ApiPort, SonosEnabled};
 use crate::db::AppDb;
 use crate::error::{Error, Result};
 use crate::player::{Action, Event, Place, PlayerId, PlayerProtocol, QueueEntry, QueueItem};
+use about::Address;
 use async_trait::async_trait;
-use monitor::Identity;
 use reqwest::Url;
 use sinuous_client::playback::{PlaybackState, PlaybackStatus};
-use sinuous_client::{ConnectOptions, Connection, GroupHandle, Household, PlayerHandle};
+use sinuous_client::{ConnectOptions, Connection, GroupHandle, GroupId, PlayerHandle};
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::num::NonZeroU16;
@@ -50,16 +52,25 @@ pub struct Sonos {
     settings: Arc<AppDb>,
     /// Where they reach us, unless a setting says otherwise.
     port: u16,
-    /// Knows who there is. Only while the monitor runs, so nothing can be sent when it doesn't.
-    household: Mutex<Option<Household>>,
-    /// The connections of the speakers' tasks, for commands.
-    open: Mutex<HashMap<sinuous_client::PlayerId, Connection>>,
+    /// The speakers that we're connected to. None unless the monitor runs, so nothing can be sent when it doesn't.
+    awake: Mutex<Option<HashMap<sinuous_client::PlayerId, Awake>>>,
+    /// Those that can be woken.
+    asleep: Mutex<Vec<soap::Sleeper>>,
     /// Where the speakers were, the last we heard.
     known: Mutex<Vec<Url>>,
     /// Only one queue is filled at a time, or two people's music would mix.
     filling: tokio::sync::Mutex<()>,
     /// Only one queue is read at a time, to go easy on the speakers and their network.
     reading: tokio::sync::Mutex<()>,
+}
+
+/// A speaker that its task is connected to, for commands. The rest is what it last said about itself.
+#[derive(Clone)]
+struct Awake {
+    connection: Connection,
+    address: Address,
+    leader: sinuous_client::PlayerId,
+    group: GroupId,
 }
 
 /// A speaker that led its group a moment ago.
@@ -96,6 +107,10 @@ impl From<sinuous_client::Error> for Error {
     }
 }
 
+fn player_id(id: &sinuous_client::PlayerId) -> PlayerId {
+    PlayerId::new(PROTOCOL_ID, id.as_str())
+}
+
 fn options() -> ConnectOptions {
     ConnectOptions::default()
         .connect_timeout(Duration::from_secs(3))
@@ -116,8 +131,8 @@ impl Sonos {
             http: soap::client(),
             settings,
             port: args.public_port(),
-            household: Mutex::default(),
-            open: Mutex::default(),
+            awake: Mutex::default(),
+            asleep: Mutex::default(),
             known: Mutex::default(),
             filling: tokio::sync::Mutex::default(),
             reading: tokio::sync::Mutex::default(),
@@ -126,50 +141,35 @@ impl Sonos {
 
     /// Around a command to a speaker.
     fn span(&self, id: &PlayerId) -> Span {
-        let topology = self.household().map(|household| household.topology());
-        let known = topology.ok().and_then(|topology| {
-            let id = id.of_protocol(PROTOCOL_ID)?;
-            let speaker = topology.players.get(&sinuous_client::PlayerId::from(id))?;
-            Some(Identity::of(speaker).span())
-        });
-        known.unwrap_or_else(|| tracing::info_span!("speaker", player_id = %id))
+        let span = self.awake(id).map(|speaker| speaker.address.span());
+        span.unwrap_or_else(|_| tracing::info_span!("speaker", player_id = %id))
     }
 
-    fn household(&self) -> Result<Household> {
-        lock(&self.household).clone().ok_or(NO_PLAYER)
-    }
-
-    async fn speaker(&self, id: &PlayerId) -> Result<PlayerHandle> {
+    fn awake(&self, id: &PlayerId) -> Result<Awake> {
         let id = id.of_protocol(PROTOCOL_ID).ok_or(NO_PLAYER)?.into();
-        Ok(self.connection(&id).await?.player(&id))
+        let awake = lock(&self.awake);
+        let speaker = awake.as_ref().ok_or(NO_PLAYER)?.get(&id);
+        speaker.cloned().ok_or(Error::PlayerGone)
+    }
+
+    fn speaker(&self, id: &PlayerId) -> Result<PlayerHandle> {
+        let speaker = self.awake(id)?;
+        Ok(speaker.connection.player(&speaker.address.id))
     }
 
     /// The group that it leads.
-    async fn group(&self, leader: &PlayerId) -> Result<GroupHandle> {
-        let id = leader.of_protocol(PROTOCOL_ID).ok_or(NO_PLAYER)?.into();
-        let topology = self.household()?.topology();
-        let group = topology.group_of(&id).ok_or(NO_PLAYER)?;
-        if group.coordinator_id != id {
+    fn group(&self, leader: &PlayerId) -> Result<GroupHandle> {
+        let speaker = self.awake(leader)?;
+        if speaker.leader != speaker.address.id {
             return Err(Error::NotLeader);
         }
-        Ok(self.connection(&id).await?.group(&group.id))
-    }
-
-    /// Its task's connection. While that has none, one only for this.
-    async fn connection(&self, id: &sinuous_client::PlayerId) -> Result<Connection> {
-        let topology = self.household()?.topology();
-        let speaker = topology.players.get(id).ok_or(NO_PLAYER)?;
-        let open = lock(&self.open).get(id).cloned();
-        match open.filter(|connection| !connection.is_closed()) {
-            Some(connection) => Ok(connection),
-            None => Ok(Connection::connect_to(&speaker.websocket_url, options()).await?),
-        }
+        Ok(speaker.connection.group(&speaker.group))
     }
 
     /// For SOAP, which would tell a speaker that has just joined a group to leave it. So this asks the
     /// speaker itself whether it still leads.
     async fn leader(&self, id: &PlayerId) -> Result<Leader> {
-        let status = self.group(id).await?.get_playback_status().await?;
+        let status = self.group(id)?.get_playback_status().await?;
         Ok(Leader {
             id: id.of_protocol(PROTOCOL_ID).ok_or(NO_PLAYER)?.into(),
             soap: self.soap_url(id)?,
@@ -178,35 +178,15 @@ impl Sonos {
     }
 
     fn soap_url(&self, id: &PlayerId) -> Result<Url> {
-        let id = id.of_protocol(PROTOCOL_ID).ok_or(NO_PLAYER)?;
-        let topology = self.household()?.topology();
-        let speaker = topology
-            .players
-            .get(&sinuous_client::PlayerId::from(id))
-            .ok_or(NO_PLAYER)?;
-        Ok(soap::url(&speaker.websocket_url))
-    }
-
-    /// Those that are asleep, as any of the others knows. None if nobody says.
-    async fn sleepers(&self) -> Option<Vec<soap::Sleeper>> {
-        let topology = self.household().ok()?.topology();
-        for speaker in &topology.players {
-            let url = soap::url(&speaker.websocket_url);
-            match soap::sleepers(&self.http, &url).await {
-                Ok(sleepers) => return Some(sleepers),
-                Err(error) => {
-                    let name = &speaker.name;
-                    tracing::debug!(speaker = name, %error, "it doesn't say who's asleep");
-                }
-            }
-        }
-        None
+        Ok(soap::url(&self.awake(id)?.address.url))
     }
 
     /// Tells a speaker to do something. Once we stop following them, that includes the rest of a long
     /// queue.
     async fn tell(&self, speaker: &Url, action: &str, args: &[(&str, &str)]) -> Result<()> {
-        self.household()?;
+        if lock(&self.awake).is_none() {
+            return Err(NO_PLAYER);
+        }
         let details = ["CurrentURI", "Target", "NumberOfURIs", "NewPlayMode"];
         let detail = args.iter().find(|(name, _)| details.contains(name));
         let detail = detail.map(|(_, value)| *value);
@@ -345,12 +325,12 @@ impl PlayerProtocol for Sonos {
     /// Its network card listens for this while everything else is off.
     async fn wake(&self, player: &PlayerId) -> Result<()> {
         let id = player.of_protocol(PROTOCOL_ID).ok_or(NO_PLAYER)?;
-        let sleepers = self.sleepers().await.ok_or(Error::PlayerGone)?;
+        let sleepers = lock(&self.asleep).clone();
         // If it isn't there, it's awake by now, or gone
-        if let Some(sleeper) = sleepers.iter().find(|sleeper| sleeper.id == id) {
-            wake::wake(sleeper).await?;
+        match sleepers.iter().find(|sleeper| sleeper.id.as_str() == id) {
+            Some(sleeper) => wake::wake(sleeper).await,
+            None => Ok(()),
         }
-        Ok(())
     }
 
     async fn play(&self, leader: &PlayerId, items: &[QueueItem], start_at: usize) -> Result<()> {
@@ -395,7 +375,7 @@ impl PlayerProtocol for Sonos {
         let span = self.span(leader);
         async {
             tracing::info!(?action, "telling the speaker");
-            let group = self.group(leader).await?;
+            let group = self.group(leader)?;
             match action {
                 Action::Play => group.play().await?,
                 Action::Pause => group.pause().await?,
@@ -425,7 +405,7 @@ impl PlayerProtocol for Sonos {
         let span = self.span(leader);
         async {
             tracing::info!(volume, "telling the speaker's group");
-            Ok(self.group(leader).await?.set_volume(volume).await?)
+            Ok(self.group(leader)?.set_volume(volume).await?)
         }
         .instrument(span)
         .await
@@ -435,7 +415,7 @@ impl PlayerProtocol for Sonos {
         let span = self.span(player);
         async {
             tracing::info!(volume, "telling the speaker");
-            Ok(self.speaker(player).await?.set_volume(volume).await?)
+            Ok(self.speaker(player)?.set_volume(volume).await?)
         }
         .instrument(span)
         .await
@@ -445,7 +425,7 @@ impl PlayerProtocol for Sonos {
         let span = self.span(player);
         async {
             tracing::info!(muted, "telling the speaker");
-            Ok(self.speaker(player).await?.set_mute(muted).await?)
+            Ok(self.speaker(player)?.set_mute(muted).await?)
         }
         .instrument(span)
         .await
@@ -458,10 +438,7 @@ impl PlayerProtocol for Sonos {
                 return Err(Error::Invalid("A player can't join itself"));
             }
             let leader = self.leader(leader).await?;
-            let topology = self.household()?.topology();
-            let id = player.of_protocol(PROTOCOL_ID).ok_or(NO_PLAYER)?;
-            let group = topology.group_of(&id.into()).ok_or(NO_PLAYER)?;
-            if group.coordinator_id.as_str() == leader.id {
+            if self.awake(player)?.leader.as_str() == leader.id {
                 return Ok(());
             }
             let uri = format!("x-rincon:{}", leader.id);

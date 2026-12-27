@@ -6,6 +6,7 @@ use crate::player::{Battery, QueueEntry, QueueItem};
 use anyhow::Context;
 use reqwest::Url;
 use roxmltree::{Document, Node};
+use sinuous_client::PlayerId;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
@@ -124,7 +125,7 @@ pub async fn queue(
 /// A speaker that turned itself off to save its battery, as the others remember it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sleeper {
-    pub id: String,
+    pub id: PlayerId,
     pub name: String,
     /// Written as `00:00:00:00:00:00`.
     pub mac: String,
@@ -148,7 +149,7 @@ fn parse_sleepers(xml: &str) -> anyhow::Result<Vec<Sleeper>> {
         let more: HashMap<_, _> = more.split(',').filter_map(|v| v.split_once(':')).collect();
         let percent = more.get("BattPct").and_then(|percent| percent.parse().ok());
         Some(Sleeper {
-            id: value("UUID")?,
+            id: value("UUID")?.into(),
             name: value("ZoneName")?,
             mac: value("Mac")?,
             address: super::parse_address(&value("LastKnownIP")?)?,

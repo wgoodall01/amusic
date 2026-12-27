@@ -392,11 +392,13 @@ async fn connects_again_after_a_speaker_hung_up() {
     let house = House::new(&["Den", "Porch"]).await;
     let server = server(&house).await;
     server.until(|all| all[1].volume().is_some()).await;
+    // One that hangs up at once would count as gone
+    sleep(Duration::from_millis(200)).await;
     house.inside().sockets.retain(|socket| socket.speaker != 1);
     house.change(1, |porch| porch.volume = 33);
     let louder = |all: &[Player]| all[1].volume().is_some_and(|volume| volume.level == 33);
     server.until(louder).await;
-    // A command finds the new one, or makes its own
+    // A command finds the new one
     server.sonos().set_volume(&id(1), 5).await.unwrap();
     let quiet = |all: &[Player]| all[1].volume().is_some_and(|volume| volume.level == 5);
     server.until(quiet).await;
@@ -411,6 +413,59 @@ async fn hears_of_the_others_while_the_first_one_sleeps() {
     server.until(|all| all[0].requires_wake).await;
     house.change(1, |den| den.name = "Study".into());
     server.until(|all| all[1].name == "Study").await;
+}
+
+#[tokio::test]
+async fn a_speaker_that_lost_its_power_is_gone() {
+    let house = House::new(&["Den", "Porch"]).await;
+    let server = server(&house).await;
+    // It neither hangs up nor says anything, but the Den leaves it out
+    house.change(1, |porch| porch.asleep = true);
+    server.until(|all| all.len() == 1).await;
+    // A new one is there as soon as any of the others says so
+    house.change(1, |porch| porch.asleep = false);
+    server.until(|all| all.len() == 2).await;
+}
+
+/// Such as after a moment without Wi-Fi. Nobody noticed, so there's no news to go by.
+#[tokio::test]
+async fn a_speaker_that_the_others_still_mention_is_tried_again() {
+    let house = House::new(&["Den", "Porch"]).await;
+    let server = server(&house).await;
+    house.change(1, |porch| porch.lost = true);
+    house.inside().sockets.retain(|socket| socket.speaker != 1);
+    server.until(|all| all.len() == 1).await;
+    sleep(Duration::from_millis(300)).await;
+    assert_eq!(server.app.players.list().len(), 1);
+    house.change(1, |porch| (porch.lost, porch.volume) = (false, 33));
+    let is_back = |all: &[Player]| {
+        let volume = all.get(1).and_then(|porch| porch.volume());
+        volume.is_some_and(|volume| volume.level == 33)
+    };
+    server.until(is_back).await;
+}
+
+/// The others are asked whether they're there, and are.
+#[tokio::test]
+async fn a_speaker_that_knows_nobody_changes_nothing() {
+    let house = House::new(&["Den", "Porch", "Attic"]).await;
+    let server = server(&house).await;
+    let sockets = |house: &House| house.inside().sockets.len();
+    timeout(Duration::from_secs(5), async {
+        while sockets(&house) != 3 {
+            sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    house.inside().asked.clear();
+    house.change(2, |attic| attic.confused = true);
+    for _ in 0..50 {
+        sleep(Duration::from_millis(10)).await;
+        assert_eq!(server.app.players.list().len(), 3);
+        assert_eq!(sockets(&house), 3);
+    }
+    assert_eq!(house.inside().asked["getVolume"], 2);
 }
 
 #[tokio::test]
@@ -468,11 +523,11 @@ async fn hangs_up_when_turned_off() {
         };
         timeout(Duration::from_secs(5), wait).await.unwrap();
     };
-    // One each, and one that says who there is, however much it does
-    connected(3).await;
+    // One each, however much it does
+    connected(2).await;
     server.sonos().play(&id(0), &items(3), 0).await.unwrap();
     server.sonos().set_volume(&id(1), 4).await.unwrap();
-    connected(3).await;
+    connected(2).await;
 
     let mut ctx = Ctx::test(&server.app);
     let enabled = async |value: bool, ctx: &mut Ctx| {
@@ -498,7 +553,7 @@ async fn hangs_up_when_turned_off() {
     assert_eq!(house.log(), [""; 0]);
 
     enabled(true, &mut ctx).await;
-    connected(3).await;
+    connected(2).await;
 }
 
 #[tokio::test]

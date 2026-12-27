@@ -41,6 +41,10 @@ pub struct Fake {
     pub asleep: bool,
     /// How many packets it takes no notice of before it wakes up.
     pub deaf: usize,
+    /// It doesn't answer, though the others haven't noticed.
+    pub lost: bool,
+    /// It only knows itself, and says nothing of the others.
+    pub confused: bool,
 }
 
 #[derive(Clone)]
@@ -66,6 +70,12 @@ pub struct Socket {
     out: mpsc::UnboundedSender<Message>,
     /// The speaker hangs up without this.
     _open: DropGuard,
+}
+
+impl Fake {
+    fn answers(&self) -> bool {
+        !self.asleep && !self.lost
+    }
 }
 
 impl House {
@@ -135,7 +145,7 @@ impl House {
 }
 
 async fn connect(State((house, n)): State<(House, usize)>, upgrade: WebSocketUpgrade) -> Response {
-    if house.inside().speakers[n].asleep {
+    if !house.inside().speakers[n].answers() {
         return StatusCode::NOT_FOUND.into_response();
     }
     upgrade
@@ -163,6 +173,7 @@ async fn talk(house: House, n: usize, mut socket: WebSocket) {
                     let [header, body]: [Value; 2] = serde_json::from_str(&text).unwrap();
                     let mut inside = house.inside();
                     if hung_up.is_cancelled() { break }
+                    if !inside.speakers[n].answers() { continue }
                     let reply = inside.hear(n, &out, &header, &body);
                     let _ = out.send(message_of(reply));
                     inside.tell();
@@ -190,6 +201,9 @@ async fn answer(
     let action = headers["soapaction"].to_str().unwrap();
     let action = action.trim_matches('"').rsplit('#').next().unwrap();
     let mut inside = house.inside();
+    if !inside.speakers[n].answers() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     *inside.asked.entry(action.into()).or_default() += 1;
     let done = match inside.broken == Some(action) {
         true => None,
@@ -286,7 +300,7 @@ impl Inside {
     fn tell(&mut self) {
         let mut sockets = std::mem::take(&mut self.sockets);
         // One that sleeps doesn't hang up, and carries on afterwards as if nothing had happened
-        let awake = |socket: &&mut Socket| !self.speakers[socket.speaker].asleep;
+        let awake = |socket: &&mut Socket| self.speakers[socket.speaker].answers();
         for socket in sockets.iter_mut().filter(awake) {
             for ((namespace, id), said) in &mut socket.subscribed {
                 let mut header = json!({"namespace": namespace, "householdId": "home"});
@@ -318,7 +332,7 @@ impl Inside {
         let me = &self.speakers[n];
         let entry = me.queue.get(me.track.wrapping_sub(1)).filter(|_| !me.tv);
         match namespace {
-            "groups" => self.topology(),
+            "groups" => self.topology(n),
             "playerVolume" | "groupVolume" => {
                 json!({"_objectType": namespace, "volume": me.volume, "muted": me.muted})
             }
@@ -346,8 +360,10 @@ impl Inside {
         }
     }
 
-    fn topology(&self) -> Value {
-        let awake = |n: &usize| !self.speakers[*n].asleep;
+    /// As this speaker knows it.
+    fn topology(&self, me: usize) -> Value {
+        let known = |n: usize| n == me || !self.speakers[me].confused;
+        let awake = |n: &usize| !self.speakers[*n].asleep && known(*n);
         let all = || (0..self.speakers.len()).filter(awake);
         let leaders = all().filter(|n| self.speakers[*n].leader == *n);
         let group = |n: usize| {
