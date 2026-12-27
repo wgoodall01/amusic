@@ -733,6 +733,10 @@ export type PlayerInfo = {
      * What the id begins with.
      */
     protocol_id: string;
+    /**
+     * Before anything else, somebody has to wake it. Until then, whatever this says of it may be old.
+     */
+    requires_wake: boolean;
 };
 
 export type PlayerNowPlaying = {
@@ -2812,6 +2816,27 @@ export type PlayerQueueGetResponses = {
 };
 
 export type PlayerQueueGetResponse = PlayerQueueGetResponses[keyof PlayerQueueGetResponses];
+
+export type PlayerWakeData = {
+    body?: never;
+    path: {
+        player_id: PlayerId;
+    };
+    query?: never;
+    url: '/api/v1/player/{player_id}/wake';
+};
+
+export type PlayerWakeErrors = {
+    default: ErrorResponse;
+};
+
+export type PlayerWakeError = PlayerWakeErrors[keyof PlayerWakeErrors];
+
+export type PlayerWakeResponses = {
+    204: void;
+};
+
+export type PlayerWakeResponse = PlayerWakeResponses[keyof PlayerWakeResponses];
 
 export type TracksToPlayListData = {
     body: PlayOn;

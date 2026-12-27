@@ -172,6 +172,22 @@ pub async fn control(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Wakes a player that's asleep, and answers once it's awake
+///
+/// That takes a few seconds. After 20 it gives up.
+#[utoipa::path(
+    post,
+    path = "/player/{player_id}/wake",
+    tag = "Player",
+    operation_id = "player_wake",
+    params(("player_id" = PlayerId, Path)),
+    responses((status = 204), (status = "default", body = ErrorResponse))
+)]
+pub async fn wake(ctx: Ctx, PathId(id): PathId<PlayerId>) -> ApiResult<StatusCode> {
+    player::wake(&id, &ctx).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Changes a player's volume or its group. What's absent stays the same
 #[utoipa::path(
     patch,

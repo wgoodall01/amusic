@@ -157,6 +157,10 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   music must not start in a room that nobody chose.
 - Whatever would run on by itself has to end when `App::shutdown` is cancelled, within `app::GRACE`.
 - Check everything that will be played before touching the player. A replaced queue can't be brought back.
+- A portable player sleeps when it's left alone. Then `requires_wake` is true: whatever it says about itself may be
+  old, and `Players::of` refuses every command until `Players::wake` has woken it. That returns once the monitor sees
+  it awake. A sleeping Sonos speaker answers nothing, but the others know that it's asleep, and `sonos/soap.rs` asks
+  one of them, only when the set of speakers changes. With no other speaker on, nobody knows of it.
 - `PlayerIcon` has a few kinds that suit any brand. Each protocol picks from those.
 - Only `sonos/` knows about Sonos. Another protocol implements `PlayerProtocol`.
 - A `PlayerId` is the protocol's id, a `_`, and an id that only the protocol understands. Each player says whether

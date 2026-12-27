@@ -15,6 +15,8 @@ fn player(name: &str) -> FoundPlayer {
         serial: None,
         ip: None,
         pages: Vec::new(),
+        battery: None,
+        requires_wake: false,
         leader_id: None,
     }
 }

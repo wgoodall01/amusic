@@ -36,6 +36,8 @@ pub struct PlayerInfo {
     /// Null if it has none, or hasn't said yet.
     #[schema(required)]
     pub battery: Option<Battery>,
+    /// Before anything else, somebody has to wake it. Until then, whatever this says of it may be old.
+    pub requires_wake: bool,
     /// Null if we know nothing.
     #[schema(required)]
     pub playback_state: Option<PlayerPlaybackState>,
@@ -369,6 +371,12 @@ pub async fn control(id: &PlayerId, action: Action, ctx: &Ctx) -> Result<()> {
     ctx.app().players.of(id)?.control(id, action).await
 }
 
+/// Returns once it's awake.
+pub async fn wake(id: &PlayerId, ctx: &Ctx) -> Result<()> {
+    ctx.require_permission(&[Permission::Play]).await?;
+    ctx.app().players.wake(id).await
+}
+
 pub async fn update(id: &PlayerId, update: UpdatePlayer, ctx: &Ctx) -> Result<()> {
     ctx.require_permission(&[Permission::Play]).await?;
     let volumes = [update.volume, update.group_volume];
@@ -433,6 +441,7 @@ async fn info(player: Player, ctx: &Ctx) -> Result<PlayerInfo> {
         icon: player.icon,
         groupable: player.groupable,
         battery: player.battery,
+        requires_wake: player.requires_wake,
         playback_state,
     })
 }

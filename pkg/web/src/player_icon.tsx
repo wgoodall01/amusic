@@ -47,6 +47,14 @@ export function SpeakerGroupIcon({ className }: { className?: string }) {
   );
 }
 
+function AsleepIcon({ className }: { className?: string }) {
+  return (
+    <Drawn className={className} width={28}>
+      <path d="M28 104h104L28 228h104M164 28h64l-64 76h64" />
+    </Drawn>
+  );
+}
+
 /** This device. A phone or tablet has no mouse. */
 function DeviceIcon({ className }: { className?: string }) {
   const Icon = window.matchMedia("(pointer: fine)").matches
@@ -110,9 +118,10 @@ export function PlayerWell({ of, chosen }: { of: PlayerInfo; chosen?: boolean })
   return (
     <span
       data-chosen={chosen || undefined}
-      className="shrink-0 rounded-xl bg-foreground/5 p-2 data-chosen:bg-primary data-chosen:text-primary-foreground"
+      className="relative shrink-0 rounded-xl bg-foreground/5 p-2 data-chosen:bg-primary data-chosen:text-primary-foreground"
     >
       <PlayerIcon of={of} className="size-6" />
+      {of.requires_wake && <AsleepIcon className="absolute top-1 right-1 size-3" />}
     </span>
   );
 }

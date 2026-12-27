@@ -84,6 +84,7 @@ pub fn router() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(player::play))
         .routes(routes!(player::tracks_to_play))
         .routes(routes!(player::control))
+        .routes(routes!(player::wake))
         .routes(routes!(attr::config))
         .routes(routes!(attr::create))
         .routes(routes!(attr::get, attr::update, attr::delete))

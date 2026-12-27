@@ -139,6 +139,7 @@ function look(): Here {
       icon: "speaker",
       groupable: "never",
       battery: null,
+      requires_wake: false,
       heardAt: Date.now(),
       playback_state: {
         kind: "leader",

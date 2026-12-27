@@ -2,11 +2,12 @@
 
 use super::{PORT, Queue};
 use crate::error::{Error, Result};
-use crate::player::{QueueEntry, QueueItem};
+use crate::player::{Battery, QueueEntry, QueueItem};
 use anyhow::Context;
 use reqwest::Url;
 use roxmltree::{Document, Node};
 use std::collections::HashMap;
+use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 /// A portable speaker can go away at any time.
@@ -43,6 +44,7 @@ pub async fn call(
             "ContentDirectory",
             "",
         ),
+        "GetZoneGroupState" => ("/ZoneGroupTopology/Control", "ZoneGroupTopology", ""),
         _ => (
             "/MediaRenderer/AVTransport/Control",
             "AVTransport",
@@ -117,6 +119,50 @@ pub async fn queue(
         total: take("TotalMatches").parse().unwrap_or(0),
         version: take("UpdateID"),
     })
+}
+
+/// A speaker that turned itself off to save its battery, as the others remember it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sleeper {
+    pub id: String,
+    pub name: String,
+    /// Written as `00:00:00:00:00:00`.
+    pub mac: String,
+    pub address: SocketAddr,
+    /// When it fell asleep.
+    pub battery: Option<Battery>,
+}
+
+/// Those that this speaker knows to be asleep. The newer interface leaves them out.
+pub async fn sleepers(client: &reqwest::Client, speaker: &Url) -> Result<Vec<Sleeper>> {
+    let mut answer = call(client, speaker, "GetZoneGroupState", &[]).await?;
+    let state = answer.remove("ZoneGroupState").unwrap_or_default();
+    Ok(parse_sleepers(&state).context("GetZoneGroupState")?)
+}
+
+fn parse_sleepers(xml: &str) -> anyhow::Result<Vec<Sleeper>> {
+    let document = Document::parse(xml)?;
+    let sleeper = |device: Node| {
+        let value = |name| device.attribute(name).map(String::from);
+        let more = value("MoreInfo").unwrap_or_default();
+        let more: HashMap<_, _> = more.split(',').filter_map(|v| v.split_once(':')).collect();
+        let percent = more.get("BattPct").and_then(|percent| percent.parse().ok());
+        Some(Sleeper {
+            id: value("UUID")?,
+            name: value("ZoneName")?,
+            mac: value("Mac")?,
+            address: super::parse_address(&value("LastKnownIP")?)?,
+            battery: percent.map(|percent: u8| Battery {
+                percent: percent.min(100),
+                charging: more.get("BattChg") == Some(&"CHARGING"),
+            }),
+        })
+    };
+    // Others were switched off, or left for another network
+    let devices = document
+        .descendants()
+        .filter(|node| node.has_tag_name("Device") && node.attribute("Reason") == Some("sleeping"));
+    Ok(devices.filter_map(sleeper).collect())
 }
 
 pub(super) fn parse(xml: &str) -> anyhow::Result<HashMap<String, String>> {
@@ -200,4 +246,41 @@ pub(super) fn parse_time(time: &str) -> Option<i64> {
         seconds = seconds * 60 + part.parse::<i64>().ok()?;
     }
     Some(seconds * 1000)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn others_know_who_is_asleep() {
+        let device = |rest: &str| {
+            format!(
+                "<Device UUID=\"RINCON_1\" ZoneName=\"Porch\" Mac=\"00:00:5E:00:53:01\" \
+                 LastKnownIP=\"192.0.2.7\" {rest}/>"
+            )
+        };
+        let asleep = device(
+            "Reason=\"sleeping\" ModelInfo=\"S17\" LastSeenUTC=\"2026-01-02T03:04:05Z\" \
+             MoreInfo=\"RawBattPct:45,BattPct:43,BattChg:NOT_CHARGING,BattTmp:23\" SWGen=\"2\"",
+        );
+        let off = device("Reason=\"powered off\"");
+        let xml = format!(
+            "<ZoneGroupState><ZoneGroups/><VanishedDevices>{asleep}{off}</VanishedDevices></ZoneGroupState>"
+        );
+        let porch = Sleeper {
+            id: "RINCON_1".into(),
+            name: "Porch".into(),
+            mac: "00:00:5E:00:53:01".into(),
+            address: "192.0.2.7:1400".parse().unwrap(),
+            battery: Some(Battery {
+                percent: 43,
+                charging: false,
+            }),
+        };
+        assert_eq!(parse_sleepers(&xml).unwrap(), [porch]);
+        let nobody = "<ZoneGroupState><ZoneGroups/><VanishedDevices/></ZoneGroupState>";
+        assert_eq!(parse_sleepers(nobody).unwrap(), []);
+        assert!(parse_sleepers("").is_err());
+    }
 }

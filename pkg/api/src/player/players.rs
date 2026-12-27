@@ -12,7 +12,7 @@ use std::panic::AssertUnwindSafe;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::sync::{Notify, mpsc};
-use tokio::time::{Instant, sleep, sleep_until};
+use tokio::time::{Instant, sleep, sleep_until, timeout};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
 use utoipa::ToSchema;
@@ -26,6 +26,10 @@ const DELAYS: [Duration; 3] = [
 /// After this long, a monitor works, and the next failure is a new one.
 const WORKS: Duration = Duration::from_secs(60);
 const NO_PROTOCOL: Error = Error::NotFound("media player");
+/// How long a player has to wake up.
+const WAKE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 20 });
+/// How long to wait before trying to wake it again.
+const WAKE_AGAIN: Duration = Duration::from_millis(if cfg!(test) { 100 } else { 2_000 });
 /// How many events can wait for us.
 const EVENTS: usize = 64;
 
@@ -270,12 +274,55 @@ impl Players {
         self.protocols.iter().map(info).collect()
     }
 
-    /// Who to talk to about a player.
+    /// Who to talk to about a player. It has to be awake.
     pub fn of(&self, id: &PlayerId) -> Result<&dyn PlayerProtocol> {
+        let protocol = self.protocol(id)?;
+        if self.is_asleep(id).unwrap_or(false) {
+            return Err(Error::PlayerAsleep);
+        }
+        Ok(protocol)
+    }
+
+    fn protocol(&self, id: &PlayerId) -> Result<&dyn PlayerProtocol> {
         let runner = self.speaking(id.protocol_id());
         let on = runner.filter(|runner| lock(&runner.monitor).state != MonitorState::Off);
         on.map(|runner| &*runner.protocol)
             .ok_or(Error::NotFound("player"))
+    }
+
+    fn is_asleep(&self, id: &PlayerId) -> Result<bool> {
+        Ok(self.list.read().player(id)?.requires_wake)
+    }
+
+    /// Returns once it's awake.
+    pub async fn wake(&self, id: &PlayerId) -> Result<()> {
+        let protocol = self.protocol(id)?;
+        let mut watcher = self.list.watch();
+        let began = Instant::now();
+        let awake = async {
+            while self.is_asleep(id)? {
+                protocol.wake(id).await?;
+                let changed = async {
+                    while self.is_asleep(id)? {
+                        watcher.changed().await;
+                    }
+                    Ok(())
+                };
+                if let Ok(end) = timeout(WAKE_AGAIN, changed).await {
+                    return end;
+                }
+            }
+            Ok(())
+        };
+        let end = timeout(WAKE, awake).await.unwrap_or(Err(Error::PlayerGone));
+        let took_ms = began.elapsed().as_millis() as u64;
+        match &end {
+            Ok(()) => tracing::info!(player_id = %id, took_ms, "the player is awake"),
+            Err(error) => {
+                tracing::warn!(player_id = %id, took_ms, %error, "the player didn't wake up")
+            }
+        }
+        end
     }
 
     fn speaking(&self, protocol_id: &str) -> Option<&ProtocolRunner> {

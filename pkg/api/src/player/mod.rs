@@ -113,6 +113,8 @@ pub struct Player {
     pub pages: Vec<PageGroup>,
     /// None if it has none, or hasn't said.
     pub battery: Option<Battery>,
+    /// Before anything else, somebody has to `wake` it. Until then, whatever we know of it may be old.
+    pub requires_wake: bool,
     /// None if we know nothing.
     pub playback_state: Option<PlaybackState>,
 }
@@ -143,6 +145,9 @@ pub struct FoundPlayer {
     pub serial: Option<String>,
     pub ip: Option<IpAddr>,
     pub pages: Vec<PageGroup>,
+    /// If that's how the monitor finds out. Otherwise it says so later.
+    pub battery: Option<Battery>,
+    pub requires_wake: bool,
     /// The player whose music this one plays, which plays its own. None if this one plays its own.
     pub leader_id: Option<PlayerId>,
 }
@@ -350,6 +355,12 @@ pub trait PlayerProtocol: Send + Sync {
     ///
     /// Whoever runs this begins it again if it fails, or drops it if it takes too long to stop.
     async fn monitor(&self, events: mpsc::Sender<Event>, stop: CancellationToken) -> Result<()>;
+
+    /// Tries to wake a player that `requires_wake`, and returns at once. The monitor sees whether it worked.
+    /// `Players` asks this again until it did.
+    async fn wake(&self, _player: &PlayerId) -> Result<()> {
+        Ok(())
+    }
 
     /// Replaces the queue, and plays it from `start_at`.
     async fn play(&self, leader: &PlayerId, items: &[QueueItem], start_at: usize) -> Result<()>;

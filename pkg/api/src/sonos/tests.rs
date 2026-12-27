@@ -319,6 +319,60 @@ async fn a_sleeping_speaker_leaves_and_comes_back() {
 }
 
 #[tokio::test]
+async fn a_portable_speaker_sleeps_and_wakes_up() {
+    let house = House::new(&["Den", "Porch"]).await;
+    let asleep = |deaf| {
+        house.change(1, |porch| {
+            (porch.model, porch.battery) = ("Move", (43, false));
+            (porch.asleep, porch.deaf) = (true, deaf);
+        });
+    };
+    // It was asleep before we came
+    asleep(2);
+    let server = server(&house).await;
+    let players = &server.app.players;
+    let porch = players.list().remove(1);
+    assert!(porch.requires_wake && porch.playback_state.is_none());
+    assert_eq!((&*porch.name, porch.icon), ("Porch", PlayerIcon::Portable));
+    assert_eq!(porch.battery.unwrap().percent, 43);
+    assert!(matches!(players.of(&id(1)), Err(Error::PlayerAsleep)));
+
+    players.wake(&id(1)).await.unwrap();
+    assert_eq!(house.inside().speakers[1].deaf, 0);
+    assert!(!players.list()[1].requires_wake);
+    let says = |all: &[Player]| all[1].volume().is_some() && all[1].now().is_some();
+    server.until(says).await;
+    // Nothing to do
+    players.wake(&id(1)).await.unwrap();
+    assert!(matches!(
+        players.wake(&id(9)).await,
+        Err(Error::NotFound(_))
+    ));
+
+    // It never leaves the list
+    asleep(usize::MAX);
+    let is_asleep = |all: &[Player]| {
+        assert_eq!(all.len(), 2);
+        all[1].requires_wake
+    };
+    let all = server.until(is_asleep).await;
+    assert!(all[1].playback_state.is_none() && !all[0].requires_wake);
+    sleep(Duration::from_millis(500)).await;
+    assert!(is_asleep(&players.list()));
+    let nothing = players.wake(&id(1)).await;
+    assert!(matches!(nothing, Err(Error::PlayerGone)));
+}
+
+#[tokio::test]
+async fn a_portable_speaker_that_was_turned_off_is_gone() {
+    let house = House::new(&["Den", "Porch"]).await;
+    house.change(1, |porch| porch.model = "Move");
+    let server = server(&house).await;
+    house.change(1, |porch| (porch.model, porch.asleep) = ("One", true));
+    server.until(|all| all.len() == 1).await;
+}
+
+#[tokio::test]
 async fn icons_come_from_the_model() {
     let house = House::new(&["Den", "Porch", "Lounge", "Hall"]).await;
     let models = ["Play:5", "Move 2", "Playbar", "Amp"];

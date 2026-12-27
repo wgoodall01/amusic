@@ -54,6 +54,7 @@ impl From<Error> for ApiError {
             | Error::LastAdmin
             | Error::AlreadySetUp
             | Error::NotLeader
+            | Error::PlayerAsleep
             | Error::PlayerHasNoQueue
             | Error::NoMusicFolder => StatusCode::CONFLICT,
             Error::PlayerGone | Error::PlayerRefused => StatusCode::BAD_GATEWAY,

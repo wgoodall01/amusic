@@ -183,7 +183,7 @@ function Players({ close }: { close: () => void }) {
   const { chosen, choose, missing } = usePlayer();
   return (
     <>
-      {missing && <p className="text-sm text-muted-foreground">{missing} isn’t on the network.</p>}
+      {missing && <p className="text-sm text-muted-foreground">{missing}.</p>}
       <PlayerList
         pick={({ id }) => {
           if (id !== chosen?.id) choose(id);
@@ -376,7 +376,8 @@ function Group({ on }: { on: LivePlayer }) {
   const { all } = usePlayer();
   const small = useSmall();
   const able = all.filter(
-    ({ groupable, protocol_id }) => groupable === "same_protocol" && protocol_id === on.protocol_id
+    ({ groupable, protocol_id, requires_wake }) =>
+      groupable === "same_protocol" && protocol_id === on.protocol_id && !requires_wake
   );
   if (on.groupable === "never" || able.length < 2) return null;
   const [Root, Trigger, Content, Title] = small
@@ -824,7 +825,7 @@ export function MiniPlayer() {
             <span className="block truncate text-muted-foreground">{roomsOf(chosen, all)}</span>
           </span>
         ) : (
-          <span>{missing ? `${missing} isn’t on the network` : "Choose a player"}</span>
+          <span>{missing ?? "Choose a player"}</span>
         )}
       </Link>
       {connected && chosen && nowOn(chosen)?.current && (

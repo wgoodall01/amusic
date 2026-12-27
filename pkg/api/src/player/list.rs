@@ -143,13 +143,15 @@ impl FoundPlayer {
         let volume = before.and_then(Player::volume);
         let state = before.and_then(|before| before.playback_state.as_ref());
         let playback_state = match (self.leader_id, state) {
-            (Some(leader_id), _) => PlaybackState::Follower { leader_id, volume },
-            (None, Some(leader @ PlaybackState::Leader { .. })) => leader.clone(),
-            (None, _) => PlaybackState::Leader {
+            // It begins anew once it's awake
+            _ if self.requires_wake => None,
+            (Some(leader_id), _) => Some(PlaybackState::Follower { leader_id, volume }),
+            (None, Some(leader @ PlaybackState::Leader { .. })) => Some(leader.clone()),
+            (None, _) => Some(PlaybackState::Leader {
                 volume,
                 group_volume: None,
                 now: None,
-            },
+            }),
         };
         Player {
             id: self.id,
@@ -159,8 +161,9 @@ impl FoundPlayer {
             serial: self.serial,
             ip: self.ip,
             pages: self.pages,
-            battery: before.and_then(|before| before.battery),
-            playback_state: Some(playback_state),
+            battery: self.battery.or(before.and_then(|before| before.battery)),
+            requires_wake: self.requires_wake,
+            playback_state,
         }
     }
 }

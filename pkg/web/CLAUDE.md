@@ -88,6 +88,8 @@ static files. There is no server rendering and no server code, so don't use TanS
   `transcode.ogg`, and keeps its queue in the tab. It has two audio elements, so that the next track is ready
   when one ends. Safari only lets an element play by itself after one tap has started it, which `unlock` is for:
   call it before anything asynchronous.
+- A player with `requires_wake` is asleep. It's last in the list, and a tap only wakes it. If it's the chosen one,
+  it counts as not there until it wakes up.
 - The player is down the right of every page, with a divider to resize it. Below `lg` there's no room, so it's
   a page itself, at `/player`. From `lg` up, the page and
   the player each scroll by themselves, and the window never does. Below it, the window scrolls.

@@ -40,6 +40,7 @@ function speaker(id: string, name: string, doing?: Status, leader_id: string | n
     protocol_id: "sonos",
     groupable: "same_protocol",
     battery: id === "porch" ? { percent: 43, charging: true } : null,
+    requires_wake: false,
     playback_state: {
       kind: leader_id ? "follower" : "leader",
       leader_id,
@@ -113,7 +114,7 @@ async function withPlayers(page: Page, players: ReturnType<typeof speaker>[]) {
     if (id === "watch") return route.continue({ url: changes.url });
     if (request.method() === "GET") {
       const player = players.find((player) => player.id === id);
-      const current = player?.playback_state.now?.current;
+      const current = player?.playback_state?.now?.current;
       const entries = current ? [current, current] : [];
       return route.fulfill({ json: { state: player?.queue, entries } });
     }
@@ -639,6 +640,56 @@ test("the player waits for the server, and for a speaker that's away", async ({ 
   await expect(panel(page).getByTestId("current")).toContainText("Wes Herd");
 });
 
+test("a speaker that's asleep is last, and a tap wakes it", async ({ page }) => {
+  const porch = speaker("porch", "Porch");
+  const awake = { requires_wake: false, playback_state: porch.playback_state };
+  const asleep = { requires_wake: true, playback_state: null };
+  Object.assign(porch, asleep);
+  const told = await withPlayers(page, [porch, speaker("den", "Den", herd)]);
+  let woken = 0;
+  let answer = (_status: number) => {};
+  await page.route("**/api/v1/player/sonos_porch/wake", async (route) => {
+    woken++;
+    const status = await new Promise<number>((done) => (answer = done));
+    await route.fulfill(status === 204 ? { status } : { status, json: { error: "Gone" } });
+  });
+  await page.goto(L);
+  await page.getByRole("button", { name: "Player" }).click();
+  const list = panel(page).getByRole("list", { name: "Players" }).getByRole("button");
+  await expect(list.nth(1)).toContainText("Den");
+  await expect(list.nth(2)).toContainText("Porch");
+  await expect(list.nth(2)).toContainText("Asleep");
+  // Who knows what's left by now
+  await expect(list.nth(2)).not.toContainText("43%");
+
+  // Impatience does nothing
+  await list.nth(2).click();
+  await expect(list.nth(2)).toContainText("Waking up…");
+  await list.nth(2).click();
+  answer(502);
+  await expect(list.nth(2)).toContainText("Didn’t wake up");
+  expect(woken).toBe(1);
+  await list.nth(2).click();
+  await expect(list.nth(2)).toContainText("Waking up…");
+  Object.assign(porch, awake);
+  await expect(list.nth(1)).toContainText("Porch");
+  await expect(list.nth(1)).toContainText("43%");
+  answer(204);
+  expect(woken).toBe(2);
+  // Waking it didn't choose it
+  await list.nth(1).click();
+  await expect(panel(page)).toContainText("Nothing playing");
+  await expect(list).toHaveCount(0);
+
+  // The chosen one falls asleep, and is there again when it wakes up
+  Object.assign(porch, asleep);
+  await expect(panel(page)).toContainText("Porch is asleep.");
+  Object.assign(porch, awake);
+  await expect(list).toHaveCount(0);
+  await expect(panel(page)).toContainText("Porch");
+  expect(told).toEqual([]);
+});
+
 test("an admin sees how the server follows the speakers", async ({ page }) => {
   const den = speaker("den", "Den", herd);
   const kind = {
@@ -649,7 +700,11 @@ test("an admin sees how the server follows the speakers", async ({ page }) => {
     since: "2026-12-25T10:00:00Z",
     error: "The player doesn't answer",
     next_try_at: "2026-12-25T10:01:00Z" as string | null,
-    players: [den, speaker("hall", "Hall", undefined, "sonos_den")].map((player) => ({
+    players: [
+      den,
+      speaker("hall", "Hall", undefined, "sonos_den"),
+      { ...speaker("porch", "Porch"), requires_wake: true, playback_state: null },
+    ].map((player) => ({
       ...player,
       serial: "00-00-00-00-00-00:0",
       ip: "192.0.2.1",
@@ -679,6 +734,7 @@ test("an admin sees how the server follows the speakers", async ({ page }) => {
     "Playing Wes Herd1:00"
   );
   await expect(main.getByRole("row", { name: "Hall" })).toContainText("Grouped to Den");
+  await expect(main.getByRole("row", { name: "Porch" })).toContainText("Asleep");
   await expect(main.getByRole("row", { name: "Den" }).first()).toContainText("192.0.2.1");
   await main.getByRole("button", { name: "Pages of Den" }).click();
   const status = page.getByRole("menuitem", { name: "Status" });

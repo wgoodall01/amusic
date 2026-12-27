@@ -31,6 +31,8 @@ use tracing::{Instrument, Span};
 const SEARCH: Duration = Duration::from_secs(30);
 /// How long the speakers have to answer a search.
 const ANSWER: Duration = Duration::from_secs(3);
+/// How long until the other speakers surely know why one left.
+const SURE: Duration = Duration::from_millis(if cfg!(test) { 200 } else { 10_000 });
 /// How often to ask each speaker something. One that restarted only says so when asked.
 const CHECK: Duration = Duration::from_secs(30);
 /// A queue often changes many times in a row, so read it once it has been the same for this long.
@@ -131,13 +133,39 @@ async fn follow(sonos: &Sonos, household: &Household, events: &mpsc::Sender<Even
     // They get it from us, so that everybody has heard of a player before what it does
     let told = watch::Sender::new(first);
     let mut speakers = FuturesUnordered::new();
+    let mut awake: Vec<FoundPlayer> = Vec::new();
+    let mut asleep: Vec<FoundPlayer> = Vec::new();
+    let mut asks = FuturesUnordered::new();
     // Dropping one ends it
     let mut running: HashMap<Identity, DropGuard> = HashMap::new();
     loop {
         let topology = told.borrow().clone();
         let urls = topology.players.iter().map(|player| &player.websocket_url);
         *lock(&sonos.known) = urls.cloned().collect();
-        send(events, Event::Players(players(&topology))).await;
+
+        let before = std::mem::replace(&mut awake, players(&topology));
+        let left = before.iter().filter(|player| !has(&awake, &player.id));
+        // Most likely that's why, and otherwise it's only wrong until the others have answered
+        let left = left.filter(|player| player.icon == PlayerIcon::Portable);
+        asleep.extend(left.map(|player| FoundPlayer {
+            requires_wake: true,
+            leader_id: None,
+            ..player.clone()
+        }));
+        asleep.retain(|player| !has(&awake, &player.id));
+        send(events, Event::Players([&awake[..], &asleep].concat())).await;
+        let same = before.len() == awake.len() && awake.iter().all(|now| has(&before, &now.id));
+        if !same {
+            asks.clear();
+            for sure in [false, true] {
+                asks.push(async move {
+                    if sure {
+                        sleep(SURE).await;
+                    }
+                    (sure, sonos.sleepers().await)
+                });
+            }
+        }
 
         let here: Vec<_> = topology.players.iter().map(Identity::of).collect();
         running.retain(|speaker, _| here.contains(speaker));
@@ -163,6 +191,25 @@ async fn follow(sonos: &Sonos, household: &Household, events: &mpsc::Sender<Even
         loop {
             tokio::select! {
                 Some(end) = speakers.next() => end?,
+                Some((sure, sleepers)) = asks.next() => {
+                    let Some(sleepers) = sleepers else { continue };
+                    let before = asleep.clone();
+                    let found = Vec::from_iter(sleepers.iter().map(sleeping));
+                    if sure {
+                        asleep.retain(|player| has(&found, &player.id));
+                    }
+                    // Of one that we saw awake, we know more than the others do
+                    for player in found {
+                        if !has(&awake, &player.id) && !has(&asleep, &player.id) {
+                            asleep.push(player);
+                        }
+                    }
+                    if asleep != before {
+                        let names = Vec::from_iter(asleep.iter().map(|player| &player.name));
+                        tracing::info!(?names, "speakers that are asleep");
+                        send(events, Event::Players([&awake[..], &asleep].concat())).await;
+                    }
+                }
                 changed = changes.changed() => {
                     changed.context("the speakers hung up")?;
                     told.send_replace(changes.borrow_and_update().clone());
@@ -174,6 +221,28 @@ async fn follow(sonos: &Sonos, household: &Household, events: &mpsc::Sender<Even
                 }
             }
         }
+    }
+}
+
+fn has(players: &[FoundPlayer], id: &PlayerId) -> bool {
+    players.iter().any(|player| player.id == *id)
+}
+
+/// Only portable ones ever sleep.
+fn sleeping(sleeper: &soap::Sleeper) -> FoundPlayer {
+    let icon = PlayerIcon::Portable;
+    let page = format!("http://{}", sleeper.address);
+    FoundPlayer {
+        id: PlayerId::new(PROTOCOL_ID, &sleeper.id),
+        name: sleeper.name.clone(),
+        icon,
+        groupable: Groupable::SameProtocol,
+        serial: Some(sleeper.mac.replace(':', "-")),
+        ip: Some(sleeper.address.ip()),
+        pages: page.parse().map_or(Vec::new(), |url| pages(&url, icon)),
+        battery: sleeper.battery,
+        requires_wake: true,
+        leader_id: None,
     }
 }
 
@@ -337,6 +406,8 @@ fn players(topology: &Topology) -> Vec<FoundPlayer> {
                 .host_str()
                 .and_then(|host| host.trim_matches(['[', ']']).parse().ok()),
             pages: pages(&soap::url(&player.websocket_url), icon),
+            battery: None,
+            requires_wake: false,
         })
     };
     topology.players.iter().filter_map(player).collect()

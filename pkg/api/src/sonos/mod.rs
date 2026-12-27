@@ -12,6 +12,7 @@ mod monitor;
 mod soap;
 #[cfg(test)]
 mod tests;
+mod wake;
 
 use crate::args::Args;
 use crate::config::{self, ApiHost, ApiPort, SonosEnabled};
@@ -166,6 +167,22 @@ impl Sonos {
         Ok(soap::url(&speaker.websocket_url))
     }
 
+    /// Those that are asleep, as any of the others knows. None if nobody says.
+    async fn sleepers(&self) -> Option<Vec<soap::Sleeper>> {
+        let topology = self.household().ok()?.topology();
+        for speaker in &topology.players {
+            let url = soap::url(&speaker.websocket_url);
+            match soap::sleepers(&self.http, &url).await {
+                Ok(sleepers) => return Some(sleepers),
+                Err(error) => {
+                    let name = &speaker.name;
+                    tracing::debug!(speaker = name, %error, "it doesn't say who's asleep");
+                }
+            }
+        }
+        None
+    }
+
     /// Tells a speaker to do something. Once we stop following them, that includes the rest of a long
     /// queue.
     async fn tell(&self, speaker: &Url, action: &str, args: &[(&str, &str)]) -> Result<()> {
@@ -303,6 +320,17 @@ impl PlayerProtocol for Sonos {
 
     async fn monitor(&self, events: mpsc::Sender<Event>, stop: CancellationToken) -> Result<()> {
         monitor::run(self, &events, &stop).await
+    }
+
+    /// Its network card listens for this while everything else is off.
+    async fn wake(&self, player: &PlayerId) -> Result<()> {
+        let id = player.of_protocol(PROTOCOL_ID).ok_or(NO_PLAYER)?;
+        let sleepers = self.sleepers().await.ok_or(Error::PlayerGone)?;
+        // If it isn't there, it's awake by now, or gone
+        if let Some(sleeper) = sleepers.iter().find(|sleeper| sleeper.id == id) {
+            wake::wake(sleeper).await?;
+        }
+        Ok(())
     }
 
     async fn play(&self, leader: &PlayerId, items: &[QueueItem], start_at: usize) -> Result<()> {

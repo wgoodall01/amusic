@@ -42,6 +42,8 @@ pub enum Error {
     #[error("There's a user already. Log in instead")]
     AlreadySetUp,
 
+    #[error("The player is asleep, and has to be woken first")]
+    PlayerAsleep,
     #[error("The player doesn't answer")]
     PlayerGone,
     #[error("The player can't do that now")]

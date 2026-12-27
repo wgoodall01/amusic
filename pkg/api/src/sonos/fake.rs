@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, MutexGuard};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, UdpSocket};
 use tokio::sync::mpsc;
 
 #[derive(Default, Clone)]
@@ -36,8 +36,10 @@ pub struct Fake {
     pub track: usize,
     /// Changes with the queue.
     pub version: usize,
-    /// It left the network.
+    /// It left the network. The others say that it's asleep if it's a portable one, or else that it's off.
     pub asleep: bool,
+    /// How many packets it takes no notice of before it wakes up.
+    pub deaf: usize,
 }
 
 #[derive(Clone)]
@@ -79,6 +81,11 @@ impl House {
                 model: "One",
                 ..Fake::default()
             });
+            // As if it were its network card
+            let card = UdpSocket::bind(listener.local_addr().unwrap())
+                .await
+                .unwrap();
+            tokio::spawn(house.clone().sleep(n, card));
             let router = Router::new()
                 .route("/websocket/api", any(connect))
                 .fallback(answer)
@@ -86,6 +93,20 @@ impl House {
             tokio::spawn(async move { axum::serve(listener, router).await });
         }
         house
+    }
+
+    async fn sleep(self, n: usize, card: UdpSocket) {
+        let mut packet = [0; 200];
+        while let Ok(length) = card.recv(&mut packet).await {
+            let address = [0, 0, 0, 0, 0, n as u8].repeat(16);
+            if packet[..length] != [vec![255; 6], address].concat() {
+                continue;
+            }
+            self.change(n, |me| match me.deaf {
+                0 => me.asleep = false,
+                _ => me.deaf -= 1,
+            });
+        }
     }
 
     pub fn inside(&self) -> MutexGuard<'_, Inside> {
@@ -351,7 +372,7 @@ impl Inside {
     fn act(&mut self, n: usize, action: &str, args: &HashMap<String, String>) -> Option<String> {
         let arg = |name| args.get(name).map_or("", String::as_str);
         let number = |name| arg(name).parse::<usize>().unwrap_or_default();
-        if action != "Browse" {
+        if !["Browse", "GetZoneGroupState"].contains(&action) {
             let mut what = ["CurrentURI", "Target", "NumberOfURIs"].iter();
             let what = what.find_map(|name| args.get(*name));
             let what = what.map(|what| format!(" {what}")).unwrap_or_default();
@@ -423,6 +444,30 @@ impl Inside {
                     soap::escape(&result),
                     me.version,
                     me.queue.len()
+                ));
+            }
+            "GetZoneGroupState" => {
+                let left = everyone.iter().enumerate();
+                let left = left.filter(|(_, speaker)| speaker.asleep);
+                let left = left.map(|(n, speaker)| {
+                    let portable = speaker.model.starts_with("Move");
+                    format!(
+                        "<Device UUID=\"{}\" ZoneName=\"{}\" Reason=\"{}\" Mac=\"00:00:00:00:00:0{n}\" \
+                         LastKnownIP=\"{}\" MoreInfo=\"BattPct:{},BattChg:NOT_CHARGING\"/>",
+                        speaker.id,
+                        speaker.name,
+                        if portable { "sleeping" } else { "powered off" },
+                        speaker.address.unwrap(),
+                        speaker.battery.0,
+                    )
+                });
+                let left = String::from_iter(left);
+                let state = format!(
+                    "<ZoneGroupState><VanishedDevices>{left}</VanishedDevices></ZoneGroupState>"
+                );
+                return Some(format!(
+                    "<ZoneGroupState>{}</ZoneGroupState>",
+                    soap::escape(&state)
                 ));
             }
             _ => return None,

@@ -8,7 +8,7 @@ import {
   type StartAt,
   type When,
 } from "@/api_client";
-import { queryPlayerQueueGet } from "@/api_client/@tanstack/react-query.gen";
+import { mutationPlayerWake, queryPlayerQueueGet } from "@/api_client/@tanstack/react-query.gen";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -64,7 +64,7 @@ type Player = {
   all: LivePlayer[];
   /** The one that this device controls: always a leader. */
   chosen?: LivePlayer;
-  /** The name of the one that it would control, if that were on the network. */
+  /** Why it doesn’t control the one that was chosen, without a period. */
   missing?: string;
   choose: (id: string) => void;
   /** The chosen player is about to leave these, which it led. Then the one that takes over is chosen. */
@@ -98,6 +98,7 @@ export const roomsOf = (leader: PlayerInfo, all: PlayerInfo[]) =>
 
 /** What a player is doing, in a few words. */
 export function doing(player: PlayerInfo) {
+  if (player.requires_wake) return "Asleep";
   const now = nowOn(player);
   if (!now) return "Connecting…";
   const { current, source, transport } = now;
@@ -138,7 +139,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const found = all.find((player) => player.id === id);
   // If it was grouped to another meanwhile, that's the one to control
   const leader = found && leaderOf(found);
-  const chosen = leader ? all.find((player) => player.id === leader) : found;
+  const leads = leader ? all.find((player) => player.id === leader) : found;
+  const chosen = leads?.requires_wake ? undefined : leads;
 
   const [choosing, setChoosing] = useState<Request>();
   // Until we know whether the player from last time is there
@@ -206,7 +208,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     online,
     all,
     chosen,
-    missing: (known && id && !chosen && name) || undefined,
+    missing:
+      known && id && !chosen && name
+        ? `${name} ${leads ? "is asleep" : "isn’t on the network"}`
+        : undefined,
     choose,
     follow: (others) => chosen && setLeft({ leader: chosen.id, others }),
     play,
@@ -222,9 +227,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Play on</DialogTitle>
-              {player.missing && (
-                <DialogDescription>{player.missing} isn’t on the network.</DialogDescription>
-              )}
+              {player.missing && <DialogDescription>{player.missing}.</DialogDescription>}
             </DialogHeader>
             <PlayerList
               pick={(leader) => {
@@ -342,21 +345,29 @@ function Waiting({
   );
 }
 
-/** Whatever can play by itself: this device, and below a line, everything that the server knows. */
+/** Whatever can play by itself: this device, and below a line, everything that the server knows. Those that
+ * are asleep come last. */
 export function PlayerList({ pick }: { pick: (leader: PlayerInfo) => void }) {
   const { all, chosen, online } = usePlayer();
   const permission = usePermission();
-  const [here, ...others] = all.filter((player) => !leaderOf(player));
-  const row = (leader: PlayerInfo) => (
-    <button
-      aria-current={leader.id === chosen?.id || undefined}
-      disabled={!nowOn(leader) || (leader.id !== HERE && !online)}
-      className="w-full rounded-2xl p-2 text-left outline-none hover:bg-foreground/5 focus-visible:bg-foreground/5 active:bg-foreground/5 disabled:opacity-50"
-      onClick={() => pick(leader)}
-    >
-      <PlayerSummary leader={leader} />
-    </button>
-  );
+  const [here, ...rest] = all.filter((player) => !leaderOf(player));
+  const others = [
+    ...rest.filter((player) => !player.requires_wake),
+    ...rest.filter((player) => player.requires_wake),
+  ];
+  const row = (leader: PlayerInfo) =>
+    leader.requires_wake ? (
+      <Sleeper player={leader} />
+    ) : (
+      <button
+        aria-current={leader.id === chosen?.id || undefined}
+        disabled={!nowOn(leader) || (leader.id !== HERE && !online)}
+        className={ROW}
+        onClick={() => pick(leader)}
+      >
+        <PlayerSummary leader={leader} />
+      </button>
+    );
   return (
     <div className="-mx-2">
       <ul aria-label="Players" className="space-y-1">
@@ -389,7 +400,35 @@ export function PlayerList({ pick }: { pick: (leader: PlayerInfo) => void }) {
   );
 }
 
-function PlayerSummary({ leader }: { leader: PlayerInfo }) {
+const ROW =
+  "w-full rounded-2xl p-2 text-left outline-none hover:bg-foreground/5 focus-visible:bg-foreground/5 active:bg-foreground/5 disabled:opacity-50";
+
+/** Only wakes it. After that it's like any other. */
+function Sleeper({ player }: { player: PlayerInfo }) {
+  const { online } = usePlayer();
+  const wake = useMutation(mutationPlayerWake());
+  return (
+    <button
+      aria-busy={wake.isPending}
+      disabled={!online}
+      className={ROW}
+      onClick={() => !wake.isPending && wake.mutate({ path: { player_id: player.id } })}
+    >
+      <PlayerSummary leader={player}>
+        {wake.isPending ? (
+          <span className="flex items-center gap-1.5">
+            <Spinner aria-hidden className="size-3.5" /> Waking up…
+          </span>
+        ) : wake.isError ? (
+          "Didn’t wake up"
+        ) : undefined}
+      </PlayerSummary>
+    </button>
+  );
+}
+
+/** `children` replace what it's doing. */
+function PlayerSummary({ leader, children }: { leader: PlayerInfo; children?: ReactNode }) {
   const { all, chosen } = usePlayer();
   return (
     <span className="flex min-w-0 items-center gap-3">
@@ -397,10 +436,12 @@ function PlayerSummary({ leader }: { leader: PlayerInfo }) {
       <span className="block min-w-0">
         <span className="flex items-center gap-2 font-medium">
           <span className="min-w-0">{roomsOf(leader, all)}</span>
-          {!all.some((player) => leaderOf(player) === leader.id) && <Battery of={leader} />}
+          {!all.some((player) => leaderOf(player) === leader.id) && !leader.requires_wake && (
+            <Battery of={leader} />
+          )}
         </span>
         <span className="block truncate text-sm font-normal text-muted-foreground">
-          {doing(leader)}
+          {children ?? doing(leader)}
         </span>
       </span>
     </span>
