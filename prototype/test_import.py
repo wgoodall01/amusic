@@ -252,16 +252,21 @@ skipped: {S4: Silence.}
     def test_guide(self):
         """The example in METADATA_GUIDE.md is right."""
         pages = {f"{i}.yaml": part.split("```")[0] for i, part in enumerate((HERE.parent / "METADATA_GUIDE.md").read_text().split("```yaml\n")[1:])}
-        self.assertEqual(len(pages), 6)
+        self.assertEqual(len(pages), 7)
         # They are parts of one batch, with some works left out
         pages["9.yaml"] = "works:\n" + "".join(f"  {w}: {{name: {w}, composer: x, librettist: none, composed: 1900{parts}}}\n" for w, parts in (
             ("W10", ", parts: {W10.1: a, W10.2: b}"), ("W11", ""), ("W12", ""), ("W13", ", parts: {W13.1: a, W13.2: b}"), ("W14", ", parts: {W14.1: a, W14.2: b}"), ("W15", ""), ("W16", ""), ("W17", ""), ("W18", "")))
         songs = [{**SONGS[0], "song": f"{n:016X}"} for n in range(1, 25)]
         spec, problems, _ = batch_yaml.to_spec(pages, songs, {(kind, name) for kind, name in self.db.execute("SELECT kind, name FROM tag")})
-        self.assertEqual([m[:28] for _, _, m in problems], ["has an mb, but there is no M"] * 4 + ["5 songs are in no recording:", "12 of 13 say when these peop"])
+        self.assertEqual([m[:28] for _, _, m in problems], ["has an mb, but there is no M"] * 8 + ["5 songs are in no recording:", "13 of 14 say when these peop"])
         self.assertEqual([r["name"] for r in spec["recs"]],
-                         ["Tosca", "How High the Moon", "How High the Moon", "Manhattan", "Blue Moon", "The Firm", "Turangalîla-symphonie / Quatuor pour la fin du temps", "Night Train", "Lines in Wax"])
+                         ["Tosca (Highlights)", "How High the Moon", "How High the Moon", "Manhattan", "Blue Moon", "The Firm", "Turangalîla-symphonie / Quatuor pour la fin du temps", "Night Train", "Lines in Wax"])
         self.assertEqual([len(r.get("parts", ())) for r in spec["recs"]], [3, 0, 0, 0, 0, 4, 2, 3, 2])
+        batch = Batch(self.db, {s["song"]: {**s, "path": SONGS[0]["path"].replace(".m4a", f" {i}.m4a")} for i, s in enumerate(songs)}, self.dir, partial=True)
+        for song in batch.songs.values():
+            (self.dir / song["path"]).touch()
+        batch.run(spec)
+        self.assertEqual([d for d in batch.found if d[0] == "error"], [])
 
     def test_over_two_pages(self):
         """A recording goes on in the next file with its tracks, and nothing else."""
@@ -272,6 +277,22 @@ skipped: {S4: Silence.}
         self.assertEqual((len(spec["recs"][0]["parts"]), found), (3, []))
         for more in ("{R1: {recorded: 1974, tracks: {S3: W1.1.2}}}", "{R1: {tracks: {S1: W1.1.2}}}"):
             self.assertIn("write only its `tracks`", problems("recordings: " + more)[1][0][2])
+
+    def test_versions_need_parts(self):
+        """Or the app takes a song and its remix for one performance."""
+        text = self.TEXT.replace("skipped: {S4: Silence.}", "")
+        def errors(tracks):
+            doc = re.sub(r"    tracks: \{S1.*", "    tracks: " + tracks, text)
+            spec, problems, _ = batch_yaml.to_spec(doc, SONGS, {tuple(t) for t in self.db.execute("SELECT kind, name FROM tag")}, partial=True)
+            self.assertEqual([m for s, _, m in problems if s == "error"], [])
+            batch = Batch(self.db, {s["song"]: dict(s) for s in SONGS}, self.dir, partial=True)
+            batch.run(spec)
+            return [m for s, _, m in batch.found if s == "error"]
+        found = errors("{S1: W1.1.1, S2: {plays: W1.1.1, variant: remix}}")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("are remix, but the app takes them all for one performance", found[0])
+        self.db.rollback()
+        self.assertEqual(errors("{R1.1: {tracks: {S1: W1.1.1}}, R1.2: {variant: remix, tracks: {S2: W1.1.1}}}"), [])
 
     def test_a_song_alone_is_a_track(self):
         spec, *_ = self.convert(("S1: W1.1.1, S2: [W1.1.1, W1.1.2], S3: W1.1.2", "S1: {plays: W1.1.1, variant: live}"))

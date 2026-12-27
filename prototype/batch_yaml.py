@@ -368,6 +368,11 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
             return None, whole
         if top and musicbrainz and thing.get("name") and not thing.get("mb"):
             bad(id, no_entry(name))
+        if top and thing.get("name"):
+            if not thing.get("released"):
+                problems.append(("warning", id, f"{name} doesn't say when it came out. Give `released`: a date, or `{UNKNOWN}`"))
+            if not thing.get("album_artist"):
+                problems.append(("warning", id, f"{name} has no album_artist. That says that it is by various artists. Is it?"))
         if name:
             identify(id, out, thing, "release", None)
         return (out if out["parts"] else None), whole

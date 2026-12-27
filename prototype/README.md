@@ -271,7 +271,10 @@ Copy-protected files can be hashed and probed, but not fingerprinted or played.
 - A work's `composer`, `composed` and period go on the whole work. If it took years, use the
   one it was finished in.
 - An arrangement is a work of its own, with an `arranger`. The organ and orchestral
-  *L'Ascension* are two works.
+  *L'Ascension* are two works. So is a completion, which is by both composers and tagged *completion*.
+- `recorded` is the earliest date, and `released` the latest: that of the edition we have.
+- Short pieces published together, like the *Well-Tempered Clavier* or songs of one opus, are one work with parts.
+  Six quartets of one opus are six works.
 - The period is the work's, not the composer's: a composer can outlive one.
 - Two people with one name need telling apart: *John Williams (guitarist)*.
 - Two copies of the same track: import the better file, and let both tracks use it.

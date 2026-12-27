@@ -21,15 +21,66 @@ translate the song list with patterns and lookup tables: each answer is a judgem
 of music, and a script can only repeat what the labels say. To save typing, use [anchors](#saying-something-once).
 
 Numbers go on from one page to the next. If page 2 has another recording of a work from
-page 1, its tracks play `W7` again, with no need to describe `W7` twice. If an album goes on over
-two pages, the second page has only the rest of its tracks: `R3: {tracks: {S31: W9.4}}`.
+page 1, its tracks play `W7` again, with no need to describe `W7` twice. You can go back and change an earlier page.
+If an album goes on over two pages, the second page has only the rest of its tracks: `R3: {tracks: {S31: W9.4}}`.
 
-`./check` reads all the pages so far. It lists **errors**, which are mistakes in the form;
-**warnings**, to look at; and what is still **open**, by name. `./check --show` prints each song
-next to what you say it plays. The work is good when a collector reading it would learn something
+Then run `./check`, and put right what it finds. **You are finished when every song on every page has its place, `./check` has no errors,
+and you have looked at the rest of what it says.** The work is good when a collector reading it would learn something
 true about every piece, and find nothing to correct.
 
-## The two things to describe
+## What you have
+
+Everything is in one folder, and you need nothing from outside it:
+
+| | |
+|---|---|
+| `songs/01.txt`, ... | The songs to describe, by album. |
+| `batch/` | Where your pages go. |
+| `./check` | Reads all your pages so far, and says what is wrong. It changes nothing, so run it as often as you like. `./check --show` also prints each song next to what you say it plays. `./check --partial` doesn't mind the songs that you haven't got to yet. |
+| `./lookup` | Searches [MusicBrainz](#looking-things-up), an encyclopedia of recorded music. |
+
+**A page of songs** looks like this:
+
+```
+ALBUM Night Train
+      mb  releases called Night Train by The Oscar Peterson Trio: mb 337412 (1963, 11 tracks), mb 270996 (1997, 17 tracks)
+  album credit, artist: Oscar Peterson
+  file tag year: 1963
+  S1  C Jam Blues  (3:26)  [composer: Duke Ellington]
+      mb  work, mb 9150991: “C” Jam Blues: composer: Barney Bigard, Duke Ellington (1942); earliest release 1942; 339 recordings
+  (track 2 of the album isn't in the library)
+  S2  Georgia on My Mind  (3:46)
+```
+
+- What the file says of every song on the album is under its name. What it says of one song is in `[brackets]`.
+- Songs are in the order of the album, by disc and by track.
+- Lines that start with `mb` are what MusicBrainz has. A script found these by title and name, so now and then one is a different piece with
+  the same title, or another edition.
+- A song that the library has, but that isn't yours to describe, is mentioned as such. It isn't missing.
+
+**What `./check` says** is of three kinds:
+
+- **error**: a mistake in the form, or something left out that is always asked. All of these have to go.
+- **warning**: something odd, such as a recording from before the work was written. Look at each. If you were right, leave it.
+- **open**: the questions that you answered with `unknown`, by field, and what they are about. Have another try at them. What nobody can tell stays `unknown`.
+
+## What happens to your pages
+
+It helps to know what your answers turn into:
+
+1. **`./check` rehearses the import.** It turns your YAML into rows of a database, on a copy that it throws away. So whatever passes it can be imported.
+2. **Others are describing other songs at the same time.** The library is cut into batches of about 60 songs, and an album is never split. You can't see
+   the others' work, and don't need to: your `W1` and `R1` are yours alone.
+3. **A script puts all the batches together.** Two works become one if they have the same `mb`, or the same name, composer and arranger. Songs
+   are also compared by title, writers and performers. Two albums become one if they have the same `mb`. People are matched by their names.
+   So a right `mb`, the usual name of a piece and full names of people are worth your care: they are how *Tosca* in your batch meets *Tosca* in another.
+4. **A person reviews it, and it is imported.** The importer works out what follows from the rest: how names sort, which tags are new, who somebody is in
+   MusicBrainz, how long a track is, and what to call a recording that has no name. You needn't write any of that.
+5. **The app shows it.** The library's owner opens a work, sees who wrote it, and chooses between all the recordings of it.
+
+## How the library is built
+
+There are two things to describe, and each is a tree.
 
 **A work** (`W1`, `W2`, ...) is what was written: *Tosca*, or *How High the Moon*. It exists
 if nobody ever plays it. It has a composer, a year, words by somebody. If it has acts, scenes or
@@ -37,9 +88,71 @@ movements, they are its parts, numbered like a table of contents: `W1.2` is the 
 and `W1.2.1` is the first part of that.
 
 **A recording** (`R1`, `R2`, ...) is what was recorded: an album, a set, or a single song. It has
-tracks, each of which is one of the songs, and says which work it plays. What is true of the whole album, such as who
-plays, is said once, on the album. What is true of one track is said there. If an album has several works, or a work
-is on several albums, each work is still described once.
+tracks, each of which is one of the songs, `S1`. If the tracks fall into groups, such as two symphonies by two
+orchestras, each group is a part of the recording, `R1.1`.
+
+**Tracks join the two.** Each track says which work, or which part of one, it plays:
+
+```
+W1  Symphony No. 5          R1  Beethoven: Symphonies 5 & 7
+  W1.1  Allegro con brio  <---  S1
+  W1.2  Andante con moto  <---  S2
+```
+
+A work is described once, however many recordings play it. That is what the library is for: the page of a work lists **every performance of it**.
+Nobody writes down what a performance is. The app works it out:
+
+> A performance of a work is all the tracks that play some of it, and are **right under the same recording, or the same part of one**.
+
+So the four movements of a symphony on four tracks are one performance, as they should be. But if a disc has a song and its remix, or
+the same symphony twice, each version needs a part of its own, or the app takes them for one performance:
+
+```
+W15  Lines in Wax           R14  Lines in Wax (EP)
+        <-------------------       R14.1  S21
+        <-------------------       R14.2  S22, a remix
+```
+
+Now the page of the song shows both versions to choose from, and the page of the record has them one after the other.
+
+**What you say of a thing also goes for all that is in it.** The composer of an opera is the composer of its scenes, and the conductor of
+an album conducts all its tracks. So say it once, as high up as it is true:
+
+- **Names and tags add up.** If the album has an orchestra and one track has a soloist, that track has both. There is no way to take a name back lower
+  down. A drummer who is on nine tracks out of ten doesn't go on the album, but on those nine.
+- **Of a date, the closest counts.** An album `recorded` in 1966 can have a track that says 1965.
+- **What is about the album as an object stays there**: its `name`, `album_artist`, `released` and `mb`, and whether it is an *album* or a *single*.
+
+## Looking things up
+
+You have a copy of **MusicBrainz**, an encyclopedia of recorded music written by volunteers: two million
+works and their authors, and who played on which recording. Use it as you would a reference book on the
+shelf: to fill in what you do not know, and to check what you are not sure of. It is strong on who wrote
+the music and the words, on the parts of classical works, and on casts. It rarely says when a work was
+composed. It has mistakes and gaps, so weigh it against what you know. What it has on each song is already on the pages, on the lines that start with `mb`.
+
+`./lookup` searches it, by name. Case, accents and punctuation do not matter. The person is optional.
+
+```
+./lookup work "How High the Moon"              who wrote it, its main parts, its earliest recording
+./lookup work Tosca Puccini                    the same, only by that person
+./lookup parts Tosca Puccini                   every act, scene and aria
+./lookup recording "Vissi d'arte" Callas       who performed it and when
+./lookup release Tosca "de Sabata"             a whole album: its cast, when it was recorded, and its other editions
+./lookup tracks Tosca "de Sabata"              the album's tracks
+```
+
+Each answer starts with a line like `WORK Tosca [Opera]  mb 12575323`. The number after `mb` is what goes in the field `mb`.
+
+Ask many things at once with `./lookup -`, a line for each:
+
+```
+./lookup - <<END
+work | How High the Moon
+work | Tosca | Puccini
+release | Tosca | de Sabata
+END
+```
 
 ## An example
 
@@ -89,17 +202,15 @@ works:
 
 recordings:
   R1:
-    name: Tosca
-    album_artist: [Maria Callas, Giuseppe Di Stefano, Tito Gobbi]
-    released: 1953
-    mb: 269455
+    name: Tosca (Highlights)
+    album_artist: [Maria Callas, Giuseppe Di Stefano, Tito Gobbi, Victor de Sabata]
+    released: 1997
+    mb: none
     recorded: 1953
     conductor: Victor de Sabata
     vocalists: [Maria Callas, Giuseppe Di Stefano, Tito Gobbi]
     performers: La Scala Orchestra
-    tags: excerpt
-    notes:
-      recorded: Originally 1997, corrected to 1953 on import
+    tags: [album, excerpt]
     tracks:
       S1: W1.1
       S2: W1.1
@@ -108,7 +219,7 @@ recordings:
     recorded: 1960
     vocalists: Ella Fitzgerald
     genre: jazz
-    variant: live
+    variant: [standard, live]
     tracks:
       S4: W2
   R3:
@@ -116,6 +227,7 @@ recordings:
     soloists: Les Paul
     vocalists: Mary Ford
     genre: pop
+    variant: standard
     notes:
       recorded: Originally 2003, corrected to 1951 on import
     tracks:
@@ -124,8 +236,35 @@ recordings:
 
 Look at what the answer knows that the songs don't say: who wrote the words of *Tosca*, that *Vissi
 d'arte* is in Act II, who wrote *How High the Moon* at all, and that 1997 and
-2003 are when discs came out. *Jazz Favorites* is a name that somebody made up to file things under, so its two
-songs are recordings by themselves, without a name.
+2003 are when discs came out. The lookup knows of no album called *Jazz Favorites* with Ella Fitzgerald and Les Paul on it: it is a name that somebody
+made up to file things under. So its two songs are recordings by themselves. They have no `name`, `album_artist`, `released` or `mb`, which are
+only for records.
+
+## The shape of a page
+
+A page has these at the top, and nothing else. Leave out what you don't need:
+
+| | |
+|---|---|
+| `about` | One line on what the page is about, for whoever reviews it. |
+| `groups` | Which of the names on the page are groups, such as orchestras and bands. All others are people. Once is enough for all pages. |
+| `shared` | What you want to write [only once](#saying-something-once). |
+| `works` | `W1`, `W2`, ... |
+| `recordings` | `R1`, `R2`, ... |
+| `skipped` | Songs that aren't worth having, with the reason: `skipped: {S9: Four seconds of silence.}` That also goes for a second copy of a track. |
+
+Every song is on one track, or in `skipped`.
+
+**An answer can be** a name, a list of names, `none` or `unknown`. `none` means that there isn't any: no words, no entry in MusicBrainz. `unknown` means that
+there must be one, but you have thought about it, looked it up, and still can't tell. If you leave a field out, you say nothing about it. That is
+fine for most fields. These are always asked:
+
+| Of | |
+|---|---|
+| every work, but not its parts | `composer`, `librettist`, `composed`, `mb` |
+| every track that plays something | `recorded`, on the track or on what it is in |
+| every opera on a recording | `vocalists`: the cast |
+| every record with a `name` | `mb`, `released` and `album_artist`. Leave out the last if it is by various artists |
 
 ## What each field asks
 
@@ -133,70 +272,106 @@ songs are recordings by themselves, without a name.
 
 | | |
 |---|---|
-| `name` | What would a listener call it? *Symphony No. 5*, *Die Walküre*. The composer, opus and key have fields of their own. |
+| `name` | What would a listener call it? *Symphony No. 5*, *Die Walküre*, *The Well-Tempered Clavier*. The name it usually goes by, which for an opera or a song is the original one. The composer, opus and key have fields of their own. |
 | `composer` | Who wrote the music? Full names. Everyone who is credited with it, as a list: a song published as by two partners has both, whichever of them had the idea. `traditional` for a folk song or a spiritual that nobody is known to have written. |
-| `librettist` | Who wrote the words, be it a lyric, a libretto or a poem? For a pop song by one person, that is the same person again. `none` for music without words. |
+| `librettist` | Who wrote the words, be it a lyric, a libretto or a poem? For a pop song by one person, that is the same person again. `traditional` for the Bible and the liturgy, as in a mass, with whoever wrote or chose the rest: `[traditional, Picander]` for the *St. Matthew Passion*. All the poets, if a cycle has several. If only one movement has words, name who wrote those. `none` for music without words. |
 | `composed` | In what year was it finished? This is often a year or more before it was first performed, staged or recorded. A piece that was revised later is still from the year of its first version: *Rhapsody in Blue* is from 1924, whichever orchestration is played. A revision can go under `notes`. |
-| `arranger` | Who arranged it, if this is an arrangement? An arrangement is a work of its own, even by the same composer: *L'Ascension (organ)*. Its `composer` is still whoever wrote the music in the first place, and `composed` is when the arrangement was made. A jazz or pop performance of a song is not one. |
+| `arranger` | Who arranged it, if this is an [arrangement](#arrangements-and-completions)? |
 | `type` | What sort of piece is it? One of the types below. |
 | `period` | For classical music: which period is this piece? |
-| `genre` | *classical*, for a classical piece whose type doesn't already say so, such as a concerto. |
+| `genre` | `classical`, for a classical piece with one of these types, which other music has too: concerto, overture, prelude, suite, rhapsody, march, variations, cycle, song cycle. Also if it has no type. The other classical types already say it. |
+| `tags` | *christmas*, *completion*, *needs review*. See [Tags](#tags). |
 | `key`, `opus_no`, `catalog_no`, `nickname`, `instruments` | Whatever it has: `A minor`, `76/3`, `K. 387`, `Emperor`, `[violin, orchestra]`. |
 | `mb` | Which entry is it in MusicBrainz? The number after `mb` in a lookup: `mb: 12575323`. It is the entry for this very piece: the whole opera, and for an arrangement the arrangement's own. `none` if there isn't one. The entry may be for a later version, with that version's year on it: `composed` is still about the first. |
-| `parts` | What is it divided into? See below. |
+| `parts` | What is it divided into? See [Parts](#parts). A part can have the same fields as a work, if they are its own: its key, its catalog number, who wrote the words of one song in a cycle. |
 
 **Of a recording**
 
 | | |
 |---|---|
 | `tracks` | Which work, or which part of it, does each song play? A list, if it plays several. Name the smallest parts: a file with a whole symphony plays all of its movements. `none` for applause, talk and commentary. |
-| `recorded` | When did these people play this? The file's year may be that, or when a disc came out, or even when the piece was composed. |
+| `recorded` | When did these people play this? The **earliest** date there is, and never that of a reissue. The file's year may be that, or when a disc came out, or even when the piece was composed. A year, or `1953-08` if you know the month. If it took years, the first. |
 | `conductor` | Who conducted? |
-| `vocalists` | Who sings, out in front? The singer of a song, the cast of an opera: their names are enough. The credit on a box set covers everything in the box, so not all of them need be in this one. |
-| `soloists` | Who plays out in front, without singing? The pianist, a concerto's violinist, a saxophonist who leads the band. It can be a group, such as a quartet that plays with an orchestra. |
-| `performers` | Who else is it by? The orchestra, choir, quartet or band, or a producer. In jazz, also every player who is named, beside the band if it has a name: see [Jazz](#jazz). Each person or group has only the closest of these four, or both of two that are true: Louis Armstrong sings and plays. |
-| `variant` | How does this differ from the usual recording of the work? *live*, *remix*, *instrumental*, *radio edit*, *extended*, *acoustic*, *cover*, *alternate take*. A list, if several are true. Leave it out if none is, as in most classical music. It is *live* if there was an audience when it was recorded, in any kind of music: an opera taped at a festival is, and a studio recording isn't. |
-| `genre` | *jazz*, *pop* or *rock*. |
+| `vocalists` | Who sings, out in front? The singer of a song, the cast of an opera: their names are enough. Beware of the credit on a box of operas, which has the singers of all of them: name only who sings in this one. |
+| `soloists` | Who plays out in front, without singing? The pianist of a recital, a concerto's violinist, both players of a violin sonata, a saxophonist who leads the band. It can be a group, such as a quartet that plays with an orchestra. |
+| `performers` | Who else is it by? The orchestra, the choir, a quartet that plays by itself, a band, the pianist who accompanies a singer, whoever produced an electronic track. In [jazz](#jazz), also every other player. Of a band, name the band and not its members, except a singer or guest who is credited by name. |
+| `variant` | How does this differ from the usual recording of the work? See [Variants](#variants). |
+| `genre` | `jazz`, `pop` or `rock`, whichever is nearest. Electronic music and soul are `pop`. Leave it out for classical music, where the work says it. |
+| `tags` | What sort of record it is, and whatever else sets it apart. See [Tags](#tags). |
 
-These can also be said of one track, or of a [part of the album](#albums). These are only for the album, or for a single:
+Each person or group is only in the closest of `conductor`, `vocalists`, `soloists` and `performers`, or in both of two that are true: Louis Armstrong sings and plays.
+
+All of these can also be said of one track, or of a [part of the album](#albums). A track with something to say is written as `S13: {plays: W10.1, soloists: Dave Grusin}`.
+
+The next four are only for a record as it was sold, be it an album or a single:
 
 | | |
 |---|---|
 | `name` | What is it called on the cover? |
 | `album_artist` | Whose record is it? Whomever the cover credits, even if that is the composer. Always say, but leave it out if it is by various artists. This is not about who plays, so say that too, even if it is the same. |
-| `released` | When did it come out? |
+| `released` | When did it come out? The **latest** date: that of the edition we have, even if it is a reissue of something old. The file's year is often this. |
 | `mb` | Which release is it in MusicBrainz? The number in a lookup, or `none`. |
 
-`composer`, `librettist`, `composed` and `mb` are asked of every work, `recorded` of every track that plays one,
-and the cast of every recording of an opera. You know a great deal of music, so most of these you can answer straight away. When you
-have thought about it, looked it up, and still can't tell, the answer is `unknown`.
+So a 1997 CD of a session from 1959 has `recorded: 1959` and `released: 1997`. You know a great deal of music, so most of these questions you can
+answer straight away.
+
+### Notes
 
 **Never guess what goes in a note.** A note is the fine print: a singer's role, a soloist's instrument
 (`soloists: {Yo-Yo Ma: cello}`), why a date was changed. It is only for what the file or a lookup tells you in
 so many words. The name of the singer is worth having by itself, and most names have no note.
 
-Anything can have a note, under `notes`, by the field it is about: `notes: {composed: Revised in 1919}`.
-If you give a date that contradicts the file, say so in these words: `Originally 1997, corrected
-to 1953 on import`. Quote a note with a comma in it, or YAML takes it for two:
-`notes: {recorded: "Originally 1997, corrected to 1953 on import"}`. A note is read on its own, long after the batch is
+There are two ways to write one. The people in `soloists`, `vocalists` and `performers` can each have their own, after their name. Those without
+one stay empty: `vocalists: {Maria Callas: Tosca, Tito Gobbi: }`. Anything else has its note under `notes`, by the field it is about:
+`notes: {composed: Revised in 1919}`.
+
+If the file's year is wrong for what you describe, and is neither when it was recorded nor when the record came out, say so in these words, which
+people look for later: `Originally 2003, corrected to 1951 on import`. Quote a note with a comma in it, or YAML takes it for two:
+`notes: {recorded: "Originally 2003, corrected to 1951 on import"}`. A note is read on its own, long after the batch is
 gone, so write *the second disc* and not *S16 to S26*.
+
+### Tags
+
+`tags` are for what has no field of its own. Use these, and a new one only if somebody would browse by it:
+
+| | |
+|---|---|
+| *album*, *single*, *EP*, *compilation* | What sort of record it is. Every recording with a `name` has one of them. |
+| *excerpt* | A record that only has a selection of a work, such as a disc of highlights. Not one of which we happen to have a few tracks. |
+| *completion* | A work that its composer left unfinished, and somebody else [completed](#arrangements-and-completions). |
+| *christmas* | A work for Christmas. |
+| *commentary* | A track where somebody talks about the music: `S9: {plays: none, tags: commentary}`. A lecture about an opera does not play the opera. |
+| *needs review* | Something important is in doubt. Say what, under `notes`. |
+
+### Variants
+
+`variant` is for a recording that isn't the usual one of the work. It can be a list. Leave it out if none is true, as in most classical music.
+
+| | |
+|---|---|
+| *live* | There was an audience when it was recorded, in any kind of music: an opera taped at a festival is, and a studio recording isn't. |
+| *standard* | A jazz standard: a song from the common repertoire, such as *Body and Soul*, that everybody plays in their own way. It goes for whoever plays it, and is never a *cover* or an *instrumental*. A piece that jazz musicians wrote and recorded for themselves isn't one on that recording. |
+| *cover* | In pop and rock: somebody else's version of a song that is known by its first performer. |
+| *instrumental* | In pop and rock: a version without the words that the song has. |
+| *alternate take* | Another take from the same session. |
+| *remix*, *radio edit*, *extended*, *acoustic* | What the record calls it. |
 
 ## Saying something once
 
-What is the same in many places can be written once, under `shared`, and named with `&`. `*name` puts it
+What is the same in many places can be written once, under `shared`, and named with `&`. These are YAML's anchors. `*name` puts it
 in as a value, and `<<: *name` puts in all its fields. A field written out beside `<<` wins. A name works
 within its own page.
 
 ```yaml
 shared:
   rh: &rh [Richard Rodgers]
-  ella: &ella {recorded: 1956, vocalists: Ella Fitzgerald, performers: Buddy Bregman Orchestra, genre: jazz}
+  ella: &ella {recorded: 1956, vocalists: Ella Fitzgerald, performers: Buddy Bregman Orchestra, genre: jazz, variant: standard}
 
 groups: [Buddy Bregman Orchestra]
 
 works:
-  W8: {name: Manhattan, composer: *rh, librettist: Lorenz Hart, composed: 1925, type: song}
-  W9: {name: Blue Moon, composer: *rh, librettist: Lorenz Hart, composed: 1934, type: song}
+  W8: {name: Manhattan, composer: *rh, librettist: Lorenz Hart, composed: 1925, mb: 9416324, type: song}
+  W9: {name: Blue Moon, composer: *rh, librettist: Lorenz Hart, composed: 1934, mb: 6072254, type: song}
 
 recordings:
   R9: {<<: *ella, tracks: {S11: W8}}
@@ -208,32 +383,97 @@ such as who wrote it and when, is a question to ask each time.
 
 ## Parts
 
-- Name a part as the score does, in the original language, without its number: `Trauermarsch`.
-  Give all the parts of a work, if you are sure of them, even if no song plays some.
+Parts of parts are in the same list, by number. A part is a name, or has fields if there is more to say:
+
+```yaml
+works:
+  W19:
+    name: Die Walküre
+    composer: Richard Wagner
+    librettist: Richard Wagner
+    composed: 1856
+    mb: 12693853
+    type: opera
+    period: late romantic
+    parts:
+      W19.1: Act I
+      W19.1.1: Vorspiel
+      W19.1.2: Scene 1
+      W19.1.3: Scene 2
+      W19.1.4: Scene 3
+      W19.2: Act II
+      W19.3: Act III
+  W20:
+    name: The Well-Tempered Clavier
+    composer: Johann Sebastian Bach
+    librettist: none
+    composed: 1742
+    mb: 9817670
+    genre: classical
+    period: baroque
+    instruments: harpsichord
+    parts:
+      W20.1: {name: Book I, composed: 1722}
+      W20.1.1: {name: Prelude and Fugue No. 1, key: C major, catalog_no: BWV 846}
+      W20.1.2: {name: Prelude and Fugue No. 2, key: C minor, catalog_no: BWV 847}
+      W20.2: Book II
+      W20.2.1: {name: Prelude and Fugue No. 1, key: C major, catalog_no: BWV 870}
+```
+
+These two are cut short. Give all the parts of a work, if you are sure of them, even if no song plays some.
+
+- **A track plays the smallest parts there are**, `W19.1.2` and not `W19.1`. If it plays several, list them. If a disc cuts
+  a movement into several tracks, that is still one part, and they all play it. So does a track with only a bit of it.
+- **Name a movement as the score does**, in the original language, without its number: `Trauermarsch`, `Andante con moto`. Acts, scenes and books that
+  have only a number are called `Act I`, `Scene 1`, `Book I`.
 - **An opera** has acts, and an act has scenes. Many songs can play one scene: a song is often
-  named after the line that is sung first. A prelude or overture is a part of its own, before the
-  scene it leads into, called what the score calls it, such as `Vorspiel`. A sung prologue is like an act.
-- An opera without numbered scenes is divided where the setting changes, with a note that says so.
-- A movement that a disc cuts into several tracks is still one part, and they all play it.
-- A numbered set stays flat: *Catalogue d'oiseaux* is thirteen pieces, and not seven books of pieces.
+  named after the line that is sung first. If each act is a single scene, as in *Tosca*, the acts are enough. An opera without numbered scenes is
+  divided where the setting changes, with a note on the opera that says so.
+- **An overture to the whole opera** is a part of its own before Act I, so Act I is then `W1.2`. So is a sung prologue. **The prelude to an act** is the first part of
+  that act, before its first scene. Call it what the score does, such as `Vorspiel`.
+- **A cantata, a Passion, an oratorio or a mass** has its numbers as parts: each chorus, aria and recitative. A Passion is of the type *oratorio*.
+
+### One work, or several?
+
+- **A collection of short pieces is one work**, and the pieces are its parts: *Winterreise*, *The Well-Tempered Clavier*, *Catalogue d'oiseaux*, the Goldberg
+  Variations. That also goes for songs, or short piano pieces, that were published under one opus number: Schubert's songs op. 59 are one work with four songs in it.
+  The words, the date and the catalog number of each song go on its part.
+- **Complete works that were only published together are works of their own**, because they have movements themselves: the six quartets of op. 18 are six works, with
+  `opus_no: 18/1` to `18/6`. So are the Brandenburg Concertos, the Cello Suites, and the operas of the *Ring*.
+- A song or short piece that is in no collection is a work of its own.
+- Such a collection has another level only if it is itself in books that stand by themselves, like the *Clavier*. *Catalogue d'oiseaux* is thirteen pieces, and not seven books of pieces.
+
+### Arrangements and completions
+
+- **An arrangement is a work of its own**, even by the same composer: *L'Ascension (organ)*, Ravel's *Pictures at an Exhibition*, Liszt's transcriptions of Schubert.
+  It is an arrangement if somebody wrote it down for other forces than the original. Put what it is for in the name, if the name is the same: *(organ)*. Its `composer` is still whoever wrote the music in the first
+  place, its `arranger` whoever arranged it, and `composed` is when that was. It has its own parts.
+- **A completion is a work of its own** too, as somebody composed new music for it: Süssmayr's of Mozart's Requiem, Payne's of Elgar's Third Symphony, Cooke's of Mahler's Tenth. Its
+  `composer` is both of them, `composed` is when it was completed, and it is tagged *completion*.
+- **It is still the same work** if the composer revised it, if it is merely played on another instrument, such as Bach on the piano, or if somebody orchestrated it for its first
+  performances: *Rhapsody in Blue* is from 1924, whichever orchestration is played.
+- **A jazz or pop performance** of a song isn't an arrangement. It plays the song.
 
 ## Albums
 
 An album is a disc, set or record as it was sold. The songs' own album may be that, or a name somebody
 made up to file things under: *Messiaen, Organ works*. Which release did these songs come out on?
-Its title, performers and tracks tell you. If we have most of it, it is one recording, with its tracks in order.
+Its title, performers and tracks tell you. If there was such a release, it is one recording, with its tracks in order, even if we have only a few of them.
 If these songs were never sold together, each work is a recording of its own, without a `name`.
+A box set is one recording too, as it was sold. Its discs are no parts: only what the next paragraphs say makes a part.
 
 **Say each thing as high up as it is true of all that is below, and only there.** Most albums are by the same people
-throughout, and need nothing on their tracks. If one track differs, say so on that track:
+throughout, and need nothing on their tracks. If the tracks differ, say so on the tracks. Remember that names add up:
 
 ```yaml
 recordings:
   R11:
     name: The Firm
+    album_artist: Dave Grusin
     released: 1993
     mb: none
     recorded: 1993
+    tags: album
     tracks:
       S13: {plays: W10.1, soloists: Dave Grusin}
       S14: {plays: W11, vocalists: Jimmy Buffett}
@@ -250,8 +490,10 @@ groups: [City of Birmingham Symphony Orchestra]
 recordings:
   R12:
     name: Turangalîla-symphonie / Quatuor pour la fin du temps
+    album_artist: [Simon Rattle, City of Birmingham Symphony Orchestra]
     released: 1987
-    mb: none
+    mb: 366370
+    tags: album
     tracks:
       R12.1:
         recorded: 1986
@@ -264,8 +506,8 @@ recordings:
         tracks: {S19: W14.1, S20: W14.2}
 ```
 
-Two performances of one work on one album are two parts, even by the same people: tracks that play the same work, right under
-the same recording, are taken for one performance. Discs, acts and works need no parts of their own if the same people play.
+Two performances of one work on one album are two parts, even by the same people, and even if each is only one track: an alternate take, a remix, a live version at the end.
+That is because of [how the app finds performances](#how-the-library-is-built). Discs, acts and works need no parts of their own if the same people play.
 
 **A track that we don't have** can still have its place on the album. It is numbered `M1`, `M2` and so on, through all the pages,
 and stands where it belongs among the others:
@@ -276,11 +518,12 @@ recordings:
     name: Night Train
     album_artist: Oscar Peterson
     released: 1963
-    mb: 1234567
+    mb: 337412
     recorded: 1962
     soloists: {Oscar Peterson: piano}
     performers: {Ray Brown: double bass, Ed Thigpen: drums}
     genre: jazz
+    tags: album
     tracks:
       S23: W16
       M1: {name: Georgia on My Mind, plays: W17}
@@ -293,8 +536,8 @@ these pages, such as the third movement of a symphony of which we have the other
 nothing is known but that it exists, write `M1: unknown`. This is for an album of which we have most. Don't list what is
 missing if we have only a few of its songs, or if the release may be another edition than ours.
 
-An album is often sold again and again: for `mb`, take the edition with the same tracks as ours, and the earliest of
-those if several do.
+An album is often sold again and again. For `mb` and `released`, take the edition that we have: with the same tracks as ours, and the file's year. If you can't tell
+which of several it is, take the latest.
 
 ## Jazz
 
@@ -307,16 +550,16 @@ If the players change from track to track, say so on the tracks, or make each se
 
 ## Pop, and whatever is like it
 
-In pop, rock and electronic music, people listen to a record, and seldom ask who else has recorded the song. The same two
-trees hold it:
+In pop, rock and electronic music, people listen to a record, and seldom ask who else has recorded the song. The same works and recordings
+hold it:
 
 - **Each release is a recording**: the single, the album, the deluxe edition of the album. Say which it is under `tags`:
   *album*, *single*, *EP* or *compilation*.
 - **Each song is a work**, of the type *song*, with words or without. It is there once, however many releases it is on. Their tracks all
   play it.
 - **Every version of a song plays that one work**: the remix, the instrumental, the live recording and somebody else's cover.
-  What sets it apart is its `variant`. The name of the work is the name of the song, without *(Zomboy Remix)* or *feat. Example*.
-- **Whoever made a remix** is one of its `performers`, next to whoever it is a remix of.
+  What sets it apart is its `variant`. If two versions are on one record, each is a [part](#albums) of it. The name of the work is the name of the song, without *(Zomboy Remix)* or *feat. Example*.
+- **Whoever made a remix** is one of its `performers`. Whoever it is a remix of is too, from the record if they are on all of it.
 - A single with one song is a recording with one track, like any other.
 - If you don't know who wrote a song, its `composer` is `unknown`. Whoever performs it often did, but not always.
 
@@ -329,28 +572,30 @@ recordings:
     mb: none
     recorded: 2010
     performers: Flux Pavilion
+    genre: pop
     tags: EP
     tracks:
-      S21: W15
-      S22: {plays: W15, performers: Doctor P, variant: remix}
+      R14.1:
+        tracks: {S21: W15}
+      R14.2:
+        performers: Doctor P
+        variant: remix
+        tracks: {S22: W15}
 ```
 
 ## The rest
 
 - Discs of one set that have different years on them are still one recording.
-- `tags` say what else sets something apart: *excerpt*, *christmas*, *commentary*.
-  On a track: `S9: {plays: none, tags: commentary}`. A lecture about an opera does not play the opera.
-  Add *needs review*, with a note under `notes`, if something important is in doubt.
 - Names of people and groups: the usual full name, in English for groups (*Berlin Philharmonic*),
   spelled right however the file spells it.
 - `groups`, at the top of a page, says which of the names on it are groups. All others are people:
   `groups: [Berlin Philharmonic, The Beatles]`. Once is enough for all pages.
-- `skipped` is for a song that isn't worth having, with the reason: `S9: Four seconds of silence.`
-- Quote a name with a colon, a comma or `#` in it: `W1.1: "Act I: Prelude"`.
+- Applause, talk and tuning up on an album play `none`.
+- Quote a name with a colon, a comma or `#` in it: `W7.4: "Aria: Erbarme dich"`.
 
 The types are: concerto, song, overture, prelude, suite, rhapsody, march, variations, cycle, film
 score, symphony, opera, sonata, quartet, sextet, trio sonata, cantata, oratorio, mass, motet,
 fugue, toccata, chorale, scherzo, nocturne, étude, symphonic poem, ballet, invention, string
-quartet, string sextet, song cycle, requiem, lied. Leave `type` out if none fits.
+quartet, string sextet, song cycle, requiem, lied. A jazz or pop tune without words is a *song* too. Leave `type` out if none fits.
 
-The periods are: medieval, renaissance, baroque, classical, romantic, late romantic, modern.
+The periods are: medieval, renaissance, baroque, classical, romantic, late romantic, modern. The last goes on until today.

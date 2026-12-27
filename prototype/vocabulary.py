@@ -32,7 +32,7 @@ ATTRS = (
 CLASSICAL, SONG = ("genre", "classical"), ("type", "song")
 TAGS = {
     None: dict.fromkeys((
-        "major", "minor", "commentary", "excerpt", "christmas", "traditional",
+        "major", "minor", "commentary", "excerpt", "christmas", "traditional", "completion",
         "album", "single", "EP", "compilation", "needs review"), ()),
     "genre": dict.fromkeys(("classical", "jazz", "pop", "rock"), ()),
     "period": {
@@ -55,7 +55,7 @@ TAGS = {
         ("major", "C G D A E B F-sharp C-sharp F B-flat E-flat A-flat D-flat G-flat C-flat"),
         ("minor", "A E B F-sharp C-sharp G-sharp D-sharp A-sharp D G C F B-flat E-flat A-flat")) for key in keys.split()},
     # How a recording differs from the usual one of a work
-    "variant": dict.fromkeys(("live", "alternate take", "remix", "instrumental", "radio edit", "extended", "acoustic", "cover"), ()),
+    "variant": dict.fromkeys(("live", "standard", "alternate take", "remix", "instrumental", "radio edit", "extended", "acoustic", "cover"), ()),
     "instrument": dict.fromkeys((
         "voice", "choir", "orchestra", "piano", "organ", "harpsichord", "violin", "viola", "cello", "double bass", "flute",
         "oboe", "clarinet", "bassoon", "horn", "trumpet", "trombone", "saxophone", "guitar", "harp", "drums"), ()),

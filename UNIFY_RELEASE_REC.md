@@ -234,6 +234,8 @@ the composer. Who plays is another question, so say both, although the answers a
 - **The albums by someone are those with them as `_album_artist`.** Compilations that they only have a track on aren't
   among them, but they do appear on those. Tracks don't inherit it.
 - Where the artist and the performers are the same, a page says the name once. *(not built yet)*
+- Who performs only some of an album's tracks needs a place on its page: "performed by X, and includes tracks performed by Y
+  and Z". As names add up, such people are only on the tracks. *(not built yet)*
 
 | | album artist | who plays |
 |---|---|---|
@@ -259,7 +261,7 @@ In pop, people listen to a record, and the song comes second.
 - **All versions of a song play the same work**, on whichever records they are. So the page of the song shows every mix of
   it. An arrangement of a classical piece is still a work of its own.
 - **A tag of the kind `variant`** says how a version differs from the usual: *live*, *remix*, *instrumental*, *radio edit*,
-  *extended*, *acoustic*, *cover*, *alternate take*. The app shows whatever variants there are, and knows none by name.
+  *extended*, *acoustic*, *cover*, *alternate take*, and *standard* for a jazz standard. The app shows whatever variants there are, and knows none by name.
 - **A single with one song is a track at the top**, with an album artist. It isn't an album with a track in it. That's
   inconsistent, and we can live with it.
 - **Two tracks can share an asset** only if their files are identical.
@@ -281,8 +283,8 @@ A track at the top is a performance by itself.
 - **It has no id.** It's known by the work and the parent, `(work_id, rec_id)`. That's what the player already
   takes for a work.
 - **Two takes of one song on an album need a part each**, or they'd count as one performance. The same goes for
-  two performances of a symphony in one box. The importer should warn if a work comes up twice under one parent
-  with other tracks in between. *(proposed)*
+  a song and its remix, and for two performances of a symphony in one box. `import_batch.py` insists on it if their
+  variants differ, and warns if a work comes up twice under one parent with other tracks in between.
 - **Its label comes from tags**: "Georg Solti / Chicago Symphony Orchestra, 1970". It uses what holds for all of its
   tracks, and falls back on the name of the rec. The importer makes up such names already, and stores them in
   `rec.name`. Now they're made when they're shown, so they can't go out of date. *(proposed)*

@@ -20,39 +20,7 @@ from lookup import DB, WROTE, Lookup
 
 HERE = Path(__file__).parent
 MOST = 60   # songs in a batch. An album is never split, so a big one makes a big batch
-ABOUT = (HERE.parent / "METADATA_GUIDE.md").read_text() + """
-## The reference
-
-You have a copy of **MusicBrainz**, an encyclopedia of recorded music written by volunteers: two million
-works and their authors, and who played on which recording. Use it as you would a reference book on the
-shelf: to fill in what you do not know, and to check what you are not sure of. It is strong on who wrote
-the music and the words, on the parts of classical works, and on casts. It rarely says when a work was
-composed. It has mistakes and gaps, so weigh it against what you know.
-
-What it has on each piece is already on the pages, under the songs, on lines that start with `mb`. A script
-found these by title and name, so now and then one is a different piece with the same title, or another edition.
-
-`./lookup` searches it. Case, accents and punctuation do not matter.
-
-```
-./lookup work "How High the Moon"              who wrote it, its main parts, its earliest recording
-./lookup work Tosca Puccini                    the same, only by that person
-./lookup recording "Vissi d'arte" Callas       who performed it and when
-./lookup release Tosca "de Sabata"             a whole album: its cast, and when it was recorded
-./lookup parts Tosca Puccini                   every act, scene and aria
-./lookup tracks Tosca "de Sabata"              the album's tracks
-```
-
-Ask many things at once with `./lookup -`, a line for each:
-
-```
-./lookup - <<END
-work | How High the Moon
-work | Tosca | Puccini
-release | Tosca | de Sabata
-END
-```
-"""
+ABOUT = (HERE.parent / "METADATA_GUIDE.md").read_text()
 ASK = """You are describing somebody's songs for amusic, a music library. guide.md explains what that means and how to go about it: read all of it first.
 
 Here are your pages. Write page NN to batch/NN.yaml, by hand, all of them in one go. Then run ./check, which says what is wrong and what is still open, and put that right.

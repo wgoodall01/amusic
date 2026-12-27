@@ -403,6 +403,9 @@ class Batch:
             if len(of("recorded")) > 1 or len(of("conductor")) > 1:
                 self.warn(at, f"some tracks of {work.name} have another date or conductor. If those are two performances, give each a part of its own")
             composed = [d for d in work.attrs.get("composed", ()) if isinstance(d, str)]
+            if len(kinds := {frozenset(v for a, v in f if a is None and v[0] == "variant") for f in facts}) > 1:
+                some = sorted({v[1] for k in kinds for v in k})
+                self.error(at, f"only some tracks of {work.name} are {', '.join(some)}, but the app takes them all for one performance. Give each version a part of its own")
             if composed and dates and dates[0][:4] < composed[0][:4]:
                 self.warn(at, f"recorded {dates[0]}, before {work.name} was composed in {composed[0]}")
 
