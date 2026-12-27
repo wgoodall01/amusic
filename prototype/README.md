@@ -381,7 +381,7 @@ groups have MusicBrainz's names (*Wiener Philharmoniker*), which the [guide](../
 ## Matching releases
 
 A release is what gets tagged, so the first step is to find which release each CD is. [`match.py`](match.py) does it in DuckDB, by the lengths of the
-CD's tracks. It leaves every step as a table in `tagging.db`. Names don't make a match: they only choose between editions, and
+CD's tracks. It leaves every step as a table in `tagging.db`. [`TAGGING_V2.md`](../TAGGING_V2.md) has the whole design and the results. Names don't make a match: they only choose between editions, and
 back up CDs of one or two tracks.
 
 1. **Group files into CDs**, by table of contents, Gracenote's id, or album and disc number. iTunes added each CD in order, so where

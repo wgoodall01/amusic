@@ -48,7 +48,7 @@ def fingerprint(musicbrainz, say=print):
     return out
 
 
-def match(out, files, musicbrainz, itunes, check=False, say=print):
+def match(out, files, musicbrainz, itunes, library="AJGiTunes", check=False, say=print):
     prints = fingerprint(musicbrainz, say)
     for old in (Path(out), Path(f"{out}.wal")):
         old.unlink(missing_ok=True)
@@ -56,6 +56,7 @@ def match(out, files, musicbrainz, itunes, check=False, say=print):
     db.execute("SET memory_limit = '14GB'; SET preserve_insertion_order = false")
     db.execute(f"ATTACH '{musicbrainz}' AS mb (READ_ONLY); ATTACH '{prints}' AS fp (READ_ONLY); ATTACH '{itunes}' AS it (READ_ONLY)")
     db.execute("SET VARIABLE files = ?", [str(files)])
+    db.execute("SET VARIABLE library = ?", [library])
     took = run(db, (HERE / "match.sql").read_text(), say)
     if check:
         took |= run(db, (HERE / "match_check.sql").read_text(), say)
@@ -73,8 +74,9 @@ if __name__ == "__main__":
     args.add_argument("--files", type=Path, default=DATA / "tagging/files.parquet")
     args.add_argument("--musicbrainz", type=Path, default=DATA / "musicbrainz.duckdb")
     args.add_argument("--itunes", type=Path, default=DATA / "itunes.duckdb")
+    args.add_argument("--library", default="AJGiTunes", help="the library's folder, as iTunes' locations have it")
     args.add_argument("--check", action="store_true")
     a = args.parse_args()
-    db = match(a.out, a.files, a.musicbrainz, a.itunes, a.check)
+    db = match(a.out, a.files, a.musicbrainz, a.itunes, a.library, a.check)
     print(db.sql("SELECT confidence, count(*) AS files, round(100 * files / sum(files) OVER (), 1) AS percent, count(DISTINCT disc_id) AS discs FROM file_match GROUP BY 1 ORDER BY 1"))
     print(db.sql("SELECT lane, count(*) AS releases, sum(discs)::INT AS discs, sum(files)::INT AS files FROM unit GROUP BY 1 ORDER BY 1"))

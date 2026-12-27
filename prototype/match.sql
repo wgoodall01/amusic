@@ -9,14 +9,16 @@ CREATE TABLE file AS
 SELECT row_number() OVER (ORDER BY f.path) AS id, f.*, regexp_replace(f.path, '/[^/]*$', '') AS folder,
     s.name AS title, s.artist, s.album_artist, s.composer, s.album, s.genre, s.year, s.track_count, s.date_added
 FROM read_parquet(getvariable('files')) f
-LEFT JOIN (SELECT *, lower(nfc_normalize(url_decode(split_part(location, '/AJGiTunes/', 2)))) AS loc FROM it.song) s ON s.loc = lower(f.path)
+LEFT JOIN (SELECT *, lower(nfc_normalize(url_decode(split_part(location, '/' || getvariable('library') || '/', 2)))) AS loc FROM it.song) s ON s.loc = lower(f.path)
 QUALIFY row_number() OVER (PARTITION BY f.path ORDER BY s.id) = 1;
 
 -- step: group into discs
 -- A table of contents or Gracenote's id names the CD. Without either, it's the album, the disc number and the track count
--- (not the folder: iTunes has one for each artist, so a CD can be in many). That can be many CDs, or one CD twice. iTunes added each CD in order, so a track number that isn't higher than the last starts another.
+-- (not the folder: iTunes has one for each artist, so a CD can be in many). That can be many CDs, or one CD twice.
+-- iTunes added each CD in order, so a track number that isn't higher than the last starts another.
+-- People renumber tracks, from 1 for each work say. iTunes_CDDB_TrackNumber comes with a table of contents, and is the number on the CD.
 CREATE TABLE disc_file AS
-WITH keyed AS (SELECT id, track, date_added, samples, exact, toc, cd_tracks, track_count,
+WITH keyed AS (SELECT id, coalesce(toc_track, track) AS track, date_added, samples, exact, toc, cd_tracks, track_count,
         CASE WHEN toc IS NOT NULL THEN 'toc' WHEN cd IS NOT NULL THEN 'gracenote' ELSE 'album' END AS grouped_by,
         CASE WHEN toc IS NOT NULL THEN toc::VARCHAR WHEN cd IS NOT NULL THEN cd ELSE concat_ws('|', coalesce(album, folder), coalesce(disc, 1), coalesce(cddb, track_count::VARCHAR, '')) END AS key
     FROM file WHERE samples > 0),
@@ -34,7 +36,7 @@ WITH d AS (SELECT disc_id, any_value(grouped_by) AS grouped_by, bool_or(several)
         bool_and(exact) AS exact, any_value(toc) AS toc, map_from_entries(list((track, samples)) FILTER (track IS NOT NULL AND ok)) AS by_track, list(samples ORDER BY samples) AS sorted
     FROM (SELECT *, count(*) OVER (PARTITION BY disc_id, track) = 1 AS ok FROM disc_file) GROUP BY 1)
 SELECT disc_id, grouped_by, split, files, exact OR toc IS NOT NULL AS exact,
-    numbers = files AND last <= coalesce(expected, last) AS ordered,
+    toc IS NOT NULL OR (numbers = files AND last <= coalesce(expected, last)) AS ordered,
     CASE WHEN toc IS NOT NULL THEN len(toc) - 1 WHEN ordered THEN coalesce(expected, last) ELSE files END AS tracks,
     CASE WHEN toc IS NOT NULL THEN list_transform(range(1, len(toc)), lambda i: (toc[i + 1] - toc[i]) * 588)
         WHEN ordered THEN list_transform(range(1, tracks + 1), lambda i: by_track[i]) ELSE sorted END AS lengths

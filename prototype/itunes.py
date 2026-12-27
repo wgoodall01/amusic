@@ -18,11 +18,11 @@ SONG = {
     "Name": STR, "Artist": STR, "Album Artist": STR, "Composer": STR, "Album": STR, "Genre": STR, "Grouping": STR,
     "Work": STR, "Comments": STR, "Year": INT, "Release Date": TIME, "Disc Number": INT, "Disc Count": INT,
     "Track Number": INT, "Track Count": INT, "BPM": INT, "Compilation": BOOL, "Part Of Gapless Album": BOOL,
-    "Sort Name": STR, "Sort Artist": STR, "Sort Album": STR, "Sort Album Artist": STR,
+    "Sort Name": STR, "Sort Artist": STR, "Sort Album": STR, "Sort Album Artist": STR, "Sort Composer": STR, "Sort Series": STR,
     "Total Time": INT, "Date Added": TIME, "Date Modified": TIME,
     "Play Count": INT, "Play Date": INT, "Play Date UTC": TIME, "Skip Count": INT, "Skip Date": TIME, "Unplayed": BOOL,
     "Rating": INT, "Rating Computed": BOOL, "Album Rating": INT, "Album Rating Computed": BOOL,
-    "Kind": STR, "Size": INT, "Bit Rate": INT, "Sample Rate": INT, "Artwork Count": INT, "Purchased": BOOL, "Protected": BOOL,
+    "Kind": STR, "Size": INT, "Bit Rate": INT, "Sample Rate": INT, "Volume Adjustment": INT, "Equalizer": STR, "Disabled": BOOL, "Artwork Count": INT, "Purchased": BOOL, "Protected": BOOL,
     "Has Video": BOOL, "Movie": BOOL, "Music Video": BOOL, "Podcast": BOOL, "TV Show": BOOL,
     "Series": STR, "Season": INT, "Episode": STR, "Episode Order": INT, "Content Rating": STR,
     "Track ID": INT, "Track Type": STR, "File Type": INT, "File Folder Count": INT, "Library Folder Count": INT, "Location": STR}

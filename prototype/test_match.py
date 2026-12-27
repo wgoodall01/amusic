@@ -19,7 +19,8 @@ RELEASES = {1: ("Exact", [100, 200, 300, 150, 250]), 2: ("Near", [111, 222, 333,
 
 
 def library(at, albums):
-    """Write what match.py reads. Each album is its name, its CD's id, and its files' (track, seconds)."""
+    """Write what match.py reads. Each album is its name, its CD's id, its files' (track, seconds, and place in the
+    table of contents), and that table."""
     with duckdb.connect(str(at / "mb.duckdb")) as db:
         db.execute("CREATE TABLE release(id BIGINT, gid VARCHAR, name VARCHAR, artist VARCHAR, year BIGINT); CREATE TABLE track(release_id BIGINT, disc BIGINT, position BIGINT, name VARCHAR, ms BIGINT)")
         for id, (name, lengths) in RELEASES.items():
@@ -27,16 +28,16 @@ def library(at, albums):
             db.executemany("INSERT INTO track VALUES (?, 1, ?, ?, ?)", [(id, i, f"{name} {i}", s * 1000) for i, s in enumerate(lengths, 1)])
         db.execute("CREATE TABLE disc AS SELECT '{150,7650,22650,45150,56400}' AS offsets, 75150 AS leadout, 1::BIGINT AS release_id, 1::BIGINT AS disc")
     files, songs, order = [], [], 0
-    for album, cd, tracks in albums:
-        for track, seconds in tracks:
+    for album, cd, tracks, *toc in albums:
+        for track, seconds, *place in tracks:
             order += 1
             path = f"{order}.m4a"
-            files.append((path, round(seconds * SECOND), True, cd, len(tracks) if cd else None, track))
-            songs.append((str(order), f"file:///AJGiTunes/{path}", f"{album} {track}", album, max(t for t, _ in tracks), order))
+            files.append((path, round(seconds * SECOND), True, cd, len(tracks) if cd or toc else None, track, toc[0] if toc else None, place[0] if place else None))
+            songs.append((str(order), f"file:///AJGiTunes/{path}", f"{album} {track}", album, max(t[0] for t in tracks), order))
     with duckdb.connect() as db:
-        db.execute("CREATE TABLE f(path VARCHAR, samples BIGINT, exact BOOLEAN, cd VARCHAR, cd_tracks BIGINT, track BIGINT)")
-        db.executemany("INSERT INTO f VALUES (?, ?, ?, ?, ?, ?)", files)
-        db.execute(f"COPY (SELECT *, cd AS cddb, NULL::BIGINT[] AS toc, 1::BIGINT AS disc FROM f) TO '{at / 'files.parquet'}'")
+        db.execute("CREATE TABLE f(path VARCHAR, samples BIGINT, exact BOOLEAN, cd VARCHAR, cd_tracks BIGINT, track BIGINT, toc BIGINT[], toc_track BIGINT)")
+        db.executemany("INSERT INTO f VALUES (?, ?, ?, ?, ?, ?, ?, ?)", files)
+        db.execute(f"COPY (SELECT *, cd AS cddb, 1::BIGINT AS disc FROM f) TO '{at / 'files.parquet'}'")
     with duckdb.connect(str(at / "it.duckdb")) as db:
         db.execute("CREATE TABLE song(id VARCHAR, location VARCHAR, name VARCHAR, album VARCHAR, track_count BIGINT, added BIGINT, artist VARCHAR, album_artist VARCHAR, composer VARCHAR, genre VARCHAR, year BIGINT)")
         db.executemany("INSERT INTO song(id, location, name, album, track_count, added) VALUES (?, ?, ?, ?, ?, ?)", songs)
@@ -72,6 +73,10 @@ class Match(unittest.TestCase):
 
     def test_cds_in_one_album_are_split_by_when_they_were_added(self):
         self.assertEqual(self.found(("Twins", None, [(1, 90), (2, 80), (3, 70), (1, 95), (2, 85), (3, 75)])), [("Twins", "exact", 4, 3, "accept"), ("Twins", "exact", 5, 3, "accept")])
+
+    def test_tracks_renumbered_for_each_work(self):
+        toc = [150, 7650, 22650, 45150, 56400, 75150]
+        self.assertEqual(self.found(("Two works", None, [(1, 100, 1), (2, 200, 2), (1, 300, 3), (2, 150, 4), (3, 250, 5)], toc)), [("Two works", "exact", 1, 5, "accept")])
 
     def test_a_single_needs_a_name(self):
         self.assertEqual(self.found(("Single", "s", [(1, 400)]), ("Different", "t", [(1, 400)])), [("Different", "ai", None, 1, "expensive agent"), ("Single", "low", 6, 1, "cheap agent")])
