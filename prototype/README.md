@@ -31,7 +31,8 @@ schema, and prototype scripts in Python:
 | [`import_batch.py`](import_batch.py), [`batch_yaml.py`](batch_yaml.py) | Checks a batch of metadata, and imports it. |
 | [`import_media.py`](import_media.py) | Fills in the hashes, fingerprint, ids and ffprobe report of every file in the library. |
 | [`to_library.py`](to_library.py) | Turns `library.db` into a library for the app, with the app's kind of ids. |
-| [`musicbrainz.py`](musicbrainz.py), [`lookup.py`](lookup.py) | Loads a MusicBrainz dump into DuckDB, and looks things up in it. |
+| [`musicbrainz.py`](musicbrainz.py), [`musicbrainz.sql`](musicbrainz.sql) | Loads a MusicBrainz dump into DuckDB, and adds views to ask it things. The [guide](../METADATA_GUIDE.md#asking-musicbrainz) describes them. |
+| [`lookup.py`](lookup.py) | Finds what a song may be in there, for the pages that `describe.py` hands out. |
 | [`mbids.py`](mbids.py) | Finds songs in MusicBrainz by the ids in their files. |
 | [`bench.py`](bench.py) | Times queries on a fake library of 100,000 tracks, and checks every result. |
 | [`test.py`](test.py), [`test_import.py`](test_import.py), [`test_merge.py`](test_merge.py), [`test_musicbrainz.py`](test_musicbrainz.py) | Test the schema, queries and vocabulary, the import, merging and file data, and MusicBrainz. |
@@ -47,7 +48,7 @@ duckdb data/itunes.duckdb < prototype/subset.sql
 uv run prototype/batch_songs.py messiaen "s.composer = 'Messiaen'"
 uv run prototype/musicbrainz.py mbdump.tar.bz2 data/musicbrainz.duckdb # 7 GB from metabrainz.org, about 15 minutes
 uv run prototype/mbids.py data/batches/messiaen.songs.jsonl
-uv run prototype/lookup.py work "L'Ascension" Messiaen
+uv run prototype/musicbrainz.py views data/musicbrainz.duckdb         # after a change to musicbrainz.sql: 10 seconds
 uv run prototype/import_batch.py data/batches/messiaen                # a dry run. --yes imports it
 uv run prototype/import_media.py                                      # after an import: 919 files take 40 s
 uv run prototype/to_library.py data/library.db _data/app/library "My music"
@@ -334,7 +335,7 @@ An id gets there in one of three ways:
 
 - **From the file**, if an id in it can only mean one thing: an ISRC, or the table of contents
   of the CD it was ripped from. A script never goes by a name or a length.
-- **From the agent**, which gives the entry's number from a lookup as `mb`. The import turns it
+- **From the agent**, which gives the entry's number in MusicBrainz as `mb`. The import turns it
   into the permanent id, and warns if the entry has another name or another composer.
 - **From another id.** If a work has one, so do the people credited on it: ours of the same name.
 

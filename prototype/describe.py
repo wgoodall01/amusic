@@ -23,9 +23,14 @@ MOST = 60   # songs in a batch. An album is never split, so a big one makes a bi
 ABOUT = (HERE.parent / "METADATA_GUIDE.md").read_text()
 ASK = """You are describing somebody's songs for amusic, a music library. guide.md explains what that means and how to go about it: read all of it first.
 
-Here are your pages. For each piece, first look up what the page doesn't confirm, many at once with ./lookup -. You may not write down anything that you only remember: what no source tells is unknown. Only `composed` may come from memory, with the note that the guide gives. Then write page NN to batch/NN.yaml, by hand, one page after the other. They are also in songs/NN.txt, if you need to read one again. When all are written, run ./check, which says what is wrong and what is still open, and put that right.
+Here are your pages. For each piece, first look up what the page doesn't confirm in MusicBrainz, with ./sql: many queries in one call. You may not write down anything that you only remember: what no source tells is unknown. Only `composed` may come from memory, with the note that the guide gives. Then write page NN to batch/NN.yaml, by hand, one page after the other. They are also in songs/NN.txt, if you need to read one again. When all are written, run ./check, which says what is wrong and what is still open, and put that right.
 
 """
+
+# DuckDB's own command line, on MusicBrainz. Many agents ask at once, and a query without a LIMIT can answer with millions of rows
+SQL = """if [ $# -gt 0 ]; then printf '%s;\\n' "$@"; else cat; fi |
+{duckdb} -readonly -list -nullvalue '' -cmd "SET threads = 4; SET memory_limit = '4GB'; SET temp_directory = '${{TMPDIR:-/tmp}}'" {db} 2>&1 |
+awk 'NR <= 600 {{ print substr($0, 1, 1200) }} NR == 601 {{ print "... cut off after 600 lines. Give every query a LIMIT, and ask the rest again" }}'"""
 
 
 # What MusicBrainz has on each song, to print under it ------------------------
@@ -70,18 +75,18 @@ class Notes:
         return [text for n, text in out if n * 10 >= out[0][0]]
 
     def performance(self, name, who):
-        first, *rest = self.cursor().release(name, who, 1)
-        return [f"album: {first[8:]}"] + ["  " + line.strip().replace("on its tracks, ", "") for line in rest] if rest else []
+        first, *rest = self.cursor().release(name, who) or [""]
+        return [f"album: {first}"] + ["  " + line for line in rest] if rest else []
 
     def dates(self, name, who):
         look = self.cursor()
         years = look.all("""SELECT DISTINCT c.begin_year FROM recording r JOIN recording_credit c ON c.recording_id = r.id
-            WHERE r.plain = ? AND contains(plain(r.artist), ?) AND c.begin_year IS NOT NULL ORDER BY 1 LIMIT 8""", look.plain(name), look.plain(who))
+            WHERE r.plain = ? AND contains(amusic.plain(r.artist), ?) AND c.begin_year IS NOT NULL ORDER BY 1 LIMIT 8""", look.plain(name), look.plain(who))
         return [f"recordings of it by {who} are from {', '.join(str(y) for y, in years)}"] if years else []
 
     def album(self, name, who):
         look = self.cursor()
-        found = look.all("""WITH r AS (SELECT *, (SELECT count(*) FROM track WHERE release_id = release.id) AS n FROM release WHERE plain = ? AND contains(plain(artist), ?))
+        found = look.all("""WITH r AS (SELECT *, (SELECT count(*) FROM track WHERE release_id = release.id) AS n FROM release WHERE plain = ? AND contains(amusic.plain(artist), ?))
             SELECT any_value(name), any_value(artist), year, n, min(id) FROM r GROUP BY year, n ORDER BY year NULLS LAST, n LIMIT 9""", look.plain(name), look.plain(who))
         return [f"releases called {found[0][0]} by {found[0][1]}: " + ", ".join(f"mb {id} ({y or '?'}, {n} tracks)" for *_, y, n, id in found)] if found else []
 
@@ -125,7 +130,7 @@ def split(songs):
 
 
 def prepare(folder, songs, library, media, musicbrainz):
-    """What an agent finds in its folder: guide.md, its songs in pages, ./check and ./lookup."""
+    """What an agent finds in its folder: guide.md, its songs in pages, ./check and ./sql."""
     for name in ("songs", "batch"):
         (folder / name).mkdir(parents=True)
     (folder / "songs.jsonl").write_text("".join(json.dumps(s, ensure_ascii=False) + "\n" for s in songs))
@@ -137,7 +142,7 @@ def prepare(folder, songs, library, media, musicbrainz):
     q = lambda p: shlex.quote(str(Path(p).expanduser().absolute()))
     for name, command in (
         ("check", f"{python} {q(HERE / 'import_batch.py')} --library {q(library)} --media {q(media)} --musicbrainz {q(musicbrainz)} --songs songs.jsonl \"$@\" batch"),
-        ("lookup", f"MUSICBRAINZ={q(musicbrainz)} {python} {q(HERE / 'lookup.py')} \"$@\""),
+        ("sql", SQL.format(duckdb=q(shutil.which("duckdb")), db=q(musicbrainz))),
     ):
         (folder / name).write_text(f'#!/bin/bash\ncd "$(dirname "$0")"\n{command}\n')
         (folder / name).chmod(0o755)

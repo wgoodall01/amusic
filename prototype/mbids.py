@@ -49,7 +49,7 @@ class MusicBrainz:
         return self.db.execute(sql, args).fetchall()
 
     def entry(self, kind, id):
-        """A work or a release, by the number lookup.py gives: (MBID, its names, who is credited), or None."""
+        """A work or a release, by its number: (MBID, its names, who is credited), or None."""
         found = self.all(f"SELECT gid, name FROM {kind} WHERE id = ?", id)
         if not found:
             return None

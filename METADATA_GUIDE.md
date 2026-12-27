@@ -152,8 +152,8 @@ first version, and the revision can go in a note. If a source gives a year only 
 
 If no source says when it was written:
 
-- **For a song in jazz or pop**, give the year that a recording of it first came out: the earliest **by anybody**, which the lookup has. That isn't the year of the recording that you have, unless it was the first.
-  If you know that the song is older than that, or that the lookup's year can't be right, do as for classical music.
+- **For a song in jazz or pop**, give the year that a recording of it first came out: the earliest **by anybody**, which is `first_release` in MusicBrainz. That isn't the year of the recording that you have, unless it was the first.
+  If you know that the song is older than that, or that this year can't be right, do as for classical music.
 - **For classical music**, a first release says nothing. If you remember the year, give it, with this note, in these words: `notes: {composed: "AI suggestion, may be inaccurate"}`. If the note says something else too, put these words last.
 - **If you don't remember it either**, it is `unknown`. Don't work out a year from the composer's life.
 
@@ -259,7 +259,7 @@ What is it called on the cover?
 
 #### `album_artist`
 
-Whose record is it? Whomever the cover credits, as far as the file or a lookup tells. On a classical record that is who performs it, and not the composer. A film score is its composer's.
+Whose record is it? Whomever the cover credits, as far as the file or MusicBrainz tells. On a classical record that is who performs it, and not the composer. A film score is its composer's.
 Always say, but leave it out if it is by various artists. This is not about who plays, so say that too, even if it is the same.
 
 #### `released`
@@ -307,9 +307,9 @@ gone, so write *the second disc* and not *S16 to S26*.
 
 #### People and groups
 
-The usual full name, in English for groups (*Berlin Philharmonic*), spelled right however the file spells it. If a name has several spellings, use the lookup's. It
-prints names as their owners write them, so give those in another alphabet the way they are usually written in English: *Igor Stravinsky*.
-Name a group the same way every time, with *The* if the lookup has it. `groups`, at the top of a page, says which of the names are groups. All others are people. Once is enough for all pages.
+The usual full name, in English for groups (*Berlin Philharmonic*), spelled right however the file spells it. If a name has several spellings, use MusicBrainz's. It
+has names as their owners write them, so give those in another alphabet the way they are usually written in English: *Igor Stravinsky*.
+Name a group the same way every time, with *The* if MusicBrainz has it. `groups`, at the top of a page, says which of the names are groups. All others are people. Once is enough for all pages.
 
 ## Tagging Process
 
@@ -327,7 +327,7 @@ Everything is in it. There is no web to search.
 | `songs/01.txt`, ... | The songs to describe, by album, in pages. |
 | `batch/` | Where your pages go. |
 | `./check` | Reads all your pages so far, and says what is wrong. It changes nothing, so run it as often as you like. `./check --show` also prints each song next to what you say it plays. `./check --partial` doesn't mind the songs that you haven't got to yet. |
-| `./lookup` | Searches [MusicBrainz](#using-the-lookup). |
+| `./sql` | Asks a copy of [MusicBrainz](#asking-musicbrainz) something, in SQL. |
 
 A page of songs looks like this:
 
@@ -413,7 +413,7 @@ source is worse than a gap: the gap can be filled later, and the mistake will be
 
 These are sources:
 
-1. **MusicBrainz**, by `./lookup` or on the `mb` lines of a page.
+1. **MusicBrainz**, by `./sql` or on the `mb` lines of a page.
 2. **What the file says**: its title, artist, composer, year and comments. It is what somebody typed, so where MusicBrainz says otherwise about the same thing, MusicBrainz counts.
 3. **This guide**, such as for which period a composer belongs to.
 4. Another authoritative source, but only if it was given to you in your folder.
@@ -425,40 +425,77 @@ If it doesn't say, the answer is `unknown`, or you leave the field out. Don't wr
 
 MusicBrainz is written by volunteers, and has mistakes and gaps. If two entries disagree, or one can't be true, such as a recording from before the composer was born, look for a second entry that settles it.
 
-### Using the lookup
+### Asking MusicBrainz
 
-`./lookup` searches a copy of MusicBrainz, with two million works and their authors, and who played on which recording. It is strong on who wrote
+`./sql` runs queries on a copy of MusicBrainz, in DuckDB, which you can only read. It has two million works and their authors, and who played on which recording. It is strong on who wrote
 the music and the words, on the parts of classical works, and on casts. It often doesn't say when a work was composed, or who plays on an old jazz record.
 
-It searches by name. Case, accents and punctuation do not matter. The person is optional.
+```sh
+./sql <<'END'
+-- Who wrote it, and when did anybody first release it?
+SELECT mb, title, comment, composers, composed, librettists, first_release, recordings FROM amusic.works_v
+WHERE find LIKE '%cry me a river%' ORDER BY recordings DESC LIMIT 5;
 
-```
-./lookup work "Cry Me a River"                 who wrote it, its main parts, its earliest recording
-./lookup work Tosca Puccini                    the same, only by that person
-./lookup parts Tosca Puccini                   every act, scene and aria
-./lookup recording "Vissi d'arte" Callas       who performed it and when
-./lookup release Tosca "de Sabata"             a whole album: its cast, when it was recorded, and its other editions
-./lookup tracks Tosca "de Sabata"              the album's tracks, and who plays on which
-```
+-- The whole work, and not its parts
+SELECT mb, title, kind, comment, composers, composed, librettists, others FROM amusic.works_v
+WHERE find LIKE '%tosca%' AND find_people LIKE '%puccini%' AND part_of IS NULL ORDER BY recordings DESC LIMIT 5;
 
-Ask many things at once with `./lookup -`, a line for each:
+-- What has somebody made out of somebody else's work?
+SELECT mb, title, relation, original, original_composers FROM amusic.work_links_v
+WHERE find_people LIKE '%pabst%' AND find_original LIKE '%onegin%' LIMIT 10;
 
-```
-./lookup - <<END
-work | Cry Me a River
-work | Tosca | Puccini
-release | Tosca | de Sabata
+-- The parts of a work, by its mb, in order
+SELECT place, title FROM amusic.work_parts_v WHERE whole_mb = 12693833 ORDER BY place LIMIT 60;
+
+-- The editions of an album, then the tracks of one, and who plays on each
+SELECT mb, title, artist, year, tracks, recorded, performers FROM amusic.releases_v
+WHERE find LIKE '%soul station%' AND artist ILIKE '%mobley%' ORDER BY year LIMIT 10;
+SELECT disc, position, title, recorded, performers FROM amusic.release_tracks_v WHERE release_mb = 1462769 ORDER BY disc, position LIMIT 40;
+
+-- When somebody recorded something
+SELECT title, artist, recorded, performers, first_release FROM amusic.recordings_v
+WHERE find LIKE '%vissi d arte%' AND performers ILIKE '%callas%' ORDER BY recorded LIMIT 10;
 END
 ```
 
-If it finds nothing, that may be the name. Try the original title, the opera or cycle that it is from, a shorter one, the title without the person, or the album instead of the piece.
-A title may be garbled, or be only the first words that are sung: think of what the performer, the composer and the rest of the disc make likely, and look for that.
+**Put all the queries that you can think of in one call**, for a whole page or more. Each call makes you read everything so far again, and costs far more than one more query does. Ask only for the columns that you need,
+and give every query a `LIMIT`: an answer is cut off after 600 lines.
+
+These views are made for you:
+
+| View | A row is | Columns |
+|---|---|---|
+| `amusic.works_v` | a work, or a part of one | `mb`, `title`, `comment` (which version it is), `kind`, `key`, `composers`, `composed`, `librettists` (of the words of a song, too), `others` (arrangers, revisers and whoever else wrote it, with the year), `part_of`, `first_release` (of any recording of it), `recordings` (how many), `find`, `find_people` |
+| `amusic.work_parts_v` | a part in a work, however deep | `whole_mb`, `whole`, `place` (`[2, 1]` is the first part of the second part), `depth`, `mb`, `title`, `key` |
+| `amusic.work_links_v` | a work made out of another one | `mb`, `title`, `comment`, `relation`, `original_mb`, `original`, `original_comment`, `original_composers`, `find`, `find_people`, `find_original`. It reads as a sentence: `title` `relation` `original`. |
+| `amusic.releases_v` | an edition of an album | `mb`, `title`, `artist`, `year`, `comment`, `tracks` (how many), `recorded`, `performers`, `find` |
+| `amusic.release_tracks_v` | a track of one | `release_mb`, `disc`, `position`, `title`, `seconds`, `recorded`, `performers`, `works`, `recording` |
+| `amusic.recordings_v` | a recording, on whichever albums | `recording`, `title`, `artist`, `comment`, `seconds`, `first_release`, `recorded`, `performers`, `works`, `find` |
+
+- **Search by `find`.** It has the titles in every language that MusicBrainz knows, and `find_people` has all the names of everybody who wrote the work. Both are in small letters, without accents, and with a space for all punctuation:
+  *Vissi d'arte* is `vissi d arte`, and *Fauré* is `faure`. Use `LIKE '%...%'`. In other columns, use `ILIKE`, and write a quote twice: `'%d''arte%'`.
+- **If nothing is found, ask for less.** Search for one telling word of the title along with the person, instead of the whole title, which may be garbled, translated, or in another order: `find LIKE '%horizon%' AND find_people LIKE '%faure%'`.
+  A title may also be only the first words that are sung, or be filed under the opera or cycle that it is from. Several such queries in one call find most things.
+- **If there are several**, `comment`, `others` and `work_links_v` say how versions of a work differ. Compare them with what the page says is played, before you choose.
+- A line on a page that starts with `mb` has the likeliest entry for a title. It was found by a script, so it may be another piece of the same name.
+
+The views are made from these tables, which you can join to them by those numbers:
+
+| Table | Columns |
+|---|---|
+| `work`, `work_alias` | `id` (the same as `mb`), `name`, `kind`, `key`, `comment`; `work_id`, `name` |
+| `work_credit` | `work_id`, `role`, `artist_id`, `artist`, `begin_year`, `end_year` |
+| `work_link` | `work_id`, `relation`, `other_id`, `position`. `other_id` is the part, or what was made out of `work_id`. |
+| `artist`, `artist_alias` | `id`, `name`, `sort_name`, `kind` (*Person*, *Group*, ...), `begin_year`, `end_year`, `comment`; `artist_id`, `name` |
+| `recording`, `recording_work` | `id`, `name`, `artist`, `first_released`; `recording_id`, `work_id`, `detail` (*live*, *cover*, ...) |
+| `recording_credit`, `release_credit` | `recording_id` or `release_id`, `role`, `detail` (which voice or instrument), `artist_id`, `artist`, `begin_year`, `end_year` |
+| `release`, `track` | `id`, `name`, `artist`, `year`; `release_id`, `disc`, `position`, `name`, `recording_id` |
 
 ### The ID attributes
 
 An ID ties a thing to its entry in MusicBrainz. The app links to it, and [the merge](#5-the-batches-are-merged) goes by it before anything else, so a wrong one does more harm than none.
 
-You only write `mb`, on works and records. Each answer of the lookup starts with a line like `WORK Tosca [Opera]  mb 12575323`, and the number after `mb` is what goes in the field: `mb: 12575323`.
+You only write `mb`, on works and records. It is the number in the column `mb` of `works_v` or `releases_v`, or after `mb` on a page: `mb: 12575323`.
 The importer turns it into the lasting ID, and adds those that you don't write:
 
 | In the app | On | Comes from |
@@ -468,7 +505,7 @@ The importer turns it into the lasting ID, and adds those that you don't write:
 | `eid_mb_recording` | a track | the file, if it has one |
 | `eid_mb_artist` | a person or group | the credits of the entries that you give |
 
-- It has to be an entry of the right sort: a `WORK` for a work and a `RELEASE` for a record. The number of a `RECORDING` goes nowhere.
+- It has to be an entry of the right sort: from `works_v` for a work, and from `releases_v` for a record. The number of a `recording` goes nowhere.
 - `none` if you have looked, and there isn't an entry. Never take the number of something close, such as an arrangement for the original.
 - `./check` warns if the entry has another name, or is by somebody else. Look again, though a name in another language is fine.
 
@@ -555,9 +592,9 @@ recordings:
       S5: W2
 ```
 
-Look at what the answer has that the songs don't say, and that the lookup does: who wrote the words of *Tosca*, that *Vissi
+Look at what the answer has that the songs don't say, and that MusicBrainz does: who wrote the words of *Tosca*, that *Vissi
 d'arte* is in Act II, who wrote *Cry Me a River* and who plays on it, and that 1997 and
-2003 are when discs came out. The lookup knows of no album called *Jazz Favorites* with Ella Fitzgerald and Julie London on it: it is a name that somebody
+2003 are when discs came out. MusicBrainz knows of no album called *Jazz Favorites* with Ella Fitzgerald and Julie London on it: it is a name that somebody
 made up to file things under, and the two songs have nothing to do with each other. So they are recordings by themselves. They have no `name`, `album_artist`, `released` or `mb`, which are
 only for records.
 
@@ -627,7 +664,7 @@ works:
       W20.4: "Vaisseaux, nous vous aurons aimés"
 ```
 
-The opera is cut short. Give all the parts of a work, if the lookup has them, even if no song plays some. If it doesn't, give those that are played, as the songs name them.
+The opera is cut short. Give all the parts of a work, if MusicBrainz has them, even if no song plays some. If it doesn't, give those that are played, as the songs name them.
 Number them from 1 without gaps, whichever they are: parts are matched with those of other batches by their names.
 
 - **A track plays the smallest parts there are**, `W19.2.1` and not `W19.2`. If it plays several, list them. If a disc cuts
@@ -638,7 +675,7 @@ Number them from 1 without gaps, whichever they are: parts are matched with thos
   named after the line that is sung first. If each act is a single scene, the acts are enough. An act that is only one thing has no parts.
 - **An opera without numbered scenes** is divided where the setting changes, with a note on the opera that says so. If an act has no changes and yet many tracks, its parts are the main numbers that a listener would look for,
   each named after its first words. What lies between two of them belongs to the one before it.
-- **An opera in numbers**, as most were until the middle of the 19th century, has those as the parts of an act, instead of scenes: the arias, duets and finales, as a lookup or the songs name them.
+- **An opera in numbers**, as most were until the middle of the 19th century, has those as the parts of an act, instead of scenes: the arias, duets and finales, as MusicBrainz or the songs name them.
 - **An overture to the whole opera** is a part of its own before Act I, so Act I is then `W1.2`. So is a sung prologue. **The prelude to an act** is the first part of
   that act, before its first scene. Call it what the score does, such as `Vorspiel`.
 - **A cantata, a Passion, an oratorio or a mass** has its numbers as parts: each chorus, aria and recitative, right under the work.
@@ -666,9 +703,9 @@ Has somebody else, or the composer later, made something new out of a piece? Wha
 - **A new piece on somebody's themes**, such as variations, a fantasy or a paraphrase, is by whoever wrote the new piece. The other composer isn't credited, but is often in the title.
 - **It is still the same work** if the composer revised it, if it is merely played on another instrument, or if somebody orchestrated it for its first performances.
 
-Don't go by which role MusicBrainz gives somebody. It often has only the arranger or the completer, as the composer. A line such as `arrangement of` or `based on` leads to the original, and says who composed it.
+Don't go by which role MusicBrainz gives somebody. It often has only the arranger or the completer, as the composer. `amusic.work_links_v` leads to the original, and says who composed that. So does a line on a page such as `arrangement of` or `based on`.
 
-An arrangement or a completion can be filed under the name of the original, and not under the title that the file has. So if you don't find it, look for the original with the other person: `work | NAME OF THE ORIGINAL | ARRANGER`. For a piece from an opera or a cycle, that is the name of the opera or the cycle.
+An arrangement or a completion can be filed under the name of the original, and not under the title that the file has. So if you don't find it, look for everything that this person made out of the original: in `amusic.work_links_v`, by `find_people` and `find_original`. For a piece from an opera or a cycle, the original has the name of the opera or the cycle in it.
 
 - **A jazz or pop performance** of a song isn't an arrangement. It plays the song.
 
@@ -680,7 +717,7 @@ Its title, performers and tracks tell you. If there was such a release, it is on
 If these songs were never sold together, each work is a recording of its own, without a `name`.
 
 How to tell? A name that is only a composer and a sort of music, like *Composer, Organ works*, is a label that somebody made up, though the songs under it may well be one
-disc, or several. A name that reads like a title, with tracks that fit together, is real, even if the lookup doesn't have it: then `mb` is `none`. Look for the
+disc, or several. A name that reads like a title, with tracks that fit together, is real, even if MusicBrainz doesn't have it: then `mb` is `none`. Look for the
 release among those by the same performers. If you can't find it, each work is a recording of its own. So is a single song from an album, filed under a made-up name.
 
 A box set is one recording too, as it was sold, even if its discs have different years on them. Its discs are no parts: only what the next paragraphs say makes a part.
@@ -758,7 +795,7 @@ recordings:
       S24: W18
 ```
 
-Add one only if something shows that it exists: the release that you give as `mb` has it (`./lookup tracks` lists them all), or the page
+Add one only if something shows that it exists: the release that you give as `mb` has it (`amusic.release_tracks_v` lists them all), or the page
 says that a track number isn't in the library. Give its `name` only from that release. What it `plays` may be a work that is on
 these pages, such as the third movement of a symphony of which we have the other three. Don't describe a new work just for a missing track. If
 nothing is known but that it exists, write `M1: unknown`. This is for an album of which we have at least half. Don't list what is
@@ -771,7 +808,7 @@ is one of the `performers`**, each by name, and so is the band, if it has a name
 If a source says what somebody plays, put it in their note, as in
 *Soul Station* [above](#a-track-that-we-dont-have): `performers: {Wynton Kelly: piano, Art Blakey: drums}`.
 
-If the players change from track to track, say so on the tracks, or make each session a part of the album. `./lookup tracks` says who plays on which. Look there before you
+If the players change from track to track, say so on the tracks, or make each session a part of the album. `amusic.release_tracks_v` says who plays on which. Look there before you
 leave a line-up out: naming only the leader leaves out most of the music. If it has a line-up for some of the tracks, that is only confirmed for those.
 
 ### Pop, and whatever is like it

@@ -5,6 +5,9 @@
 """Load what we need of MusicBrainz into DuckDB, as a reference to look things up in.
 
     uv run prototype/musicbrainz.py data/musicbrainz/mbdump.tar.bz2 data/musicbrainz.duckdb
+    uv run prototype/musicbrainz.py views data/musicbrainz.duckdb       only runs musicbrainz.sql again
+
+The tables of the schema `main` have what is in the dump. What we add ourselves is in the schema `amusic`: see musicbrainz.sql.
 
 The dump is at https://data.metabrainz.org/pub/musicbrainz/data/fullexport/ and its core data is CC0.
 It is PostgreSQL's own text format, one file for each table, and we read it once from start to end.
@@ -51,24 +54,22 @@ DROP = {"edits_pending", "last_updated", "created", "child_order", "description"
 TEXT = {"name", "sort_name", "comment", "number", "locale", "entity0_credit", "entity1_credit", "credited_as", "text_value", "value",
         "work_attribute_text", "gid", "isrc", "discid", "freedb_id", "track_offset", "entity_type0", "entity_type1", "link_phrase", "reverse_link_phrase", "long_link_phrase"}
 
-# What people see. An id is a row of this dump; a gid is MusicBrainz's own permanent id, its MBID. plain() is a name without case, accents or punctuation, to search by.
+# What people see. An id is a row of this dump; a gid is MusicBrainz's own permanent id, its MBID. amusic.plain() is a name without case, accents or punctuation, to search by.
 FINAL = r"""
-CREATE MACRO plain(s) AS trim(regexp_replace(lower(strip_accents(s)), '[^\p{L}\p{N}]+', ' ', 'g'));
-
 CREATE TABLE artist AS
-SELECT a.id, a.gid, a.name, a.sort_name, t.name AS kind, a.begin_year, a.end_year, a.comment, plain(a.name) AS plain
+SELECT a.id, a.gid, a.name, a.sort_name, t.name AS kind, a.begin_year, a.end_year, a.comment, amusic.plain(a.name) AS plain
 FROM raw.artist a LEFT JOIN raw.artist_type t ON t.id = a.type;
 
-CREATE TABLE artist_alias AS SELECT artist AS artist_id, name, plain(name) AS plain FROM raw.artist_alias;
+CREATE TABLE artist_alias AS SELECT artist AS artist_id, name, amusic.plain(name) AS plain FROM raw.artist_alias;
 
 CREATE TABLE work AS
 SELECT w.id, w.gid, w.name, t.name AS kind, w.comment,
     (SELECT string_agg(DISTINCT v.value, ', ') FROM raw.work_attribute a JOIN raw.work_attribute_type k ON k.id = a.work_attribute_type
         JOIN raw.work_attribute_type_allowed_value v ON v.id = a.work_attribute_type_allowed_value WHERE a.work = w.id AND k.name = 'Key') AS key,
-    plain(w.name) AS plain
+    amusic.plain(w.name) AS plain
 FROM raw.work w LEFT JOIN raw.work_type t ON t.id = w.type;
 
-CREATE TABLE work_alias AS SELECT work AS work_id, name, plain(name) AS plain FROM raw.work_alias;
+CREATE TABLE work_alias AS SELECT work AS work_id, name, amusic.plain(name) AS plain FROM raw.work_alias;
 
 -- role: composer, librettist, writer (music or words, not said which), arranger, orchestrator, ...
 -- MusicBrainz has a separate role, the one with this gid, for the words of a song. To us that is a librettist too.
@@ -90,7 +91,7 @@ CREATE TABLE release_year AS
 SELECT release AS id, min(year) AS year FROM (SELECT release, year FROM raw.release_country UNION ALL SELECT release, year FROM raw.release_unknown_country) GROUP BY 1;
 
 CREATE TABLE release AS
-SELECT r.id, r.gid, r.name, c.name AS artist, y.year, r.comment, plain(r.name) AS plain
+SELECT r.id, r.gid, r.name, c.name AS artist, y.year, r.comment, amusic.plain(r.name) AS plain
 FROM raw.release r LEFT JOIN raw.artist_credit c ON c.id = r.artist_credit LEFT JOIN release_year y ON y.id = r.id;
 
 CREATE TABLE track AS
@@ -98,7 +99,7 @@ SELECT m.release AS release_id, m.position AS disc, t.position, t.name, t.record
 FROM raw.track t JOIN raw.medium m ON m.id = t.medium;
 
 CREATE TABLE recording AS
-SELECT r.id, r.gid, r.name, c.name AS artist, r.length AS ms, r.comment, y.year AS first_released, plain(r.name) AS plain
+SELECT r.id, r.gid, r.name, c.name AS artist, r.length AS ms, r.comment, y.year AS first_released, amusic.plain(r.name) AS plain
 FROM raw.recording r LEFT JOIN raw.artist_credit c ON c.id = r.artist_credit
 LEFT JOIN (SELECT recording_id, min(year) AS year FROM track JOIN release_year y ON y.id = release_id GROUP BY 1) y ON y.recording_id = r.id;
 
@@ -131,6 +132,15 @@ artist(id) artist(plain) artist_alias(plain) recording(id) recording(plain) reco
 release(id) release(plain) release_credit(release_id) track(release_id) track(recording_id) isrc(isrc) disc(offsets)""".split()
 
 
+OURS = Path(__file__).with_suffix(".sql").read_text()
+
+
+def views(path):
+    """Make what is ours in the database, or make it again. The dump's tables stay as they are."""
+    with duckdb.connect(str(path)) as db:
+        db.execute("BEGIN; DROP MACRO IF EXISTS main.plain;" + OURS + "COMMIT")
+
+
 def main(dump, out):
     if Path(out).exists():
         sys.exit(f"{out} is already there")
@@ -141,6 +151,7 @@ def main(dump, out):
     part = Path(out).with_suffix(".part")
     part.unlink(missing_ok=True)
     db = duckdb.connect(str(part))
+    db.execute(OURS.split("CREATE OR REPLACE TABLE")[0])
     db.execute("SET preserve_insertion_order = false")
     db.execute(f"ATTACH '{raw}' AS dump; CREATE SCHEMA dump.raw")
     with tempfile.TemporaryDirectory(dir=Path(out).parent) as folder, tarfile.open(dump, "r|*") as tar:
@@ -176,6 +187,7 @@ def main(dump, out):
         db.execute(f"CREATE INDEX i{i} ON {index.replace('(', ' (')}")
     db.execute("DETACH dump")
     db.close()
+    views(part)
     raw.unlink()
     part.rename(out)
     say(f"{out}: {Path(out).stat().st_size / 1e9:.1f} GB")
@@ -184,4 +196,4 @@ def main(dump, out):
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         sys.exit(__doc__)
-    main(*sys.argv[1:])
+    views(sys.argv[2]) if sys.argv[1] == "views" else main(*sys.argv[1:])

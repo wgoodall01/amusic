@@ -191,12 +191,12 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
             out["notes"] = rest
 
     def identify(at, out, thing, kind, who, attr="mbid"):
-        """mb is an entry's number in the lookup. Store its MBID, after a look at whether it is the same thing."""
+        """mb is an entry's number in MusicBrainz. Store its MBID, after a look at whether it is the same thing."""
         number = thing.get("mb")
         if number in (None, "", NONE, UNKNOWN):
             return
         if not str(number).isdigit():
-            return bad(at, f"mb is the number after `mb` in a lookup, not {number}")
+            return bad(at, f"mb is the number of an entry in MusicBrainz, not {number}")
         if not musicbrainz:
             return problems.append(("warning", at, "has an mb, but there is no MusicBrainz to find it in, so it is left out"))
         if not (found := musicbrainz.entry(kind, int(number))):
@@ -286,7 +286,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
                 bad(id, f"{thing.get('name')} doesn't say {question}. Give `{field}`: an answer, `{UNKNOWN}`"
                         + (f", or `{NONE}` if it has no words" if field == "librettist" else ""))
         if musicbrainz and not thing.get("mb"):
-            bad(id, f"{thing.get('name')} doesn't say which MusicBrainz entry it is. Give `mb`: the number from a lookup, or `{NONE}` if there is no entry")
+            bad(id, f"{thing.get('name')} doesn't say which MusicBrainz entry it is. Give `mb`: its number, or `{NONE}` if there is no entry")
         parts = thing.get("parts") or {}
         if not isinstance(parts, dict):
             bad(id, f"parts are numbered: {id}.1, {id}.2, and {id}.1.1 for a part of {id}.1")
@@ -368,7 +368,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
                 whole.append(c)
         return out, whole
 
-    no_entry = lambda name: f"{name} doesn't say which MusicBrainz release it is. Give `mb`: the number from a lookup, or `{NONE}` if there is no entry"
+    no_entry = lambda name: f"{name} doesn't say which MusicBrainz release it is. Give `mb`: its number, or `{NONE}` if there is no entry"
 
     def has_song(tracks):
         return any(k in ids or isinstance(t, dict) and isinstance(t.get("tracks"), dict) and has_song(t["tracks"]) for k, t in tracks.items())
