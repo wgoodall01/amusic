@@ -34,8 +34,10 @@ schema, and prototype scripts in Python:
 | [`musicbrainz.py`](musicbrainz.py), [`musicbrainz.sql`](musicbrainz.sql) | Loads a MusicBrainz dump into DuckDB, and adds views to ask it things. The [guide](../METADATA_GUIDE.md#asking-musicbrainz) describes them. |
 | [`lookup.py`](lookup.py) | Finds what a song may be in there, for the pages that `describe.py` hands out. |
 | [`mbids.py`](mbids.py) | Finds songs in MusicBrainz by the ids in their files. |
+| [`mechanical.py`](mechanical.py), [`identify.sql`](identify.sql), [`mechanical.sql`](mechanical.sql) | Makes a whole library by rules alone: see [Without agents](#without-agents). |
+| [`scan_media.py`](scan_media.py) | Reads every file's exact length and the ids in it, for that. |
 | [`bench.py`](bench.py) | Times queries on a fake library of 100,000 tracks, and checks every result. |
-| [`test.py`](test.py), [`test_import.py`](test_import.py), [`test_merge.py`](test_merge.py), [`test_musicbrainz.py`](test_musicbrainz.py) | Test the schema, queries and vocabulary, the import, merging and file data, and MusicBrainz. |
+| [`test.py`](test.py), [`test_import.py`](test_import.py), [`test_merge.py`](test_merge.py), [`test_musicbrainz.py`](test_musicbrainz.py), [`test_mechanical.py`](test_mechanical.py) | Test the schema, queries and vocabulary, the import, merging and file data, MusicBrainz, and the rules. |
 
 ```sh
 make test-prototype
@@ -58,6 +60,10 @@ uv run prototype/describe.py split data/batches/all.songs.jsonl data/runs/all
 uv run prototype/describe.py run data/runs/all --workers 16            # needs the Codex CLI. Picks up where it stopped
 uv run prototype/merge_batches.py data/runs/all data/runs/all-merged   # settle what it asks in data/runs/all/same.yaml
 uv run prototype/import_batch.py data/runs/all-merged.yaml --songs data/runs/all-merged.songs.jsonl --yes
+
+# Or by rules alone, in under a minute
+uv run prototype/scan_media.py MEDIA data/mechanical/files.parquet
+uv run prototype/mechanical.py data/mechanical.db                      # then import_media.py and to_library.py, as above
 ```
 
 `data/` is not in git: it holds somebody's library.
@@ -338,13 +344,34 @@ is public domain (CC0). We use it in two ways, and copy none of it into the libr
 An id gets there in one of three ways:
 
 - **From the file**, if an id in it can only mean one thing: an ISRC, or the table of contents
-  of the CD it was ripped from. A script never goes by a name or a length.
+  of the CD it was ripped from. [The rules below](#without-agents) go by lengths and names too.
 - **From the agent**, which gives the entry's number in MusicBrainz as `mb`. The import turns it
   into the permanent id, and warns if the entry has another name or another composer.
 - **From another id.** If a work has one, so do the people credited on it: ours of the same name.
 
 Two entries are sometimes merged. The old id still works on their site, and they publish a list
 of these, so ours can be brought up to date.
+
+## Without agents
+
+[`mechanical.py`](mechanical.py) makes a library of every file, and asks nobody anything. It finds each one in MusicBrainz, and
+takes the works, people and dates from there. The first rule that finds a file has it:
+
+1. **The lengths of a CD's tracks.** MusicBrainz knows where each track of 1.4 million CDs starts, to 1/75 of a second. Different
+   CDs hardly ever have the same lengths, so when every track of ours fits one, it's that CD. iTunes writes down how long a track was before
+   it was compressed (`iTunSMPB`), so ours are as exact. Gracenote's id only says which files came from one CD: MusicBrainz
+   doesn't have those.
+2. **The same, for CDs that share a folder** with others.
+3. **The times of all tracks**, to 2.5 seconds, if the names are alike too. That's for a CD whose exact lengths MusicBrainz doesn't have.
+4. **The ISRC.**
+5. **The title**, with a length within 3 seconds and a name in common.
+
+If MusicBrainz has the recording but not what it plays, or nothing finds the file, the file's title is all there is. *Symphony No.1 in
+A flat major, Op.55 - III. Adagio* is then looked for among Elgar's works, by its numbers, words and key. Otherwise it becomes a work of that name.
+A file that no rule found is tagged *needs review*.
+
+The rules can't weigh one source against another, as an agent does: a wrong date in MusicBrainz is a wrong date here. People and
+groups have MusicBrainz's names (*Wiener Philharmoniker*), which the [guide](../METADATA_GUIDE.md) would have in English.
 
 # Queries
 
