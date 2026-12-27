@@ -42,11 +42,13 @@ def read(args):
         sectors, exact = round(samples / 588), samples % 588 == 0
     else:       # AAC adds about 1.6 blocks of 1024 samples, so this can be three sectors off
         sectors, exact = round((samples - 1638) / 588) if samples else None, False
+    # As exact as the file lets us be. Off a CD it's always whole sectors, but a download can be of any length
+    length = whole or (samples if not exact and Path(file).suffix.lower() in (".wav", ".aif", ".aiff", ".flac") else sectors and sectors * 588)
     toc = [int(x) for x in (get(ITUNES + "iTunes_CDDB_1") or "").split("+")[1:]]      # its end, how many tracks, and where each starts
     cddb = get(ITUNES + "iTunes_CDDB_IDs")
     isrc = re.search(r"isrc:(\w{12})", get("xid ", "xid") or "")
     return out | {
-        "sectors": sectors, "exact": exact, "ms": round(media.info.length * 1000), "toc": toc[2:] + toc[:1] if len(toc) > 2 else None,
+        "samples": length, "sectors": sectors, "exact": exact, "ms": round(media.info.length * 1000), "toc": toc[2:] + toc[:1] if len(toc) > 2 else None,
         "toc_track": number(ITUNES + "iTunes_CDDB_TrackNumber"),
         "cddb": cddb, "cd": cddb if cddb and re.fullmatch(r"\d+\+[0-9A-F]{32}\+\d+", cddb) else None,
         "cd_tracks": toc[1] if len(toc) > 2 else int(cddb.split("+")[0]) if cddb else None,

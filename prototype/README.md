@@ -35,9 +35,10 @@ schema, and prototype scripts in Python:
 | [`lookup.py`](lookup.py) | Finds what a song may be in there, for the pages that `describe.py` hands out. |
 | [`mbids.py`](mbids.py) | Finds songs in MusicBrainz by the ids in their files. |
 | [`mechanical.py`](mechanical.py), [`identify.sql`](identify.sql), [`mechanical.sql`](mechanical.sql) | Makes a whole library by rules alone: see [Without agents](#without-agents). |
+| [`match.py`](match.py), [`fingerprint.sql`](fingerprint.sql), [`match.sql`](match.sql), [`match_check.sql`](match_check.sql) | Finds the MusicBrainz release of every CD, and how sure that is: see [Matching releases](#matching-releases). |
 | [`scan_media.py`](scan_media.py) | Reads every file's exact length and the ids in it, for that. |
 | [`bench.py`](bench.py) | Times queries on a fake library of 100,000 tracks, and checks every result. |
-| [`test.py`](test.py), [`test_import.py`](test_import.py), [`test_merge.py`](test_merge.py), [`test_musicbrainz.py`](test_musicbrainz.py), [`test_mechanical.py`](test_mechanical.py) | Test the schema, queries and vocabulary, the import, merging and file data, MusicBrainz, and the rules. |
+| [`test.py`](test.py), [`test_import.py`](test_import.py), [`test_merge.py`](test_merge.py), [`test_musicbrainz.py`](test_musicbrainz.py), [`test_mechanical.py`](test_mechanical.py), [`test_match.py`](test_match.py) | Test the schema, queries and vocabulary, the import, merging and file data, MusicBrainz, the rules, and matching releases. |
 
 ```sh
 make test-prototype
@@ -64,6 +65,10 @@ uv run prototype/import_batch.py data/runs/all-merged.yaml --songs data/runs/all
 # Or by rules alone, in under a minute
 uv run prototype/scan_media.py MEDIA data/mechanical/files.parquet
 uv run prototype/mechanical.py data/mechanical.db                      # then import_media.py and to_library.py, as above
+
+# Which release each CD is, and which ones an agent has to look at
+uv run prototype/scan_media.py MEDIA data/tagging/files.parquet
+uv run prototype/match.py data/tagging/tagging.db                      # 5 seconds, and 15 more the first time. --check tests it with made-up CDs
 ```
 
 `data/` is not in git: it holds somebody's library.
@@ -372,6 +377,31 @@ A file that no rule found is tagged *needs review*.
 
 The rules can't weigh one source against another, as an agent does: a wrong date in MusicBrainz is a wrong date here. People and
 groups have MusicBrainz's names (*Wiener Philharmoniker*), which the [guide](../METADATA_GUIDE.md) would have in English.
+
+## Matching releases
+
+A release is what gets tagged, so the first step is to find which release each CD is. [`match.py`](match.py) does it in DuckDB, by the lengths of the
+CD's tracks. It leaves every step as a table in `tagging.db`. Names don't make a match: they only choose between editions, and
+back up CDs of one or two tracks.
+
+1. **Group files into CDs**, by table of contents, Gracenote's id, or album and disc number. iTunes added each CD in order, so where
+   track numbers start again, so does a CD.
+2. **Compare** each CD with everything in MusicBrainz that has as many tracks. The error is the root mean square of the differences.
+3. **Compare what is left, cut differently**: the same tracks, but in a longer CD, or with one that differs.
+4. **Choose the edition**: a set that we have most of, then the names most like ours.
+
+| Confidence | 5 tracks or more | 3 or 4 tracks | 1 or 2 tracks | Then |
+|---|---|---|---|---|
+| exact | the same number of samples | the same | | accept |
+| high | 1 s | | | accept |
+| medium | 3 s, or 90% of it fits a longer CD | 1 s | | a cheap agent checks |
+| low | 8 s, or 60% of it fits | 3 s | 1 s, and the names are alike | a cheap agent checks |
+| ai | | | | a better agent searches |
+
+The limits come from `--check`, which matches CDs that don't exist, made of tracks from ours. None of 5,060 came out exact or high. Short CDs need
+closer limits because any one or two lengths are on some release. One doubtful CD puts its whole release in the cheaper agent's queue.
+
+It can't tell editions with the same lengths apart: more than half of the CDs that it accepts fit several releases equally well.
 
 # Queries
 
