@@ -411,6 +411,17 @@ skipped: {S4: Silence.}
                  ("warning", "tags[1]", "the new tag person:X is a lot like person:Y, also new. Are they the same?"), ("warning", "tags[2]", "the new tag person:Z is a lot like person:Y, also new. Are they the same?")]
         self.assertEqual([(at, m[:20]) for _, at, m in batch_yaml.group(found, {"works[0]": "W1", "works[1]": "W2"}, old)], [("W1", "is broken"), ("W2", "has no type"), ("tags[2]", "the new tag person:Z")])
 
+    def test_stopped(self):
+        """Codex refuses in several wordings, and a stopped link goes on with its last conversation."""
+        for text in ("Your workspace is out of credits. Add credits to continue.", "You've hit your usage limit."):
+            self.assertTrue(describe.used_up(text))
+        self.assertFalse(describe.used_up("stream disconnected"))
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "log-01.jsonl"
+            self.assertIsNone(describe.conversation(log))
+            log.write_text('{"type":"thread.started","thread_id":"a"}\n{"type":"turn.started"}\n{"type":"thread.started","thread_id":"b"}\n')
+            self.assertEqual(describe.conversation(log), "b")
+
     def test_links(self):
         """Up to 128 songs, to the end of an album if that isn't too few. The first of a chain is hard, and so is what has hard albums."""
         page = lambda n, on=False: "ALBUM X" + " (continued)" * on + "\n" + "".join(f"  S{i}  Song  (1:00)\n" for i in range(n))

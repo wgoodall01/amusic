@@ -238,13 +238,27 @@ def check(folder, chain, i):
     return done.returncode == 0, "\n".join(errors) or done.stderr[-2000:]
 
 
+def used_up(message):
+    """Whether Codex refused because the plan's allowance is used up. It comes back by itself."""
+    return bool(re.search(r"usage limit|limit reached|rate.?limit|out of credits", message, re.I))
+
+
+def conversation(log):
+    """The last conversation in a link's log, to go on with if the runner was stopped."""
+    started = [line for line in log.read_text().splitlines() if line.startswith('{"type":"thread.started"')] if log.exists() else []
+    return json.loads(started[-1])["thread_id"] if started else None
+
+
 def describe(folder, i, args):
     """One link: an agent, until its pages are right."""
-    chain, start, thread, tries = load(folder), time.time(), None, 0
+    chain, start, tries = load(folder), time.time(), 0
+    thread = conversation(folder / f"log-{i + 1:02}.jsonl")
     link, model = chain[i], args.first if chain[i]["hard"] else args.then
     (a, b), (_, last) = link["pages"], link["songs"]
     script(folder, "check", f'./check_all --up-to {last} --from-page {a:02}.yaml "$@"')
-    link["notes"] = (folder / "notes.md").read_text() if (folder / "notes.md").exists() else None
+    if "notes" not in link:         # kept, so that a second try knows the notes from the link before
+        link["notes"] = (folder / "notes.md").read_text() if (folder / "notes.md").exists() else None
+        save(folder, chain)
     old = {p.name: p.read_text() for p in written(folder, 1, a - 1)}
     text = ABOUT + ASK
     if i:
@@ -252,6 +266,8 @@ def describe(folder, i, args):
     if i + 1 < len(chain):
         text += BEFORE
     text += "\n\n".join(f"=== Page {n:02}\n{(folder / f'songs/{n:02}.txt').read_text()}" for n in range(a, b + 1))
+    if thread:
+        text = "Go on where you stopped."
     finished, waited, why = False, 0, ""
     while tries < 5 and not finished:
         command = [args.codex, "exec", *(["resume", thread] if thread else []), "--json", "--skip-git-repo-check", "-m", model,
@@ -263,9 +279,10 @@ def describe(folder, i, args):
             if line.startswith('{"type":"thread.started"'):
                 thread = json.loads(line)["thread_id"]
         failed = [line for line in done.stdout.splitlines() if line.startswith(('{"type":"error"', '{"type":"turn.failed"'))] + [done.stderr[-500:]]
-        if done.returncode and re.search(r"usage limit|limit reached|rate.?limit", " ".join(failed), re.I) and waited < 40:
+        if done.returncode and used_up(" ".join(failed)) and waited < 40:
             waited += 1
-            print(f"{folder.name} link {i + 1}: the allowance is used up, so it waits 10 minutes", flush=True)
+            if waited == 1:
+                print(f"{folder.name} link {i + 1}: the allowance is used up, so it tries again every 10 minutes", flush=True)
             time.sleep(600)
             text = "Go on where you stopped." if thread else text
             continue
