@@ -258,9 +258,10 @@ skipped: {S4: Silence.}
             ("W10", ", parts: {W10.1: a, W10.2: b}"), ("W11", ""), ("W12", ""), ("W13", ", parts: {W13.1: a, W13.2: b}"), ("W14", ", parts: {W14.1: a, W14.2: b}"), ("W15", ""), ("W16", ""), ("W17", ""), ("W18", "")))
         songs = [{**SONGS[0], "song": f"{n:016X}"} for n in range(1, 25)]
         spec, problems, _ = batch_yaml.to_spec(pages, songs, {(kind, name) for kind, name in self.db.execute("SELECT kind, name FROM tag")})
-        self.assertEqual([m[:28] for _, _, m in problems], ["has an mb, but there is no M"] * 8 + ["5 songs are in no recording:", "14 of 15 say the year it was", "13 of 14 say when these peop"])
+        self.assertEqual([m[:28] for _, _, m in problems], ["has an mb, but there is no M"] * 11 + ["5 songs are in no recording:"])
         self.assertEqual([r["name"] for r in spec["recs"]],
-                         ["Tosca (Highlights)", "How High the Moon", "How High the Moon", "Manhattan", "Blue Moon", "The Firm", "Turangalîla-symphonie / Quatuor pour la fin du temps", "Night Train", "Lines in Wax"])
+                         ["Tosca (Highlights)", "Cry Me a River", "Cry Me a River", "Mountain Greenery", "Ten Cents a Dance", "Local Hero",
+                          "César Franck: Symphony in D minor / Pierre-Octave Ferroud: Symphony in A", "Soul Station", "Lines in Wax"])
         self.assertEqual([len(r.get("parts", ())) for r in spec["recs"]], [3, 0, 0, 0, 0, 4, 2, 3, 2])
         batch = Batch(self.db, {s["song"]: {**s, "path": SONGS[0]["path"].replace(".m4a", f" {i}.m4a")} for i, s in enumerate(songs)}, self.dir, partial=True)
         for song in batch.songs.values():

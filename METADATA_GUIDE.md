@@ -32,7 +32,7 @@ This guide has five sections:
 
 A library has two sorts of things, and each is a tree.
 
-**A work** (`W1`, `W2`, ...) is what was written: *Tosca*, or *How High the Moon*. It exists even
+**A work** (`W1`, `W2`, ...) is what was written: *Tosca*, or *Cry Me a River*. It exists even
 if nobody ever plays it. It has a composer, a year, and words by somebody. If it has acts, scenes or
 movements, they are its parts, numbered like a table of contents: `W1.2` is the second part of `W1`,
 and `W1.2.1` is the first part of that.
@@ -48,9 +48,9 @@ A track may also be **missing**: it is on the album, but the library has no file
 Tracks join the two trees. Each says which work, or which part of one, it plays. It can play several, or none.
 
 ```
-W1  Symphony No. 5          R1  Beethoven: Symphonies 5 & 7
-  W1.1  Allegro con brio  <---  S1
-  W1.2  Andante con moto  <---  S2
+W1  Symphony No. 1               R1  Kalinnikov: Symphonies 1 & 2
+  W1.1  Allegro moderato      <---  S1
+  W1.2  Andante commodamente  <---  S2
 ```
 
 A work is described once, however many recordings play it. That is what the library is for.
@@ -184,7 +184,7 @@ Of a work, only ever `classical`. Write it for a classical piece that has no typ
 
 #### `key`, `opus_no`, `catalog_no`, `nickname`, `instruments`
 
-Whatever it has: `A minor`, `76/3`, `K. 387`, `Emperor`, `[violin, orchestra]`.
+Whatever it has: `A minor`, `1/3`, `B. 47`, `Little Suite`, `[violin, orchestra]`.
 
 #### `mb` of a work
 
@@ -197,7 +197,7 @@ What is it divided into? See [the parts of a work](#the-parts-of-a-work). A part
 
 ### Of a recording
 
-These can be said of a recording, of a part of one, or of a single track. A track with something to say is written as `S13: {plays: W10.1, soloists: Dave Grusin}`.
+These can be said of a recording, of a part of one, or of a single track. A track with something to say is written as `S13: {plays: W10.1, soloists: Gerry Mulligan}`.
 
 Each person or group is only in the closest of `conductor`, `vocalists`, `soloists` and `performers`, or in both of two that are true, for somebody who sings and plays.
 
@@ -332,14 +332,16 @@ Everything is in it. There is no web to search.
 A page of songs looks like this:
 
 ```
-ALBUM Night Train
-      mb  releases called Night Train by The Oscar Peterson Trio: mb 337412 (1963, 11 tracks), mb 270996 (1997, 17 tracks)
-  album credit, artist: Oscar Peterson
-  file tag year: 1963
-  S1  C Jam Blues  (3:26)  [composer: Duke Ellington]
-      mb  work, mb 9150991: “C” Jam Blues: composer: Barney Bigard, Duke Ellington (1942); earliest release 1942; 339 recordings
+ALBUM Soul Station
+      mb  releases called Soul Station by Hank Mobley: mb 1462769 (1960, 6 tracks), mb 8274 (1987, 6 tracks)
+  album credit, artist: Hank Mobley
+  file tag year: 1960
+  S1  Remember  (5:41)  [composer: Irving Berlin]
+      mb  work, mb 12468028: Remember: composer: Irving Berlin (1925); librettist: Irving Berlin (1925); 127 recordings
+      mb  recordings of it by Hank Mobley are from 1960
   (track 2 of the album isn't in the library)
-  S2  Georgia on My Mind  (3:46)
+  S2  Dig Dis  (6:08)
+      mb  work, mb 13823998: Dig Dis: writer: Hank Mobley; earliest release 1960; 3 recordings
 ```
 
 - What the file says of every song on the album is under its name. What it says of one song is in `[brackets]`.
@@ -431,7 +433,7 @@ the music and the words, on the parts of classical works, and on casts. It often
 It searches by name. Case, accents and punctuation do not matter. The person is optional.
 
 ```
-./lookup work "How High the Moon"              who wrote it, its main parts, its earliest recording
+./lookup work "Cry Me a River"                 who wrote it, its main parts, its earliest recording
 ./lookup work Tosca Puccini                    the same, only by that person
 ./lookup parts Tosca Puccini                   every act, scene and aria
 ./lookup recording "Vissi d'arte" Callas       who performed it and when
@@ -443,7 +445,7 @@ Ask many things at once with `./lookup -`, a line for each:
 
 ```
 ./lookup - <<END
-work | How High the Moon
+work | Cry Me a River
 work | Tosca | Puccini
 release | Tosca | de Sabata
 END
@@ -486,14 +488,14 @@ ALBUM Tosca (Highlights)
   S3  Tosca - Vissi d'arte  (3:14)
 
 ALBUM Jazz Favorites
-  S4  How High The Moon (Live)  (6:58)  [artist: Ella Fitzgerald; year: 1960]
-  S5  How High The Moon  (2:07)  [artist: Les Paul & Mary Ford; year: 2003]
+  S4  Cry Me A River (Live)  (4:36)  [artist: Ella Fitzgerald; year: 1962]
+  S5  Cry Me A River  (2:54)  [artist: Julie London; year: 2003]
 ```
 
 are described like this:
 
 ```yaml
-about: Tosca highlights with Callas, and two recordings of How High the Moon.
+about: Tosca highlights with Callas, and two recordings of Cry Me a River.
 
 groups: [La Scala Orchestra]
 
@@ -511,11 +513,11 @@ works:
       W1.2: Act II
       W1.3: Act III
   W2:
-    name: How High the Moon
-    composer: Morgan Lewis
-    librettist: Nancy Hamilton
-    composed: 1940
-    mb: 7409205
+    name: Cry Me a River
+    composer: Arthur Hamilton
+    librettist: Arthur Hamilton
+    composed: 1955
+    mb: 306432
     type: song
 
 recordings:
@@ -534,27 +536,28 @@ recordings:
       S2: W1.1
       S3: W1.2
   R2:
-    recorded: 1960
+    recorded: 1962
     vocalists: Ella Fitzgerald
+    performers: {Paul Smith: piano, Wilfred Middlebrooks: bass, Stan Levey: drums}
     genre: jazz
     variant: [standard, live]
     tracks:
       S4: W2
   R3:
-    recorded: 1951
-    soloists: Les Paul
-    vocalists: Mary Ford
-    genre: pop
+    recorded: 1955
+    vocalists: Julie London
+    performers: {Barney Kessel: guitar, Ray Leatherwood: bass}
+    genre: jazz
     variant: standard
     notes:
-      recorded: Originally 2003, corrected to 1951 on import
+      recorded: Originally 2003, corrected to 1955 on import
     tracks:
       S5: W2
 ```
 
 Look at what the answer has that the songs don't say, and that the lookup does: who wrote the words of *Tosca*, that *Vissi
-d'arte* is in Act II, who wrote *How High the Moon* at all, and that 1997 and
-2003 are when discs came out. The lookup knows of no album called *Jazz Favorites* with Ella Fitzgerald and Les Paul on it: it is a name that somebody
+d'arte* is in Act II, who wrote *Cry Me a River* and who plays on it, and that 1997 and
+2003 are when discs came out. The lookup knows of no album called *Jazz Favorites* with Ella Fitzgerald and Julie London on it: it is a name that somebody
 made up to file things under, and the two songs have nothing to do with each other. So they are recordings by themselves. They have no `name`, `album_artist`, `released` or `mb`, which are
 only for records.
 
@@ -572,8 +575,8 @@ shared:
 groups: [Buddy Bregman Orchestra]
 
 works:
-  W8: {name: Manhattan, composer: *rh, librettist: Lorenz Hart, composed: 1925, mb: 9416324, type: song}
-  W9: {name: Blue Moon, composer: *rh, librettist: Lorenz Hart, composed: 1934, mb: 6072254, type: song}
+  W8: {name: Mountain Greenery, composer: *rh, librettist: Lorenz Hart, composed: 1926, mb: 7960733, type: song}
+  W9: {name: Ten Cents a Dance, composer: *rh, librettist: Lorenz Hart, composed: 1930, mb: 7699712, type: song}
 
 recordings:
   R9: {<<: *ella, tracks: {S11: W8}}
@@ -590,42 +593,44 @@ Parts of parts are in the same list, by number. A part is a name, or has fields 
 ```yaml
 works:
   W19:
-    name: Die Walküre
-    composer: Richard Wagner
-    librettist: Richard Wagner
-    composed: 1856
-    mb: 12693853
+    name: Eugene Onegin
+    composer: Pyotr Ilyich Tchaikovsky
+    librettist: [Konstantin Shilovsky, Pyotr Ilyich Tchaikovsky]
+    composed: 1878
+    opus_no: 24
+    mb: 12482942
     type: opera
+    period: romantic
+    parts:
+      W19.1: Introduction
+      W19.2: Act I
+      W19.2.1: Scene 1
+      W19.2.2: Scene 2
+      W19.3: Act II
+      W19.3.1: Scene 1
+      W19.3.2: Scene 2
+      W19.4: Act III
+  W20:
+    name: L'Horizon chimérique
+    composer: Gabriel Fauré
+    librettist: Jean de La Ville de Mirmont
+    composed: 1921
+    opus_no: 118
+    mb: 12693833
+    type: song cycle
+    genre: classical
     period: late romantic
     parts:
-      W19.1: Act I
-      W19.1.1: Vorspiel
-      W19.1.2: Scene 1
-      W19.1.3: Scene 2
-      W19.1.4: Scene 3
-      W19.2: Act II
-      W19.3: Act III
-  W20:
-    name: The Well-Tempered Clavier
-    composer: Johann Sebastian Bach
-    librettist: none
-    composed: unknown
-    mb: 9817670
-    genre: classical
-    period: baroque
-    instruments: harpsichord
-    parts:
-      W20.1: {name: Book I, composed: 1722}
-      W20.1.1: {name: Prelude and Fugue No. 1, key: C major, catalog_no: BWV 846}
-      W20.1.2: {name: Prelude and Fugue No. 2, key: C minor, catalog_no: BWV 847}
-      W20.2: Book II
-      W20.2.1: {name: Prelude and Fugue No. 1, key: C major, catalog_no: BWV 870}
+      W20.1: La mer est infinie
+      W20.2: {name: Je me suis embarqué, mb: 12062625}
+      W20.3: {name: "Diane, Séléné", mb: 12062626}
+      W20.4: "Vaisseaux, nous vous aurons aimés"
 ```
 
-These two are cut short. MusicBrainz dates the first book of the *Clavier* and not the whole, so the whole is `unknown` to somebody who doesn't remember it either. Give all the parts of a work, if the lookup has them, even if no song plays some. If it doesn't, give those that are played, as the songs name them.
+The opera is cut short. Give all the parts of a work, if the lookup has them, even if no song plays some. If it doesn't, give those that are played, as the songs name them.
 Number them from 1 without gaps, whichever they are: parts are matched with those of other batches by their names.
 
-- **A track plays the smallest parts there are**, `W19.1.2` and not `W19.1`. If it plays several, list them. If a disc cuts
+- **A track plays the smallest parts there are**, `W19.2.1` and not `W19.2`. If it plays several, list them. If a disc cuts
   a movement into several tracks, that is still one part, and they all play it. So does a track with only a bit of it.
 - **Name a movement as the score does**, in the original language, without its number, even if the file or the performance has it in another: by its tempo or title, as in `Andante con moto`. A number with words is what it is, and the first
   of them: `Aria: ...`. Acts, scenes and books that have only a number are called `Act I`, `Scene 1`, `Book I`.
@@ -645,7 +650,7 @@ Ask whether the whole is a piece of music, or only a publication:
 - **Songs are one work if they are a cycle**: the whole has a title of its own, and is performed as a whole. Then the songs are its parts, and the words, the date, the catalog number and the `mb` of each go on its part.
 - **A song that is in no cycle is a work of its own**, even if it was published together with others under one opus number. The title of such a set only says what is in it, like *Four Songs*. Its place in the opus goes in `opus_no`, as in `59/3`.
 - **Short pieces for instruments are one work if the set is known as one**: it has a title or an opus number, MusicBrainz has an entry for it with the pieces as parts, and it is mostly played whole. Variations always are. Any other short piece is a work of its own.
-- **Whatever has movements itself is a work of its own**, even if it was published in a set: six quartets under one opus number are six works, with `opus_no: 18/1` to `18/6`. So are the concertos and suites of a set, and the operas of a cycle.
+- **Whatever has movements itself is a work of its own**, even if it was published in a set: six quartets under one opus number are six works, with `opus_no: 1/1` to `1/6`. So are the concertos and suites of a set, and the operas of a cycle.
 - **A collection has another level only if its books stand by themselves**, each finished and published as a whole. If the books only divide it up for the printer, its pieces are right under the work.
 - **A song from a musical, a film or an opera is a work of its own when jazz or pop musicians play it.** On a recording of the
   opera itself, or of an aria by a classical singer, the track plays a part of the opera.
@@ -685,41 +690,44 @@ Most albums are by the same people throughout, and need nothing on their tracks.
 ```yaml
 recordings:
   R11:
-    name: The Firm
-    album_artist: Dave Grusin
-    released: 1993
-    mb: none
-    recorded: 1993
+    name: Local Hero
+    album_artist: Mark Knopfler
+    released: 1983
+    mb: 35505
+    recorded: 1983
+    soloists: {Mark Knopfler: guitar}
+    performers: {Alan Clark: piano}
     tags: album
     tracks:
-      S13: {plays: W10.1, soloists: Dave Grusin}
-      S14: {plays: W11, vocalists: Jimmy Buffett}
-      S15: {plays: W10.2, soloists: Dave Grusin}
-      S16: {plays: W12, vocalists: Lyle Lovett, recorded: 1987}
+      S13: W10.1
+      S14: {plays: W11, vocalists: Gerry Rafferty}
+      S15: W10.2
+      S16: {plays: W12, soloists: {Michael Brecker: saxophone}}
 ```
 
 If a run of tracks has its own performers, as when a disc has two symphonies by two orchestras, make it a **part** of the album,
 numbered like the parts of a work. A part has the same fields as a recording:
 
 ```yaml
-groups: [City of Birmingham Symphony Orchestra]
+groups: [Czech Philharmonic, Brno Philharmonic]
 
 recordings:
   R12:
-    name: Turangalîla-symphonie / Quatuor pour la fin du temps
-    album_artist: [Simon Rattle, City of Birmingham Symphony Orchestra]
-    released: 1987
-    mb: 366370
+    name: "César Franck: Symphony in D minor / Pierre-Octave Ferroud: Symphony in A"
+    album_artist: [Czech Philharmonic, Charles Munch, Brno Philharmonic, Miloš Konvalinka]
+    released: 1995
+    mb: 1902953
     tags: album
     tracks:
       R12.1:
-        recorded: 1986
-        conductor: Simon Rattle
-        performers: City of Birmingham Symphony Orchestra
+        recorded: 1957
+        conductor: Charles Munch
+        performers: Czech Philharmonic
         tracks: {S17: W13.1, S18: W13.2}
       R12.2:
-        recorded: unknown
-        soloists: [Saschkó Gawriloff, Hans Deinzer, Siegfried Palm, Aloys Kontarsky]
+        recorded: 1966
+        conductor: Miloš Konvalinka
+        performers: Brno Philharmonic
         tracks: {S19: W14.1, S20: W14.2}
 ```
 
@@ -735,18 +743,18 @@ and stands where it belongs among the others:
 ```yaml
 recordings:
   R13:
-    name: Night Train
-    album_artist: Oscar Peterson
-    released: 1963
-    mb: 337412
-    recorded: 1962
-    soloists: {Oscar Peterson: piano}
-    performers: {Ray Brown: double bass, Ed Thigpen: drums}
+    name: Soul Station
+    album_artist: Hank Mobley
+    released: 1960
+    mb: 1462769
+    recorded: 1960
+    soloists: {Hank Mobley: tenor saxophone}
+    performers: {Wynton Kelly: piano, Paul Chambers: double bass, Art Blakey: drums}
     genre: jazz
     tags: album
     tracks:
-      S23: W16
-      M1: {name: Georgia on My Mind, plays: W17}
+      S23: {plays: W16, variant: standard}
+      M1: {name: This I Dig of You, plays: W17}
       S24: W18
 ```
 
@@ -761,7 +769,7 @@ missing if we have only a few of its songs, or if the release may be another edi
 Who plays matters as much in jazz as what is played. The leader is the `soloists`, or the `vocalists` if they sing. **Everyone else who is named
 is one of the `performers`**, each by name, and so is the band, if it has a name of its own. One that is only the leader's name with *Trio*, *Quartet* or *Orchestra* after it isn't.
 If a source says what somebody plays, put it in their note, as in
-*Night Train* [above](#a-track-that-we-dont-have): `performers: {Ray Brown: double bass, Ed Thigpen: drums}`.
+*Soul Station* [above](#a-track-that-we-dont-have): `performers: {Wynton Kelly: piano, Art Blakey: drums}`.
 
 If the players change from track to track, say so on the tracks, or make each session a part of the album. `./lookup tracks` says who plays on which. Look there before you
 leave a line-up out: naming only the leader leaves out most of the music. If it has a line-up for some of the tracks, that is only confirmed for those.
