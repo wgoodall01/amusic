@@ -26,7 +26,7 @@ schema, and prototype scripts in Python:
 | [`itunes.py`](itunes.py) | Loads an `iTunes Library.xml` into DuckDB, with every field and playlist. |
 | [`subset.sql`](subset.sql) | Picks the 4,770 songs in it that we design the tags against. |
 | [`batch_songs.py`](batch_songs.py) | Writes down which of those songs a batch is about. |
-| [`describe.py`](describe.py) | Has 16 agents at a time write batches for all the songs you give it. |
+| [`describe.py`](describe.py), [`batches.sql`](batches.sql) | Plans who describes which songs, and has 16 agents at a time do it. |
 | [`merge_batches.py`](merge_batches.py) | Makes one batch of theirs, with everything in it once. |
 | [`import_batch.py`](import_batch.py), [`batch_yaml.py`](batch_yaml.py) | Checks a batch of metadata, and imports it. |
 | [`import_media.py`](import_media.py) | Fills in the hashes, fingerprint, ids and ffprobe report of every file in the library. |
@@ -301,9 +301,13 @@ almost like another, a movement nothing plays, a recording made before the work 
 performances that would be taken for one. It
 is a dry run unless told otherwise.
 
-A big library is cut into batches of up to 60 songs, never through an album, and
-[`describe.py`](describe.py) has many agents write them at once. They can't see each other's
-work, so [`merge_batches.py`](merge_batches.py) puts it together afterwards. Two works are one if
+A big library is cut into batches of up to 128 songs, never through an album, and
+[`describe.py`](describe.py) has many agents write them at once. [`batches.sql`](batches.sql) plans them.
+A composer with more songs than that gets a chain of agents, one after the other: each adds pages to the same
+document, sees every work that is there already, and leaves the next one a note. Albums that take judgement, such as arrangements and works
+with several versions, go first or together, so that they can go to a better model.
+
+Batches can't see each other's work, so [`merge_batches.py`](merge_batches.py) puts it together afterwards. Two works are one if
 they have the same MusicBrainz entry, or the same name, composer and arranger; two names are one person
 if MusicBrainz says so; two recordings are one album if they have the same MusicBrainz release. It joins only what is certain.
 What it can't tell, it prints, for a person or another agent to settle in `same.yaml`. The 919

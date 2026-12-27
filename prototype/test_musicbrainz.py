@@ -1,17 +1,18 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["duckdb==1.5.2"]
+# dependencies = ["duckdb==1.5.2", "pyyaml"]
 # ///
 """Tests for musicbrainz.py, on a dump of a few rows.
 
     uv run prototype/test_musicbrainz.py
 """
 import io, tarfile, tempfile, unittest
+from unittest import mock
 from pathlib import Path
 
 import duckdb
 
-import musicbrainz
+import describe, musicbrainz
 from lookup import Lookup
 from mbids import MusicBrainz, match
 from musicbrainz import TABLES
@@ -81,7 +82,13 @@ class Load(unittest.TestCase):
             self.assertEqual(look.originals(3), ["arrangement of: Falstaff: Atto I, by Giuseppe Verdi"])
             self.assertEqual(look.release("Falstaff", "Verdi"), ["Falstaff - Verdi; Toscanini  mb 6, released 1950, 1 tracks", 'vocal: Back\\slash "Quote" Tab [baritone vocals] (1949-1950)'])
             look.db.close()
+            song = lambda i, name, composer, album: dict(song=f"s{i}", name=name, composer=composer, album=album, path=f"{album}/{i}.m4a")
+            songs = [song(0, "Falstaff - Act I", "Verdi, Giuseppe", "Verdi [Disc 1]"), song(1, "Verdi/Liszt - Rigoletto", "Liszt", "Mixed"), *(song(i, f"Song {i}", None, "Songs") for i in range(2, 5)), song(5, "Otello", "Verdi", "More Verdi"), song(6, "Falstaff - Act II", "Giuseppe Verdi", "Verdi [Disc 1]")]
+            with mock.patch.object(describe, "MOST", 2):
+                self.assertEqual([(who, [s["song"] for s in rows], hard) for who, rows, hard in describe.plan(songs, out)], [("verdi", ["s0", "s6", "s5"], 0), (None, ["s1"], 1), (None, ["s2", "s3", "s4"], 0)])
             mb = MusicBrainz(out)
+            self.assertEqual(mb.called("Falstaff (abridged)", ["Giuseppe Verdi"]), [(1, "Falstaff", None)])
+            self.assertEqual(mb.called("Falstaff", ["Edward Elgar"]), [])
             self.assertEqual(mb.entry("work", 1), ("mbid-w1", ["Falstaff"], {"giuseppe verdi", "arrigo boito"}))
             self.assertEqual(mb.entry("work", 99), None)
             self.assertEqual(mb.people["giuseppe verdi"], {"mbid-a1"})

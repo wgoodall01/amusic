@@ -117,10 +117,11 @@ def read(texts):
     return doc, found
 
 
-def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
+def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False, since=None):
     """texts: YAML, or {file: YAML}. songs: the batch's songs, S1 first. library_tags: {(kind, name)}.
     partial: more is still to come, so it is no error that songs are missing.
     musicbrainz: a mbids.MusicBrainz, to find what `mb` means.
+    since: the first file that is new. What is open in the ones before isn't asked again.
     Returns (spec, problems, places)."""
     problems, places = [], {}
     bad = lambda at, message: problems.append(("error", at, message))
@@ -238,7 +239,16 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
     def confirm(at, name, thing):
         """Is `composed` in MusicBrainz, or in a file? If not, a note has to say where it is from."""
         when, number = year(thing.get("composed")), str(thing.get("mb") or "")
-        if not (musicbrainz and when) or number == UNKNOWN:
+        if not musicbrainz:
+            return
+        if not number.isdigit() and (alike := musicbrainz.called(name, many(thing.get("composer")))):
+            problems.append(("warning", at, f"{name} has no entry in MusicBrainz, but it has " + "; ".join(f"mb {id}: {title}" + (f" [{comment}]" if comment else "") for id, title, comment in alike) + ". Is it one of those?"))
+        if not when and number.isdigit() and not (thing.get("notes") if not isinstance(thing.get("notes"), dict) else thing["notes"].get("composed")):
+            written, released = musicbrainz.years(int(number))
+            if written or released and not thing.get("period"):
+                bad(at, f"{name} has no `composed`, but MusicBrainz says " + (f"it was written in {min(written)}" + (f"-{max(written)}" if len(written) > 1 else "") if written else f"that a recording first came out in {released}")
+                    + f". Give that, or if it can't be right, leave `{UNKNOWN}` with a note `composed` that says why")
+        if not when or number == UNKNOWN:
             return
         written, released = musicbrainz.years(int(number)) if number.isdigit() else (set(), None)
         notes = thing.get("notes")
@@ -481,14 +491,24 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
     if musicbrainz:
         asked.append(("recordings' mb", "which MusicBrainz release they are", [(i, r["name"], r.get("mb") or UNKNOWN) for i, r in recs.items() if isinstance(r, dict) and r.get("name")]))
         asked.append(("mb", "which MusicBrainz entry they are", [(i, c.get("name"), c.get("mb") or UNKNOWN) for i, c in works.items() if isinstance(c, dict)]))
+    old, _ = before(texts, since) if since else (set(), "")
     for field, question, rows in asked:
+        rows = [r for r in rows if r[0] not in old and not (since and r[0] == "the songs' album")]
         if open_ := [f"{i} {name}" for i, name, v in rows if v == UNKNOWN]:
             problems.append(("open", field, f"{len(rows) - len(open_)} of {len(rows)} say {question}. Still to find out: {', '.join(open_)}"))
     return spec, problems, places
 
 
-def group(found, places):
-    """Say each thing once, with everything it is true of: ("warning", "W1, W4", "has no type")."""
+def before(texts, since):
+    """({ids that are only in the files before this one}, all that those say)"""
+    ids = lambda text: set(re.findall(r"\b[WRSM]\d+(?:\.\d+)*\b(?=:)", text))
+    old = {name: text for name, text in texts.items() if name < since}
+    new = set().union(*(ids(text) for name, text in texts.items() if name >= since))
+    return set().union(*map(ids, old.values())) - new, "\n".join(old.values())
+
+
+def group(found, places, old=None):
+    """Say each thing once, with everything it is true of: ("warning", "W1, W4", "has no type"). old: what before() gave, to leave out what is odd there."""
     out = {}
     for severity, at, message in found:
         if head := re.match(r"(?:works|recs)\[\d+\](?:\.parts\[\d+\])*", at):
@@ -496,6 +516,10 @@ def group(found, places):
             while known not in places and ".parts" in known:
                 known = known.rpartition(".parts")[0]
             at = places.get(known, known) + at[len(known):].replace(".attrs", "").replace(".parts", " part")
+        if old and severity == "warning":
+            names = re.findall(r"\b(?:person|group):(.+?)(?= is a lot like|, also new|\. Are|$)", message)
+            if at.split()[0].rstrip(":,") in old[0] or names and all(n in old[1] for n in names):
+                continue
         same = re.sub(r"^.*? (?=(has no|is classical, but) )", "", message)
         out.setdefault((severity, same), []).append(at)
     return [(s, ", ".join(ats[:15]) + (f" and {len(ats) - 15} more" if len(ats) > 15 else ""), m) for (s, m), ats in out.items()]

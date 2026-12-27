@@ -59,11 +59,11 @@ class Lookup:
         p = self.plain(name)
         ids = self.people(person) if person else []
         return self.db.execute("""
-            WITH named AS (
-                SELECT id AS work_id, plain FROM work WHERE plain = $name OR plain LIKE $name || ' %' OR (length($name) > 4 AND contains(plain, $name))
-                UNION ALL SELECT work_id, plain FROM work_alias WHERE plain = $name OR plain LIKE $name || ' %'),
-            best AS (SELECT work_id, max(CASE WHEN plain = $name THEN 2 WHEN plain LIKE $name || ' %' THEN 1 ELSE 0 END) AS fit FROM named GROUP BY 1),
-            whose AS (SELECT DISTINCT work_id FROM work_credit WHERE list_contains($ids::BIGINT[], artist_id))
+            WITH whose AS (SELECT DISTINCT work_id FROM work_credit WHERE list_contains($ids::BIGINT[], artist_id)),
+            named AS (
+                SELECT id AS work_id, plain FROM work WHERE (NOT $asked OR id IN (SELECT work_id FROM whose)) AND (plain = $name OR plain LIKE $name || ' %' OR (length($name) > 4 AND contains(plain, $name)))
+                UNION ALL SELECT work_id, plain FROM work_alias WHERE (NOT $asked OR work_id IN (SELECT work_id FROM whose)) AND (plain = $name OR plain LIKE $name || ' %')),
+            best AS (SELECT work_id, max(CASE WHEN plain = $name THEN 2 WHEN plain LIKE $name || ' %' THEN 1 ELSE 0 END) AS fit FROM named GROUP BY 1)
             SELECT w.id, w.name, w.kind, w.key, w.comment, (SELECT count(*) FROM recording_work r WHERE r.work_id = w.id) AS n
             FROM best b JOIN work w ON w.id = b.work_id LEFT JOIN whose ON whose.work_id = w.id
             WHERE NOT $asked OR whose.work_id IS NOT NULL
@@ -71,6 +71,14 @@ class Lookup:
                 fit < 2 AND EXISTS (SELECT 1 FROM work_link l WHERE l.work_id = w.id AND l.relation = 'parts')
                 AND NOT EXISTS (SELECT 1 FROM work_link l JOIN work_credit c ON c.work_id = l.work_id WHERE l.other_id = w.id AND l.relation = 'parts' AND NOT EXISTS (SELECT 1 FROM work u WHERE u.id = l.work_id AND u.plain NOT LIKE '%' || $name || '%')) DESC,
                 n DESC LIMIT $limit""", {"name": p, "ids": ids, "asked": bool(person), "limit": limit}).fetchall()
+
+    def versions(self, name, person):
+        """Whole works of that name by that person, of which the comment names a version or an edition: [(id, name, comment)]"""
+        p = self.plain(name)
+        return self.all("""SELECT DISTINCT w.id, w.name, w.comment FROM work w JOIN work_credit c ON c.work_id = w.id
+            WHERE list_contains(?::BIGINT[], c.artist_id) AND regexp_matches(w.comment, 'version|compl|\\bed\\.|edition|reconstr|revis', 'i')
+            AND (w.plain = ? OR starts_with(w.plain, ? || ' ') OR EXISTS (SELECT 1 FROM work_alias a WHERE a.work_id = w.id AND (a.plain = ? OR starts_with(a.plain, ? || ' '))))
+            AND NOT EXISTS (SELECT 1 FROM work_link l WHERE l.other_id = w.id AND l.relation = 'parts') ORDER BY 1 LIMIT 8""", self.people(person), p, p, p, p)
 
     def release(self, name, person):
         """The album of that name with the most credits, and who is on it."""

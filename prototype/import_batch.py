@@ -431,6 +431,8 @@ def main():
     parser.add_argument("--songs", type=Path, help="its songs, if they aren't in NAME.songs.jsonl")
     parser.add_argument("-y", "--yes", action="store_true", help="import it, if there are no errors")
     parser.add_argument("--partial", action="store_true", help="a dry run of one that isn't finished: don't mind the songs it leaves out")
+    parser.add_argument("--up-to", type=int, metavar="N", help="only the first N songs are described yet")
+    parser.add_argument("--from-page", metavar="FILE", help="somebody else wrote the files before this one: only say what is wrong in them, not what is odd or open")
     parser.add_argument("--show", action="store_true", help="print everything that would be imported")
     parser.add_argument("--library", type=Path, default=HERE.parent / "data/library.db")
     parser.add_argument("--media", type=Path, default=Path("~/Desktop/amusic/AJGiTunes"), help="the media root")
@@ -441,7 +443,7 @@ def main():
     if not args.library.exists():
         sys.exit(f"no library at {args.library}: make one with python3 prototype/vocabulary.py {args.library}")
     lines = (args.songs or args.batch.with_suffix(".songs.jsonl")).read_text().splitlines()
-    songs = {song["song"]: song for song in map(json.loads, lines)}
+    songs = {song["song"]: song for song in map(json.loads, lines[:args.up_to])}
 
     db = sqlite3.connect(args.library if args.yes else ":memory:")
     if not args.yes:  # try it on a copy
@@ -452,7 +454,7 @@ def main():
     musicbrainz = MusicBrainz(args.musicbrainz) if args.musicbrainz.exists() else None
     if args.batch.suffix != ".json":
         files = sorted(args.batch.glob("*.yaml")) if args.batch.is_dir() else [args.batch]
-        spec, problems, places = batch_yaml.to_spec({f.name: f.read_text() for f in files}, list(songs.values()), set(batch.tags), musicbrainz, args.partial)
+        spec, problems, places = batch_yaml.to_spec({f.name: f.read_text() for f in files}, list(songs.values()), set(batch.tags), musicbrainz, args.partial, args.from_page)
         batch.found += problems
     else:
         try:
@@ -463,14 +465,15 @@ def main():
         batch.run(spec)
         if musicbrainz:
             batch.name_people(musicbrainz.people)
-    batch.found = batch_yaml.group(batch.found, places) if places else batch.found
+    old = batch_yaml.before({f.name: f.read_text() for f in files}, args.from_page) if args.from_page else None
+    batch.found = batch_yaml.group(batch.found, places, old) if places else batch.found
     if args.show:
         print(*batch.lines, "", sep="\n")
     for severity, at, message in sorted(batch.found, key=lambda d: d[0]):
         print(f"{severity:8} {at}: {message}")
     errors = sum(d[0] == "error" for d in batch.found)
     if batch.new_tags:
-        print("new tags:", ", ".join(map(spell, batch.new_tags)))
+        print("new tags:", len(batch.new_tags) if args.from_page else ", ".join(map(spell, batch.new_tags)))
     print(", ".join(f"{n} {what}" for what, n in batch.count.items()) or "nothing")
     print(f"{errors} errors, {len(batch.found) - errors} warnings.", end=" ")
     if errors or not args.yes:

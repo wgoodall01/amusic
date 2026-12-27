@@ -79,6 +79,12 @@ class MusicBrainz:
         return [(relation, name, list(by.values()), {plain(n) for n, in self.all("""SELECT name FROM artist WHERE list_contains($1::BIGINT[], id)
             UNION SELECT name FROM artist_alias WHERE list_contains($1::BIGINT[], artist_id)""", list(by))}) for relation, name, by in originals(self.all, work)]
 
+    def called(self, name, people):
+        """Works of that name by one of these people: [(id, name, comment)]. What is in brackets doesn't count."""
+        return self.all("""SELECT DISTINCT w.id, w.name, w.comment FROM work w JOIN work_credit c ON c.work_id = w.id
+            WHERE w.plain = ? AND c.artist_id IN (SELECT id FROM artist WHERE list_contains($2::VARCHAR[], plain) UNION SELECT artist_id FROM artist_alias WHERE list_contains($2::VARCHAR[], plain))
+            ORDER BY 1 LIMIT 5""".replace("?", "$1"), plain(re.sub(r"\s*[(\[].*?[)\]]", "", name)), [plain(str(p)) for p in people]) if people else []
+
     def by_isrc(self, isrc):
         found = self.all("SELECT DISTINCT r.gid FROM isrc JOIN recording r ON r.id = recording_id WHERE isrc = ?", isrc)
         return found[0][0] if len(found) == 1 else None

@@ -9,7 +9,7 @@
 import copy, json, re, sqlite3, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
-import batch_yaml
+import batch_yaml, describe
 from import_batch import HERE, Batch, alike
 from vocabulary import load
 
@@ -363,6 +363,8 @@ skipped: {S4: Silence.}
                         8: ("gid-x", ["Rusalka"], {"antonin dvorak"}), 9: ("gid-y", ["Symphony No. 5"], {"jean sibelius"})}.get(id)
             def years(self, work):
                 return {1901, 1902}, 1950
+            def called(self, name, people):
+                return [(5, "Symphonie Nr. 5", "first version")] if name == "Symphony No. 5" else []
             of = []
             def originals(self, work):
                 return self.of
@@ -375,7 +377,8 @@ skipped: {S4: Silence.}
             return [m for severity, _, m in batch_yaml.to_spec(text, [{**song, "year": on_file} for song in SONGS], set(), Fake())[1] if severity == "error"]
         self.assertIn("MusicBrainz has 1901, 1902, and no file says it", dated(1904)[0])
         self.assertIn("only has the year that a recording came out", dated(1950)[0])
-        for fine in (dated(1901), dated(1904, batch_yaml.REMEMBERED), dated(1904, on_file=1904)):
+        self.assertIn("MusicBrainz says it was written in 1901-1902", dated("unknown")[0])
+        for fine in (dated("unknown", "The entry is of another piece"), dated(1901), dated(1904, batch_yaml.REMEMBERED), dated(1904, on_file=1904)):
             self.assertEqual(fine, [])
         for mb, severity, message in ((None, "error", "doesn't say which MusicBrainz entry"), (3, "error", "no work 3"), ("Mahler", "error", "is the number"), (8, "warning", "but mb 8 is Rusalka"), (9, "warning", "by someone else")):
             with self.subTest(message):
@@ -386,12 +389,46 @@ skipped: {S4: Silence.}
         self.assertIn("based on Rusalka: Act I, by Antonín Dvořák, who isn't its composer here", convert(7)[1][0][2])
         Fake.of = [("arrangement", "Symphony No. 5", ["Густав Малер"], {"gustav mahler"})]
         self.assertEqual(convert(7)[1], [])
-        self.assertEqual([p[:2] for p in convert("unknown")[1]], [("open", "mb")])
+        self.assertEqual([p[:2] for p in convert("unknown")[1]], [("warning", "W1"), ("open", "mb")])
+        self.assertIn("but it has mb 5: Symphonie Nr. 5 [first version]", convert("none")[1][0][2])
         batch = self.check(spec)
         batch.name_people(Fake.people)
         self.assertEqual([m for _, _, m in batch.found], ["MusicBrainz has 2 people of this name on these works, so neither id is stored"])
         self.assertEqual(self.db.execute("""SELECT substr(node_id, 1, 3), value FROM tagging JOIN attr a ON a.id = attr_id WHERE a.name = 'mbid' ORDER BY 1""").fetchall(),
                          [("rec", "gid-r"), ("tag", "gid-mahler"), ("wrk", "gid-5")])
+
+    def test_a_chain(self):
+        """The next agent goes on in the same document, and isn't asked again about what was there."""
+        one = "works:\n  W1: {name: A, composer: X, librettist: unknown, composed: 1900}\nrecordings:\n  R1:\n    name: Album\n    album_artist: Y\n    released: 1950\n    tracks: {S1: {plays: W1, recorded: 1950}}\n"
+        two = "works:\n  W2: {name: B, composer: X, librettist: unknown, composed: 1901}\nrecordings:\n  R1:\n    tracks: {S2: {plays: W1, recorded: 1950}, S3: {plays: W2, recorded: 1950}}\n"
+        pages = {"01.yaml": one, "02.yaml": two}
+        asked = lambda since: next(m for s, at, m in batch_yaml.to_spec(pages, SONGS, set(), since=since)[1] if at == "librettist")
+        self.assertIn("W1 A, W2 B", asked(None))
+        self.assertIn("0 of 1 say who wrote the words. Still to find out: W2 B", asked("02.yaml"))
+        old = batch_yaml.before(pages, "02.yaml")
+        self.assertEqual(old[0], {"W1", "S1"})
+        found = [("warning", "works[0]", "has no type"), ("error", "works[0]", "is broken"), ("warning", "works[1]", "has no type"),
+                 ("warning", "tags[1]", "the new tag person:X is a lot like person:Y, also new. Are they the same?"), ("warning", "tags[2]", "the new tag person:Z is a lot like person:Y, also new. Are they the same?")]
+        self.assertEqual([(at, m[:20]) for _, at, m in batch_yaml.group(found, {"works[0]": "W1", "works[1]": "W2"}, old)], [("W1", "is broken"), ("W2", "has no type"), ("tags[2]", "the new tag person:Z")])
+
+    def test_links(self):
+        """Up to 128 songs, to the end of an album if that isn't too few. The first of a chain is hard, and so is what has hard albums."""
+        page = lambda n, on=False: "ALBUM X" + " (continued)" * on + "\n" + "".join(f"  S{i}  Song  (1:00)\n" for i in range(n))
+        cut = lambda pages, hard, chain: [(*b["pages"], *b["songs"], b["hard"]) for b in describe.links(pages, hard, chain)]
+        long = [page(30), page(30, True), page(20, True), page(30), page(30, True), page(30, True)]
+        self.assertEqual(cut(long, 0, True), [(1, 3, 1, 80, True), (4, 6, 81, 170, False)])
+        self.assertEqual(cut([page(30, i > 0) for i in range(9)], 130, True), [(1, 4, 1, 120, True), (5, 8, 121, 240, True), (9, 9, 241, 270, False)])
+        self.assertEqual(cut([page(30), page(9)], 0, False), [(1, 2, 1, 39, False)])
+
+    def test_so_far(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "batch").mkdir()
+            (folder / "batch/01.yaml").write_text("works:\n  W1: {name: A, composer: X, opus_no: 5, mb: 7, parts: {W1.1: B, W1.2: C}}\n  W2: {name: D, composer: X}\n  W3: {name: E, composer: [X, Z], arranger: Q}\nrecordings:\n  R1:\n    name: Album\n    mb: 9\n    soloists: {P: violin}\n    tracks: {S1: W1.1, M1: W1.2}\n")
+            (folder / "notes.md").write_text("Mind the gap")
+            text = describe.so_far(folder, {"pages": [2, 3]})
+            for line in ("parts. By X, if it", "W1 A | 5 | mb 7 | 2", "W3 E, by X, Z, arranged by Q | - | mb None | 0", "R1 Album | mb 9 | 01", "written: P\n", "start at W4, R2 and M2.", "Mind the gap"):
+                self.assertIn(line, text)
 
     def test_odd_dates_and_genres_of_an_album(self):
         album = "    name: X\n    mb: none\n    album_artist: Y\n    released: 1993\n"

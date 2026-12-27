@@ -315,8 +315,21 @@ Name a group the same way every time, with *The* if MusicBrainz has it. `groups`
 
 ### 1. The library is split
 
-A script cuts the library into **batches** of about 60 songs. An album is never split between two, and albums by one composer are kept near each other.
-Each batch goes to one agent, and many work at the same time. You are one of them. You can't see the others' work, and don't need to: your `W1` and `R1` are yours alone.
+A script cuts the library into **batches** of up to 128 songs, of whole albums. Each batch goes to one agent, and many work at the same time. You are one of them.
+You can't see the work of other batches, and don't need to: your `W1` and `R1` are yours alone.
+
+A composer with more songs than that is one batch for a **chain** of agents, one after the other. Each describes the next few pages of the same document. If you are in a chain, the task says so. Then:
+
+- **What the agents before you wrote is in `batch/`,** and the task lists their works, albums and names. A work that is there already is there for you too: your tracks play `W12.3`, and you don't describe `W12` again.
+  To see its parts, look in the files: `grep -n -A30 '^  W12:' batch/*.yaml`. Never make a second work for something that is on the list.
+- **Do as they did.** Name works, divide them into parts and spell people the way that they are there, so that one composer's works all look alike.
+- **Your numbers go on from theirs.** The task says where yours start.
+- **An album can go on from their last page to your first.** Then write only the rest of its [tracks](#3-you-write-your-pages), under the same number.
+- **If something there is wrong, put it right,** in their file. Only do that if you have looked it up. A person sees what you changed.
+- **Write `notes.md` for the next agent** when you are done, if the task says that there is one: at most 2 KB. The one before you may have left one: keep what still matters, and replace the rest.
+  Say what the lists don't: how you divided or named something and why, what is odd about an album that goes on, what turned out to be a trap. No list of what you did.
+
+The first agent of a chain sets the example for all the others.
 
 ### 2. You get a folder
 
@@ -326,6 +339,7 @@ Everything is in it. There is no web to search.
 |---|---|
 | `songs/01.txt`, ... | The songs to describe, by album, in pages. |
 | `batch/` | Where your pages go. |
+| `notes.md` | In a chain: what the agent before you wants you to know, and then what you want the next one to. |
 | `./check` | Reads all your pages so far, and says what is wrong. It changes nothing, so run it as often as you like. `./check --show` also prints each song next to what you say it plays. `./check --partial` doesn't mind the songs that you haven't got to yet. |
 | `./sql` | Asks a copy of [MusicBrainz](#asking-musicbrainz) something, in SQL. |
 
@@ -346,6 +360,7 @@ ALBUM Soul Station
 
 - What the file says of every song on the album is under its name. What it says of one song is in `[brackets]`.
 - Songs are in the order of the album, by disc and by track.
+- A line with *versions and editions of it* means that you have to choose. What is played decides: which parts it has, who completed or arranged it, and what the notes of the album or the performers' other recordings say.
 - Lines that start with `mb` are what MusicBrainz has. A script found these by title and name, so now and then one is a different piece with
   the same title, or another edition.
 - A year in brackets after the writers of a work is when they wrote it, and one after a release is when it came out.
