@@ -20,3 +20,4 @@ pub mod service;
 pub mod sonos;
 pub mod text;
 pub mod transcode;
+pub mod watch_lock;

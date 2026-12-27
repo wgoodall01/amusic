@@ -31,6 +31,7 @@ import { duration } from "@/music";
 import { Section, Sections } from "@/page";
 import { doing } from "@/player";
 import { Battery } from "@/player_icon";
+import { leaderOf, nowOn, volumeOf } from "@/player_stream";
 import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -145,8 +146,9 @@ function PlayerTable({ players }: { players: PlayerDetails[] }) {
       </TableHeader>
       <TableBody>
         {players.map((player) => {
-          const { id, name, grouped_to, status, volume, muted, serial, ip, pages } = player;
-          const leader = players.find((other) => other.id === grouped_to);
+          const { id, name, serial, ip, pages } = player;
+          const leader = leaderOf(player);
+          const now = nowOn(player);
           return (
             <TableRow key={id}>
               <TableCell>
@@ -163,14 +165,16 @@ function PlayerTable({ players }: { players: PlayerDetails[] }) {
                 </span>
               </TableCell>
               <TableCell className="whitespace-normal">
-                {grouped_to ? `Grouped to ${leader?.name ?? grouped_to}` : doing(player)}
+                {leader
+                  ? `Grouped to ${players.find(({ id }) => id === leader)?.name ?? leader}`
+                  : doing(player)}
               </TableCell>
               <TableCell className="tabular-nums">
-                {status?.current && duration(status.position_ms)}
+                {now?.current && duration(now.position_ms)}
               </TableCell>
               <TableCell className="tabular-nums">
-                {volume}
-                {muted && " (muted)"}
+                {volumeOf(player)}
+                {player.playback_state?.muted && " (muted)"}
               </TableCell>
             </TableRow>
           );

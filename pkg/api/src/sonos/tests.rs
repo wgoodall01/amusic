@@ -3,7 +3,8 @@ use super::*;
 use crate::app::App;
 use crate::context::Ctx;
 use crate::player::{
-    ActionKind, Battery, Live, PlayState, PlayerIcon, QueueState, Seen, Source, Status, Volume,
+    ActionKind, Battery, NowPlaying, Player, PlayerIcon, QueueState, Source, TransportState,
+    Volume, WatchCursor,
 };
 use crate::service;
 use std::time::Duration;
@@ -22,18 +23,18 @@ async fn server(house: &House) -> Server {
 }
 
 impl Server {
-    fn sonos(&self) -> &dyn MediaPlayer {
+    fn sonos(&self) -> &dyn PlayerProtocol {
         self.app.players.of(&id(0)).unwrap()
     }
 
     /// Waits until this is so.
-    async fn until(&self, what: impl Fn(&[Live]) -> bool) -> Vec<Live> {
-        let mut seen = Seen::default();
+    async fn until(&self, what: impl Fn(&[Player]) -> bool) -> Vec<Player> {
+        let mut cursor = WatchCursor::default();
         let wait = async {
             loop {
-                self.app.players.changes(&mut seen).await;
+                self.app.players.changes(&mut cursor).await;
                 let mut all = self.app.players.list();
-                all.sort_by_key(|live| live.player.id.to_string());
+                all.sort_by_key(|player| player.id.to_string());
                 if what(&all) {
                     return all;
                 }
@@ -50,7 +51,11 @@ impl Server {
                 let title = entry.title.as_ref().unwrap();
                 title.split('.').next().unwrap().parse::<usize>().unwrap()
             };
-            queue.iter().map(number).eq(expected.iter().copied())
+            queue
+                .entries
+                .iter()
+                .map(number)
+                .eq(expected.iter().copied())
         })
         .await;
     }
@@ -92,19 +97,19 @@ async fn plays_from_anywhere_in_a_long_queue() {
     assert_eq!(log[..8], start);
     server.until_queue(Vec::from_iter(0..120)).await;
 
-    let live = server
-        .until(|all| all[0].status().is_some_and(|s| s.index == Some(20)))
+    let all = server
+        .until(|all| all[0].now().is_some_and(|s| s.index == Some(20)))
         .await;
-    let status = live[0].status().unwrap();
-    assert_eq!(status.state, PlayState::Playing);
-    assert_eq!((status.source, status.index), (Source::Queue, Some(20)));
-    let current = status.current.unwrap();
+    let now = all[0].now().unwrap();
+    assert_eq!(now.transport, TransportState::Playing);
+    assert_eq!((now.source, now.index), (Source::Queue, Some(20)));
+    let current = now.current.clone().unwrap();
     assert_eq!(current.url, "http://127.0.0.1:8080/20.m4a");
     assert_eq!(current.title.unwrap(), "20. \"Weia!\" & <Waga>");
     assert_eq!(current.artist.unwrap(), "Böhm’s");
     assert_eq!(current.duration_ms, Some(3_723_000));
-    assert!(status.can.contains(&ActionKind::Seek));
-    assert!(!status.can.contains(&ActionKind::Previous));
+    assert!(now.can.contains(&ActionKind::Seek));
+    assert!(!now.can.contains(&ActionKind::Previous));
 }
 
 #[tokio::test]
@@ -128,8 +133,8 @@ async fn adds_next_and_last() {
     assert!(!house.log().contains(&"Den: Play".into()));
 
     house.change(0, |den| den.tv = true);
-    let is_tv = |status: Status| (status.source, status.index) == (Source::Tv, None);
-    server.until(|all| all[0].status().is_some_and(is_tv)).await;
+    let is_tv = |now: &NowPlaying| (now.source, now.index) == (Source::Tv, None);
+    server.until(|all| all[0].now().is_some_and(is_tv)).await;
     let refused = sonos.enqueue(&id(0), &items(1), Place::Next).await;
     assert!(matches!(refused, Err(Error::PlayerHasNoQueue)));
 }
@@ -151,7 +156,10 @@ async fn groups_have_one_leader() {
     let server = server(&house).await;
     let sonos = server.sonos();
     let groups = async |expected: [Option<PlayerId>; 3]| {
-        let is = |all: &[Live]| all.iter().map(|live| &live.player.grouped_to).eq(&expected);
+        let is = |all: &[Player]| {
+            let leaders = all.iter().map(|player| player.leader_id().cloned());
+            leaders.eq(expected.clone())
+        };
         server.until(is).await
     };
     groups([None, None, None]).await;
@@ -159,7 +167,7 @@ async fn groups_have_one_leader() {
     sonos.join(&id(1), &id(0)).await.unwrap();
     sonos.join(&id(2), &id(0)).await.unwrap();
     let all = groups([None, Some(id(0)), Some(id(0))]).await;
-    assert!(all[1].status().is_none());
+    assert!(all[1].now().is_none());
     let refused = server.app.players.queue(&id(1));
     assert!(matches!(refused, Err(Error::NotLeader)));
     house.log();
@@ -181,8 +189,8 @@ async fn groups_have_one_leader() {
     sonos.set_group_volume(&id(0), 5).await.unwrap();
     sonos.set_volume(&id(1), 7).await.unwrap();
     assert_eq!(house.log(), ["Den: setVolume 5", "Porch: setVolume 7"]);
-    let is = |all: &[Live]| {
-        let levels = all.iter().map(|live| live.volume.unwrap().level);
+    let is = |all: &[Player]| {
+        let levels = all.iter().map(|player| player.volume().unwrap().level);
         levels.eq([5, 7, 5])
     };
     server.until(is).await;
@@ -193,8 +201,8 @@ async fn groups_have_one_leader() {
     // Without its leader, the music goes on in the other rooms
     sonos.leave(&id(0)).await.unwrap();
     groups([None, None, Some(id(1))]).await;
-    let plays = |status: Status| status.state == PlayState::Playing;
-    server.until(|all| all[1].status().is_some_and(plays)).await;
+    let plays = |now: &NowPlaying| now.transport == TransportState::Playing;
+    server.until(|all| all[1].now().is_some_and(plays)).await;
 }
 
 #[tokio::test]
@@ -210,12 +218,10 @@ async fn sees_what_others_do_without_asking() {
         level: 3,
         muted: true,
     });
-    server.until(|all| all[1].volume == quiet).await;
+    server.until(|all| all[1].volume() == quiet).await;
     house.change(0, |den| den.state = "PAUSED");
-    let paused = |status: Status| status.state == PlayState::Paused;
-    server
-        .until(|all| all[0].status().is_some_and(paused))
-        .await;
+    let paused = |now: &NowPlaying| now.transport == TransportState::Paused;
+    server.until(|all| all[0].now().is_some_and(paused)).await;
     sleep(Duration::from_secs(1)).await;
     assert!(house.inside().asked.is_empty());
 
@@ -242,11 +248,11 @@ async fn a_queue_that_cant_be_read_is_tried_again() {
         den.queue.pop();
         den.version += 1;
     });
-    let is = |state| move |status: Status| status.queue == state;
-    let unreadable = is(QueueState::Unreadable);
-    server
-        .until(|all| all[0].status().is_some_and(unreadable))
-        .await;
+    let is = |state| {
+        let players = &server.app.players;
+        move |_: &[Player]| players.queue(&id(0)).unwrap().state == state
+    };
+    server.until(is(QueueState::Unreadable)).await;
     // What we had is better than nothing
     server.until_queue(vec![0, 1, 2]).await;
     // Not at once, whatever else it says
@@ -255,8 +261,7 @@ async fn a_queue_that_cant_be_read_is_tried_again() {
     assert_eq!(house.inside().asked["Browse"], 1);
     house.inside().broken = None;
     server.until_queue(vec![0, 1]).await;
-    let known = is(QueueState::Known);
-    server.until(|all| all[0].status().is_some_and(known)).await;
+    server.until(is(QueueState::Known)).await;
 }
 
 #[tokio::test]
@@ -284,9 +289,7 @@ async fn a_new_group_member_doesnt_make_us_read_the_queue() {
     house.inside().asked.clear();
     house.change(0, |den| den.groups += 1);
     house.change(1, |porch| porch.leader = 0);
-    server
-        .until(|all| all[1].player.grouped_to == Some(id(0)))
-        .await;
+    server.until(|all| all[1].leader_id() == Some(&id(0))).await;
     sleep(Duration::from_secs(1)).await;
     assert!(!house.inside().asked.contains_key("Browse"));
     server.until_queue(vec![0, 1, 2]).await;
@@ -298,7 +301,7 @@ async fn a_sleeping_speaker_leaves_and_comes_back() {
     let server = server(&house).await;
     house.change(1, |speaker| speaker.asleep = true);
     let left = server.until(|all| all.len() == 1).await;
-    assert_eq!(left[0].player.name, "Den");
+    assert_eq!(left[0].name, "Den");
     house.change(1, |speaker| speaker.asleep = false);
     server.until(|all| all.len() == 2).await;
     // It follows it again
@@ -307,7 +310,7 @@ async fn a_sleeping_speaker_leaves_and_comes_back() {
             house.change(1, |speaker| speaker.volume += 1);
             let now = house.inside().speakers[1].volume;
             sleep(Duration::from_millis(100)).await;
-            if server.app.players.list()[1].volume.map(|v| v.level) == Some(now) {
+            if server.app.players.list()[1].volume().map(|v| v.level) == Some(now) {
                 break;
             }
         }
@@ -324,7 +327,7 @@ async fn icons_come_from_the_model() {
     }
     let server = server(&house).await;
     let all = server.until(|all| all.len() == 4).await;
-    let icons: Vec<_> = all.iter().map(|live| live.player.icon).collect();
+    let icons: Vec<_> = all.iter().map(|player| player.icon).collect();
     use PlayerIcon::{Portable, Soundbar, Speaker};
     assert_eq!(icons, [Speaker, Portable, Soundbar, Speaker]);
 }
@@ -337,7 +340,9 @@ async fn portable_speakers_say_how_full_they_are() {
     });
     let server = server(&house).await;
     let is = |percent, charging| {
-        move |all: &[Live]| all.len() == 2 && all[1].battery == Some(Battery { percent, charging })
+        move |all: &[Player]| {
+            all.len() == 2 && all[1].battery == Some(Battery { percent, charging })
+        }
     };
     let all = server.until(is(43, false)).await;
     assert_eq!(all[0].battery, None);

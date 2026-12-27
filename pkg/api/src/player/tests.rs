@@ -1,4 +1,3 @@
-use super::live::State;
 use super::*;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -7,99 +6,174 @@ use tokio::time::{Instant, sleep};
 
 const PROTOCOL_ID: &str = "fake";
 
-fn player(name: &str) -> Player {
-    Player {
-        id: PlayerId::new(PROTOCOL_ID, name),
+fn player(name: &str) -> FoundPlayer {
+    FoundPlayer {
+        id: id(name),
         name: name.into(),
         icon: PlayerIcon::Speaker,
         groupable: Groupable::SameProtocol,
-        device: Device::default(),
-        grouped_to: None,
+        serial: None,
+        ip: None,
+        pages: Vec::new(),
+        leader_id: None,
     }
 }
 
-fn volume(name: &str, level: u8) -> Event {
-    Event::Volume(
-        player(name).id,
-        Volume {
-            level,
-            muted: false,
-        },
-    )
+fn id(name: &str) -> PlayerId {
+    PlayerId::new(PROTOCOL_ID, name)
 }
 
-fn status(position_ms: i64) -> Status {
-    Status {
-        state: PlayState::Playing,
+fn volume(name: &str, level: u8) -> Event {
+    let volume = Volume {
+        level,
+        muted: false,
+    };
+    Event::Volume(id(name), volume)
+}
+
+fn now(name: &str, position_ms: i64) -> Event {
+    let now = NowPlaying {
+        transport: TransportState::Playing,
         source: Source::Queue,
         current: None,
         index: Some(0),
         position_ms: Some(position_ms),
-        queue: QueueState::Known,
+        heard_at: Instant::now(),
         can: Vec::new(),
+    };
+    Event::NowPlaying(id(name), now)
+}
+
+fn queue(name: &str, length: usize) -> Event {
+    let queue = Queue {
+        entries: Arc::new(vec![QueueEntry::default(); length]),
+        state: QueueState::Known,
+    };
+    Event::Queue(id(name), queue)
+}
+
+/// A list, and somebody who's told of its changes.
+#[derive(Default)]
+struct Told {
+    list: PlayerList,
+    cursor: WatchCursor,
+}
+
+impl Told {
+    /// What they're told after this: `all` the players, or `one`, and whose queue changed.
+    fn after(&mut self, event: Event) -> String {
+        self.after_of(PROTOCOL_ID, event)
+    }
+
+    fn after_of(&mut self, protocol_id: &str, event: Event) -> String {
+        self.list.apply(protocol_id, event);
+        let changes = self.cursor.diff(&self.list);
+        let mut said = Vec::new();
+        if let Some(all) = changes.list {
+            said.push(format!(
+                "all:{}",
+                all.iter().map(|p| &*p.name).collect::<String>()
+            ));
+        }
+        said.extend(changes.player.map(|player| format!("one:{}", player.name)));
+        let queues = changes.queues.iter();
+        said.extend(queues.map(|id| format!("queue:{}", id.of_protocol(PROTOCOL_ID).unwrap())));
+        said.join(" ")
     }
 }
 
 #[test]
 fn says_only_what_changed() {
-    let mut state = State::new();
-    let mut seen = Seen::default();
-    state.apply(PROTOCOL_ID, Event::Players(vec![player("b"), player("A")]));
-    let first = state.changes(&mut seen);
-    let names = first.list.unwrap().into_iter().map(|live| live.player.name);
-    assert_eq!(Vec::from_iter(names), ["A", "b"]);
-    assert!(state.changes(&mut seen).is_empty());
-
-    assert!(state.apply(PROTOCOL_ID, volume("A", 5)));
-    assert!(!state.apply(PROTOCOL_ID, volume("A", 5)));
-    assert!(!state.apply(PROTOCOL_ID, volume("nobody", 5)));
-    let next = state.changes(&mut seen);
-    assert!(next.list.is_none() && next.queues.is_empty());
-    assert_eq!(next.players[0].player.name, "A");
-
-    let queue = Event::Queue(player("A").id, vec![QueueEntry::default()]);
-    assert!(state.apply(PROTOCOL_ID, queue.clone()));
-    assert!(!state.apply(PROTOCOL_ID, queue));
-    let next = state.changes(&mut seen);
-    assert!(next.players.is_empty());
-    assert_eq!(next.queues, [player("A").id]);
-
+    let mut told = Told::default();
+    let both = || Event::Players(vec![player("b"), player("A")]);
+    assert_eq!(told.after(both()), "all:Ab");
+    assert_eq!(told.after(both()), "");
+    assert_eq!(told.after(volume("A", 5)), "one:A");
+    assert_eq!(told.after(volume("A", 5)), "");
+    assert_eq!(told.after(volume("nobody", 5)), "");
+    // A queue is by itself
+    assert_eq!(told.after(queue("A", 1)), "queue:A");
+    assert_eq!(told.after(queue("A", 1)), "");
+    assert_eq!(told.after(now("A", 0)), "one:A");
     // Another protocol has nothing to do with it
-    state.apply("other", Event::Players(Vec::new()));
-    assert!(state.changes(&mut seen).is_empty());
+    assert_eq!(told.after_of("other", Event::Players(Vec::new())), "");
     // One that left and came back isn't what it was
-    state.apply(PROTOCOL_ID, Event::Players(vec![player("b")]));
-    state.apply(PROTOCOL_ID, Event::Players(vec![player("b"), player("A")]));
-    let next = state.changes(&mut seen);
-    assert_eq!(next.list.unwrap()[0].volume, None);
-    assert_eq!(next.queues, [player("A").id]);
+    assert_eq!(told.after(Event::Players(vec![player("b")])), "all:b");
+    assert_eq!(told.after(both()), "all:Ab");
+    assert_eq!(told.list.player(&id("A")).unwrap().volume(), None);
+    assert_eq!(told.after(queue("A", 1)), "queue:A");
+    // Another name can put it in another place
+    let renamed = FoundPlayer {
+        name: "c".into(),
+        ..player("A")
+    };
+    assert_eq!(
+        told.after(Event::Players(vec![player("b"), renamed])),
+        "all:bc"
+    );
+    assert_eq!(told.after(Event::Players(Vec::new())), "all:");
+    assert_eq!(told.after(Event::Players(Vec::new())), "");
 }
 
 #[test]
-fn versions_wrap_around() {
-    let mut state = State::new();
-    state.apply(PROTOCOL_ID, Event::Players(vec![player("A")]));
-    let mut seen = Seen::default();
-    state.changes(&mut seen);
-    // More than there are numbers. Everybody hears of each, also across the end
-    for n in 0..70_000_u32 {
-        state.apply(PROTOCOL_ID, volume("A", (n % 2) as u8));
-        assert_eq!(state.changes(&mut seen).players.len(), 1, "{n}");
+fn nobody_sees_half_of_a_group() {
+    let mut told = Told::default();
+    let group = |leader: Option<&str>| {
+        let member = |name: &str| FoundPlayer {
+            leader_id: leader.filter(|leader| *leader != name).map(id),
+            ..player(name)
+        };
+        Event::Players(vec![member("A"), member("b")])
+    };
+    told.after(group(None));
+    for event in [volume("b", 7), now("b", 0), queue("b", 2)] {
+        assert_ne!(told.after(event), "");
     }
+    // It only has its volume from before, and its queue is gone
+    assert_eq!(told.after(group(Some("A"))), "one:b");
+    let b = told.list.player(&id("b")).unwrap();
+    let (leader, level) = (b.leader_id(), b.volume().map(|volume| volume.level));
+    assert_eq!((leader, level), (Some(&id("A")), Some(7)));
+    assert!(b.now().is_none());
+    assert!(matches!(told.list.queue(&id("b")), Err(Error::NotLeader)));
+    // What it said before that comes too late
+    assert_eq!(told.after(now("b", 0)), "");
+    assert_eq!(told.after(queue("b", 2)), "");
+    // Another leader changes both at once
+    assert_eq!(told.after(group(Some("b"))), "all:Ab");
+    assert_eq!(told.list.queue(&id("b")).unwrap(), Queue::default());
 }
 
 #[tokio::test(start_paused = true)]
 async fn time_goes_by_without_news() {
-    let mut state = State::new();
-    state.apply(PROTOCOL_ID, Event::Players(vec![player("A")]));
-    assert!(state.apply(PROTOCOL_ID, Event::Status(player("A").id, status(10_000))));
+    let mut told = Told::default();
+    told.after(Event::Players(vec![player("A")]));
+    assert_eq!(told.after(now("A", 10_000)), "one:A");
     sleep(Duration::from_secs(5)).await;
-    let now = state.list(None)[0].status().unwrap();
-    assert_eq!(now.position_ms, Some(15_000));
+    let position = told.list.list(None)[0].now().unwrap().position_now();
+    assert_eq!(position, Some(15_000));
     // Where anybody would expect it
-    assert!(!state.apply(PROTOCOL_ID, Event::Status(player("A").id, status(14_000))));
+    assert_eq!(told.after(now("A", 14_000)), "");
     // Somebody skipped ahead
-    assert!(state.apply(PROTOCOL_ID, Event::Status(player("A").id, status(60_000))));
+    assert_eq!(told.after(now("A", 60_000)), "one:A");
+    // It's a little slower than we think. Nobody is ever wrong by more than the slack
+    let mut news = 0;
+    for second in 1..=100 {
+        sleep(Duration::from_secs(1)).await;
+        news += usize::from(!told.after(now("A", 60_000 + second * 950)).is_empty());
+        let position = told.list.list(None)[0].now().unwrap().position_now();
+        assert!((position.unwrap() - (60_000 + second * 950)).abs() <= 2_000);
+    }
+    assert_eq!(news, 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_new_wakes_nobody() {
+    let players = Players::new(Vec::new());
+    let mut cursor = WatchCursor::default();
+    assert_eq!(players.changes(&mut cursor).await.list, Some(Vec::new()));
+    let wait = tokio::time::timeout(Duration::from_secs(1), players.changes(&mut cursor));
+    assert!(wait.await.is_err());
 }
 
 /// Fails every time, unless told otherwise.
@@ -110,11 +184,11 @@ struct Flaky {
     stubborn: bool,
     off: Arc<AtomicBool>,
     /// Another protocol, and its players.
-    says: Option<(&'static str, Vec<Player>)>,
+    says: Option<(&'static str, Vec<FoundPlayer>)>,
 }
 
 #[async_trait]
-impl MediaPlayer for Flaky {
+impl PlayerProtocol for Flaky {
     fn protocol_id(&self) -> &'static str {
         self.says.as_ref().map_or(PROTOCOL_ID, |says| says.0)
     }
@@ -183,7 +257,7 @@ fn run(player: Flaky) -> Running {
 
 fn run_all(all: Vec<Flaky>) -> Running {
     let runs = all[0].runs.clone();
-    let boxed = |player| Box::new(player) as Box<dyn MediaPlayer>;
+    let boxed = |player| Box::new(player) as Box<dyn PlayerProtocol>;
     let players = Arc::new(Players::new(all.into_iter().map(boxed).collect()));
     let shutdown = CancellationToken::new();
     let task = tokio::spawn({
@@ -300,7 +374,7 @@ async fn a_protocol_can_be_off() {
         players.restart();
         sleep(Duration::from_secs(1)).await;
         let state = players.monitors()[0].state;
-        let reachable = players.of(&player("A").id).is_ok();
+        let reachable = players.of(&id("A")).is_ok();
         (state, players.list().len(), reachable)
     };
     sleep(Duration::from_secs(100)).await;
@@ -321,7 +395,7 @@ async fn only_players_of_one_protocol_join() {
         works: true,
         says: Some((
             protocol_id,
-            Vec::from(names.map(|(name, groupable)| Player {
+            Vec::from(names.map(|(name, groupable)| FoundPlayer {
                 id: PlayerId::new(protocol_id, name),
                 groupable,
                 ..player(name)

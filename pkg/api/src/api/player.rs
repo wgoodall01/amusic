@@ -4,9 +4,9 @@ use crate::app::App;
 use crate::context::Ctx;
 use crate::error::Result;
 use crate::http_server::log_library;
-use crate::player::{Action, PlayerId, Seen};
+use crate::player::{Action, PlayerId, WatchCursor};
 use crate::service::player::{
-    self, MediaPlayerInfo, PlayOn, PlayerChange, PlayerEntry, PlayerInfo, TracksToPlay,
+    self, MediaPlayerInfo, PlayOn, PlayerChange, PlayerInfo, PlayerQueue, TracksToPlay,
     UpdateMediaPlayer, UpdatePlayer,
 };
 use axum::Json;
@@ -47,10 +47,10 @@ pub async fn changes(
     State(app): State<Arc<App>>,
     request: Request,
 ) -> ApiResult<impl IntoResponse + use<>> {
-    watch(app, request, Seen::default()).await
+    watch(app, request, WatchCursor::default()).await
 }
 
-impl Feed for Seen {
+impl Feed for WatchCursor {
     type Item = PlayerChange;
 
     async fn next(&mut self, ctx: &Ctx) -> Result<Vec<PlayerChange>> {
@@ -111,9 +111,9 @@ pub async fn restart(ctx: Ctx) -> ApiResult<StatusCode> {
     tag = "Player",
     operation_id = "player_queue_get",
     params(("player_id" = PlayerId, Path)),
-    responses((status = 200, body = Vec<PlayerEntry>), (status = "default", body = ErrorResponse))
+    responses((status = 200, body = PlayerQueue), (status = "default", body = ErrorResponse))
 )]
-pub async fn queue(ctx: Ctx, PathId(id): PathId<PlayerId>) -> ApiResult<Json<Vec<PlayerEntry>>> {
+pub async fn queue(ctx: Ctx, PathId(id): PathId<PlayerId>) -> ApiResult<Json<PlayerQueue>> {
     Ok(Json(player::queue(&id, &ctx).await?))
 }
 

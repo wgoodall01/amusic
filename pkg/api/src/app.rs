@@ -173,9 +173,9 @@ impl App {
         let running = self.clone();
         tokio::spawn(async move { running.run().await });
         let everyone = house.inside().speakers.len();
-        let mut seen = crate::player::Seen::default();
+        let mut cursor = crate::player::WatchCursor::default();
         while self.players.list().len() < everyone {
-            self.players.changes(&mut seen).await;
+            self.players.changes(&mut cursor).await;
         }
     }
 }

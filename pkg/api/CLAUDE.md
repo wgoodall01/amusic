@@ -17,8 +17,9 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 | `libraries.rs` | `Libraries`: the library files. The only code that adds, moves or removes one. |
 | `media_file.rs` | Finding a music file on the disk, however its name is spelled there. |
 | `transcode.rs`, `ffmpeg.rs` | Converting music with the `ffmpeg` program, and what an admin sees about it. |
-| `player.rs` | The `MediaPlayer` trait, what a player can say and do, and `Players`, the ones found. |
-| `sonos/` | Sonos speakers, as a `MediaPlayer`. `fake.rs` has pretend ones, for tests. |
+| `player.rs` | The `PlayerProtocol` trait, what a player can say and do, and `Players`, the ones found. |
+| `sonos/` | Sonos speakers, as a `PlayerProtocol`. `fake.rs` has pretend ones, for tests. |
+| `watch_lock.rs` | A lock that tells those who watch it when what's inside changed, and versions to find out what. |
 | `log/` | `LogBuffer`: the newest lines of the log, for admins, and `files.rs`, which writes them all to the disk. |
 | `model.rs` | A struct for each table, and the ids. |
 | `error.rs` | `Error`, which services and repos return. `api/error.rs` turns it into a status code. |
@@ -133,9 +134,9 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - A player keeps its own queue, and other apps change it. So nothing about it is in our databases.
 - Each protocol has a `monitor`, the only thing that reads from players. It finds them, and reports what
   they do as `Event`s. How it finds out is up to it. `Players` runs the monitors, begins them again when they
-  fail, and keeps the last of what they said in memory, in `player/live.rs`. Services read that.
+  fail, and keeps the last of what they said in memory, in `player/list.rs`. Services read that.
 - An admin can turn a protocol off, with the setting `media_player.{protocol_id}.enabled`. `Players` asks
-  `MediaPlayer::enabled` whenever a monitor would begin. If it's off, it has no players until a restart.
+  `PlayerProtocol::enabled` whenever a monitor would begin. If it's off, it has no players until a restart.
 - Sonos speakers tell us what they do over a WebSocket, one to each speaker, which `sinuous-client` keeps open.
   Don't poll them, and don't use UPnP subscriptions: those outlive a server that didn't end them. SOAP is only for
   what the socket can't do: queues and groups.
@@ -146,14 +147,18 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - Every connection closes when the monitor ends, however it ends. `Sonos::household` is only there while it runs, so
   no command gets out after that, not even the rest of a long queue.
 - A command changes a player and returns. It doesn't change what's in memory: the monitor sees what came of it.
-- `GET /player/watch` tells the web app what's different, as server-sent events, through `api/watch.rs`. Each thing has a version, a
-  `u16` that wraps around soon after the start. Compare two with `!=`, never with `<`.
+- `GET /player/watch` tells the web app what's different, as server-sent events, through `api/watch.rs`. The
+  `PlayerList` is in a `WatchLock`, which wakes the watchers after a change, and each player in it is
+  `Versioned`. A `WatchCursor` knows the versions that a watcher was told, and finds what changed since.
+- A version covers all that's inside. So the queues have versions of their own, next to the players and not in
+  them. A queue can be long, and most of what a player says has nothing to do with it.
+- A player's `playback_state` is `Follower`, with the id of its leader, or `Leader`, also if it's alone. Only a
+  leader has a queue, says what's playing, and takes commands. Refuse one to a follower, and never pass it on:
+  music must not start in a room that nobody chose.
 - Whatever would run on by itself has to end when `App::shutdown` is cancelled, within `app::GRACE`.
-- `grouped_to` names the player that leads a group, and is `None` for one that leads or is alone. Only a leader
-  takes commands. Refuse one to a member, and never pass it on: music must not start in a room that nobody chose.
 - Check everything that will be played before touching the player. A replaced queue can't be brought back.
 - `PlayerIcon` has a few kinds that suit any brand. Each protocol picks from those.
-- Only `sonos/` knows about Sonos. Another protocol implements `MediaPlayer`.
+- Only `sonos/` knows about Sonos. Another protocol implements `PlayerProtocol`.
 - A `PlayerId` is the protocol's id, a `_`, and an id that only the protocol understands. Each player says whether
   it's `groupable`, and `Players::join` refuses two that can't be together.
 - `App::run` follows the players, not `App::new`, so tests never touch the network.

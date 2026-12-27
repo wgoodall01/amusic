@@ -9,6 +9,16 @@ import { useEffect, useState } from "react";
 /** A player, and when we heard this about it, by this device's clock. */
 export type LivePlayer = PlayerInfo & { heardAt: number };
 
+/** Whose music it plays, if that's another player's. */
+export const leaderOf = ({ playback_state }: PlayerInfo) =>
+  playback_state?.kind === "follower" ? playback_state.leader_id : undefined;
+
+/** What it's doing. Null for one that follows another, and one that hasn't said. */
+export const nowOn = (player?: PlayerInfo) =>
+  player?.playback_state?.kind === "leader" ? player.playback_state.now : null;
+
+export const volumeOf = ({ playback_state }: PlayerInfo) => playback_state?.volume ?? null;
+
 type Heard = {
   /** Undefined until the first time. */
   all?: LivePlayer[];

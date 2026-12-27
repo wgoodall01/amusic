@@ -23,7 +23,7 @@ use crate::model::{
     ApiKeyId, LibraryId, PermissionSet, SessionId, Tag, TagId, Tagging, UserId, WorkId,
 };
 use crate::page::PageRef;
-use crate::player::{Action, Seen};
+use crate::player::{Action, WatchCursor};
 use crate::repo;
 use crate::repo::tagging::{self, NewTagging};
 use crate::sonos::fake::House;
@@ -1362,8 +1362,12 @@ async fn players_play_what_you_choose() {
 
     // The titles in the queue, with what's playing in brackets
     let shows = async |ctx: &Ctx| {
-        let status = player::list(ctx).await.unwrap().remove(0).status;
-        let index = status.and_then(|status| status.index);
+        let state = player::list(ctx).await.unwrap().remove(0).playback_state;
+        let now = match state {
+            Some(player::PlayerPlaybackState::Leader { now, .. }) => now,
+            _ => None,
+        };
+        let index = now.and_then(|now| now.index);
         let queue = player::queue(&den, ctx).await.unwrap();
         let show = |(n, entry): (usize, &player::PlayerEntry)| {
             let track = entry.track.as_ref().unwrap();
@@ -1375,7 +1379,7 @@ async fn players_play_what_you_choose() {
                 title
             }
         };
-        Vec::from_iter(queue.iter().enumerate().map(show)).join(", ")
+        Vec::from_iter(queue.entries.iter().enumerate().map(show)).join(", ")
     };
     let work = |n| json!({"kind": "work", "work_id": id("wrk", n)});
     let cases = [
@@ -1415,7 +1419,7 @@ async fn players_play_what_you_choose() {
     ];
     for (what, expected) in cases {
         play(what.clone(), &ctx).await.unwrap();
-        let mut seen = Seen::default();
+        let mut seen = WatchCursor::default();
         let shown = tokio::time::timeout(std::time::Duration::from_secs(5), async {
             while shows(&ctx).await != expected {
                 player::changes(&mut seen, &ctx).await.unwrap();
@@ -1456,18 +1460,26 @@ async fn players_play_what_you_choose() {
         assert_eq!(seen.len(), 2, "{what}: only {seen:?}");
     }
     play(json!({"what": rec(6)}), &ctx).await.unwrap();
-    let mut seen = Seen::default();
+    let mut seen = WatchCursor::default();
     while shows(&ctx).await != "[Nine Largo], Zed, 1990 I, Zed, 1990 II" {
         player::changes(&mut seen, &ctx).await.unwrap();
     }
 
     // The speaker is told what people want to read
     let queue = player::queue(&den, &ctx).await.unwrap();
-    let told = |n: usize| (queue[n].artist.as_deref(), queue[n].album.as_deref());
+    let told = |n: usize| {
+        (
+            queue.entries[n].artist.as_deref(),
+            queue.entries[n].album.as_deref(),
+        )
+    };
     assert_eq!(told(0), (Some("Nine"), Some("Nine")));
     assert_eq!(told(1), (Some("Bernard Zed, 1990"), Some("Symphony No. 9")));
-    assert_eq!(queue[1].track.as_ref().unwrap().path[0].name, "Nine");
-    let works = &queue[1].track.as_ref().unwrap().works;
+    assert_eq!(
+        queue.entries[1].track.as_ref().unwrap().path[0].name,
+        "Nine"
+    );
+    let works = &queue.entries[1].track.as_ref().unwrap().works;
     assert_eq!(
         (&*works[0].name, &*works[0].path[0].name),
         ("Adagio", "Symphony No. 9")
@@ -1506,7 +1518,7 @@ async fn players_play_what_you_choose() {
         .await
         .unwrap();
     let queue = player::queue(&den, &can_play).await.unwrap();
-    assert!(queue[0].title.is_some() && queue[0].track.is_none());
+    assert!(queue.entries[0].title.is_some() && queue.entries[0].track.is_none());
     let refused = play(json!({"what": rec(1)}), &can_play).await;
     assert!(matches!(refused, Err(Error::Forbidden(Permission::Read))));
     let refused = player::list(&only(false, true)).await;

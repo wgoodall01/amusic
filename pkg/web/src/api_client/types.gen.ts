@@ -651,8 +651,6 @@ export type PlayOn = {
     when?: When;
 };
 
-export type PlayState = 'playing' | 'paused' | 'stopped' | 'loading';
-
 /**
  * Something to play, all of it.
  */
@@ -724,46 +722,59 @@ export type PlayerId = string;
 export type PlayerInfo = {
     battery: null | Battery;
     groupable: Groupable;
-    grouped_to: null | PlayerId;
     icon: PlayerIcon;
     id: PlayerId;
-    muted: boolean;
     /**
      * Mostly the room it's in.
      */
     name: string;
+    playback_state: null | PlayerPlaybackState;
     /**
      * What the id begins with.
      */
     protocol_id: string;
-    status: null | PlayerStatus;
-    /**
-     * From 0 to 100. Null if it hasn't said yet.
-     */
-    volume: number | null;
 };
 
-export type PlayerStatus = {
+export type PlayerNowPlaying = {
     /**
      * What it can do now.
      */
     can: Array<ActionKind>;
     current: null | PlayerEntry;
     /**
-     * Of all the players in its group.
-     */
-    group_volume: number | null;
-    /**
      * Where that is in the queue, from 0. Null if it isn't from the queue.
      */
     index: number | null;
     position_ms: number | null;
-    /**
-     * Whether the queue you can get is what's in there now.
-     */
-    queue: QueueState;
     source: Source;
-    state: PlayState;
+    transport: TransportState;
+};
+
+export type PlayerPlaybackState = {
+    kind: 'follower';
+    leader_id: PlayerId;
+    muted: boolean;
+    /**
+     * From 0 to 100. Null if it hasn't said yet.
+     */
+    volume: number | null;
+} | {
+    /**
+     * Of all the players in its group.
+     */
+    group_volume: number | null;
+    kind: 'leader';
+    muted: boolean;
+    now: null | PlayerNowPlaying;
+    /**
+     * From 0 to 100. Null if it hasn't said yet.
+     */
+    volume: number | null;
+};
+
+export type PlayerQueue = {
+    entries: Array<PlayerEntry>;
+    state: QueueState;
 };
 
 export type PlayerTrack = {
@@ -1107,6 +1118,8 @@ export type TracksToPlay = {
     start_at: number;
 };
 
+export type TransportState = 'playing' | 'paused' | 'stopped' | 'loading';
+
 export type UpdateApiKey = {
     name?: string | null;
     permission?: null | Permission;
@@ -1164,7 +1177,7 @@ export type UpdatePlayer = {
      * Of its whole group, which it has to lead. Keeps the differences between the players.
      */
     group_volume?: number | null;
-    grouped_to?: null | PlayerId;
+    leader_id?: null | PlayerId;
     muted?: boolean | null;
     /**
      * From 0 to 100.
@@ -2795,7 +2808,7 @@ export type PlayerQueueGetErrors = {
 export type PlayerQueueGetError = PlayerQueueGetErrors[keyof PlayerQueueGetErrors];
 
 export type PlayerQueueGetResponses = {
-    200: Array<PlayerEntry>;
+    200: PlayerQueue;
 };
 
 export type PlayerQueueGetResponse = PlayerQueueGetResponses[keyof PlayerQueueGetResponses];

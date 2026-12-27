@@ -33,7 +33,7 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { HERE, playHere, unlock, useHere } from "@/local_player";
 import { useLibrary } from "@/music";
 import { Spinner } from "@/components/ui/spinner";
-import { usePlayerStream, type LivePlayer } from "@/player_stream";
+import { leaderOf, nowOn, usePlayerStream, type LivePlayer } from "@/player_stream";
 import { usePermission } from "@/settings";
 import { PlayIcon, QueueIcon, RowsPlusBottomIcon, ShuffleIcon } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -84,26 +84,27 @@ export function usePlayer() {
 }
 
 export const isPlaying = (player?: PlayerInfo) =>
-  player?.status?.state === "playing" || player?.status?.state === "loading";
+  ["playing", "loading"].includes(nowOn(player)?.transport ?? "");
 
 /** Whether a player is on something live, which has no queue to add to. */
 const isLive = (player?: PlayerInfo) =>
-  isPlaying(player) && player?.status?.source !== "queue" && player?.status?.source !== "nothing";
+  isPlaying(player) && !["queue", "nothing"].includes(nowOn(player)!.source);
 
 /** The names of a leader and whoever is grouped to it. */
 export const roomsOf = (leader: PlayerInfo, all: PlayerInfo[]) =>
-  [leader, ...all.filter((other) => other.grouped_to === leader.id)]
+  [leader, ...all.filter((other) => leaderOf(other) === leader.id)]
     .map(({ name }) => name)
     .join(" + ");
 
 /** What a player is doing, in a few words. */
-export function doing({ status }: PlayerInfo) {
-  if (!status) return "Connecting…";
-  const { current, source, state } = status;
-  if (source === "tv") return state === "playing" ? "Playing the TV" : "On the TV";
+export function doing(player: PlayerInfo) {
+  const now = nowOn(player);
+  if (!now) return "Connecting…";
+  const { current, source, transport } = now;
+  if (source === "tv") return transport === "playing" ? "Playing the TV" : "On the TV";
   if (!current) return "Nothing playing";
   const title = current.title ?? "something without a name";
-  return isPlaying({ status } as PlayerInfo) ? `Playing ${title}` : `Paused on ${title}`;
+  return isPlaying(player) ? `Playing ${title}` : `Paused on ${title}`;
 }
 
 /** Whether there's no room for the player beside a page, so that it's a page itself. */
@@ -136,7 +137,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const all = [here, ...((others && stream.all) || [])];
   const found = all.find((player) => player.id === id);
   // If it was grouped to another meanwhile, that's the one to control
-  const chosen = found?.grouped_to ? all.find((player) => player.id === found.grouped_to) : found;
+  const leader = found && leaderOf(found);
+  const chosen = leader ? all.find((player) => player.id === leader) : found;
 
   const [choosing, setChoosing] = useState<Request>();
   // Until we know whether the player from last time is there
@@ -181,11 +183,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   /** What would be lost, if it's somebody else's. */
   async function whyAsk(on: PlayerInfo) {
-    if (isLive(on)) return on.status?.source === "tv" ? "It’s playing the TV." : `${doing(on)}.`;
+    if (isLive(on)) return nowOn(on)?.source === "tv" ? "It’s playing the TV." : `${doing(on)}.`;
     const queue = await queryClient
       .fetchQuery(queryPlayerQueueGet({ path: { player_id: on.id } }))
-      .catch(() => []); // Then playing fails too, and says why
-    const others = queue.filter(({ track }) => !track).length;
+      .catch(() => undefined); // Then playing fails too, and says why
+    const others = (queue?.entries ?? []).filter(({ track }) => !track).length;
     return (
       others > 0 && `Its queue has ${others} ${others === 1 ? "track" : "tracks"} from another app.`
     );
@@ -289,9 +291,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
 /** Who leads the others now, once we know what it's playing. */
 function heirOf({ leader, others }: { leader: string; others: string[] }, all: PlayerInfo[]) {
-  const other = all.find(({ id, grouped_to }) => others.includes(id) && grouped_to !== leader);
-  const heir = all.find(({ id }) => id === (other?.grouped_to ?? other?.id));
-  return heir?.status ? heir.id : undefined;
+  const other = all.find((player) => others.includes(player.id) && leaderOf(player) !== leader);
+  const heir = all.find(({ id }) => other && id === (leaderOf(other) ?? other.id));
+  return nowOn(heir) ? heir!.id : undefined;
 }
 
 function Follow({ heir, choose }: { heir?: string; choose: (id: string) => void }) {
@@ -344,11 +346,11 @@ function Waiting({
 export function PlayerList({ pick }: { pick: (leader: PlayerInfo) => void }) {
   const { all, chosen, online } = usePlayer();
   const permission = usePermission();
-  const [here, ...others] = all.filter(({ grouped_to }) => !grouped_to);
+  const [here, ...others] = all.filter((player) => !leaderOf(player));
   const row = (leader: PlayerInfo) => (
     <button
       aria-current={leader.id === chosen?.id || undefined}
-      disabled={!leader.status || (leader.id !== HERE && !online)}
+      disabled={!nowOn(leader) || (leader.id !== HERE && !online)}
       className="w-full rounded-2xl p-2 text-left outline-none hover:bg-foreground/5 focus-visible:bg-foreground/5 active:bg-foreground/5 disabled:opacity-50"
       onClick={() => pick(leader)}
     >
@@ -395,7 +397,7 @@ function PlayerSummary({ leader }: { leader: PlayerInfo }) {
       <span className="block min-w-0">
         <span className="flex items-center gap-2 font-medium">
           <span className="min-w-0">{roomsOf(leader, all)}</span>
-          {!all.some((player) => player.grouped_to === leader.id) && <Battery of={leader} />}
+          {!all.some((player) => leaderOf(player) === leader.id) && <Battery of={leader} />}
         </span>
         <span className="block truncate text-sm font-normal text-muted-foreground">
           {doing(leader)}
@@ -412,7 +414,7 @@ export type ToPlay = { what: Playable; from?: StartAt; shuffle?: boolean };
 export function useIsOn() {
   const { library_id } = useLibrary();
   const { chosen } = usePlayer();
-  const on = chosen?.status?.current?.track;
+  const on = nowOn(chosen)?.current?.track;
   return (track_id: string) =>
     on?.library_id === library_id && on.id === track_id
       ? { playing: isPlaying(chosen) }

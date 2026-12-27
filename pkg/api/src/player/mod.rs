@@ -2,23 +2,25 @@
 //!
 //! A player keeps its own queue, and its buttons and other apps can change everything here at any
 //! time. So each protocol has a `monitor`, which reports what its players do. `Players` keeps those
-//! running, and remembers the last they said, in `live`. That's the only copy: nothing else asks the
+//! running, and remembers the last they said, in its `list`. That's the only copy: nothing else asks the
 //! players how they are, except a command that has to be sure.
 
-mod live;
+mod list;
 mod players;
 #[cfg(test)]
 mod tests;
 
 use crate::error::{Error, Result};
 use async_trait::async_trait;
-pub use live::{Changes, Live, Seen};
+pub use list::{PlayerChanges, PlayerList, WatchCursor};
 pub use players::{MonitorInfo, MonitorState, Players};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::net::IpAddr;
 use std::str::FromStr;
+use std::sync::Arc;
 use tokio::sync::mpsc;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use utoipa::openapi::RefOr;
 use utoipa::openapi::schema::{ObjectBuilder, Schema, Type};
@@ -96,6 +98,7 @@ impl PartialSchema for PlayerId {
 
 impl ToSchema for PlayerId {}
 
+/// A player, and all we know of it but its queue.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Player {
     pub id: PlayerId,
@@ -103,20 +106,45 @@ pub struct Player {
     pub name: String,
     pub icon: PlayerIcon,
     pub groupable: Groupable,
-    /// The player whose music this one plays, which plays its own. None if this one plays its own,
-    /// alone or as the leader of a group.
-    pub grouped_to: Option<PlayerId>,
-    pub device: Device,
-}
-
-/// What an admin wants to know about the thing itself.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Device {
     /// The maker's number for it.
     pub serial: Option<String>,
     pub ip: Option<IpAddr>,
     /// Pages that it has about itself.
     pub pages: Vec<PageGroup>,
+    /// None if it has none, or hasn't said.
+    pub battery: Option<Battery>,
+    /// None if we know nothing.
+    pub playback_state: Option<PlaybackState>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlaybackState {
+    /// It plays what its leader does.
+    Follower {
+        leader_id: PlayerId,
+        /// None until it has said, as with everything here.
+        volume: Option<Volume>,
+    },
+    /// It plays its own, alone or for a group.
+    Leader {
+        volume: Option<Volume>,
+        group_volume: Option<u8>,
+        now: Option<NowPlaying>,
+    },
+}
+
+/// A player as its monitor finds it. The rest comes when it says so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundPlayer {
+    pub id: PlayerId,
+    pub name: String,
+    pub icon: PlayerIcon,
+    pub groupable: Groupable,
+    pub serial: Option<String>,
+    pub ip: Option<IpAddr>,
+    pub pages: Vec<PageGroup>,
+    /// The player whose music this one plays, which plays its own. None if this one plays its own.
+    pub leader_id: Option<PlayerId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -173,35 +201,42 @@ pub struct Battery {
 
 /// What a leader is doing, for its whole group.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Status {
-    pub state: PlayState,
+pub struct NowPlaying {
+    pub transport: TransportState,
     pub source: Source,
     /// What's playing, or would be. None if there's nothing.
     pub current: Option<QueueEntry>,
     /// Where that is in the queue, from 0. None if it isn't from the queue.
     pub index: Option<usize>,
+    /// Where it was at `heard_at`.
     pub position_ms: Option<i64>,
-    pub queue: QueueState,
+    pub heard_at: Instant,
     /// What `control` accepts now.
     pub can: Vec<ActionKind>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Queue {
+    pub entries: Arc<Vec<QueueEntry>>,
+    pub state: QueueState,
 }
 
 /// What a monitor saw. It may report what hasn't changed: that wakes nobody.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
     /// Every player of its protocol that's on the network now. Any other is gone.
-    Players(Vec<Player>),
+    Players(Vec<FoundPlayer>),
     /// Of a leader, as is `GroupVolume` and `Queue`.
-    Status(PlayerId, Status),
+    NowPlaying(PlayerId, NowPlaying),
     Volume(PlayerId, Volume),
     GroupVolume(PlayerId, u8),
     Battery(PlayerId, Battery),
-    Queue(PlayerId, Vec<QueueEntry>),
+    Queue(PlayerId, Queue),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum PlayState {
+pub enum TransportState {
     Playing,
     Paused,
     Stopped,
@@ -220,11 +255,12 @@ pub enum Source {
 }
 
 /// Whether what we have of its queue is what's in there now. If not, we have an older one, or none.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum QueueState {
     Known,
-    /// It changed a moment ago.
+    /// It changed a moment ago, or we've only found the player.
+    #[default]
     Reading,
     /// The player didn't say when asked. There will be another try.
     Unreadable,
@@ -298,7 +334,7 @@ pub enum ActionKind {
 /// What's for a group goes to its leader. If that isn't one any more, it's `Error::NotLeader`, and
 /// nothing happens: otherwise there could be music in a room that nobody chose.
 #[async_trait]
-pub trait MediaPlayer: Send + Sync {
+pub trait PlayerProtocol: Send + Sync {
     /// What the ids of its players begin with. It has no `_`.
     fn protocol_id(&self) -> &'static str;
 

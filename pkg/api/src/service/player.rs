@@ -10,8 +10,9 @@ use crate::error::{Error, Result};
 use crate::media_file;
 use crate::model::{LibraryId, RecId, TagId, WorkId};
 use crate::player::{
-    Action, ActionKind, Battery, Groupable, Live, MonitorInfo, MonitorState, PageGroup, Place,
-    PlayState, PlayerIcon, PlayerId, QueueEntry, QueueItem, QueueState, Seen, Source, Status,
+    Action, ActionKind, Battery, Groupable, MonitorInfo, MonitorState, NowPlaying, PageGroup,
+    Place, PlaybackState, Player, PlayerIcon, PlayerId, QueueEntry, QueueItem, QueueState, Source,
+    TransportState, WatchCursor,
 };
 use crate::repo;
 use crate::repo::rec::RecRow;
@@ -31,26 +32,44 @@ pub struct PlayerInfo {
     /// Mostly the room it's in.
     pub name: String,
     pub icon: PlayerIcon,
-    /// The player whose music this one plays. That one has none here itself. Null if this one plays
-    /// its own, alone or as the leader of a group.
-    #[schema(required)]
-    pub grouped_to: Option<PlayerId>,
-    /// From 0 to 100. Null if it hasn't said yet.
-    #[schema(required)]
-    pub volume: Option<u8>,
-    pub muted: bool,
     pub groupable: Groupable,
     /// Null if it has none, or hasn't said yet.
     #[schema(required)]
     pub battery: Option<Battery>,
-    /// What it's doing. Null for one that's grouped to another, and one that hasn't said yet.
+    /// Null if we know nothing.
     #[schema(required)]
-    pub status: Option<PlayerStatus>,
+    pub playback_state: Option<PlayerPlaybackState>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
-pub struct PlayerStatus {
-    pub state: PlayState,
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PlayerPlaybackState {
+    /// It plays what its leader does.
+    Follower {
+        leader_id: PlayerId,
+        /// From 0 to 100. Null if it hasn't said yet.
+        #[schema(required)]
+        volume: Option<u8>,
+        muted: bool,
+    },
+    /// It plays its own, alone or for a group.
+    Leader {
+        /// From 0 to 100. Null if it hasn't said yet.
+        #[schema(required)]
+        volume: Option<u8>,
+        muted: bool,
+        /// Of all the players in its group.
+        #[schema(required)]
+        group_volume: Option<u8>,
+        /// Null if it hasn't said yet.
+        #[schema(required)]
+        now: Option<Box<PlayerNowPlaying>>,
+    },
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PlayerNowPlaying {
+    pub transport: TransportState,
     pub source: Source,
     /// What's playing, or would be. Null if there's nothing.
     #[schema(required)]
@@ -60,13 +79,14 @@ pub struct PlayerStatus {
     pub index: Option<usize>,
     #[schema(required)]
     pub position_ms: Option<i64>,
-    /// Whether the queue you can get is what's in there now.
-    pub queue: QueueState,
     /// What it can do now.
     pub can: Vec<ActionKind>,
-    /// Of all the players in its group.
-    #[schema(required)]
-    pub group_volume: Option<u8>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PlayerQueue {
+    pub state: QueueState,
+    pub entries: Vec<PlayerEntry>,
 }
 
 /// Something that a player has. It may come from another app.
@@ -116,7 +136,7 @@ pub enum PlayerChange {
     Players { players: Vec<PlayerInfo> },
     /// This is how one of them is now.
     Player { player: Box<PlayerInfo> },
-    /// It has another queue, which isn't in here.
+    /// Its queue changed, or the state of that, which isn't in here.
     Queue { player_id: PlayerId },
 }
 
@@ -215,7 +235,7 @@ pub struct UpdatePlayer {
     /// The player to join. With null, it leaves its group.
     #[serde(default, deserialize_with = "super::nullable")]
     #[schema(value_type = Option<PlayerId>)]
-    pub grouped_to: Option<Option<PlayerId>>,
+    pub leader_id: Option<Option<PlayerId>>,
 }
 
 /// What's absent stays the same.
@@ -230,19 +250,19 @@ pub async fn list(ctx: &Ctx) -> Result<Vec<PlayerInfo>> {
     infos(ctx.app().players.list(), ctx).await
 }
 
-/// Waits for something that `seen` hasn't seen. The first time, that's everything.
-pub async fn changes(seen: &mut Seen, ctx: &Ctx) -> Result<Vec<PlayerChange>> {
+/// Waits for something that `cursor` hasn't been told. The first time, that's everything.
+pub async fn changes(cursor: &mut WatchCursor, ctx: &Ctx) -> Result<Vec<PlayerChange>> {
     ctx.require_permission(&[Permission::Play]).await?;
-    let changes = ctx.app().players.changes(seen).await;
+    let changes = ctx.app().players.changes(cursor).await;
     let mut all = Vec::new();
     if let Some(list) = changes.list {
         let players = infos(list, ctx).await?;
         all.push(PlayerChange::Players { players });
     }
-    let players = infos(changes.players, ctx).await?;
-    all.extend(players.into_iter().map(|player| PlayerChange::Player {
-        player: Box::new(player),
-    }));
+    if let Some(player) = changes.player {
+        let player = Box::new(info(player, ctx).await?);
+        all.push(PlayerChange::Player { player });
+    }
     let queues = changes.queues.into_iter();
     all.extend(queues.map(|player_id| PlayerChange::Queue { player_id }));
     Ok(all)
@@ -262,17 +282,15 @@ pub async fn protocols(ctx: &Ctx) -> Result<Vec<MediaPlayerInfo>> {
             next_try_at,
             players,
         } = monitor;
-        let devices: Vec<_> = players
-            .iter()
-            .map(|live| live.player.device.clone())
-            .collect();
-        let players = infos(players, ctx).await?.into_iter().zip(devices);
-        let players = players.map(|(player, device)| PlayerDetails {
-            player,
-            serial: device.serial,
-            ip: device.ip,
-            pages: device.pages,
-        });
+        let mut details = Vec::new();
+        for mut player in players {
+            details.push(PlayerDetails {
+                serial: player.serial.take(),
+                ip: player.ip,
+                pages: std::mem::take(&mut player.pages),
+                player: info(player, ctx).await?,
+            });
+        }
         all.push(MediaPlayerInfo {
             protocol_id: protocol_id.into(),
             name: name.into(),
@@ -281,7 +299,7 @@ pub async fn protocols(ctx: &Ctx) -> Result<Vec<MediaPlayerInfo>> {
             since,
             error,
             next_try_at,
-            players: players.collect(),
+            players: details,
         });
     }
     Ok(all)
@@ -310,10 +328,13 @@ pub async fn restart(ctx: &Ctx) -> Result<()> {
     Ok(())
 }
 
-pub async fn queue(id: &PlayerId, ctx: &Ctx) -> Result<Vec<PlayerEntry>> {
+pub async fn queue(id: &PlayerId, ctx: &Ctx) -> Result<PlayerQueue> {
     ctx.require_permission(&[Permission::Play]).await?;
     let queue = ctx.app().players.queue(id)?;
-    entries(queue.to_vec(), ctx).await
+    Ok(PlayerQueue {
+        state: queue.state,
+        entries: entries(queue.entries.to_vec(), ctx).await?,
+    })
 }
 
 pub async fn play(id: &PlayerId, play: PlayOn, ctx: &Ctx) -> Result<()> {
@@ -355,7 +376,7 @@ pub async fn update(id: &PlayerId, update: UpdatePlayer, ctx: &Ctx) -> Result<()
         return Err(Error::Invalid("The volume goes from 0 to 100"));
     }
     let player = ctx.app().players.of(id)?;
-    if let Some(leader) = update.grouped_to {
+    if let Some(leader) = update.leader_id {
         match leader {
             Some(leader) => ctx.app().players.join(id, &leader).await?,
             None => player.leave(id).await?,
@@ -373,42 +394,57 @@ pub async fn update(id: &PlayerId, update: UpdatePlayer, ctx: &Ctx) -> Result<()
     Ok(())
 }
 
-async fn infos(players: Vec<Live>, ctx: &Ctx) -> Result<Vec<PlayerInfo>> {
+async fn infos(players: Vec<Player>, ctx: &Ctx) -> Result<Vec<PlayerInfo>> {
     let mut infos = Vec::new();
-    for live in players {
-        let status = match live.status() {
-            Some(status) => Some(status_info(status, live.group_volume, ctx).await?),
-            None => None,
-        };
-        let player = live.player;
-        infos.push(PlayerInfo {
-            protocol_id: player.id.protocol_id().into(),
-            groupable: player.groupable,
-            battery: live.battery,
-            id: player.id,
-            name: player.name,
-            icon: player.icon,
-            grouped_to: player.grouped_to,
-            volume: live.volume.map(|volume| volume.level),
-            muted: live.volume.is_some_and(|volume| volume.muted),
-            status,
-        });
+    for player in players {
+        infos.push(info(player, ctx).await?);
     }
     Ok(infos)
 }
 
-async fn status_info(status: Status, group_volume: Option<u8>, ctx: &Ctx) -> Result<PlayerStatus> {
-    Ok(PlayerStatus {
-        state: status.state,
-        source: status.source,
-        current: entries(status.current.into_iter().collect(), ctx)
-            .await?
-            .pop(),
-        index: status.index,
-        position_ms: status.position_ms,
-        queue: status.queue,
-        can: status.can,
-        group_volume,
+async fn info(player: Player, ctx: &Ctx) -> Result<PlayerInfo> {
+    let (volume, muted) = match player.volume() {
+        Some(volume) => (Some(volume.level), volume.muted),
+        None => (None, false),
+    };
+    let playback_state = match player.playback_state {
+        Some(PlaybackState::Follower { leader_id, .. }) => Some(PlayerPlaybackState::Follower {
+            leader_id,
+            volume,
+            muted,
+        }),
+        Some(PlaybackState::Leader {
+            group_volume, now, ..
+        }) => Some(PlayerPlaybackState::Leader {
+            volume,
+            muted,
+            group_volume,
+            now: match now {
+                Some(now) => Some(Box::new(now_playing(now, ctx).await?)),
+                None => None,
+            },
+        }),
+        None => None,
+    };
+    Ok(PlayerInfo {
+        protocol_id: player.id.protocol_id().into(),
+        id: player.id,
+        name: player.name,
+        icon: player.icon,
+        groupable: player.groupable,
+        battery: player.battery,
+        playback_state,
+    })
+}
+
+async fn now_playing(now: NowPlaying, ctx: &Ctx) -> Result<PlayerNowPlaying> {
+    Ok(PlayerNowPlaying {
+        position_ms: now.position_now(),
+        transport: now.transport,
+        source: now.source,
+        current: entries(now.current.into_iter().collect(), ctx).await?.pop(),
+        index: now.index,
+        can: now.can,
     })
 }
 

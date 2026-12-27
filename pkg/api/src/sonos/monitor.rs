@@ -4,8 +4,8 @@ use super::{PORT, PROTOCOL_ID, Queue, Sonos, lock, number_in_queue, soap};
 use crate::config::{self, SonosBootstrapHost, SonosDiscovery};
 use crate::error::Result;
 use crate::player::{
-    ActionKind, Battery, Device, Event, Groupable, Page, PageGroup, PlayState, Player, PlayerIcon,
-    PlayerId, QueueEntry, QueueState, Source, Status, Volume,
+    self, ActionKind, Battery, Event, FoundPlayer, Groupable, NowPlaying, Page, PageGroup,
+    PlayerIcon, PlayerId, QueueEntry, QueueState, Source, TransportState, Volume,
 };
 use anyhow::{Context, anyhow};
 use futures_util::future::select_ok;
@@ -316,29 +316,27 @@ async fn keep_in_touch(
     }
 }
 
-fn players(topology: &Topology) -> Vec<Player> {
+fn players(topology: &Topology) -> Vec<FoundPlayer> {
     let id = |id: &sinuous_client::PlayerId| PlayerId::new(PROTOCOL_ID, id.as_str());
     let player = |player: &sinuous_client::groups::Player| {
         let group = topology.group_of(&player.id)?;
         let device = player.devices.first();
         let icon = icon(device.map_or("", |device| &device.model_display_name));
-        Some(Player {
+        Some(FoundPlayer {
             id: id(&player.id),
             name: player.name.clone(),
             groupable: Groupable::SameProtocol,
-            grouped_to: (group.coordinator_id != player.id).then(|| id(&group.coordinator_id)),
+            leader_id: (group.coordinator_id != player.id).then(|| id(&group.coordinator_id)),
             icon,
-            device: Device {
-                serial: device
-                    .map(|device| device.serial_number.clone())
-                    .filter(|serial| !serial.is_empty()),
-                // An IPv6 address is in brackets there
-                ip: player
-                    .websocket_url
-                    .host_str()
-                    .and_then(|host| host.trim_matches(['[', ']']).parse().ok()),
-                pages: pages(&soap::url(&player.websocket_url), icon),
-            },
+            serial: device
+                .map(|device| device.serial_number.clone())
+                .filter(|serial| !serial.is_empty()),
+            // An IPv6 address is in brackets there
+            ip: player
+                .websocket_url
+                .host_str()
+                .and_then(|host| host.trim_matches(['[', ']']).parse().ok()),
+            pages: pages(&soap::url(&player.websocket_url), icon),
         })
     };
     topology.players.iter().filter_map(player).collect()
@@ -557,19 +555,25 @@ async fn listen(
             group.read_soon();
         }
         if let (Some(playback), Some(about)) = (&group.playback, &group.about) {
-            let status = status(playback, about, &group);
-            let title = status.current.as_ref().and_then(|now| now.title.clone());
-            let now = (status.state, status.source, status.index, title);
+            let now = now_playing(playback, about, &group);
+            let title = now.current.as_ref().and_then(|entry| entry.title.clone());
+            let brief = (now.transport, now.source, now.index, title);
             // Not only for a new position
-            if logged.as_ref() != Some(&now) {
-                let (state, source, index, title) = &now;
-                tracing::info!(?state, ?source, index, title, "it says what it plays");
-                logged = Some(now);
+            if logged.as_ref() != Some(&brief) {
+                let (transport, source, index, title) = &brief;
+                tracing::info!(?transport, ?source, index, title, "it says what it plays");
+                logged = Some(brief);
             }
-            send(events, Event::Status(id.clone(), status)).await;
+            send(events, Event::NowPlaying(id.clone(), now)).await;
         }
-        if let Some(queue) = &group.queue {
-            send(events, Event::Queue(id.clone(), queue.entries.clone())).await;
+        // Without this, we don't know which queue is the newest
+        if group.playback.is_some() {
+            let entries = group.queue.as_ref().map(|queue| queue.entries.clone());
+            let queue = player::Queue {
+                entries: entries.unwrap_or_default(),
+                state: group.queue_state(),
+            };
+            send(events, Event::Queue(id.clone(), queue)).await;
         }
     }
 }
@@ -631,7 +635,7 @@ fn took_in(group: &mut Heard, began: Instant, queue: Result<Queue>) {
     }
 }
 
-fn status(playback: &PlaybackStatus, about: &MetadataStatus, group: &Heard) -> Status {
+fn now_playing(playback: &PlaybackStatus, about: &MetadataStatus, group: &Heard) -> NowPlaying {
     let number = number_in_queue(playback);
     let container = about.container.as_ref();
     let kind = container.and_then(|container| container.r#type.as_deref());
@@ -674,18 +678,18 @@ fn status(playback: &PlaybackStatus, about: &MetadataStatus, group: &Heard) -> S
         (can.can_seek, ActionKind::Seek),
         (number.is_some(), ActionKind::Jump),
     ];
-    Status {
-        state: match playback.playback_state {
-            PlaybackState::Playing => PlayState::Playing,
-            PlaybackState::Paused => PlayState::Paused,
-            PlaybackState::Buffering => PlayState::Loading,
-            PlaybackState::Idle | PlaybackState::Unknown => PlayState::Stopped,
+    NowPlaying {
+        transport: match playback.playback_state {
+            PlaybackState::Playing => TransportState::Playing,
+            PlaybackState::Paused => TransportState::Paused,
+            PlaybackState::Buffering => TransportState::Loading,
+            PlaybackState::Idle | PlaybackState::Unknown => TransportState::Stopped,
         },
         source,
         current: (source != Source::Nothing).then(|| in_queue.unwrap_or_else(described)),
         index: number.map(|number| number - 1),
         position_ms: playback.position_millis.map(|ms| ms as i64),
-        queue: group.queue_state(),
+        heard_at: Instant::now(),
         can: can
             .iter()
             .filter(|(can, _)| *can)
@@ -722,7 +726,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_speaker_rests_after_its_queue_was_read() {
         let queue = || Queue {
-            entries: Vec::new(),
+            entries: Default::default(),
             total: 0,
             version: "1".into(),
         };

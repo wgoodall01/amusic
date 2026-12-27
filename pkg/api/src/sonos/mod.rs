@@ -17,7 +17,7 @@ use crate::args::Args;
 use crate::config::{self, ApiHost, ApiPort, SonosEnabled};
 use crate::db::AppDb;
 use crate::error::{Error, Result};
-use crate::player::{Action, Event, MediaPlayer, Place, PlayerId, QueueEntry, QueueItem};
+use crate::player::{Action, Event, Place, PlayerId, PlayerProtocol, QueueEntry, QueueItem};
 use async_trait::async_trait;
 use monitor::Identity;
 use reqwest::Url;
@@ -67,7 +67,7 @@ struct Leader {
 
 /// All of a queue, or its beginning.
 struct Queue {
-    entries: Vec<QueueEntry>,
+    entries: Arc<Vec<QueueEntry>>,
     /// How long all of it is.
     total: usize,
     /// Changes when the queue does.
@@ -273,7 +273,7 @@ impl Sonos {
             if page.entries.is_empty() {
                 break;
             }
-            queue.entries.extend(page.entries);
+            Arc::make_mut(&mut queue.entries).extend(page.entries.iter().cloned());
         }
         Ok(queue)
     }
@@ -286,7 +286,7 @@ pub fn parse_address(address: &str) -> Option<SocketAddr> {
 }
 
 #[async_trait]
-impl MediaPlayer for Sonos {
+impl PlayerProtocol for Sonos {
     fn protocol_id(&self) -> &'static str {
         PROTOCOL_ID
     }

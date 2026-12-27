@@ -8,7 +8,7 @@ import {
   type UpdatePlayer,
 } from "@/api_client";
 import { getToken, onToken } from "@/auth";
-import type { LivePlayer } from "@/player_stream";
+import { nowOn, type LivePlayer } from "@/player_stream";
 import { useSyncExternalStore } from "react";
 
 // Plays music in this tab, so that the rest of the app can treat it like any other player. The server
@@ -139,19 +139,20 @@ function look(): Here {
       icon: "speaker",
       groupable: "never",
       battery: null,
-      grouped_to: null,
-      volume: level,
-      muted,
       heardAt: Date.now(),
-      status: {
-        state: !entry ? "stopped" : !playing ? "paused" : ready ? "playing" : "loading",
-        source: entry ? "queue" : "nothing",
-        current: entry ?? null,
-        index: entry ? index : null,
-        position_ms: entry ? position() : null,
-        queue: "known",
-        can,
+      playback_state: {
+        kind: "leader",
+        volume: level,
+        muted,
         group_volume: level,
+        now: {
+          transport: !entry ? "stopped" : !playing ? "paused" : ready ? "playing" : "loading",
+          source: entry ? "queue" : "nothing",
+          current: entry ?? null,
+          index: entry ? index : null,
+          position_ms: entry ? position() : null,
+          can,
+        },
       },
     },
   };
@@ -159,10 +160,10 @@ function look(): Here {
 
 /** Says how it is now, to the app and to the lock screen. */
 function tell() {
-  const before = here?.player.status?.current;
+  const before = nowOn(here?.player)?.current;
   here = look();
   remember();
-  tellSystem(before !== here.player.status?.current);
+  tellSystem(before !== nowOn(here.player)?.current);
   listeners.forEach((listener) => listener());
 }
 

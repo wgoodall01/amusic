@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { L, withMusic } from "./music";
 
 // The server for these tests never looks for speakers, so this is what it would say
-type Status = { source: string; state: string; title: string | null; ours?: boolean };
+type Status = { source: string; transport: string; title: string | null; ours?: boolean };
 
 const entry = ({ title, ours }: Status) => ({
   title,
@@ -24,34 +24,38 @@ const entry = ({ title, ours }: Status) => ({
     : null,
 });
 
-function speaker(id: string, name: string, doing?: Status, grouped_to: string | null = null) {
-  const status = {
-    state: doing?.state ?? "stopped",
+function speaker(id: string, name: string, doing?: Status, leader_id: string | null = null) {
+  const now = {
+    transport: doing?.transport ?? "stopped",
     source: doing?.source ?? "nothing",
     current: doing ? entry(doing) : null,
     index: doing?.source === "queue" ? 0 : null,
     position_ms: 60_000,
-    queue: "known",
     can: ["play", "pause", "stop", "next", "seek", "jump"],
-    group_volume: 20,
   };
   return {
     id: `sonos_${id}`,
     name,
     icon: id === "tv" ? "soundbar" : id === "porch" ? "portable" : "speaker",
-    grouped_to,
-    volume: 20,
-    muted: false,
     protocol_id: "sonos",
     groupable: "same_protocol",
     battery: id === "porch" ? { percent: 43, charging: true } : null,
-    status: grouped_to ? null : status,
+    playback_state: {
+      kind: leader_id ? "follower" : "leader",
+      leader_id,
+      volume: 20,
+      muted: false,
+      group_volume: 20,
+      now: leader_id ? null : now,
+    },
+    /** Not in here on a real server, but with its queue. */
+    queue: "known",
   };
 }
 
-const tv = { source: "tv", state: "playing", title: null };
-const other = { source: "queue", state: "paused", title: "Yesterday" };
-const herd = { source: "queue", state: "playing", title: "Wes Herd", ours: true };
+const tv = { source: "tv", transport: "playing", title: null };
+const other = { source: "queue", transport: "paused", title: "Yesterday" };
+const herd = { source: "queue", transport: "playing", title: "Wes Herd", ours: true };
 
 /** Says what the players do, whenever a test changes them. A mocked response can't go on like that. */
 async function stream(players: ReturnType<typeof speaker>[]) {
@@ -70,7 +74,11 @@ async function stream(players: ReturnType<typeof speaker>[]) {
   let last = JSON.stringify(players);
   const timer = setInterval(() => {
     const now = JSON.stringify(players);
-    if (now !== last) for (const to of listeners) say(to, { kind: "players", players });
+    if (now !== last)
+      for (const to of listeners) {
+        say(to, { kind: "players", players });
+        for (const { id } of players) say(to, { kind: "queue", player_id: id });
+      }
     last = now;
   }, 50);
   const connect = (yes: boolean) => {
@@ -104,8 +112,10 @@ async function withPlayers(page: Page, players: ReturnType<typeof speaker>[]) {
     const [id, verb] = new URL(request.url()).pathname.split("/player/")[1]?.split("/") ?? [];
     if (id === "watch") return route.continue({ url: changes.url });
     if (request.method() === "GET") {
-      const current = players.find((player) => player.id === id)?.status?.current;
-      return route.fulfill({ json: current ? [current, current] : [] });
+      const player = players.find((player) => player.id === id);
+      const current = player?.playback_state.now?.current;
+      const entries = current ? [current, current] : [];
+      return route.fulfill({ json: { state: player?.queue, entries } });
     }
     told.push([id, verb ?? "update", request.postDataJSON()]);
     return route.fulfill({ status: 204 });
@@ -266,10 +276,10 @@ test("the panel controls the speaker and its group", async ({ page }) => {
     })
     .toBeLessThan(1.5);
   await popover.getByRole("checkbox", { name: "Hall" }).click();
-  await expect.poll(() => told).toEqual([["sonos_hall", "update", { grouped_to: null }]]);
+  await expect.poll(() => told).toEqual([["sonos_hall", "update", { leader_id: null }]]);
   await popover.getByRole("checkbox", { name: "Lounge" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Play along" }).click();
-  await expect.poll(() => told[1]).toEqual(["sonos_tv", "update", { grouped_to: "sonos_den" }]);
+  await expect.poll(() => told[1]).toEqual(["sonos_tv", "update", { leader_id: "sonos_den" }]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/player");
   await button.click();
@@ -289,13 +299,15 @@ test("the panel controls the speaker and its group", async ({ page }) => {
 test("the panel says when a speaker keeps its queue to itself", async ({ page }) => {
   const den = speaker("den", "Den", herd);
   await withPlayers(page, [den]);
-  await page.route("**/api/v1/player/sonos_den/queue", (route) => route.fulfill({ json: [] }));
-  den.status!.queue = "unreadable";
+  await page.route("**/api/v1/player/sonos_den/queue", (route) =>
+    route.fulfill({ json: { state: den.queue, entries: [] } })
+  );
+  den.queue = "unreadable";
   await page.goto(L);
   await page.getByRole("button", { name: "Player" }).click();
   await panel(page).getByText("Den").first().click();
   await expect(panel(page)).toContainText("Den doesn’t say what’s in its queue.");
-  den.status!.queue = "reading";
+  den.queue = "reading";
   await expect(panel(page).getByLabel("Reading the queue")).toBeVisible();
   await expect(panel(page)).not.toContainText("doesn’t say");
 });
@@ -333,19 +345,19 @@ test("the volume doesn't jump back while the speaker catches up", async ({ page 
   expect(told.length).toBeLessThanOrEqual((Date.now() - began) / 50);
   // It answers with the old volume at first
   await page.waitForTimeout(1500);
-  players[0]!.volume = wanted;
+  players[0]!.playback_state.volume = wanted;
   expect(await seen).toEqual([String(wanted)]);
   // And from then on, it follows the speaker again
-  players[0]!.volume = 5;
+  players[0]!.playback_state.volume = 5;
   await expect(slider).toHaveValue("5");
 });
 
 test("the rooms of a group and the group itself move together", async ({ page }) => {
   // The example in Sonos's documentation: from 13 to 27, it says 34 and 20, whose rounding is odd
   const players = [speaker("den", "Den", herd), speaker("hall", "Hall", undefined, "sonos_den")];
-  players[0]!.volume = 22;
-  players[0]!.status!.group_volume = 13;
-  players[1]!.volume = 4;
+  players[0]!.playback_state.volume = 22;
+  players[0]!.playback_state.group_volume = 13;
+  players[1]!.playback_state.volume = 4;
   const told = await withPlayers(page, players);
   await page.goto(`${L}/wrk_work`);
   await page.getByRole("button", { name: "Player" }).click();
@@ -381,13 +393,13 @@ test("the rooms of a group and the group itself move together", async ({ page })
     }
     return seen.size;
   });
-  players[1]!.volume = 60;
+  players[1]!.playback_state.volume = 60;
   await expect(hall!).toHaveValue("60", { timeout: 6000 });
   expect(await places).toBeGreaterThan(4);
 });
 
 test("the bar without a handle can be dragged to another place in the track", async ({ page }) => {
-  const told = await withPlayers(page, [speaker("den", "Den", { ...herd, state: "paused" })]);
+  const told = await withPlayers(page, [speaker("den", "Den", { ...herd, transport: "paused" })]);
   await page.goto(`${L}/wrk_work`);
   await page.getByRole("button", { name: "Player" }).click();
   await panel(page).getByRole("list", { name: "Players" }).getByRole("button").nth(1).click();
@@ -429,7 +441,7 @@ test("the leader of a group can leave it, and the panel follows the music", asyn
   const box = (name: string) =>
     page.getByRole("dialog", { name: "Group Players" }).getByRole("checkbox", { name });
   await box("Den").click();
-  await expect.poll(() => told).toEqual([["sonos_den", "update", { grouped_to: null }]]);
+  await expect.poll(() => told).toEqual([["sonos_den", "update", { leader_id: null }]]);
   // It takes speakers a moment
   await expect(box("Den")).toHaveAttribute("aria-busy", "true");
   await expect(box("Hall")).toHaveAttribute("aria-busy", "false");
@@ -841,7 +853,9 @@ test("the queue fades where there's more of it", async ({ page }) => {
   let count = 40;
   const long = (n: number) => ({ ...entry(herd), title: `Track ${n + 1}`, track: null });
   await page.route("**/api/v1/player/*/queue", (route) =>
-    route.fulfill({ json: Array.from({ length: count }, (_, n) => long(n)) })
+    route.fulfill({
+      json: { state: "known", entries: Array.from({ length: count }, (_, n) => long(n)) },
+    })
   );
   await page.addInitScript(() => {
     localStorage.setItem("player", "sonos_den");

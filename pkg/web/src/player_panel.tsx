@@ -28,7 +28,7 @@ import { controlHere, HERE, updateHere, useHere } from "@/local_player";
 import { duration, pageOf } from "@/music";
 import { doing, isPlaying, PlayerList, roomsOf, usePlayer, useSmall } from "@/player";
 import { Battery, PlayerIcon, SpeakerGroupIcon, PlayerWell } from "@/player_icon";
-import type { LivePlayer } from "@/player_stream";
+import { leaderOf, nowOn, volumeOf, type LivePlayer } from "@/player_stream";
 import {
   CaretDownIcon,
   CaretUpIcon,
@@ -198,15 +198,15 @@ function Players({ close }: { close: () => void }) {
 function Now({ on }: { on: LivePlayer }) {
   const { control, error } = useChange();
   const here = useHere();
-  const { status } = on;
-  if (!status) return <p className="text-sm text-muted-foreground">{on.name} doesn’t answer.</p>;
+  const now = nowOn(on);
+  if (!now) return <p className="text-sm text-muted-foreground">{on.name} doesn’t answer.</p>;
   return (
     <>
-      {status.current ? (
-        <Current entry={status.current} tv={status.source === "tv"} />
+      {now.current ? (
+        <Current entry={now.current} tv={now.source === "tv"} />
       ) : (
         <p className="text-muted-foreground">
-          {status.source === "tv" ? "Playing the TV" : "Nothing playing"}
+          {now.source === "tv" ? "Playing the TV" : "Nothing playing"}
         </p>
       )}
       <div className="space-y-2">
@@ -292,21 +292,21 @@ function useHeld<T>(reported: T, same: (held: T, reported: T) => boolean) {
 function usePosition(on: LivePlayer) {
   const { heardAt } = on;
   const [now, setNow] = useState(Date.now);
-  const moves = on.status?.state === "playing";
+  const moves = nowOn(on)?.transport === "playing";
   useEffect(() => {
     if (!moves) return;
     const timer = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(timer);
   }, [moves]);
-  const heard = on.status?.position_ms ?? 0;
+  const heard = nowOn(on)?.position_ms ?? 0;
   const position = moves ? heard + Math.max(0, now - heardAt) : heard;
-  return Math.min(position, on.status?.current?.duration_ms ?? Infinity);
+  return Math.min(position, nowOn(on)?.current?.duration_ms ?? Infinity);
 }
 
 function Position({ on, seek }: { on: LivePlayer; seek: (ms: number) => Promise<unknown> }) {
   const position = usePosition(on);
   const { shown, drag, drop, sent } = useHeld(position, (a, b) => Math.abs(a - b) < 5000);
-  const length = on.status?.current?.duration_ms;
+  const length = nowOn(on)?.current?.duration_ms;
   if (!length) return null;
   return (
     <Slider
@@ -320,7 +320,7 @@ function Position({ on, seek }: { on: LivePlayer; seek: (ms: number) => Promise<
       value={shown}
       max={length}
       step={1000}
-      disabled={!on.status?.can.includes("seek")}
+      disabled={!nowOn(on)?.can.includes("seek")}
       onValueChange={(value) => drag(Number(value))}
       onValueCommitted={(value) => {
         drop(Number(value));
@@ -332,9 +332,9 @@ function Position({ on, seek }: { on: LivePlayer; seek: (ms: number) => Promise<
 
 function Transport({ on, control }: { on: LivePlayer; control: (action: Action) => void }) {
   const position = usePosition(on);
-  const can = on.status?.can ?? [];
+  const can = nowOn(on)?.can ?? [];
   const playing = isPlaying(on);
-  const track = on.status?.current?.track;
+  const track = nowOn(on)?.current?.track;
   // Near its beginning, it goes to the one before
   const restart = can.includes("seek") && (position > 3000 || !can.includes("previous"));
   return (
@@ -354,7 +354,7 @@ function Transport({ on, control }: { on: LivePlayer; control: (action: Action) 
         variant="ghost"
         className="size-11"
         aria-label="Next"
-        disabled={!can.includes("next") || (!playing && !on.status?.current)}
+        disabled={!can.includes("next") || (!playing && !nowOn(on)?.current)}
         onClick={() => control({ kind: "next" })}
       >
         <FastForwardIcon weight="light" className="size-7" />
@@ -408,7 +408,7 @@ function Members({ on, able }: { on: PlayerInfo; able: PlayerInfo[] }) {
           key={player.id}
           player={player}
           on={on}
-          others={able.filter(({ grouped_to }) => grouped_to === on.id).map(({ id }) => id)}
+          others={able.filter((other) => leaderOf(other) === on.id).map(({ id }) => id)}
         />
       ))}
     </div>
@@ -422,7 +422,7 @@ function Member(props: { player: PlayerInfo; on: PlayerInfo; others: string[] })
   const { update, error } = useChange();
   const [asking, setAsking] = useState(false);
   const leads = player.id === on.id;
-  const joined = leads || player.grouped_to === on.id;
+  const joined = leads || leaderOf(player) === on.id;
 
   // Speakers take a moment to do it, and we hear when they have
   const [wanted, setWanted] = useState<boolean>();
@@ -440,14 +440,14 @@ function Member(props: { player: PlayerInfo; on: PlayerInfo; others: string[] })
     setWanted(join);
     // The leader can leave too. Its music goes on in the other rooms, and so do we
     if (leads) follow(others);
-    if (!(await update(player.id, { grouped_to: join ? on.id : null }))) setWanted(undefined);
+    if (!(await update(player.id, { leader_id: join ? on.id : null }))) setWanted(undefined);
   }
 
   return (
     <div>
       <Checkbox.Root
         className="flex w-full cursor-default items-center gap-3 rounded-xl text-left text-base font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 data-disabled:opacity-50"
-        disabled={player.volume === null || (leads && others.length === 0)}
+        disabled={volumeOf(player) === null || (leads && others.length === 0)}
         readOnly={busy}
         aria-busy={busy}
         checked={checked}
@@ -507,7 +507,7 @@ function PlayPause(props: {
   variant?: "ghost";
 }) {
   const { on, control, className, variant } = props;
-  const can = on.status?.can ?? [];
+  const can = nowOn(on)?.can ?? [];
   // Radio and the like can't be paused, only stopped
   const halt = can.includes("pause") ? "pause" : "stop";
   const kind = isPlaying(on) ? halt : "play";
@@ -517,7 +517,7 @@ function PlayPause(props: {
       variant={variant}
       className={className}
       aria-label={kind === "play" ? "Play" : "Pause"}
-      disabled={!can.includes(kind) || !on.status?.current}
+      disabled={!can.includes(kind) || !nowOn(on)?.current}
       onClick={() => control({ kind })}
     >
       <Icon weight="fill" className="size-6" />
@@ -556,8 +556,13 @@ function withRoom(volumes: Volumes, id: string, volume: number): Volumes {
  * least 50 ms after the one before, without those that it's only dragged past. */
 function useVolumes(on: PlayerInfo, rooms: PlayerInfo[]) {
   const { update, error } = useChange();
-  const reported: Volumes = { group: on.status?.group_volume ?? 0 };
-  for (const { id, volume } of rooms) if (volume !== null) reported[id] = volume;
+  const reported: Volumes = {
+    group: (on.playback_state?.kind === "leader" && on.playback_state.group_volume) || 0,
+  };
+  for (const room of rooms) {
+    const volume = volumeOf(room);
+    if (volume !== null) reported[room.id] = volume;
+  }
   // Our guess may be off by a little, since Sonos rounds
   const { shown, drag, drop, sent } = useHeld(reported, (held, now) =>
     Object.keys(held).every((id) => Math.abs(held[id]! - (now[id] ?? held[id]!)) < 2)
@@ -606,7 +611,7 @@ function useVolumes(on: PlayerInfo, rooms: PlayerInfo[]) {
 function Volume({ on }: { on: PlayerInfo }) {
   const { all } = usePlayer();
   const [each, setEach] = useState(false);
-  const rooms = [on, ...all.filter(({ grouped_to }) => grouped_to === on.id)];
+  const rooms = [on, ...all.filter((other) => leaderOf(other) === on.id)];
   const { volumes, change, error } = useVolumes(on, rooms);
   const slider = (id: string, label: string) => (
     <Loudness
@@ -615,7 +620,7 @@ function Volume({ on }: { on: PlayerInfo }) {
       change={(volume, down) => change(id, volume, down)}
     />
   );
-  if (on.id === HERE && on.volume === null) return null; // It has buttons for that
+  if (on.id === HERE && volumeOf(on) === null) return null; // It has buttons for that
   if (rooms.length === 1)
     return (
       <>
@@ -652,7 +657,8 @@ function Volume({ on }: { on: PlayerInfo }) {
 
 function Room({ room, children }: { room: PlayerInfo; children: ReactNode }) {
   const { update, error } = useChange();
-  if (room.volume === null)
+  const muted = room.playback_state?.muted ?? false;
+  if (volumeOf(room) === null)
     return <p className="ml-11 text-sm text-muted-foreground">Not answering</p>;
   return (
     <>
@@ -661,14 +667,10 @@ function Room({ room, children }: { room: PlayerInfo; children: ReactNode }) {
           variant="ghost"
           size="icon"
           aria-label={`Mute ${room.name}`}
-          aria-pressed={room.muted}
-          onClick={() => void update(room.id, { muted: !room.muted })}
+          aria-pressed={muted}
+          onClick={() => void update(room.id, { muted: !muted })}
         >
-          {room.muted ? (
-            <SpeakerXIcon className="size-5" />
-          ) : (
-            <SpeakerHighIcon className="size-5" />
-          )}
+          {muted ? <SpeakerXIcon className="size-5" /> : <SpeakerHighIcon className="size-5" />}
         </Button>
         {children}
       </div>
@@ -700,14 +702,14 @@ function Loudness(props: {
 }
 
 function Queue({ on, jump }: { on: PlayerInfo; jump: (index: number) => void }) {
-  const index = on.status?.index;
+  const index = nowOn(on)?.index;
   const isHere = on.id === HERE;
   const { queue: ours } = useHere();
-  const { data: theirs = [] } = useQuery({
+  const { data: theirs } = useQuery({
     ...queryPlayerQueueGet({ path: { player_id: on.id } }),
     enabled: !isHere,
   });
-  const queue = isHere ? ours : theirs;
+  const queue = isHere ? ours : (theirs?.entries ?? []);
   const list = useRef<HTMLDivElement>(null);
   const current = useRef<HTMLLIElement>(null);
   const known = queue.length > 0;
@@ -715,7 +717,7 @@ function Queue({ on, jump }: { on: PlayerInfo; jump: (index: number) => void }) 
     const [all, here] = [list.current, current.current];
     if (all && here) all.scrollTop = here.offsetTop - all.clientHeight / 3;
   }, [index, known]);
-  const state = on.status?.queue;
+  const state = isHere ? "known" : theirs?.state;
   if (!known && state !== "unreadable" && state !== "reading") return null;
   return (
     <section className="flex min-h-48 flex-1 flex-col gap-2">
@@ -777,7 +779,7 @@ const isNew = (queue: PlayerEntry[], n: number) => {
 /** Fills as much of a line as has played of the track. */
 function Played({ on }: { on: LivePlayer }) {
   const position = usePosition(on);
-  const length = on.status?.current?.duration_ms;
+  const length = nowOn(on)?.current?.duration_ms;
   if (!length) return null;
   return (
     <div
@@ -817,7 +819,7 @@ export function MiniPlayer() {
         ) : chosen ? (
           <span className="min-w-0">
             <span className="block truncate font-medium">
-              {chosen.status?.current?.title ?? doing(chosen)}
+              {nowOn(chosen)?.current?.title ?? doing(chosen)}
             </span>
             <span className="block truncate text-muted-foreground">{roomsOf(chosen, all)}</span>
           </span>
@@ -825,7 +827,7 @@ export function MiniPlayer() {
           <span>{missing ? `${missing} isn’t on the network` : "Choose a player"}</span>
         )}
       </Link>
-      {connected && chosen?.status?.current && (
+      {connected && chosen && nowOn(chosen)?.current && (
         <PlayPause
           on={chosen}
           variant="ghost"

@@ -113,7 +113,7 @@ pub async fn queue(
     let mut answer = call(client, speaker, "Browse", &args).await?;
     let mut take = |name| answer.remove(name).unwrap_or_default();
     Ok(Queue {
-        entries: entries(&take("Result")),
+        entries: entries(&take("Result")).into(),
         total: take("TotalMatches").parse().unwrap_or(0),
         version: take("UpdateID"),
     })
