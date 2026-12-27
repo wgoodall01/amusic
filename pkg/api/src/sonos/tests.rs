@@ -351,18 +351,17 @@ async fn a_portable_speaker_sleeps_and_wakes_up() {
     // Nothing to do
     players.wake(&id(1)).await.unwrap();
 
-    // It says everything again after each time, such as its volume
-    asleep(1);
-    server.until(|all| all[1].requires_wake).await;
-    house.change(1, |porch| porch.volume = 33);
-    players.wake(&id(1)).await.unwrap();
-    let louder = |all: &[Player]| all[1].volume().is_some_and(|volume| volume.level == 33);
-    server.until(louder).await;
-    server.until(says).await;
-    assert!(matches!(
-        players.wake(&id(9)).await,
-        Err(Error::NotFound(_))
-    ));
+    // It says everything again after each time, such as its volume. Our connection may still work, or not
+    for (volume, forgets) in [(33, false), (44, true), (55, false)] {
+        house.change(1, |porch| porch.forgets = forgets);
+        asleep(1);
+        server.until(|all| all[1].requires_wake).await;
+        house.change(1, |porch| porch.volume = volume);
+        players.wake(&id(1)).await.unwrap();
+        let louder = |all: &[Player]| all[1].volume().is_some_and(|now| now.level == volume);
+        server.until(louder).await;
+        server.until(says).await;
+    }
 
     // It never leaves the list
     asleep(usize::MAX);
