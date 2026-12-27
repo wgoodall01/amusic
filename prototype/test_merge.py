@@ -63,6 +63,14 @@ class Merge(unittest.TestCase):
         doc, *_ = self.merge(batch("01", {"W1": one}, {"W1": ["W1"]}), batch("02", {"W1": one | {"name": "Praeludium"}}, {"W1": ["W1"]}))
         self.assertEqual(len(doc["works"]), 1)
 
+    def test_numbers_tell_apart(self):
+        sonata = lambda n, **more: {"name": "Sonata", "composer": "Scarlatti", "mb": "none", "catalog_no": n, **more}
+        doc, *_ = self.merge(batch("01", {"W1": sonata("K. 27"), "W2": sonata("K. 141")}, {"W1": ["W1"], "W2": ["W2"]}),
+                             batch("02", {"W1": sonata("K141"), "W2": sonata("K. 27", mb=5)}, {"W1": ["W1"], "W2": ["W2"]}))
+        self.assertEqual(doc["recordings"]["R1"]["tracks"]["S1"], doc["recordings"]["R4"]["tracks"]["S4"])
+        self.assertEqual(doc["recordings"]["R2"]["tracks"]["S2"], doc["recordings"]["R3"]["tracks"]["S3"])
+        self.assertEqual(len(doc["works"]), 2)
+
     def test_parts(self):
         whole = {"name": "Ring", "composer": "Wagner", "parts": {"W1.1": {"name": "Act I"}, "W1.2": {"name": "Act II"}, "W1.2.1": {"name": "Scene 1"}}}
         bit = {"name": "Ring", "composer": "Wagner", "parts": {"W1.1": {"name": "Aufzug 1"}, "W1.2": {"name": "Act II"}}}

@@ -140,6 +140,12 @@ def is_song(work):
     return "song" in many(work.get("type")) and not work.get("parts") and not many(work.get("arranger"))
 
 
+def numbers_differ(a, b):
+    """Whether an opus or catalog number tells two works of one name apart: one Sonata is K. 27, and another K. 141."""
+    of = lambda work, field: {tuple(re.findall(r"\d+", str(n))) for n in many(work.get(field))} - {()}
+    return any(of(a, f) and of(b, f) and not of(a, f) & of(b, f) for f in ("opus_no", "catalog_no"))
+
+
 def writers(work):
     return {plain(str(n)) for n in many(work.get("composer")) if n != "traditional"}
 
@@ -251,9 +257,10 @@ def merge(batches, settled=None, credited=None, say=print):
            "works": {}, "recordings": {}, "skipped": {}}
     out["groups"] = sorted({keep.get(n, n) for _, _, doc in batches for n in (" ".join(str(g).split()) for g in many(doc.get("groups")))})
     works, recs, skipped = out["works"], out["recordings"], out["skipped"]
-    known, moved = {}, {}    # what identifies a work: its new id; (batch, id): new id
+    known, moved = {}, {}    # what identifies a work: the new ids that have it; (batch, id): new id
     songs_by, by, told = {}, {}, {}    # a bare title: new ids; new id: who performs it; new id: what it was in the batches
     acts = {name: performing(doc) for name, _, doc in batches}
+    fits = lambda key, a, b: key[0] == "mb" or not numbers_differ(a, b) and not (number(a) and number(b) and number(a) != number(b))
     apart = {frozenset(map(str, pair)) for pair in settled.get("different") or ()}
     unsure = []
     first = {other: best for best, others in (settled.get("works") or {}).items() for other in many(others)}
@@ -265,7 +272,7 @@ def merge(batches, settled=None, credited=None, say=print):
         c = {**c, "parts": dict(c["parts"])}
         title = (plain(c["name"]), *sorted(plain(str(n)) for n in many(c.get("composer"))), "arranged by", *sorted(plain(str(n)) for n in many(c.get("arranger"))))
         keys = [("mb", number(c))] * bool(number(c)) + [title] * bool(many(c.get("composer")))
-        hit = moved.get(tuple(first.get(f"{name}/{id}", "/").split("/"))) or next((known[k] for k in keys if k in known), None)
+        hit = moved.get(tuple(first.get(f"{name}/{id}", "/").split("/"))) or next((x for k in keys for x in known.get(k, ()) if fits(k, works[x], c)), None)
         who, at = acts[name].get(id, set()), f"{name}/{id}"
         same = songs_by.setdefault(plain(bare(c["name"])), []) if is_song(c) else []
         if not hit:
@@ -293,7 +300,8 @@ def merge(batches, settled=None, credited=None, say=print):
         by.setdefault(hit, set()).update(who)
         told.setdefault(hit, []).append(at)
         for k in keys:
-            known.setdefault(k, hit)
+            if hit not in known.setdefault(k, []):
+                known[k].append(hit)
         moved |= {(name, a): b for a, b in to.items()}
 
     for other, at in unsure:
