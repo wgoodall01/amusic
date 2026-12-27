@@ -75,7 +75,9 @@ impl FromRequestParts<Arc<App>> for Ctx {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, app: &Arc<App>) -> ApiResult<Self> {
-        Ok(Ctx::from_request(app.clone(), parts).await?)
+        let ctx = Ctx::from_request(app.clone(), parts).await?;
+        ctx.log_who();
+        Ok(ctx)
     }
 }
 

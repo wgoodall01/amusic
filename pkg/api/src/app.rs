@@ -1,8 +1,12 @@
 use crate::args::Args;
-use crate::config::{self, Setting, SettingInfo};
+use crate::config::{
+    self, LogBufferSize, LogDirEnabled, LogDirMaxFileSize, LogDirMaxFiles, Setting, SettingInfo,
+};
 use crate::db::{AppDb, AppReadTxn, AppWriteTxn, LibReadTxn};
 use crate::error::Result;
 use crate::libraries::Libraries;
+use crate::log::LogBuffer;
+use crate::log::files::Limits;
 use crate::model::{ConfigRow, LibraryId};
 use crate::player::Players;
 use crate::sonos::Sonos;
@@ -22,6 +26,7 @@ pub struct App {
     pub libraries: Arc<Libraries>,
     pub players: Players,
     pub transcoder: Transcoder,
+    pub logs: LogBuffer,
     /// Cancelled when the server shuts down. Whatever would go on by itself has to end then, within
     /// `GRACE`.
     pub shutdown: CancellationToken,
@@ -30,7 +35,7 @@ pub struct App {
 
 impl App {
     /// Opens the databases, and creates `amusic.db` the first time.
-    pub async fn new(args: Args) -> anyhow::Result<Arc<Self>> {
+    pub async fn new(args: Args, logs: LogBuffer) -> anyhow::Result<Arc<Self>> {
         let app_db = Arc::new(AppDb::open(args.app_dir.join("amusic.db")).await?);
         let libraries = Libraries::open(args.app_dir.join("library")).await?;
         let players = Players::new(vec![Box::new(Sonos::new(&args, app_db.clone()))]);
@@ -38,6 +43,7 @@ impl App {
         let transcoded = args.app_dir.join("cache/transcode");
         let app = Self {
             players,
+            logs,
             transcoder: Transcoder::open(transcoded, shutdown.clone())?,
             shutdown,
             args,
@@ -46,6 +52,7 @@ impl App {
         };
         app.save_settings().await?;
         app.log_bad_settings().await?;
+        app.set_up_logs().await?;
         service::library::find_music(&app).await?;
         Ok(Arc::new(app))
     }
@@ -69,6 +76,21 @@ impl App {
     /// A setting, such as `config::SessionExpiry`.
     pub async fn setting<T: Setting>(&self, txn: &AppReadTxn) -> Result<T> {
         config::read(txn).await
+    }
+
+    /// Does what the settings say, at the start and after a change.
+    pub async fn set_up_logs(&self) -> Result<()> {
+        let txn = self.weird_read_app().await?;
+        let size: LogBufferSize = self.setting(&txn).await?;
+        self.logs.set_max_bytes(size.get());
+        let LogDirEnabled(enabled) = self.setting(&txn).await?;
+        let limits = Limits {
+            max_file_size: self.setting::<LogDirMaxFileSize>(&txn).await?.get(),
+            max_files: self.setting::<LogDirMaxFiles>(&txn).await?.get(),
+        };
+        let dir = self.args.app_dir.join("logs");
+        self.logs.set_files(dir, enabled.then_some(limits))?;
+        Ok(())
     }
 
     /// Those from the command line.
@@ -113,7 +135,8 @@ impl App {
     #[cfg(test)]
     pub async fn test() -> (Arc<Self>, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
-        (Self::new(Args::test(dir.path())).await.unwrap(), dir)
+        let app = Self::new(Args::test(dir.path()), LogBuffer::default());
+        (app.await.unwrap(), dir)
     }
 
     /// Follows these speakers, and has found them.
@@ -125,7 +148,7 @@ impl App {
     }
 
     #[cfg(test)]
-    async fn test_follow(self: &Arc<Self>, house: &crate::sonos::fake::House) {
+    pub async fn test_follow(self: &Arc<Self>, house: &crate::sonos::fake::House) {
         let mut ctx = crate::context::Ctx::test(self);
         for (id, value) in [
             (config::SonosDiscovery::ID, serde_json::json!(false)),

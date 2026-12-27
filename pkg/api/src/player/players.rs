@@ -11,6 +11,7 @@ use std::time::Duration;
 use tokio::sync::{Notify, mpsc, watch};
 use tokio::time::{Instant, sleep, sleep_until};
 use tokio_util::sync::CancellationToken;
+use tracing::Instrument;
 use utoipa::ToSchema;
 
 /// How long to wait before a monitor that failed begins again. The last one repeats.
@@ -106,7 +107,12 @@ impl Players {
     /// Follows every protocol until `shutdown`, and then for at most `grace` more.
     pub async fn run(&self, shutdown: &CancellationToken, grace: Duration) {
         let all = self.protocols.iter();
-        join_all(all.map(|protocol| self.supervise(protocol, shutdown, grace))).await;
+        let all = all.map(|protocol| {
+            let protocol_id = protocol.player.protocol_id();
+            let span = tracing::info_span!("media_player", protocol_id);
+            self.supervise(protocol, shutdown, grace).instrument(span)
+        });
+        join_all(all).await;
     }
 
     async fn supervise(&self, protocol: &Protocol, shutdown: &CancellationToken, grace: Duration) {

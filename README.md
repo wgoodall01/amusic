@@ -92,6 +92,10 @@ is invalid, the server logs an error and uses the default.
 | `api.host` | the server's IP address | The name or IP address by which speakers reach the server. |
 | `api.port` | the server's port: 8080 in the container | The port that goes with it. |
 | `library.favorite` | none | The id of the library that opens first. |
+| `log.buffer_size_bytes` | 1 MB | How much of the log to keep in memory, for Server Settings → ⋯ → Logs. |
+| `log.dir.enabled` | `true` | Whether to write the log to files too. |
+| `log.dir.max_file_size` | 10 MB | How big a log file can get, in bytes. Then it's compressed, and there's a new one. |
+| `log.dir.max_files` | 10 | How many compressed log files to keep. |
 | `media_player.sonos.bootstrap_host` | none | The IP address of any one Sonos speaker, if the server can't find them by itself. |
 | `media_player.sonos.discovery` | `true` | Whether to look for Sonos speakers on the network. |
 | `media_player.sonos.enabled` | `true` | Whether to use Sonos speakers at all. |
@@ -99,7 +103,16 @@ is invalid, the server logs an error and uses the default.
 | `password_reset.expiry_ms` | 48 hours | How long a link to accept an invitation or reset a password works. |
 | `session.expiry_ms` | 24 hours | How long someone stays logged in after they last used the app. |
 
-What the server needs before it can read those is on its command line, which the container takes care of:
+The log files are in `logs`, in the app folder: `amusic.log`, and older ones such as
+`amusic.log.20261226T201500.123Z.gz`. Each line is JSON, so DuckDB can search all of them:
+
+```sql
+SELECT time, level, message, fields, spans
+FROM read_ndjson('logs/amusic.log*', union_by_name = true)
+WHERE component = 'media_player' ORDER BY time;
+```
+
+What the server needs before it can read its settings is on its command line, which the container takes care of:
 
 | Argument | Default | |
 |---|---|---|

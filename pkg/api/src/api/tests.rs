@@ -1,6 +1,7 @@
 use crate::app::App;
 use crate::args::Args;
 use crate::http_server;
+use crate::log::LogBuffer;
 use crate::sonos::fake::House;
 use axum::Router;
 use axum::body::Body;
@@ -148,7 +149,7 @@ async fn health_checks_the_folders() {
         media_root: "/nowhere".into(),
         ..Args::test(dir.path())
     };
-    let app = App::new(args).await.unwrap();
+    let app = App::new(args, LogBuffer::default()).await.unwrap();
     let router = http_server::build_server(app.clone());
     let server = Server {
         router,
@@ -167,7 +168,7 @@ async fn health_checks_the_folders() {
 async fn the_database_opens_again_but_not_if_it_is_newer() {
     let (server, token) = Server::with_admin().await;
     let args = server.app.args.clone();
-    let again = App::new(args.clone()).await.unwrap();
+    let again = App::new(args.clone(), LogBuffer::default()).await.unwrap();
     let router = http_server::build_server(again.clone());
     let again = Server {
         router,
@@ -177,7 +178,7 @@ async fn the_database_opens_again_but_not_if_it_is_newer() {
     assert_eq!(again.allowed(&token).await, permission(ALL));
 
     server.run("PRAGMA user_version = 999").await;
-    let error = App::new(args).await.err().unwrap();
+    let error = App::new(args, LogBuffer::default()).await.err().unwrap();
     assert!(format!("{error:#}").contains("newer version"), "{error:#}");
 }
 
@@ -1265,4 +1266,115 @@ async fn says_what_players_do_as_it_happens() {
     let end = async { while body.frame().await.is_some() {} };
     timeout(Duration::from_secs(5), end).await.unwrap();
     running.await.unwrap();
+}
+
+/// Everything a line says, by name, wherever it's from.
+fn facts(line: &Value) -> Value {
+    let mut facts = serde_json::Map::new();
+    let spans = line["spans"].as_array().unwrap().iter();
+    let all = spans.map(|span| &span["fields"]).chain([&line["fields"]]);
+    for fields in all {
+        facts.extend(fields.as_object().unwrap().clone());
+    }
+    facts.into()
+}
+
+#[tokio::test]
+async fn admins_read_the_log() {
+    let (server, admin) = Server::with_admin().await;
+    let house = House::new(&["Den"]).await;
+    let (key_id, key) = server.add_key(&admin, None, READ).await;
+    let _listening = server.app.logs.test_listen();
+    let get = async |page: &str| {
+        let path = format!("/admin/log{page}");
+        server.ok("GET", &path, &admin, Value::Null).await
+    };
+    for path in ["/admin/log", "/admin/log/watch"] {
+        server.fails(403, "GET", path, &key, Value::Null).await;
+    }
+    let empty = get("").await;
+    assert_eq!(
+        (&empty["lines"], &empty["next_seq"]),
+        (&json!([]), &json!(0))
+    );
+
+    let request = Request::builder()
+        .uri(url("/admin/log/watch"))
+        .header("authorization", format!("Bearer {admin}"))
+        .body(Body::empty())
+        .unwrap();
+    let response = server.router.clone().oneshot(request).await.unwrap();
+    let mut body = response.into_body();
+    let mut notice = async || {
+        let frame = timeout(Duration::from_secs(5), body.frame()).await;
+        let data = frame.unwrap().unwrap().unwrap().into_data().unwrap();
+        let text = std::str::from_utf8(&data).unwrap();
+        let json = text.strip_prefix("data: ").unwrap();
+        serde_json::from_str::<Value>(json.trim()).unwrap()
+    };
+    // The first one comes at once, and asking doesn't log anything
+    assert_eq!(notice().await["next_seq"], 0);
+
+    // A request says who, and in which library. What a library is called is nobody's business
+    let library = "lib_01maq9xab7e26by9jd7377hzfk";
+    let fork = format!("/admin/library/{library}/fork");
+    server
+        .fails(403, "POST", &fork, &key, json!({"name": "x"}))
+        .await;
+    let page = get("").await;
+    let line = &page["lines"][0];
+    assert_eq!(line["component"], "http");
+    let said = facts(line);
+    assert_eq!(said["api_key_id"], json!(key_id));
+    assert_eq!(said["library_id"], library);
+    assert_eq!(said["path"], "/api/v1/admin/library/{library_id}/fork");
+    assert_eq!(
+        (&said["method"], &said["status_code"]),
+        (&json!("POST"), &json!(403))
+    );
+    assert!(said["request_id"].is_string());
+    let range = notice().await;
+    assert_eq!(
+        (&range["next_seq"], &range["boot_id"]),
+        (&json!(1), &page["boot_id"])
+    );
+
+    // What a speaker does says which one it is, whoever wanted it
+    server.app.test_follow(&house).await;
+    let volume = json!({"volume": 33});
+    let den = "/player/sonos_RINCON_0";
+    server.ok("PATCH", den, &admin, volume).await;
+    let lines = get("?lo=1").await["lines"].clone();
+    let lines = lines.as_array().unwrap();
+    let find = |message: &str| {
+        lines
+            .iter()
+            .find(|line| line["message"] == message)
+            .unwrap()
+    };
+    for message in ["found a speaker", "telling the speaker"] {
+        let line = find(message);
+        assert_eq!(line["component"], "media_player");
+        let said = facts(line);
+        assert_eq!(
+            (&said["speaker"], &said["ip"], &said["serial"]),
+            (
+                &json!("Den"),
+                &json!("127.0.0.1"),
+                &json!("00-00-00-00-00-00:0")
+            )
+        );
+    }
+    assert_eq!(facts(find("found a speaker"))["protocol_id"], "sonos");
+    assert!(facts(find("telling the speaker"))["user_id"].is_string());
+
+    // Whoever is behind sees that something is missing
+    let size = "/admin/config/log.buffer_size_bytes";
+    server
+        .fails(400, "PUT", size, &admin, json!({"value": -1}))
+        .await;
+    server.ok("PUT", size, &admin, json!({"value": 500})).await;
+    let page = get("?lo=0&hi=1").await;
+    assert_eq!(page["lines"], json!([]));
+    assert!(page["first_seq"].as_u64() > Some(1));
 }

@@ -9,6 +9,7 @@ pub mod error;
 pub mod ffmpeg;
 pub mod http_server;
 pub mod libraries;
+pub mod log;
 pub mod media_file;
 pub mod model;
 pub mod page;

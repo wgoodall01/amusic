@@ -19,6 +19,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 | `transcode.rs`, `ffmpeg.rs` | Converting music with the `ffmpeg` program, and what an admin sees about it. |
 | `player.rs` | The `MediaPlayer` trait, what a player can say and do, and `Players`, the ones found. |
 | `sonos/` | Sonos speakers, as a `MediaPlayer`. `fake.rs` has pretend ones, for tests. |
+| `log/` | `LogBuffer`: the newest lines of the log, for admins, and `files.rs`, which writes them all to the disk. |
 | `model.rs` | A struct for each table, and the ids. |
 | `error.rs` | `Error`, which services and repos return. `api/error.rs` turns it into a status code. |
 | `attr.rs` | The built-in attributes, and how attributes show and sort. |
@@ -141,7 +142,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - Every connection closes when the monitor ends, however it ends. `Sonos::household` is only there while it runs, so
   no command gets out after that, not even the rest of a long queue.
 - A command changes a player and returns. It doesn't change what's in memory: the monitor sees what came of it.
-- `GET /player/watch` tells the web app what's different, as server-sent events. Each thing has a version, a
+- `GET /player/watch` tells the web app what's different, as server-sent events, through `api/watch.rs`. Each thing has a version, a
   `u16` that wraps around soon after the start. Compare two with `!=`, never with `<`.
 - Whatever would run on by itself has to end when `App::shutdown` is cancelled, within `app::GRACE`.
 - `grouped_to` names the player that leads a group, and is `None` for one that leads or is alone. Only a leader
@@ -154,6 +155,22 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - `App::run` follows the players, not `App::new`, so tests never touch the network.
 - **Never play on a real speaker, or change one, without asking the person whose it is.** Other people live with
   them.
+
+## Logging
+
+- Log with `tracing`: a plain sentence, and what it's about in fields. The page for admins, its download and
+  the files all have the same lines, as a `LogLine`. Never put a password, a token or an API key in one.
+- Every request has a span, `request`, with its `request_id`, its `path`, who asks (`user_id` or `api_key_id`), and
+  the `library_id`. If that's only in the body, call `log_library`.
+- Each protocol's monitor runs in a span, `media_player`, and each speaker has a task of its own inside, in a span
+  with its name, address and serial number. A command to a speaker is in that same kind of span, inside its request.
+  So whatever changed a speaker without a line that says who asked came from another app.
+- `tokio::spawn` leaves the span behind. Use `.in_current_span()`.
+- A request to change something is logged at `info`, and so is a player getting its music. Others are at `debug`.
+  Those that read the log aren't logged at all, or there'd always be more to read.
+- `GET /admin/log/watch` only says how far the log goes. Whoever follows it asks for everything after the last line
+  they have, so nothing is lost with the connection.
+- `RUST_LOG` changes what's logged, everywhere. In tests, `LogBuffer::test_listen` gets what a thread logs.
 
 ## Build and test
 

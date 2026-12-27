@@ -31,6 +31,7 @@ import { Route as AppLib_Char123libraryChar125Wrk_Char123workChar125RouteImport 
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
 import { Route as AppSettingsApi_keyRouteImport } from './routes/_app/settings/api_key'
 import { Route as AppSettingsConfigRouteImport } from './routes/_app/settings/config'
+import { Route as AppSettingsLogRouteImport } from './routes/_app/settings/log'
 import { Route as AppSettingsMedia_playerRouteImport } from './routes/_app/settings/media_player'
 import { Route as AppSettingsServerRouteImport } from './routes/_app/settings/server'
 import { Route as AppSettingsUserRouteImport } from './routes/_app/settings/user'
@@ -158,6 +159,11 @@ const AppSettingsConfigRoute = AppSettingsConfigRouteImport.update({
   path: '/config',
   getParentRoute: () => AppSettingsRouteRoute,
 } as any)
+const AppSettingsLogRoute = AppSettingsLogRouteImport.update({
+  id: '/log',
+  path: '/log',
+  getParentRoute: () => AppSettingsRouteRoute,
+} as any)
 const AppSettingsMedia_playerRoute = AppSettingsMedia_playerRouteImport.update({
   id: '/media_player',
   path: '/media_player',
@@ -218,6 +224,7 @@ export interface FileRoutesByFullPath {
   '/lib_{$library}/wrk_{$work}': typeof AppLib_Char123libraryChar125Wrk_Char123workChar125Route
   '/settings/api_key': typeof AppSettingsApi_keyRoute
   '/settings/config': typeof AppSettingsConfigRoute
+  '/settings/log': typeof AppSettingsLogRoute
   '/settings/media_player': typeof AppSettingsMedia_playerRoute
   '/settings/server': typeof AppSettingsServerRoute
   '/settings/user': typeof AppSettingsUserRoute
@@ -245,6 +252,7 @@ export interface FileRoutesByTo {
   '/lib_{$library}/wrk_{$work}': typeof AppLib_Char123libraryChar125Wrk_Char123workChar125Route
   '/settings/api_key': typeof AppSettingsApi_keyRoute
   '/settings/config': typeof AppSettingsConfigRoute
+  '/settings/log': typeof AppSettingsLogRoute
   '/settings/media_player': typeof AppSettingsMedia_playerRoute
   '/settings/server': typeof AppSettingsServerRoute
   '/settings/user': typeof AppSettingsUserRoute
@@ -277,6 +285,7 @@ export interface FileRoutesById {
   '/_app/lib_{$library}/wrk_{$work}': typeof AppLib_Char123libraryChar125Wrk_Char123workChar125Route
   '/_app/settings/api_key': typeof AppSettingsApi_keyRoute
   '/_app/settings/config': typeof AppSettingsConfigRoute
+  '/_app/settings/log': typeof AppSettingsLogRoute
   '/_app/settings/media_player': typeof AppSettingsMedia_playerRoute
   '/_app/settings/server': typeof AppSettingsServerRoute
   '/_app/settings/user': typeof AppSettingsUserRoute
@@ -309,6 +318,7 @@ export interface FileRouteTypes {
     | '/lib_{$library}/wrk_{$work}'
     | '/settings/api_key'
     | '/settings/config'
+    | '/settings/log'
     | '/settings/media_player'
     | '/settings/server'
     | '/settings/user'
@@ -336,6 +346,7 @@ export interface FileRouteTypes {
     | '/lib_{$library}/wrk_{$work}'
     | '/settings/api_key'
     | '/settings/config'
+    | '/settings/log'
     | '/settings/media_player'
     | '/settings/server'
     | '/settings/user'
@@ -367,6 +378,7 @@ export interface FileRouteTypes {
     | '/_app/lib_{$library}/wrk_{$work}'
     | '/_app/settings/api_key'
     | '/_app/settings/config'
+    | '/_app/settings/log'
     | '/_app/settings/media_player'
     | '/_app/settings/server'
     | '/_app/settings/user'
@@ -541,6 +553,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsConfigRouteImport
       parentRoute: typeof AppSettingsRouteRoute
     }
+    '/_app/settings/log': {
+      id: '/_app/settings/log'
+      path: '/log'
+      fullPath: '/settings/log'
+      preLoaderRoute: typeof AppSettingsLogRouteImport
+      parentRoute: typeof AppSettingsRouteRoute
+    }
     '/_app/settings/media_player': {
       id: '/_app/settings/media_player'
       path: '/media_player'
@@ -654,6 +673,7 @@ const AppLib_Char123libraryChar125RouteRouteWithChildren =
 interface AppSettingsRouteRouteChildren {
   AppSettingsApi_keyRoute: typeof AppSettingsApi_keyRoute
   AppSettingsConfigRoute: typeof AppSettingsConfigRoute
+  AppSettingsLogRoute: typeof AppSettingsLogRoute
   AppSettingsMedia_playerRoute: typeof AppSettingsMedia_playerRoute
   AppSettingsServerRoute: typeof AppSettingsServerRoute
   AppSettingsUserRoute: typeof AppSettingsUserRoute
@@ -663,6 +683,7 @@ interface AppSettingsRouteRouteChildren {
 const AppSettingsRouteRouteChildren: AppSettingsRouteRouteChildren = {
   AppSettingsApi_keyRoute: AppSettingsApi_keyRoute,
   AppSettingsConfigRoute: AppSettingsConfigRoute,
+  AppSettingsLogRoute: AppSettingsLogRoute,
   AppSettingsMedia_playerRoute: AppSettingsMedia_playerRoute,
   AppSettingsServerRoute: AppSettingsServerRoute,
   AppSettingsUserRoute: AppSettingsUserRoute,

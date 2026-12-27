@@ -1,7 +1,9 @@
 use super::error::{ApiResult, Body, ErrorResponse, PathId};
+use super::watch::{Feed, watch};
 use crate::app::App;
 use crate::context::Ctx;
 use crate::error::Result;
+use crate::http_server::log_library;
 use crate::player::{Action, PlayerId, Seen};
 use crate::service::player::{
     self, MediaPlayerInfo, PlayOn, PlayerChange, PlayerEntry, PlayerInfo, TracksToPlay,
@@ -10,15 +12,8 @@ use crate::service::player::{
 use axum::Json;
 use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
-use axum::http::request::Parts;
-use axum::response::sse::{self, KeepAlive, Sse};
-use futures_util::stream::{self, Stream, StreamExt};
+use axum::response::IntoResponse;
 use std::sync::Arc;
-use std::time::Duration;
-use tokio::time::{Instant, timeout_at};
-
-/// How often to check that whoever listens is still allowed to. It also keeps their session alive.
-const CHECK_LOGIN: Duration = Duration::from_secs(60);
 
 /// Lists the speakers and such that can play music, and what they're doing
 ///
@@ -51,47 +46,15 @@ pub async fn list(ctx: Ctx) -> ApiResult<Json<Vec<PlayerInfo>>> {
 pub async fn changes(
     State(app): State<Arc<App>>,
     request: Request,
-) -> ApiResult<Sse<impl Stream<Item = Result<sse::Event, axum::Error>>>> {
-    let (request, _) = request.into_parts();
-    let mut listener = Listener {
-        ctx: Ctx::from_request(app.clone(), &request).await?,
-        check_at: Instant::now() + CHECK_LOGIN,
-        seen: Seen::default(),
-        request,
-        app,
-    };
-    // While a refusal can still be an ordinary response
-    let first = listener.next().await?;
-    let rest = stream::unfold(listener, async |mut listener| {
-        let shutdown = listener.app.shutdown.clone();
-        let next = shutdown.run_until_cancelled(listener.next()).await?;
-        // They have to log in again, and find that out when they reconnect
-        Some((next.ok()?, listener))
-    });
-    let changes = stream::once(async { first }).chain(rest);
-    let events = changes.flat_map(stream::iter);
-    let events = events.map(|change| sse::Event::default().json_data(change));
-    Ok(Sse::new(events).keep_alive(KeepAlive::default()))
+) -> ApiResult<impl IntoResponse + use<>> {
+    watch(app, request, Seen::default()).await
 }
 
-struct Listener {
-    app: Arc<App>,
-    request: Parts,
-    ctx: Ctx,
-    check_at: Instant,
-    seen: Seen,
-}
+impl Feed for Seen {
+    type Item = PlayerChange;
 
-impl Listener {
-    async fn next(&mut self) -> Result<Vec<PlayerChange>> {
-        loop {
-            let changes = player::changes(&mut self.seen, &self.ctx);
-            if let Ok(changes) = timeout_at(self.check_at, changes).await {
-                return changes;
-            }
-            self.ctx = Ctx::from_request(self.app.clone(), &self.request).await?;
-            self.check_at = Instant::now() + CHECK_LOGIN;
-        }
+    async fn next(&mut self, ctx: &Ctx) -> Result<Vec<PlayerChange>> {
+        player::changes(self, ctx).await
     }
 }
 
@@ -169,6 +132,7 @@ pub async fn play(
     PathId(id): PathId<PlayerId>,
     Body(body): Body<PlayOn>,
 ) -> ApiResult<StatusCode> {
+    log_library(body.library_id);
     player::play(&id, body, &ctx).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -185,6 +149,7 @@ pub async fn play(
     responses((status = 200, body = TracksToPlay), (status = "default", body = ErrorResponse))
 )]
 pub async fn tracks_to_play(ctx: Ctx, Body(body): Body<PlayOn>) -> ApiResult<Json<TracksToPlay>> {
+    log_library(body.library_id);
     Ok(Json(player::tracks_to_play(body, &ctx).await?))
 }
 

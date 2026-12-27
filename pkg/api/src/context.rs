@@ -95,6 +95,16 @@ impl Ctx {
         Ok(Self { app, caller })
     }
 
+    /// Puts who is asking in the request's span, so that it's in everything logged there. Only once
+    /// for each request.
+    pub fn log_who(&self) {
+        let span = tracing::Span::current();
+        match self.caller.principal {
+            Principal::User(id) => span.record("user_id", id.to_string()),
+            Principal::ApiKey(id) => span.record("api_key_id", id.to_string()),
+        };
+    }
+
     pub fn app(&self) -> &App {
         &self.app
     }

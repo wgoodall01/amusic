@@ -25,6 +25,8 @@ static files. There is no server rendering and no server code, so don't use TanS
 | `src/parts.tsx`                   | A work's recordings, and its parts with the tracks of the chosen one. |
 | `src/player.tsx`                  | `usePlayer`, playing something, and the Play buttons and menus.       |
 | `src/player_stream.ts`            | What the players are doing, which the server says as it happens.      |
+| `src/live.ts`                     | Server-sent events, and connecting again.                             |
+| `src/log_stream.ts`               | The server's log, without gaps.                                       |
 | `src/local_player.ts`             | Plays music in this tab, as the player called This Device.            |
 | `src/player_panel.tsx`            | The player: what's on, its controls and queue, and the bar on phones. |
 | `src/track.tsx`                   | A track that plays when it's tapped.                                  |

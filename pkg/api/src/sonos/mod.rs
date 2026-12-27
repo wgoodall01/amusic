@@ -19,6 +19,7 @@ use crate::db::AppDb;
 use crate::error::{Error, Result};
 use crate::player::{Action, Event, MediaPlayer, Place, PlayerId, QueueEntry, QueueItem};
 use async_trait::async_trait;
+use monitor::Identity;
 use reqwest::Url;
 use sinuous_client::playback::{PlaybackState, PlaybackStatus};
 use sinuous_client::{GroupHandle, Household, PlayerHandle};
@@ -28,6 +29,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
+use tracing::{Instrument, Span};
 
 const PROTOCOL_ID: &str = "sonos";
 const PORT: u16 = 1400;
@@ -73,7 +75,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl From<sinuous_client::Error> for Error {
     fn from(error: sinuous_client::Error) -> Self {
         use sinuous_client::Error as Theirs;
-        tracing::debug!(%error, "a Sonos speaker didn't do it");
+        tracing::warn!(%error, "the speaker didn't do it");
         match error {
             Theirs::Connect(_) | Theirs::ConnectionClosed | Theirs::Timeout => Self::PlayerGone,
             Theirs::Api(_) => Self::PlayerRefused,
@@ -102,6 +104,17 @@ impl Sonos {
             known: Mutex::default(),
             filling: tokio::sync::Mutex::default(),
         }
+    }
+
+    /// Around a command to a speaker.
+    fn span(&self, id: &PlayerId) -> Span {
+        let topology = self.household().map(|household| household.topology());
+        let known = topology.ok().and_then(|topology| {
+            let id = id.of_protocol(PROTOCOL_ID)?;
+            let speaker = topology.players.get(&sinuous_client::PlayerId::from(id))?;
+            Some(Identity::of(speaker).span())
+        });
+        known.unwrap_or_else(|| tracing::info_span!("speaker", player_id = %id))
     }
 
     fn household(&self) -> Result<Household> {
@@ -150,8 +163,7 @@ impl Sonos {
     /// queue.
     async fn tell(&self, speaker: &Url, action: &str, args: &[(&str, &str)]) -> Result<()> {
         self.household()?;
-        let speaker_ip = speaker.host_str();
-        tracing::info!(speaker_ip, action, "telling a Sonos speaker");
+        tracing::info!(action, "telling the speaker");
         soap::call(&self.http, speaker, action, args).await?;
         Ok(())
     }
@@ -276,90 +288,130 @@ impl MediaPlayer for Sonos {
     }
 
     async fn play(&self, leader: &PlayerId, items: &[QueueItem], start_at: usize) -> Result<()> {
-        let _filling = self.filling.lock().await;
-        let leader = self.leader(leader).await?;
-        self.replace_queue(&leader, items, start_at).await
+        let span = self.span(leader);
+        async {
+            let _filling = self.filling.lock().await;
+            let leader = self.leader(leader).await?;
+            self.replace_queue(&leader, items, start_at).await
+        }
+        .instrument(span)
+        .await
     }
 
     async fn enqueue(&self, leader: &PlayerId, items: &[QueueItem], place: Place) -> Result<()> {
-        let _filling = self.filling.lock().await;
-        let leader = self.leader(leader).await?;
-        let number = number_in_queue(&leader.status);
-        let state = leader.status.playback_state;
-        let playing = matches!(state, PlaybackState::Playing | PlaybackState::Buffering);
-        if playing && number.is_none() {
-            return Err(Error::PlayerHasNoQueue);
+        let span = self.span(leader);
+        async {
+            let _filling = self.filling.lock().await;
+            let leader = self.leader(leader).await?;
+            let number = number_in_queue(&leader.status);
+            let state = leader.status.playback_state;
+            let playing = matches!(state, PlaybackState::Playing | PlaybackState::Buffering);
+            if playing && number.is_none() {
+                return Err(Error::PlayerHasNoQueue);
+            }
+            if self.queue(&leader.soap, 1).await?.total == 0 {
+                return self.replace_queue(&leader, items, 0).await;
+            }
+            for (n, batch) in items.chunks(BATCH).enumerate() {
+                let at = match place {
+                    Place::Next => number.unwrap_or(0) + n * BATCH + 1,
+                    Place::Last => 0,
+                };
+                self.add(&leader, batch, at).await?;
+            }
+            Ok(())
         }
-        if self.queue(&leader.soap, 1).await?.total == 0 {
-            return self.replace_queue(&leader, items, 0).await;
-        }
-        for (n, batch) in items.chunks(BATCH).enumerate() {
-            let at = match place {
-                Place::Next => number.unwrap_or(0) + n * BATCH + 1,
-                Place::Last => 0,
-            };
-            self.add(&leader, batch, at).await?;
-        }
-        Ok(())
+        .instrument(span)
+        .await
     }
 
     async fn control(&self, leader: &PlayerId, action: Action) -> Result<()> {
-        tracing::info!(%leader, ?action, "telling a Sonos speaker");
-        let group = self.group(leader).await?;
-        match action {
-            Action::Play => group.play().await?,
-            Action::Pause => group.pause().await?,
-            Action::Next => group.skip_to_next_track().await?,
-            Action::Previous => group.skip_to_previous_track().await?,
-            Action::Seek { position_ms } => group.seek(position_ms.max(0) as u64, None).await?,
-            Action::Stop => {
-                let leader = self.leader(leader).await?;
-                self.tell(&leader.soap, "Stop", &[]).await?;
+        let span = self.span(leader);
+        async {
+            tracing::info!(?action, "telling the speaker");
+            let group = self.group(leader).await?;
+            match action {
+                Action::Play => group.play().await?,
+                Action::Pause => group.pause().await?,
+                Action::Next => group.skip_to_next_track().await?,
+                Action::Previous => group.skip_to_previous_track().await?,
+                Action::Seek { position_ms } => group.seek(position_ms.max(0) as u64, None).await?,
+                Action::Stop => {
+                    let leader = self.leader(leader).await?;
+                    self.tell(&leader.soap, "Stop", &[]).await?;
+                }
+                Action::Jump { index } => {
+                    let leader = self.leader(leader).await?;
+                    self.use_queue(&leader).await?;
+                    self.play_from(&leader, index).await?;
+                }
             }
-            Action::Jump { index } => {
-                let leader = self.leader(leader).await?;
-                self.use_queue(&leader).await?;
-                self.play_from(&leader, index).await?;
-            }
+            Ok(())
         }
-        Ok(())
+        .instrument(span)
+        .await
     }
 
     async fn set_group_volume(&self, leader: &PlayerId, volume: u8) -> Result<()> {
-        tracing::info!(%leader, volume, "telling a Sonos group");
-        Ok(self.group(leader).await?.set_volume(volume).await?)
+        let span = self.span(leader);
+        async {
+            tracing::info!(volume, "telling the speaker's group");
+            Ok(self.group(leader).await?.set_volume(volume).await?)
+        }
+        .instrument(span)
+        .await
     }
 
     async fn set_volume(&self, player: &PlayerId, volume: u8) -> Result<()> {
-        tracing::info!(%player, volume, "telling a Sonos speaker");
-        Ok(self.speaker(player).await?.set_volume(volume).await?)
+        let span = self.span(player);
+        async {
+            tracing::info!(volume, "telling the speaker");
+            Ok(self.speaker(player).await?.set_volume(volume).await?)
+        }
+        .instrument(span)
+        .await
     }
 
     async fn set_muted(&self, player: &PlayerId, muted: bool) -> Result<()> {
-        tracing::info!(%player, muted, "telling a Sonos speaker");
-        Ok(self.speaker(player).await?.set_mute(muted).await?)
+        let span = self.span(player);
+        async {
+            tracing::info!(muted, "telling the speaker");
+            Ok(self.speaker(player).await?.set_mute(muted).await?)
+        }
+        .instrument(span)
+        .await
     }
 
     async fn join(&self, player: &PlayerId, leader: &PlayerId) -> Result<()> {
-        if player == leader {
-            return Err(Error::Invalid("A player can't join itself"));
+        let span = self.span(player);
+        async {
+            if player == leader {
+                return Err(Error::Invalid("A player can't join itself"));
+            }
+            let leader = self.leader(leader).await?;
+            let topology = self.household()?.topology();
+            let id = player.of_protocol(PROTOCOL_ID).ok_or(NO_PLAYER)?;
+            let group = topology.group_of(&id.into()).ok_or(NO_PLAYER)?;
+            if group.coordinator_id.as_str() == leader.id {
+                return Ok(());
+            }
+            let uri = format!("x-rincon:{}", leader.id);
+            let args = [("CurrentURI", uri.as_str()), ("CurrentURIMetaData", "")];
+            self.tell(&self.soap_url(player)?, "SetAVTransportURI", &args)
+                .await
         }
-        let leader = self.leader(leader).await?;
-        let topology = self.household()?.topology();
-        let id = player.of_protocol(PROTOCOL_ID).ok_or(NO_PLAYER)?;
-        let group = topology.group_of(&id.into()).ok_or(NO_PLAYER)?;
-        if group.coordinator_id.as_str() == leader.id {
-            return Ok(());
-        }
-        let uri = format!("x-rincon:{}", leader.id);
-        let args = [("CurrentURI", uri.as_str()), ("CurrentURIMetaData", "")];
-        self.tell(&self.soap_url(player)?, "SetAVTransportURI", &args)
-            .await
+        .instrument(span)
+        .await
     }
 
     async fn leave(&self, player: &PlayerId) -> Result<()> {
-        let speaker = self.soap_url(player)?;
-        self.tell(&speaker, "BecomeCoordinatorOfStandaloneGroup", &[])
-            .await
+        let span = self.span(player);
+        async {
+            let speaker = self.soap_url(player)?;
+            self.tell(&speaker, "BecomeCoordinatorOfStandaloneGroup", &[])
+                .await
+        }
+        .instrument(span)
+        .await
     }
 }

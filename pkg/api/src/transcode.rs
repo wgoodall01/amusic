@@ -17,6 +17,7 @@ use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::sync::{Semaphore, watch};
 use tokio_util::sync::CancellationToken;
+use tracing::Instrument;
 
 /// How many files are made at once. Each takes a whole processor.
 const AT_ONCE: usize = 2;
@@ -144,7 +145,7 @@ impl Transcoder {
                     let (sender, progress) = watch::channel(None);
                     state.making.insert(key.clone(), progress.clone());
                     let making = cache.clone().make(key.clone(), source.path, args, sender);
-                    tokio::spawn(making);
+                    tokio::spawn(making.in_current_span());
                     progress
                 }
             };

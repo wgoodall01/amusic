@@ -18,6 +18,7 @@ use crate::context::{Client, Ctx, Permission, Principal};
 use crate::db::{AppReadTxn, LibReadTxn};
 use crate::error::Error;
 use crate::libraries::LibraryProblem;
+use crate::log::LogBuffer;
 use crate::model::{
     ApiKeyId, LibraryId, PermissionSet, SessionId, Tag, TagId, Tagging, UserId, WorkId,
 };
@@ -342,7 +343,9 @@ async fn a_fork_is_independent() {
     let files = std::fs::read_dir(dir.path().join("app/library")).unwrap();
     let mut files = files.map(|file| file.unwrap().file_name().into_string().unwrap());
     assert!(files.all(|name| name.starts_with("lib_")));
-    let app = App::new(app.args.clone()).await.unwrap();
+    let app = App::new(app.args.clone(), LogBuffer::default())
+        .await
+        .unwrap();
     assert_eq!(works(main, &Ctx::test(&app)).await, "a b");
 }
 

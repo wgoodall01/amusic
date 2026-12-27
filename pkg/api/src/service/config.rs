@@ -93,7 +93,7 @@ pub async fn set(id: String, input: SetConfig, ctx: &mut Ctx) -> Result<ConfigEn
     let (txn, ctx) = ctx.write_app().await?;
     repo::config::save(&row, &txn, ctx).await?;
     txn.commit().await?;
-    changed(setting.id, ctx);
+    changed(setting.id, ctx).await?;
     Ok(ConfigEntry::new(setting, Some(row.value)))
 }
 
@@ -103,12 +103,11 @@ pub async fn reset(id: String, ctx: &mut Ctx) -> Result<()> {
     let (txn, ctx) = ctx.write_app().await?;
     repo::config::delete(&id, &txn, ctx).await?;
     txn.commit().await?;
-    changed(&id, ctx);
-    Ok(())
+    changed(&id, ctx).await
 }
 
 /// Most settings are read each time. This is for those that something has to be done about.
-fn changed(id: &str, ctx: &Ctx) {
+async fn changed(id: &str, ctx: &Ctx) -> Result<()> {
     let players = [
         ApiHost::ID,
         ApiPort::ID,
@@ -119,6 +118,10 @@ fn changed(id: &str, ctx: &Ctx) {
     if players.contains(&id) {
         ctx.app().players.restart();
     }
+    if id.starts_with("log.") {
+        ctx.app().set_up_logs().await?;
+    }
+    Ok(())
 }
 
 /// For a setting that has a place of its own in the app.

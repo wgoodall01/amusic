@@ -307,6 +307,71 @@ export type ListFormat = {
 };
 
 /**
+ * The part of the server that a line is from.
+ */
+export type LogComponent = 'http' | 'library' | 'media' | 'media_player' | 'server';
+
+export type LogLevel = 'error' | 'warn' | 'info' | 'debug' | 'trace';
+
+export type LogLine = {
+    /**
+     * A new one each time the server starts.
+     */
+    boot_id: string;
+    component: LogComponent;
+    /**
+     * What it says besides the message.
+     */
+    fields: {
+        [key: string]: unknown;
+    };
+    level: LogLevel;
+    message: string;
+    /**
+     * Counts from 0 since then, without gaps.
+     */
+    seq: number;
+    /**
+     * What was going on, from the outside in.
+     */
+    spans: Array<LogSpan>;
+    /**
+     * The code that said it.
+     */
+    target: string;
+    time: string;
+};
+
+export type LogPage = LogRange & {
+    lines: Array<LogLine>;
+};
+
+/**
+ * Which lines there are.
+ */
+export type LogRange = {
+    /**
+     * Of the server as it runs now. With a new one, `seq` begins at 0 again.
+     */
+    boot_id: string;
+    /**
+     * The oldest line that's still here. Those before it were dropped.
+     */
+    first_seq: number;
+    /**
+     * What the next line will have. If it's `first_seq`, there are none.
+     */
+    next_seq: number;
+};
+
+export type LogSpan = {
+    fields: {
+        [key: string]: unknown;
+    };
+    name: string;
+};
+
+/**
  * Who is asking.
  */
 export type Me = {
@@ -1623,6 +1688,53 @@ export type AdminLibraryReplaceWithResponses = {
 };
 
 export type AdminLibraryReplaceWithResponse = AdminLibraryReplaceWithResponses[keyof AdminLibraryReplaceWithResponses];
+
+export type AdminLogGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The first line to get, by its `seq`.
+         */
+        lo?: number;
+        /**
+         * The one after the last. Without it, there's no end.
+         */
+        hi?: number;
+    };
+    url: '/api/v1/admin/log';
+};
+
+export type AdminLogGetErrors = {
+    default: ErrorResponse;
+};
+
+export type AdminLogGetError = AdminLogGetErrors[keyof AdminLogGetErrors];
+
+export type AdminLogGetResponses = {
+    200: LogPage;
+};
+
+export type AdminLogGetResponse = AdminLogGetResponses[keyof AdminLogGetResponses];
+
+export type AdminLogWatchData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/log/watch';
+};
+
+export type AdminLogWatchErrors = {
+    default: ErrorResponse;
+};
+
+export type AdminLogWatchError = AdminLogWatchErrors[keyof AdminLogWatchErrors];
+
+export type AdminLogWatchResponses = {
+    200: LogRange;
+};
+
+export type AdminLogWatchResponse = AdminLogWatchResponses[keyof AdminLogWatchResponses];
 
 export type AdminMediaPlayerListData = {
     body?: never;

@@ -17,6 +17,7 @@ pub mod auth;
 pub mod config;
 pub mod error;
 pub mod library;
+pub mod log;
 pub mod me;
 pub mod media;
 pub mod player;
@@ -26,6 +27,7 @@ pub mod tag;
 #[cfg(test)]
 mod tests;
 pub mod user;
+mod watch;
 pub mod work;
 
 /// Everything under /api. A handler listed here is in the OpenAPI spec too.
@@ -55,6 +57,8 @@ pub fn router() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(config::set, config::reset))
         .routes(routes!(system::server))
         .routes(routes!(system::ffmpeg))
+        .routes(routes!(log::get))
+        .routes(routes!(log::changes))
         .routes(routes!(player::protocols))
         .routes(routes!(player::update_protocol))
         .routes(routes!(player::restart))
@@ -107,6 +111,10 @@ pub async fn guard_admin(
     }
     let (parts, body) = request.into_parts();
     let ctx = Ctx::from_request(app, &parts).await?;
-    ctx.require_permission(&[Permission::Admin]).await?;
+    if let Err(error) = ctx.require_permission(&[Permission::Admin]).await {
+        // Otherwise the handler does
+        ctx.log_who();
+        return Err(error.into());
+    }
     Ok(next.run(Request::from_parts(parts, body)).await)
 }

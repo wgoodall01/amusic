@@ -1,5 +1,6 @@
 import { playerWatch, type PlayerChange, type PlayerInfo } from "@/api_client";
 import { queryMeGet, queryPlayerQueueGet } from "@/api_client/@tanstack/react-query.gen";
+import { follow } from "@/live";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
@@ -14,9 +15,6 @@ type Heard = {
   /** If not, `all` is what it was before. */
   connected: boolean;
 };
-
-/** The server says something at least every 15 seconds, even if it's nothing. */
-const SILENCE = 40_000;
 
 export function usePlayerStream(allowed: boolean): Heard {
   const queryClient = useQueryClient();
@@ -42,41 +40,18 @@ export function usePlayerStream(allowed: boolean): Heard {
               ),
       }));
     };
-    async function follow() {
-      while (!stop.signal.aborted) {
-        await listen(hear, stop.signal);
-        if (stop.signal.aborted) return;
+    void follow({
+      connect: playerWatch,
+      hear,
+      lost: () => {
         setHeard(({ all }) => ({ all, connected: false }));
         // If that's because the session is over, this finds out, and leads to the login
         void queryClient.invalidateQueries({ queryKey: queryMeGet().queryKey });
-        await new Promise((done) => setTimeout(done, 1000));
-      }
-    }
-    void follow();
+      },
+      stop: stop.signal,
+    });
     return () => stop.abort();
   }, [allowed, queryClient]);
 
   return heard;
-}
-
-/** Until the connection ends, or seems dead: a device that slept may not notice that by itself. */
-async function listen(hear: (change: PlayerChange) => void, stop: AbortSignal) {
-  const hangUp = new AbortController();
-  let last = Date.now();
-  const check = () => {
-    if (Date.now() - last > SILENCE) hangUp.abort();
-  };
-  const timer = setInterval(check, 5000);
-  document.addEventListener("visibilitychange", check);
-  try {
-    const { stream } = await playerWatch({
-      signal: AbortSignal.any([stop, hangUp.signal]),
-      sseMaxRetryAttempts: 1,
-      onSseEvent: () => (last = Date.now()),
-    });
-    for await (const change of stream) hear(change);
-  } finally {
-    clearInterval(timer);
-    document.removeEventListener("visibilitychange", check);
-  }
 }

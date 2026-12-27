@@ -6,7 +6,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Settings, Tab } from "@/settings";
-import { DotsThreeIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
+import { DotsThreeIcon, ScrollIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
 import { createFileRoute, Link, linkOptions } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_app/settings")({ component: ServerSettings });
@@ -38,6 +38,9 @@ function ServerSettings() {
             <DropdownMenuContent className="w-60">
               <DropdownMenuItem render={<Link to="/settings/config" />}>
                 <SlidersHorizontalIcon /> Advanced Configuration
+              </DropdownMenuItem>
+              <DropdownMenuItem render={<Link to="/settings/log" />}>
+                <ScrollIcon /> Logs
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

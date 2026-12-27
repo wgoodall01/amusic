@@ -17,6 +17,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use tokio::task::spawn_blocking;
+use tracing::Instrument;
 use utoipa::ToSchema;
 
 /// The start of `application_id`, which says that a file is a library of ours. The last byte is the
@@ -216,7 +217,7 @@ impl Drop for DraftFile {
 
 /// Runs something to its end, even if whoever asked for it goes away in the middle.
 async fn finish(change: impl Future<Output = Result<()>> + Send + 'static) -> Result<()> {
-    let done = tokio::spawn(change).await;
+    let done = tokio::spawn(change.in_current_span()).await;
     done.context("Failed to change the libraries")?
 }
 

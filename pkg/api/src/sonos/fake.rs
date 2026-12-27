@@ -327,6 +327,7 @@ impl Inside {
                 "_objectType": "player", "id": id, "name": name, "websocketUrl": url,
                 "devices": [{
                     "_objectType": "deviceInfo", "id": id, "modelDisplayName": model,
+                    "serialNumber": format!("00-00-00-00-00-0{n}:0"),
                     "websocketUrl": url,
                 }],
             })

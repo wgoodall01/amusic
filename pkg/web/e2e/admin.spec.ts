@@ -203,6 +203,55 @@ test("an admin changes advanced settings", async ({ page }) => {
   await expect(entry).toContainText("172800000");
 });
 
+test("an admin follows the log", async ({ page, context }) => {
+  await openSettings(page);
+  await page.getByRole("button", { name: "More settings" }).click();
+  await page.getByRole("menuitem", { name: "Logs" }).click();
+  await expect(page).toHaveURL("/settings/log");
+  const log = page.getByRole("log");
+  const status = page.getByRole("status");
+  await expect(status).toContainText("Live");
+  await expect(log).toContainText("listening on http://");
+
+  // It gets what happens while it's cut off, once it can
+  const other = await context.newPage();
+  await other.goto("/settings/media_player");
+  const restart = async () => {
+    const done = other.waitForResponse(/media_player\/restart/);
+    await other.getByRole("button", { name: "Restart All" }).click();
+    await done;
+  };
+  const restarts = log.getByRole("button", { name: "path=/api/v1/admin/media_player/restart" });
+  const before = await restarts.count();
+  await restart();
+  await expect(restarts).toHaveCount(before + 1);
+  await page.route("**/admin/log?*", (route) => route.abort());
+  await restart();
+  await expect(status).toContainText("Connecting");
+  await restart();
+  await page.unroute("**/admin/log?*");
+  await expect(restarts).toHaveCount(before + 3);
+  await expect(status).toContainText("Live");
+  await expect(log).not.toContainText("dropped");
+
+  await restarts.first().click();
+  await expect(status).toContainText(`${before + 3} of `);
+  await page.getByRole("button", { name: "Stop filtering by path" }).click();
+  await page.getByRole("combobox", { name: "Component" }).click();
+  await page.getByRole("option", { name: "Media files" }).click();
+  await page.getByLabel("Search the log").fill("nothing like this");
+  await expect(log).toHaveText("No lines.");
+
+  // Everything, whatever the filters say
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download" }).click();
+  const file = await (await download).createReadStream();
+  const lines = (await new Response(file as never).text()).trimEnd().split("\n");
+  const seqs = lines.map((line) => JSON.parse(line).seq as number);
+  expect(seqs.length).toBeGreaterThan(3);
+  expect(seqs).toEqual(seqs.map((_, n) => seqs[0]! + n));
+});
+
 test("the tabs scroll sideways on a phone", async ({ page }) => {
   await openSettings(page);
   const tabs = page.getByRole("navigation", { name: "Server Settings" });

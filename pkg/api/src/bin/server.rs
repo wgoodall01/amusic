@@ -2,6 +2,7 @@ use anyhow::{Context, Result};
 use api::app::{App, GRACE};
 use api::args::Args;
 use api::http_server;
+use api::log::LogBuffer;
 use api::service::user::needs_first_time_setup;
 use clap::Parser;
 use std::io::IsTerminal;
@@ -10,18 +11,31 @@ use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::time::sleep;
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_ansi(std::io::stdout().is_terminal())
+    let logs = LogBuffer::default();
+    let printed = tracing_subscriber::fmt::layer().with_ansi(std::io::stdout().is_terminal());
+    tracing_subscriber::registry()
+        .with(filter)
+        .with(printed)
+        .with(logs.clone())
         .init();
+    let result = serve(args, logs.clone()).await;
+    if let Err(error) = &result {
+        tracing::error!("the server failed: {error:#}");
+    }
+    logs.close();
+    result
+}
 
+async fn serve(args: Args, logs: LogBuffer) -> Result<()> {
     let mut terminate = signal(SignalKind::terminate())?;
-    let app = App::new(args.clone()).await?;
+    let app = App::new(args.clone(), logs).await?;
     if needs_first_time_setup(&app).await? {
         tracing::warn!("There are no users yet. The first person to open the app creates one");
     }

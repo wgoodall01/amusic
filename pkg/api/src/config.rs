@@ -27,6 +27,10 @@ pub const SETTINGS: &[SettingInfo] = &[
     SettingInfo::of::<ApiHost>(),
     SettingInfo::of::<ApiPort>(),
     SettingInfo::of::<FavoriteLibrary>(),
+    SettingInfo::of::<LogBufferSize>(),
+    SettingInfo::of::<LogDirEnabled>(),
+    SettingInfo::of::<LogDirMaxFileSize>(),
+    SettingInfo::of::<LogDirMaxFiles>(),
     SettingInfo::of::<SonosBootstrapHost>(),
     SettingInfo::of::<SonosDiscovery>(),
     SettingInfo::of::<SonosEnabled>(),
@@ -131,6 +135,130 @@ impl Setting for FavoriteLibrary {
     const ID: &'static str = "library.favorite";
     const NAME: &'static str = "Favorite library";
     const DESCRIPTION: &'static str = "The id of the library that opens first.";
+}
+
+/// In bytes.
+#[derive(Serialize, Deserialize)]
+#[serde(try_from = "usize")]
+pub struct LogBufferSize(usize);
+
+/// It's all in memory, and in every browser that shows it.
+const MAX_LOG_SIZE: usize = 100 * 1024 * 1024;
+
+impl LogBufferSize {
+    pub fn get(&self) -> usize {
+        self.0
+    }
+}
+
+impl Default for LogBufferSize {
+    fn default() -> Self {
+        Self(crate::log::DEFAULT_SIZE)
+    }
+}
+
+impl TryFrom<usize> for LogBufferSize {
+    type Error = String;
+
+    fn try_from(bytes: usize) -> Result<Self, String> {
+        if bytes > MAX_LOG_SIZE {
+            return Err(format!("it has to be at most {MAX_LOG_SIZE} (100 MB)"));
+        }
+        Ok(Self(bytes))
+    }
+}
+
+impl Setting for LogBufferSize {
+    const ID: &'static str = "log.buffer_size_bytes";
+    const NAME: &'static str = "Log size";
+    const DESCRIPTION: &'static str = "How much of the log to keep in memory, in bytes. An admin can read it \
+        under Logs. The oldest lines go first.";
+}
+
+/// Whether to write files too.
+#[derive(Serialize, Deserialize)]
+pub struct LogDirEnabled(pub bool);
+
+impl Default for LogDirEnabled {
+    fn default() -> Self {
+        Self(true)
+    }
+}
+
+impl Setting for LogDirEnabled {
+    const ID: &'static str = "log.dir.enabled";
+    const NAME: &'static str = "Log files";
+    const DESCRIPTION: &'static str =
+        "Whether to write the log to files too. They're in the folder logs, next to amusic.db.";
+}
+
+/// In bytes, before it's compressed.
+#[derive(Serialize, Deserialize)]
+#[serde(try_from = "u64")]
+pub struct LogDirMaxFileSize(u64);
+
+impl LogDirMaxFileSize {
+    pub fn get(&self) -> u64 {
+        self.0
+    }
+}
+
+impl Default for LogDirMaxFileSize {
+    fn default() -> Self {
+        Self(10 * 1024 * 1024)
+    }
+}
+
+impl TryFrom<u64> for LogDirMaxFileSize {
+    type Error = &'static str;
+
+    fn try_from(bytes: u64) -> Result<Self, Self::Error> {
+        if !(100_000..=1024 * 1024 * 1024).contains(&bytes) {
+            return Err("it has to be from 100000 (100 KB) to 1073741824 (1 GB)");
+        }
+        Ok(Self(bytes))
+    }
+}
+
+impl Setting for LogDirMaxFileSize {
+    const ID: &'static str = "log.dir.max_file_size";
+    const NAME: &'static str = "Log file size";
+    const DESCRIPTION: &'static str = "How big a log file can get, in bytes. Then it's compressed, which \
+        makes it much smaller, and there's a new one.";
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(try_from = "usize")]
+pub struct LogDirMaxFiles(usize);
+
+impl LogDirMaxFiles {
+    pub fn get(&self) -> usize {
+        self.0
+    }
+}
+
+impl Default for LogDirMaxFiles {
+    fn default() -> Self {
+        Self(10)
+    }
+}
+
+impl TryFrom<usize> for LogDirMaxFiles {
+    type Error = &'static str;
+
+    fn try_from(count: usize) -> Result<Self, Self::Error> {
+        if count > 1000 {
+            return Err("it has to be at most 1000");
+        }
+        Ok(Self(count))
+    }
+}
+
+impl Setting for LogDirMaxFiles {
+    const ID: &'static str = "log.dir.max_files";
+    const NAME: &'static str = "Old log files";
+    const DESCRIPTION: &'static str =
+        "How many compressed log files to keep, besides the current one. The oldest go first.";
 }
 
 /// One speaker, which knows of all the others.

@@ -13,6 +13,7 @@ pub mod api_key;
 pub mod attr;
 pub mod config;
 pub mod library;
+pub mod log;
 pub mod media;
 pub mod password_reset;
 pub mod player;
