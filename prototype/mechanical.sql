@@ -188,7 +188,7 @@ FROM credit GROUP BY 1, 2, 3, 4;
 
 -- Whose album it is: those that the release names, after the composer
 CREATE OR REPLACE TABLE whose AS
-WITH name AS (SELECT DISTINCT t.rec, r.id AS release_id, unnest(string_split_regex(CASE WHEN contains(r.artist, '; ') THEN regexp_replace(r.artist, '^.*; ', '') ELSE r.artist END, ', | & | and ')) AS name, r.artist AS all_of_it FROM track t JOIN mb.release r ON r.id = t.release_id),
+WITH name AS (SELECT DISTINCT t.rec, r.id AS release_id, unnest(CASE WHEN plain(r.artist) IN (SELECT plain FROM mb.artist) THEN [r.artist] ELSE string_split_regex(CASE WHEN contains(r.artist, '; ') THEN regexp_replace(r.artist, '^.*; ', '') ELSE r.artist END, ', | & | and ') END) AS name, r.artist AS all_of_it FROM track t JOIN mb.release r ON r.id = t.release_id),
 heard_there AS (SELECT DISTINCT rec, artist_id FROM heard),
 exact AS (SELECT n.rec, h.artist_id, n.name FROM name n JOIN heard_there h USING (rec) JOIN mb.artist a ON a.id = h.artist_id WHERE a.plain = plain(n.name) OR a.plain = plain(regexp_replace(n.name, '^(The|Sir) ', '')) OR plain(regexp_replace(a.name, '^(The|Sir) ', '')) = plain(n.name)
     OR a.plain = plain(n.all_of_it)
@@ -202,18 +202,24 @@ SELECT rec, artist_id FROM crowd c WHERE NOT many OR EXISTS (FROM heard h WHERE 
 UNION SELECT DISTINCT rec, artist_id FROM other;
 
 -- Names in the files, for whatever nobody has credited: the person of that name whom the library has already, or else the best known
+CREATE OR REPLACE MACRO tidy(s) AS trim(regexp_replace(regexp_replace(regexp_replace(s, '\([^)]*\)?', '', 'g'), '^\s*and ', '', 'i'), ' (pf|vn|va|vc|db|cl|fl|ob|hn|hp|org)\.?$', ''));
 CREATE OR REPLACE TABLE spoken AS
-WITH want AS (SELECT DISTINCT o.root AS node, 'composer' AS attr, trim(unnest(string_split_regex(regexp_replace(composer, '^(\pL+), (\pL[\pL .]+)$', '\2 \1'), '\s*[/&;]\s*|, '))) AS name FROM own_work o WHERE composer <> '' AND NOT known
-    UNION SELECT DISTINCT 'w' || r.root || ':' || r.root, 'composer', trim(unnest(string_split_regex(regexp_replace(s.composer, '^(\pL+), (\pL[\pL .]+)$', '\2 \1'), '\s*[/&;]\s*|, '))) FROM plays p JOIN rooted r USING (work_id) JOIN song s USING (id)
+WITH line AS (SELECT DISTINCT o.root AS node, 'composer' AS attr, regexp_replace(composer, '^(\pL+), (\pL[\pL .]+)$', '\2 \1') AS said FROM own_work o WHERE composer <> '' AND NOT known
+    UNION SELECT DISTINCT 'w' || r.root || ':' || r.root, 'composer', regexp_replace(s.composer, '^(\pL+), (\pL[\pL .]+)$', '\2 \1') FROM plays p JOIN rooted r USING (work_id) JOIN song s USING (id)
         WHERE s.composer <> '' AND r.root NOT IN (SELECT m.root FROM wrote w JOIN mb_work m USING (node) WHERE w.attr = 'composer')
-    UNION SELECT DISTINCT t.node, 'performer', trim(unnest(string_split_regex(s.artist, '\s*[;:/&]\s*|, | - '))) FROM track t JOIN song s ON s.id = t.id WHERE t.node NOT IN (SELECT node FROM heard) AND s.artist IS NOT NULL),
+    UNION SELECT DISTINCT t.node, 'performer', s.artist FROM track t JOIN song s ON s.id = t.id WHERE t.node NOT IN (SELECT node FROM heard) AND s.artist IS NOT NULL),
+called AS (SELECT id AS artist_id, plain FROM mb.artist WHERE plain <> '' UNION SELECT artist_id, plain FROM mb.artist_alias WHERE plain <> ''),
+-- "Peter, Paul & Mary" is one name, and "Kempff; Menuhin" isn't
+one AS (SELECT DISTINCT said FROM line JOIN called ON called.plain = plain(said)),
+want AS (SELECT DISTINCT node, attr, tidy(name) AS name FROM (SELECT node, attr, unnest(CASE WHEN said IN (SELECT said FROM one) THEN [said] ELSE string_split_regex(said, CASE attr WHEN 'composer' THEN '\s*[/&;]\s*|, ' ELSE '\s*[;:/&]\s*|, | - ' END) END) AS name FROM line)),
 known AS (SELECT artist_id, count(*) AS n, attr = 'composer' AS writes FROM (SELECT artist_id, attr FROM wrote UNION ALL SELECT artist_id, attr FROM heard) GROUP BY ALL),
-near AS (SELECT w.node, w.attr, w.name, k.artist_id, k.n FROM (SELECT DISTINCT name FROM want) x JOIN want w USING (name) JOIN known k ON k.writes = (w.attr = 'composer') JOIN mb.artist a ON a.id = k.artist_id
-    WHERE a.plain = plain(w.name) OR (NOT contains(w.name, ' ') AND w.attr = 'composer' AND split_part(a.plain, ' ', -1) = plain(w.name)) QUALIFY row_number() OVER (PARTITION BY w.node, w.attr, w.name ORDER BY k.n DESC) = 1),
-far AS (SELECT n.name, a.id AS artist_id FROM (SELECT DISTINCT name FROM want WHERE name NOT IN (SELECT name FROM near) AND contains(name, ' ')) n JOIN mb.artist a ON a.plain = plain(n.name)
-    QUALIFY row_number() OVER (PARTITION BY n.name ORDER BY (SELECT count(*) FROM mb.recording_credit c WHERE c.artist_id = a.id) + (SELECT count(*) FROM mb.work_credit c WHERE c.artist_id = a.id) DESC, a.id) = 1)
-SELECT w.node, w.attr, w.name, coalesce(n.artist_id, f.artist_id) AS artist_id FROM want w LEFT JOIN near n USING (node, attr, name) LEFT JOIN far f ON f.name = w.name
-WHERE len(w.name) > 1 AND NOT regexp_matches(w.name, '^(various( artists)?|unknown( artist)?|trad\.?|traditional|anon\.?|anonymous|conductor|orchestra|chorus|arr\.?.*)$', 'i');
+near AS (SELECT w.attr, w.name, k.artist_id FROM (SELECT DISTINCT attr, name FROM want) w JOIN known k ON k.writes = (w.attr = 'composer') JOIN called c ON c.artist_id = k.artist_id
+    AND (c.plain = plain(w.name) OR (w.attr = 'composer' OR k.n >= 10) AND NOT contains(w.name, ' ') AND split_part(c.plain, ' ', -1) = plain(w.name) OR regexp_matches(w.name, '^\pL\. ?\pL+$') AND left(c.plain, 1) = left(plain(w.name), 1) AND split_part(c.plain, ' ', -1) = split_part(plain(w.name), ' ', -1))
+    QUALIFY row_number() OVER (PARTITION BY w.attr, w.name ORDER BY k.n DESC, k.artist_id) = 1),
+far AS (SELECT n.name, c.artist_id FROM (SELECT DISTINCT name FROM want WHERE name NOT IN (SELECT name FROM near) AND contains(name, ' ')) n JOIN called c ON c.plain = plain(n.name)
+    QUALIFY row_number() OVER (PARTITION BY n.name ORDER BY (SELECT count(*) FROM mb.recording_credit x WHERE x.artist_id = c.artist_id) + (SELECT count(*) FROM mb.work_credit x WHERE x.artist_id = c.artist_id) DESC, c.artist_id) = 1)
+SELECT w.node, w.attr, w.name, coalesce(n.artist_id, f.artist_id) AS artist_id FROM want w LEFT JOIN near n USING (attr, name) LEFT JOIN far f ON f.name = w.name
+WHERE len(w.name) > 1 AND NOT regexp_matches(w.name, '^(various( artists)?|unknown( artist)?|trad\.?|traditional|anon\.?|anonymous|conductor|orchestra|chorus|spoken word|usa|arr\.?.*)$', 'i');
 
 -- What conducts or sings elsewhere does so here
 CREATE OR REPLACE TABLE usual AS SELECT artist_id, attr FROM heard GROUP BY artist_id, attr QUALIFY row_number() OVER (PARTITION BY artist_id ORDER BY count(*) DESC, attr) = 1;
