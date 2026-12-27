@@ -23,7 +23,7 @@ MOST = 60   # songs in a batch. An album is never split, so a big one makes a bi
 ABOUT = (HERE.parent / "METADATA_GUIDE.md").read_text()
 ASK = """You are describing somebody's songs for amusic, a music library. guide.md explains what that means and how to go about it: read all of it first.
 
-Here are your pages. For each piece, first look up what the page doesn't confirm, many at once with ./lookup -. You may not write down anything that you only remember: what no source tells is unknown. Then write page NN to batch/NN.yaml, by hand, and run ./check, which says what is wrong and what is still open, and put that right.
+Here are your pages. For each piece, first look up what the page doesn't confirm, many at once with ./lookup -. You may not write down anything that you only remember: what no source tells is unknown. Only `composed` may come from memory, with the note that the guide gives. Then write page NN to batch/NN.yaml, by hand, one page after the other. They are also in songs/NN.txt, if you need to read one again. When all are written, run ./check, which says what is wrong and what is still open, and put that right.
 
 """
 
@@ -112,8 +112,9 @@ class Notes:
 def split(songs):
     """Whole albums, next to others by the same composer, up to MOST songs together."""
     albums = {}
+    whole = lambda name: re.sub(r"\s*[(\[]?\b(?:dis[ck]|cd)[ _]*\d+\b[)\]]?\s*$", "", name or "", flags=re.I)    # the discs of a set go together
     for s in songs:
-        albums.setdefault((s.get("album"), s["path"].rsplit("/", 1)[0]), []).append(s)
+        albums.setdefault((whole(s.get("album")), whole(s["path"].rsplit("/", 1)[0])), []).append(s)
     main = lambda rows: Counter(s.get("composer") or "" for s in rows).most_common(1)[0][0]
     out = []
     for rows in sorted(albums.values(), key=lambda rows: (main(rows), rows[0].get("album") or "", -len(rows))):

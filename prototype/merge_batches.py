@@ -27,7 +27,7 @@ from pathlib import Path
 import yaml
 
 import batch_yaml
-from batch_yaml import MISSING, NONE, UNKNOWN, many, nodes, order
+from batch_yaml import MISSING, NONE, REMEMBERED, UNKNOWN, many, nodes, order, remembered, year
 from mbids import DB, MusicBrainz, plain
 
 PEOPLE = {"works": ("composer", "arranger", "librettist"), "recordings": ("album_artist", "conductor", "soloists", "vocalists", "performers")}
@@ -77,11 +77,12 @@ def everyone(batches):
 
 
 def same_people(count, credited, settled):
-    """{name: the name to use}. credited: {plain name: MBIDs}. settled: what a person decided."""
+    """{name: the name to use}. credited: {plain name: MBIDs}. settled: what a person decided. "The" makes no other group."""
     keep, by = {}, {}
     for name in count:
-        ids = credited.get(plain(name), ())
-        by.setdefault(next(iter(ids)) if len(ids) == 1 else plain(name), []).append(name)
+        short = plain(name).removeprefix("the ")
+        ids = credited.get(plain(name)) or credited.get(short) or credited.get(f"the {short}") or ()
+        by.setdefault(next(iter(ids)) if len(ids) == 1 else short, []).append(name)
     for names in by.values():
         best = max(names, key=lambda n: (count[n], n))
         keep |= {n: best for n in names}
@@ -112,7 +113,17 @@ def children(work, id, above):
 
 
 def fill(ours, theirs, at, say):
-    """Take over what we don't know. Say where the two disagree."""
+    """Take over what we don't know, or only remember. Say where the two disagree."""
+    guess = remembered(theirs)
+    if remembered(ours) and year(theirs.get("composed")) and not guess:
+        ours["composed"] = theirs["composed"]
+        if isinstance(ours["notes"], dict):
+            ours["notes"] = {k: v for k, v in ours["notes"].items() if k != "composed"}
+        else:
+            ours["notes"] = ours["notes"].replace(REMEMBERED, "").strip()
+    elif guess and year(ours.get("composed")):     # ours counts, so theirs brings neither its year nor its note
+        notes = theirs["notes"]
+        theirs = {k: v for k, v in theirs.items() if k != "composed"} | {"notes": {k: v for k, v in notes.items() if k != "composed"} if isinstance(notes, dict) else None}
     for field, value in theirs.items():
         if field in ("parts", "name", "notes") or value in (None, "", UNKNOWN):
             continue
@@ -326,6 +337,15 @@ def merge(batches, settled=None, credited=None, say=print):
             r = moved_to(r, song, lambda p: plays_now(name, p), f"{name}/{id}")
             if hit := next((x for x in recs.values() if number(r) and number(r) == number(x)), None):
                 say(f"{hit.get('name')}: {name}/{id} is on the same album, so they are one recording, without any missing tracks")
+                if (a := hit.get("released")) != (b := r.get("released")) and year(b):
+                    say(f"{hit.get('name')}: released is {a}, and in {name}/{id} {b}. Took the later")
+                    if (year(b), str(b)) > (year(a) or 0, str(a)):
+                        hit["released"] = b
+                        notes = {k: v for k, v in hit["notes"].items() if k != "released"} if isinstance(hit.get("notes"), dict) else {}
+                        if isinstance(r.get("notes"), dict) and "released" in r["notes"]:
+                            notes["released"] = r["notes"]["released"]
+                        if not isinstance(hit.get("notes"), str):
+                            hit["notes"] = notes
                 add(hit, r, f"{name}/{id}")
             else:
                 recs[f"R{len(recs) + 1}"] = r

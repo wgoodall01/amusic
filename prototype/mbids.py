@@ -52,6 +52,13 @@ class MusicBrainz:
             who.add(plain(name))
         return found[0][0], names, who
 
+    def years(self, work):
+        """When a work was written, and when a recording of it first came out: ({years}, year or None)."""
+        written = set()
+        for a, b in self.all("SELECT DISTINCT begin_year, end_year FROM work_credit WHERE work_id = ?", work):
+            written |= set(range(a or b, (b or a) + 1)) if a or b else set()
+        return written, self.all("SELECT min(first_released) FROM recording JOIN recording_work ON recording_id = id WHERE work_id = ?", work)[0][0]
+
     def by_isrc(self, isrc):
         found = self.all("SELECT DISTINCT r.gid FROM isrc JOIN recording r ON r.id = recording_id WHERE isrc = ?", isrc)
         return found[0][0] if len(found) == 1 else None

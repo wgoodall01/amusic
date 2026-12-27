@@ -51,6 +51,27 @@ class Merge(unittest.TestCase):
         self.assertEqual({c.get("composed") for c in doc["works"].values()}, {1900, None})
         self.assertEqual(said, [])
 
+    def test_a_source_counts_more_than_memory(self):
+        known = {"name": "Tosca", "composer": "Puccini", "composed": 1900}
+        guess = {**known, "composed": 1899, "notes": {"composed": "AI suggestion, may be inaccurate"}}
+        for one, two in ((known, guess), (guess, known)):
+            doc, _, said = self.merge(batch("01", {"W1": dict(one)}, {"W1": ["W1"]}), batch("02", {"W1": dict(two)}, {"W1": ["W1"]}))
+            work, = doc["works"].values()
+            self.assertEqual((work["composed"], work.get("notes") or {}, said), (1900, {}, []))
+        doc, *_ = self.merge(batch("01", {"W1": {**known, "composed": "unknown"}}, {"W1": ["W1"]}), batch("02", {"W1": guess}, {"W1": ["W1"]}))
+        self.assertEqual(doc["works"]["W1"]["notes"], guess["notes"])
+
+    def test_the_makes_no_other_group(self):
+        keep = same_people({"The Oscar Peterson Trio": 2, "Oscar Peterson Trio": 1, "Oscar Peterson": 5}, {"the oscar peterson trio": {"gid"}}, {})
+        self.assertEqual(keep, {"The Oscar Peterson Trio": "The Oscar Peterson Trio", "Oscar Peterson Trio": "The Oscar Peterson Trio", "Oscar Peterson": "Oscar Peterson"})
+
+    def test_an_album_with_two_years(self):
+        one = lambda n, y, note: batch(n, {"W1": {"name": n, "composer": n}}, {"W1": ["W1"]}, rec={"name": "A", "mb": 5, "released": y, "notes": {"released": note}})
+        for first, second in (((1950, "a"), (2003, "b")), ((2003, "b"), (1950, "a"))):
+            doc, _, said = self.merge(one("01", *first), one("02", *second))
+            self.assertEqual((doc["recordings"]["R1"]["released"], doc["recordings"]["R1"]["notes"]), (2003, {"released": "b"}))
+            self.assertTrue(any("Took the later" in s for s in said))
+
     def test_arrangements_stay_apart(self):
         doc, *_ = self.merge(batch("01", {"W1": {"name": "Chaconne", "composer": "Bach"}}, {"W1": ["W1"]}),
                              batch("02", {"W1": {"name": "Chaconne", "composer": "Bach", "arranger": "Busoni"}}, {"W1": ["W1"]}))

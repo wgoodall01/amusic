@@ -360,10 +360,16 @@ skipped: {S4: Silence.}
             def entry(self, kind, id):
                 return {7: ("gid-5", ["Symphonie Nr. 5", "Symphony no. 5 in C-sharp minor"], {"gustav mahler"}),
                         8: ("gid-x", ["Rusalka"], {"antonin dvorak"}), 9: ("gid-y", ["Symphony No. 5"], {"jean sibelius"})}.get(id)
+            def years(self, work):
+                return {1901, 1902}, 1950
         def convert(mb):
             text = self.TEXT.replace("    composed: 1902\n", f"    composed: 1902\n    mb: {mb}\n" if mb else "    composed: 1902\n")
             songs = [{**SONGS[0], "mb_recording": "gid-r"}, *SONGS[1:]]
             return batch_yaml.to_spec(text, songs, {(kind, name) for kind, name in self.db.execute("SELECT kind, name FROM tag")}, Fake())
+        changed = lambda a, b: [m for _, _, m in batch_yaml.to_spec(self.TEXT.replace("    composed: 1902\n", f"    composed: {a}\n    mb: 7\n").replace("Revised until 1911", b), SONGS, set(), Fake())[1] if "composed" in m]
+        self.assertIn("MusicBrainz has 1901, 1902", changed(1904, "x")[0])
+        self.assertIn("only has the year that a recording came out", changed(1950, "x")[0])
+        self.assertEqual(changed(1904, f'"Revised in 1911. {batch_yaml.REMEMBERED}"'), [])
         for mb, severity, message in ((None, "error", "doesn't say which MusicBrainz entry"), (3, "error", "no work 3"), ("Mahler", "error", "is the number"), (8, "warning", "but mb 8 is Rusalka"), (9, "warning", "by someone else")):
             with self.subTest(message):
                 self.assertTrue(any(s == severity and message in m for s, _, m in convert(mb)[1]), convert(mb)[1])
@@ -375,6 +381,17 @@ skipped: {S4: Silence.}
         self.assertEqual([m for _, _, m in batch.found], ["MusicBrainz has 2 people of this name on these works, so neither id is stored"])
         self.assertEqual(self.db.execute("""SELECT substr(node_id, 1, 3), value FROM tagging JOIN attr a ON a.id = attr_id WHERE a.name = 'mbid' ORDER BY 1""").fetchall(),
                          [("rec", "gid-r"), ("tag", "gid-mahler"), ("wrk", "gid-5")])
+
+    def test_odd_dates_and_genres_of_an_album(self):
+        album = "    name: X\n    mb: none\n    album_artist: Y\n    released: 1993\n"
+        def says(tracks):
+            found = self.convert(("    recorded: 1973-02\n", album), ("{S1: W1.1.1, S2: [W1.1.1, W1.1.2], S3: W1.1.2}", tracks))[1]
+            return [m for s, _, m in found if s == "warning" and ("reissue" in m or "later" in m or "genre" in m)]
+        self.assertEqual(says("{S1: {plays: W1.1.1, recorded: 1953}, S2: {plays: W1.1.1, recorded: 1956}, S3: {plays: W1.1.2, recorded: 1954}}"), [])
+        reissue, = says("{S1: {plays: W1.1.1, recorded: 1953}, S2: {plays: W1.1.1, recorded: 1956}, S3: {plays: W1.1.2, recorded: 1993}}")
+        self.assertIn("S3 (1993): recorded 37 years or more after the rest", reissue)
+        self.assertIn("S1 were recorded later", says("{R1.1: {recorded: 1994, tracks: {S1: W1.1.1}}, S2: {plays: W1.1.1, recorded: 1993}, S3: {plays: W1.1.2, recorded: 1993}}")[0])
+        self.assertIn("jazz, pop", says("{S1: {plays: W1.1.1, recorded: 1993, genre: pop}, S2: {plays: W1.1.1, recorded: 1993, genre: jazz}, S3: {plays: W1.1.2, recorded: 1993}}")[0])
 
     def test_anchors(self):
         spec, problems, _ = self.convert(("works:", "shared:\n  p: &p {period: modern, type: symphony}\nworks:"),

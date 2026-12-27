@@ -20,6 +20,7 @@ MISSING = re.compile(r"M\d+")          # a track that we don't have
 ASKED = {"composer": "who wrote the music", "librettist": "who wrote the words", "composed": "the year it was finished"}
 SAID = ("album", "artist", "album_artist", "composer", "year", "genre", "comments")
 UNKNOWN, NONE = "unknown", "none"
+REMEMBERED = "AI suggestion, may be inaccurate"      # the note on a year that no source has
 GROUP = re.compile(r"^The |\b(orchest\w+|philharmoni\w+|symphony|choir|chorus|quartet|quintet|sextet|octet|trio|ensemble|band|singers|players)\b", re.I)
 TOP = {"about", "shared", "groups", "works", "recordings", "skipped"}
 
@@ -48,6 +49,16 @@ Loader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, mapping)
 
 def many(v):
     return [] if v in (None, "", NONE, UNKNOWN) else v if isinstance(v, list) else [v]
+
+
+def remembered(work):
+    """Whether its year is only what the agent remembers."""
+    notes = work.get("notes")
+    return REMEMBERED in str((notes.get("composed") if isinstance(notes, dict) else notes) or "")
+
+
+def year(date):
+    return int(str(date)[:4]) if re.match(r"\d{4}", str(date)) else None
 
 
 def order(id):
@@ -204,7 +215,39 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
         common(at, out, thing, notes, ("composer", "arranger", "librettist", "composed", "nickname", "opus_no", "catalog_no"),
                {"type": "type", "genre": "genre", "period": "period", "key": "key", "instruments": "instrument", "tags": None})
         identify(at, out, thing, "work", thing.get("composer"))
+        confirm(at, out["name"], thing)
         return out
+
+    def confirm(at, name, thing):
+        """Is `composed` in MusicBrainz? If not, only the file could have it."""
+        when, number = year(thing.get("composed")), str(thing.get("mb") or "")
+        if not (musicbrainz and when) or number == UNKNOWN or remembered(thing):
+            return
+        written, released = musicbrainz.years(int(number)) if number.isdigit() else (set(), None)
+        if when in written or when == released and not thing.get("period"):
+            return
+        has = "only has the year that a recording came out" if when == released else f"has {', '.join(map(str, sorted(written)))}" if written else f"has only a first release in {released}" if released else "doesn't say when"
+        problems.append(("warning", at, f"{name} was composed in {when}, but MusicBrainz {has}. Unless the file or another entry says {when}, give the note `composed: \"{REMEMBERED}\"`"))
+
+    def look_at_dates(id, name, thing):
+        """The date of a reissue, given as that of a recording, is long after the rest of the album."""
+        whens = {}
+        def walk(tracks, above):
+            for key, t in tracks.items():
+                t = t if isinstance(t, dict) else {}
+                when = t.get("recorded") or above
+                if isinstance(t.get("tracks"), dict):
+                    walk(t["tracks"], when)
+                elif year(when):
+                    whens[key] = year(when)
+        walk(thing["tracks"], thing.get("recorded"))
+        if (out := year(thing.get("released"))) and (after := [k for k, y in whens.items() if y > out]):
+            problems.append(("warning", id, f"{name} came out in {out}, but {', '.join(after)} were recorded later"))
+        years = sorted(whens.values())
+        gap, late = max(((b - a, b) for a, b in zip(years, years[1:])), default=(0, 0))
+        if gap >= 15 and sum(y >= late for y in years) * 2 < len(years):
+            tracks = ", ".join(f"{k} ({y})" for k, y in whens.items() if y >= late)
+            problems.append(("warning", id, f"{tracks}: recorded {gap} years or more after the rest of {name}. Is that when a reissue came out? If nothing has the real date, it is `{UNKNOWN}`"))
 
     spec = {"v": 1, "about": " ".join(str(doc.get("about") or "A batch.").split()), "works": [], "recs": []}
     paths = {}
@@ -371,6 +414,9 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
         if top and thing.get("name"):
             if not thing.get("released"):
                 problems.append(("warning", id, f"{name} doesn't say when it came out. Give `released`: a date, or `{UNKNOWN}`"))
+            look_at_dates(id, name, thing)
+            if thing.get("album_artist") and len(genres := {g for _, t in nodes({id: thing}) for g in many(t.get("genre"))}) > 1:
+                problems.append(("warning", id, f"{name} is by one artist, but its tracks are {', '.join(sorted(genres))}. Say one genre, of the whole"))
             if not thing.get("album_artist"):
                 problems.append(("warning", id, f"{name} has no album_artist. That says that it is by various artists. Is it?"))
         if name:

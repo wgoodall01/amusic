@@ -66,7 +66,7 @@ class Lookup:
         ids = self.people(person) if person else []
         return self.db.execute("""
             WITH named AS (
-                SELECT id AS work_id, plain FROM work WHERE plain = $name OR plain LIKE $name || ' %' OR (length($name) > 6 AND contains(plain, $name))
+                SELECT id AS work_id, plain FROM work WHERE plain = $name OR plain LIKE $name || ' %' OR (length($name) > 4 AND contains(plain, $name))
                 UNION ALL SELECT work_id, plain FROM work_alias WHERE plain = $name OR plain LIKE $name || ' %'),
             best AS (SELECT work_id, max(CASE WHEN plain = $name THEN 2 WHEN plain LIKE $name || ' %' THEN 1 ELSE 0 END) AS fit FROM named GROUP BY 1),
             whose AS (SELECT DISTINCT work_id FROM work_credit WHERE list_contains($ids::BIGINT[], artist_id))

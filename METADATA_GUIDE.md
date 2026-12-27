@@ -12,7 +12,7 @@ Your task is to find out **which music each of them is**, and to write down what
 
 Two things matter more than all others:
 
-- **[Write down only what you have confirmed](#only-what-you-have-confirmed).** What you remember about music tells you where to look. It is never itself an answer.
+- **[Write down only what you have confirmed](#only-what-you-have-confirmed).** What you remember about music tells you where to look. It is never itself an answer, except for [when a work was composed](#composed), and then with a note.
 - **Write every page by hand**, the way a careful cataloguer would. Don't generate it with a script, or translate the song list with patterns
   and lookup tables: each answer is a judgement about one piece of music, and a script can only repeat what the labels say.
 
@@ -133,7 +133,7 @@ Who wrote the music? Everyone who is credited with it, as a list: a song publish
 
 Who wrote the words, be it a lyric, a libretto or a poem? For a pop song by one person, that is the same person again. If a source only credits a *writer*, that is both the composer and the librettist.
 `traditional` for the Bible and the liturgy, as in a mass, with whoever wrote or chose the rest: `[traditional, Picander]` for the *St. Matthew Passion*. All the poets, if a cycle has several, and on each song its own.
-If only one movement has words, name who wrote those. `none` for music without words.
+If only one movement has words, name who wrote those. `none` for music without words, such as a tune that a jazz band wrote to play.
 
 #### `arranger`
 
@@ -142,8 +142,16 @@ Who arranged it, if this is an [arrangement](#arrangements-and-completions)?
 #### `composed`
 
 In what year was it finished? This is often a year or more before it was first performed, staged or recorded. A piece that was revised later is still from the year of its
-first version, and the revision can go in a note. For a song in jazz or pop, if no source says when it was written, give the year that any recording of it first came out: the lookup has it.
-Don't do that for classical music, where it says nothing. If a source gives a year only roughly, take it, with a note: `notes: {composed: Around 1720}`.
+first version, and the revision can go in a note. If a source gives a year only roughly, take it, with a note: `notes: {composed: Around 1720}`.
+
+If no source says when it was written:
+
+- **For a song in jazz or pop**, give the year that a recording of it first came out: the earliest **by anybody**, which the lookup has. That isn't the year of the recording that you have, unless it was the first.
+  If you know that the song is older than that, or that the lookup's year can't be right, do as for classical music.
+- **For classical music**, a first release says nothing. If you remember the year, give it, with this note, in these words: `notes: {composed: "AI suggestion, may be inaccurate"}`. If the note says something else too, put these words last.
+- **If you don't remember it either**, it is `unknown`. Don't work out a year from the composer's life.
+
+This is the only field that you may fill from memory. `./check` says which years it can't find in MusicBrainz.
 
 #### `type`
 
@@ -194,6 +202,7 @@ Which work, or which part of it, does each song play? A list, if it plays severa
 #### `recorded`
 
 When did these people play this? The **earliest** date there is, and never that of a reissue. If no source has the session, but one has when it first came out, give that.
+A date in MusicBrainz can be that of a reissue too: 1993 for one track of an album whose other tracks are from the 1950s is when somebody sold it again. If you find nothing better, it is `unknown`.
 The file's year may be either, or when a reissue came out, or even when the piece was composed. A year, or `1953-08` if a source has the month. If it took years, the first.
 
 #### `conductor`
@@ -230,7 +239,7 @@ How does this differ from the usual recording of the work? It can be a list. Lea
 
 #### `genre` of a recording
 
-`jazz`, `pop` or `rock`, whichever is nearest. Electronic music and soul are `pop`. A singer of standards with a band, such as Frank Sinatra, is `jazz`. Leave it out for classical music, where the work says it.
+`jazz`, `pop` or `rock`, whichever is nearest. An album by one artist has one, said once of the whole, even if the files differ. Electronic music and soul are `pop`. A singer of standards with a band, such as Frank Sinatra, is `jazz`. Leave it out for classical music, where the work says it.
 
 ### Of a record
 
@@ -292,7 +301,7 @@ gone, so write *the second disc* and not *S16 to S26*.
 
 The usual full name, in English for groups (*Berlin Philharmonic*), spelled right however the file spells it. If a name has several spellings, use the lookup's. It
 prints names as their owners write them, so give those in another alphabet the way they are usually written in English: *Igor Stravinsky*.
-Name a group the same way every time. `groups`, at the top of a page, says which of the names are groups. All others are people. Once is enough for all pages.
+Name a group the same way every time: *The Oscar Peterson Trio* isn't also *Oscar Peterson Trio*. `groups`, at the top of a page, says which of the names are groups. All others are people. Once is enough for all pages.
 
 ## Tagging Process
 
@@ -376,7 +385,7 @@ A script puts all the batches together, so that everything is there once:
   are also compared by title, without what only names a version, and by writers and performers. Works with two different `mb` are never one.
 - **Parts of works** are matched by name, and then by place. So another batch can have all the movements where yours has two.
 - **Albums** are one if they have the same `mb`. Their tracks are put together.
-- **If two batches disagree**, the work with the most parts is kept, what it doesn't know is filled in from the other, and a person is told of the rest.
+- **If two batches disagree**, the work with the most parts is kept, what it doesn't know is filled in from the other, a source counts more than an *AI suggestion*, and a person is told of the rest.
 
 So a right `mb`, the usual name of a piece and full names of people are worth your care: they are how *Tosca* in your batch meets *Tosca* in another.
 
@@ -400,7 +409,7 @@ These are sources:
 4. Another authoritative source, but only if it was given to you in your folder.
 
 So what you know is for **finding**, and a source is for **confirming**. If you recognize a garbled title, or remember that a song is from a musical, or who the drummer must be, look that up. If the source agrees, write it.
-If it doesn't say, the answer is `unknown`, or you leave the field out. Don't write down what you suspect in a note either.
+If it doesn't say, the answer is `unknown`, or you leave the field out. Don't write down what you suspect in a note either. The one exception is [`composed`](#composed).
 
 **What you may judge for yourself** is how to sort what is confirmed: its `type`, `genre` and `period`, whether it is a *standard*, who plays out in front, what makes a part, and whether an album is real.
 
@@ -432,7 +441,7 @@ release | Tosca | de Sabata
 END
 ```
 
-If it finds nothing, that may be the name. Try the original title, a shorter one, the title without the person, or the album instead of the piece.
+If it finds nothing, that may be the name. Try the original title, the opera or cycle that it is from, a shorter one, the title without the person, or the album instead of the piece.
 A title may be garbled, or be only the first words that are sung: think of what the performer, the composer and the rest of the disc make likely, and look for that.
 
 ### The ID attributes
@@ -638,6 +647,9 @@ Number them from 1 without gaps, whichever they are: parts are matched with thos
 - **An arrangement is a work of its own**, even by the same composer: *L'Ascension (organ)*, Ravel's *Pictures at an Exhibition*, Liszt's transcriptions of Schubert.
   It is an arrangement if somebody wrote it down for other forces than the original. Put what it is for in the name, if the name is the same: *(organ)*. Its `composer` is still whoever wrote the music in the first
   place, its `arranger` whoever arranged it, and `composed` is when that was. It has its own parts.
+  MusicBrainz often credits only the arranger, as if they were the composer, and says `is the basis of` with the original. So Liszt's *Einzug der Gäste auf der Wartburg* is `composer: Richard Wagner, arranger: Franz Liszt`.
+  But a fantasy or variations on somebody's themes is a new piece, by whoever wrote it: Liszt's *Phantasiestück über Motive aus Rienzi* is by Liszt.
+- **To find an arrangement**, look up the name of the original with the arranger, as in `work | Rienzi | Liszt`. It may be filed under the opera, and not under the title of the scene.
 - **A completion is a work of its own** too, as somebody composed new music for it: Süssmayr's of Mozart's Requiem, Payne's of Elgar's Third Symphony, Cooke's of Mahler's Tenth. Its
   `composer` is both of them, `composed` is when it was completed, and it is tagged *completion*.
 - **It is still the same work** if the composer revised it, if it is merely played on another instrument, such as Bach on the piano, or if somebody orchestrated it for its first
