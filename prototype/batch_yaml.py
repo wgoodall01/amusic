@@ -1,6 +1,6 @@
 """Batches as an agent writes them: YAML, with W1, W2 for works and R1, R2 for recordings.
 
-importing.md explains the format. to_spec() turns one into what import_batch.py takes. It works out
+METADATA_GUIDE.md explains the format. to_spec() turns one into what import_batch.py takes. It works out
 all that follows from the rest: which tags are new, sort names, and what to call a recording without a name.
 """
 import json, re

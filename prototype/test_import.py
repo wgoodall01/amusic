@@ -250,8 +250,8 @@ skipped: {S4: Silence.}
         self.assertEqual(batch.found, [])
 
     def test_guide(self):
-        """The example in importing.md is right."""
-        pages = {f"{i}.yaml": part.split("```")[0] for i, part in enumerate((HERE / "importing.md").read_text().split("```yaml\n")[1:])}
+        """The example in METADATA_GUIDE.md is right."""
+        pages = {f"{i}.yaml": part.split("```")[0] for i, part in enumerate((HERE.parent / "METADATA_GUIDE.md").read_text().split("```yaml\n")[1:])}
         self.assertEqual(len(pages), 6)
         # They are parts of one batch, with some works left out
         pages["9.yaml"] = "works:\n" + "".join(f"  {w}: {{name: {w}, composer: x, librettist: none, composed: 1900{parts}}}\n" for w, parts in (

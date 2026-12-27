@@ -281,7 +281,7 @@ Copy-protected files can be hashed and probed, but not fingerprinted or played.
 
 An agent reads what a set of files say about themselves, and writes a **batch**: the works,
 recordings and new tags it found. A person reviews the whole batch before any of it goes
-into the library. [`importing.md`](importing.md) is all the agent is told.
+into the library. [`METADATA_GUIDE.md`](../METADATA_GUIDE.md) is all the agent is told.
 
 It writes YAML by hand, in the shape of the library: works `W1`, `W2` with their parts,
 and recordings `R1`, `R2` with their parts and tracks, which say what each song plays. It gets the

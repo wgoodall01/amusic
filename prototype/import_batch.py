@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["jsonschema", "pyyaml", "duckdb==1.5.2"]
 # ///
-"""Check a batch of metadata, and import it if it has no errors. importing.md explains batches.
+"""Check a batch of metadata, and import it if it has no errors. METADATA_GUIDE.md explains batches.
 
     uv run prototype/import_batch.py [--show] [--yes] data/batches/NAME
 

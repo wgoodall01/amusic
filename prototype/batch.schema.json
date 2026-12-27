@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "A batch: metadata for some songs, to review and then import. See importing.md.",
+  "title": "A batch: metadata for some songs, to review and then import. See METADATA_GUIDE.md.",
   "type": "object",
   "required": ["v", "about", "recs"],
   "additionalProperties": false,

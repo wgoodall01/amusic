@@ -7,6 +7,7 @@ home server. [README.md](README.md) says how to run it, and how logins and data 
 
 - [`pkg/api`](pkg/api/CLAUDE.md): the API server, in Rust, with SQLite.
 - [`pkg/web`](pkg/web/CLAUDE.md): the web app, a TanStack Start SPA that builds to static files.
+- [`METADATA_GUIDE.md`](METADATA_GUIDE.md): how to tag music. The agents that tag it are given this file.
 - [`prototype`](prototype/README.md): the design of the metadata and the queries, with the Python scripts
   that proved it. Read this before changing works, recordings, tags or queries.
 

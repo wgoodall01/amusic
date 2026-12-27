@@ -20,7 +20,7 @@ from lookup import DB, WROTE, Lookup
 
 HERE = Path(__file__).parent
 MOST = 60   # songs in a batch. An album is never split, so a big one makes a big batch
-ABOUT = (HERE / "importing.md").read_text() + """
+ABOUT = (HERE.parent / "METADATA_GUIDE.md").read_text() + """
 ## The reference
 
 You have a copy of **MusicBrainz**, an encyclopedia of recorded music written by volunteers: two million

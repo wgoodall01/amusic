@@ -397,7 +397,7 @@ recordings:
 By estimate, that's about a quarter of the text that *Revolver* takes now. We haven't measured what it does to the
 cost of a whole library. Works, the larger half, stay the same.
 
-**Everywhere else:** the importer and its checks, `merge_batches.py`, `mbids.py`, `query.py`, `importing.md`, the
+**Everywhere else:** the importer and its checks, `merge_batches.py`, `mbids.py`, `query.py`, `METADATA_GUIDE.md`, the
 design in `prototype/README.md`, and the tests of all these.
 
 # Converting a library
