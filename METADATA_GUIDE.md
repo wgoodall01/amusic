@@ -120,24 +120,30 @@ Each of these is a field in your pages. **An answer can be** a value, a list of 
 
 #### `name`
 
-What would a listener call it? *Symphony No. 5*, *Die Walküre*, *The Well-Tempered Clavier*. It is the name it usually goes by, in the language it was given in:
-*Le Sacre du printemps*. If that has another alphabet, in English: *The Queen of Spades*. Keep a number that is part of the name, as in *Piano Sonata No. 14*.
+What would a listener call it? The name it usually goes by, in the language it was given in. If that has another alphabet, in English. Keep a number that is part of the name, as in *Piano Sonata No. 14*.
 The composer, opus, catalog number and key have fields of their own, and tell two sonatas of one name apart, so give them whenever a source has them.
 
 #### `composer`
 
 Who wrote the music? Everyone who is credited with it, as a list: a song published as by two partners has both, whichever of them had the idea.
 `traditional` for a folk song or a spiritual that nobody is known to have written. Whoever performs a pop song often wrote it, but not always.
+If somebody else has worked on the piece, it depends on [what they did](#arrangements-and-completions):
+
+| The piece is | `composer` | `arranger` |
+|---|---|---|
+| an arrangement, a transcription or an orchestration | whoever wrote the original | whoever arranged it |
+| a completion of something unfinished | both: whoever began it, and whoever completed it | |
+| a new piece on somebody's themes, such as variations, a fantasy or a paraphrase | whoever wrote the new piece | |
 
 #### `librettist`
 
 Who wrote the words, be it a lyric, a libretto or a poem? For a pop song by one person, that is the same person again. If a source only credits a *writer*, that is both the composer and the librettist.
-`traditional` for the Bible and the liturgy, as in a mass, with whoever wrote or chose the rest: `[traditional, Picander]` for the *St. Matthew Passion*. All the poets, if a cycle has several, and on each song its own.
+`traditional` for the Bible and the liturgy, as in a mass. If only some of the words are from there, list `traditional` and whoever wrote the rest. All the poets, if a cycle has several, and on each song its own.
 If only one movement has words, name who wrote those. `none` for music without words, such as a tune that a jazz band wrote to play.
 
 #### `arranger`
 
-Who arranged it, if this is an [arrangement](#arrangements-and-completions)?
+Who arranged, transcribed or orchestrated it, if this is an [arrangement](#arrangements-and-completions)? The `composer` is still whoever wrote the original, so an arrangement always has both.
 
 #### `composed`
 
@@ -151,7 +157,7 @@ If no source says when it was written:
 - **For classical music**, a first release says nothing. If you remember the year, give it, with this note, in these words: `notes: {composed: "AI suggestion, may be inaccurate"}`. If the note says something else too, put these words last.
 - **If you don't remember it either**, it is `unknown`. Don't work out a year from the composer's life.
 
-This is the only field that you may fill from memory. `./check` looks for every year in the work's own entry and in the files. If it is in neither, there has to be a note: the one above, or where you found it, as in `notes: {composed: Year of its first recording, by Fletcher Henderson}`.
+This is the only field that you may fill from memory. `./check` looks for every year in the work's own entry and in the files. If it is in neither, there has to be a note: the one above, or where you found it, as in `notes: {composed: Year of its first recording}`.
 
 #### `type`
 
@@ -168,7 +174,8 @@ Leave it out if none fits.
 #### `period`
 
 For classical music, which period is this piece? *medieval, renaissance, baroque, classical, romantic, late romantic* or *modern*. The last goes on until today.
-Beethoven is classical, Schubert romantic, Mahler and Strauss late romantic, Debussy modern.
+Go by the style that its composer is known for, and give all of their pieces the same, so that they stay together. For those on a border we have settled it: Beethoven is classical, Schubert
+romantic, Mahler and Strauss late romantic, Debussy modern.
 
 #### `genre`
 
@@ -192,7 +199,7 @@ What is it divided into? See [the parts of a work](#the-parts-of-a-work). A part
 
 These can be said of a recording, of a part of one, or of a single track. A track with something to say is written as `S13: {plays: W10.1, soloists: Dave Grusin}`.
 
-Each person or group is only in the closest of `conductor`, `vocalists`, `soloists` and `performers`, or in both of two that are true: Louis Armstrong sings and plays.
+Each person or group is only in the closest of `conductor`, `vocalists`, `soloists` and `performers`, or in both of two that are true, for somebody who sings and plays.
 
 #### `tracks`, and what each `plays`
 
@@ -202,7 +209,8 @@ Which work, or which part of it, does each song play? A list, if it plays severa
 #### `recorded`
 
 When did these people play this? The **earliest** date there is, and never that of a reissue. If no source has the session, but one has when it first came out, give that.
-A date in MusicBrainz can be that of a reissue too: 1993 for one track of an album whose other tracks are from the 1950s is when somebody sold it again. If you find nothing better, it is `unknown`.
+A date in MusicBrainz can be that of a reissue too. Suspect it if it is long after the other tracks of the album, after the years that the album's title gives, or after a player had died. Then look for
+another entry of the same recording. If none has a date that can be true, it is `unknown`.
 The file's year may be either, or when a reissue came out, or even when the piece was composed. A year, or `1953-08` if a source has the month. If it took years, the first.
 
 #### `conductor`
@@ -212,7 +220,7 @@ Who conducted?
 #### `vocalists`
 
 Who sings, out in front? The singer of a song, or the cast of an opera. Beware of the credit on a box of operas, which has the singers of all of them:
-name only who sings in this one. A group that sings out in front, such as the Swingle Singers, goes here too. If a disc has only the orchestra's part of an opera, such as its overture, write `none`.
+name only who sings in this one. A vocal group that sings out in front goes here too. If a disc has only the orchestra's part of an opera, such as its overture, write `none`.
 
 #### `soloists`
 
@@ -231,7 +239,7 @@ How does this differ from the usual recording of the work? It can be a list. Lea
 | | |
 |---|---|
 | *live* | There was an audience when it was recorded, in any kind of music: an opera taped at a festival is, and a studio recording isn't. |
-| *standard* | A jazz standard: a song from the common repertoire, such as *Body and Soul*, that everybody plays in their own way. It goes for whoever plays it, and is never a *cover* or an *instrumental*. A piece that jazz musicians wrote and recorded for themselves isn't one on that recording. |
+| *standard* | A jazz standard: a song from the common repertoire that everybody plays in their own way. It goes for whoever plays it, and is never a *cover* or an *instrumental*. A piece that jazz musicians wrote and recorded for themselves isn't one on that recording. |
 | *cover* | In pop and rock: somebody else's version of a song that is known by its first performer. |
 | *instrumental* | In pop and rock: a version without the words that the song has. |
 | *alternate take* | Another take from the same session. |
@@ -239,7 +247,7 @@ How does this differ from the usual recording of the work? It can be a list. Lea
 
 #### `genre` of a recording
 
-`jazz`, `pop` or `rock`, whichever is nearest. An album by one artist has one, said once of the whole, even if the files differ. Electronic music and soul are `pop`. A singer of standards with a band, such as Frank Sinatra, is `jazz`. Leave it out for classical music, where the work says it.
+`jazz`, `pop` or `rock`, whichever is nearest. An album by one artist has one, said once of the whole, even if the files differ. Electronic music and soul are `pop`. A singer of standards with a jazz or dance band is `jazz`. Leave it out for classical music, where the work says it.
 
 ### Of a record
 
@@ -301,7 +309,7 @@ gone, so write *the second disc* and not *S16 to S26*.
 
 The usual full name, in English for groups (*Berlin Philharmonic*), spelled right however the file spells it. If a name has several spellings, use the lookup's. It
 prints names as their owners write them, so give those in another alphabet the way they are usually written in English: *Igor Stravinsky*.
-Name a group the same way every time: *The Oscar Peterson Trio* isn't also *Oscar Peterson Trio*. `groups`, at the top of a page, says which of the names are groups. All others are people. Once is enough for all pages.
+Name a group the same way every time, with *The* if the lookup has it. `groups`, at the top of a page, says which of the names are groups. All others are people. Once is enough for all pages.
 
 ## Tagging Process
 
@@ -361,7 +369,7 @@ Every song is on one track, or in `skipped`.
 You can go back and change an earlier page. If an album goes on over two pages, the second has only the rest of its tracks: `R3: {tracks: {S31: W9.4}}`, or
 `R3: {tracks: {R3.2: {tracks: {S31: W9.4}}}}` in a part. A work can't go on like that: add its other parts where it is described.
 
-**Mind the YAML.** Quote a name with a colon, a comma or `#` in it: `W7.4: "Aria: Erbarme dich"`. Inside `{ }`, quote a note with a comma in it, or YAML takes it for two.
+**Mind the YAML.** Quote a name with a colon, a comma or `#` in it: `W7.4: "Chorus: First words"`. Inside `{ }`, quote a note with a comma in it, or YAML takes it for two.
 Write the files so that an apostrophe stays one: a shell can garble it.
 
 ### 4. You check them
@@ -614,46 +622,49 @@ works:
       W20.2.1: {name: Prelude and Fugue No. 1, key: C major, catalog_no: BWV 870}
 ```
 
-These two are cut short. MusicBrainz dates the first book of the *Clavier* and not the whole, so the whole is `unknown`. Give all the parts of a work, if the lookup has them, even if no song plays some. If it doesn't, give those that are played, as the songs name them.
+These two are cut short. MusicBrainz dates the first book of the *Clavier* and not the whole, so the whole is `unknown` to somebody who doesn't remember it either. Give all the parts of a work, if the lookup has them, even if no song plays some. If it doesn't, give those that are played, as the songs name them.
 Number them from 1 without gaps, whichever they are: parts are matched with those of other batches by their names.
 
 - **A track plays the smallest parts there are**, `W19.1.2` and not `W19.1`. If it plays several, list them. If a disc cuts
   a movement into several tracks, that is still one part, and they all play it. So does a track with only a bit of it.
-- **Name a movement as the score does**, in the original language, without its number, even if the file or the performance has it in another: `Aria: Erbarme dich`, and not *Have mercy, Lord*; `Trauermarsch`, `Andante con moto`. Acts, scenes and books that
-  have only a number are called `Act I`, `Scene 1`, `Book I`.
+- **Name a movement as the score does**, in the original language, without its number, even if the file or the performance has it in another: by its tempo or title, as in `Andante con moto`. A number with words is what it is, and the first
+  of them: `Aria: ...`. Acts, scenes and books that have only a number are called `Act I`, `Scene 1`, `Book I`.
 - **An opera** has acts, and an act has scenes. Many songs can play one scene: a song is often
-  named after the line that is sung first. If each act is a single scene, as in *Tosca*, the acts are enough. An act that is only one thing has no parts.
+  named after the line that is sung first. If each act is a single scene, the acts are enough. An act that is only one thing has no parts.
 - **An opera without numbered scenes** is divided where the setting changes, with a note on the opera that says so. If an act has no changes and yet many tracks, its parts are the main numbers that a listener would look for,
-  such as `Es gibt ein Reich` and `Großmächtige Prinzessin` in *Ariadne auf Naxos*, and what lies between belongs to the one before it.
-- **An opera in numbers**, such as those by Mozart, Handel or Rossini, has those as the parts of an act, instead of scenes: the arias, duets and finales, as a lookup or the songs name them.
+  each named after its first words. What lies between two of them belongs to the one before it.
+- **An opera in numbers**, as most were until the middle of the 19th century, has those as the parts of an act, instead of scenes: the arias, duets and finales, as a lookup or the songs name them.
 - **An overture to the whole opera** is a part of its own before Act I, so Act I is then `W1.2`. So is a sung prologue. **The prelude to an act** is the first part of
   that act, before its first scene. Call it what the score does, such as `Vorspiel`.
 - **A cantata, a Passion, an oratorio or a mass** has its numbers as parts: each chorus, aria and recitative, right under the work.
 
 ### One work, or several?
 
-- **A collection of short pieces is one work**, and the pieces are its parts: *Winterreise*, *The Well-Tempered Clavier*, *Catalogue d'oiseaux*, the Goldberg
-  Variations. So is a set of piano pieces that is known as one: *Kinderszenen*, Schubert's Impromptus op. 90.
-  The words, the date, the catalog number and the `mb` of each song in a cycle go on its part.
-- **A song that is in no cycle is a work of its own**, even if it was published together with others. *Du bist die Ruh* is a work with `opus_no: 59/3`, and not a part of an op. 59. So is a short piece.
-- **Complete works that were only published together are works of their own**, because they have movements themselves: the six quartets of op. 18 are six works, with
-  `opus_no: 18/1` to `18/6`. So are the Brandenburg Concertos, the Cello Suites, and the operas of the *Ring*.
-- **A song from a musical, a film or an opera is a work of its own when jazz or pop musicians play it**: *Summertime*, *My Favorite Things*. On a recording of the
+Ask whether the whole is a piece of music, or only a publication:
+
+- **Songs are one work if they are a cycle**: the whole has a title of its own, and is performed as a whole. Then the songs are its parts, and the words, the date, the catalog number and the `mb` of each go on its part.
+- **A song that is in no cycle is a work of its own**, even if it was published together with others under one opus number. The title of such a set only says what is in it, like *Four Songs*. Its place in the opus goes in `opus_no`, as in `59/3`.
+- **Short pieces for instruments are one work if the set is known as one**: it has a title or an opus number, MusicBrainz has an entry for it with the pieces as parts, and it is mostly played whole. Variations always are. Any other short piece is a work of its own.
+- **Whatever has movements itself is a work of its own**, even if it was published in a set: six quartets under one opus number are six works, with `opus_no: 18/1` to `18/6`. So are the concertos and suites of a set, and the operas of a cycle.
+- **A collection has another level only if its books stand by themselves**, each finished and published as a whole. If the books only divide it up for the printer, its pieces are right under the work.
+- **A song from a musical, a film or an opera is a work of its own when jazz or pop musicians play it.** On a recording of the
   opera itself, or of an aria by a classical singer, the track plays a part of the opera.
-- A collection has another level only if it is itself in books that stand by themselves, like the *Clavier*. *Catalogue d'oiseaux* is thirteen pieces, and not seven books of pieces.
 
 ### Arrangements and completions
 
-- **An arrangement is a work of its own**, even by the same composer: *L'Ascension (organ)*, Ravel's *Pictures at an Exhibition*, Liszt's transcriptions of Schubert.
-  It is an arrangement if somebody wrote it down for other forces than the original. Put what it is for in the name, if the name is the same: *(organ)*. Its `composer` is still whoever wrote the music in the first
-  place, its `arranger` whoever arranged it, and `composed` is when that was. It has its own parts.
-  MusicBrainz often credits only the arranger, as if they were the composer, and says `is the basis of` with the original. So Liszt's *Einzug der Gäste auf der Wartburg* is `composer: Richard Wagner, arranger: Franz Liszt`.
-  But a fantasy or variations on somebody's themes is a new piece, by whoever wrote it: Liszt's *Phantasiestück über Motive aus Rienzi* is by Liszt.
-- **To find an arrangement**, look up the name of the original with the arranger, as in `work | Rienzi | Liszt`. It may be filed under the opera, and not under the title of the scene.
-- **A completion is a work of its own** too, as somebody composed new music for it: Süssmayr's of Mozart's Requiem, Payne's of Elgar's Third Symphony, Cooke's of Mahler's Tenth. Its
-  `composer` is both of them, `composed` is when it was completed, and it is tagged *completion*.
-- **It is still the same work** if the composer revised it, if it is merely played on another instrument, such as Bach on the piano, or if somebody orchestrated it for its first
-  performances: *Rhapsody in Blue* is from 1924, whichever orchestration is played.
+Has somebody else, or the composer later, made something new out of a piece? What they did decides:
+
+- **An arrangement is a work of its own**, even by the same composer. It is one if somebody wrote the piece down for other forces than the original: a transcription, a reduction, an orchestration.
+  It needs **both people**: the `composer` is whoever wrote the original, and the `arranger` whoever arranged or transcribed it. `composed` is when the arrangement was made. Put what it is for in the name, if the name is the same: *(organ)*. It has its own parts.
+- **A completion is a work of its own** too, as somebody composed new music for it. It needs **both people as `composer`**: whoever began it, and whoever completed it. `composed` is when it was completed, and it is tagged *completion*.
+  An unfinished work that is played with all of its movements is a completion: find out whose.
+- **A new piece on somebody's themes**, such as variations, a fantasy or a paraphrase, is by whoever wrote the new piece. The other composer isn't credited, but is often in the title.
+- **It is still the same work** if the composer revised it, if it is merely played on another instrument, or if somebody orchestrated it for its first performances.
+
+Don't go by which role MusicBrainz gives somebody. It often has only the arranger or the completer, as the composer. A line such as `arrangement of` or `is the basis of` leads to the original: look that up for its composer.
+
+An arrangement or a completion can be filed under the name of the original, and not under the title that the file has. So if you don't find it, look for the original with the other person: `work | NAME OF THE ORIGINAL | ARRANGER`. For a piece from an opera or a cycle, that is the name of the opera or the cycle.
+
 - **A jazz or pop performance** of a song isn't an arrangement. It plays the song.
 
 ### Albums
@@ -663,7 +674,7 @@ made up to file things under. Which release did these songs come out on?
 Its title, performers and tracks tell you. If there was such a release, it is one recording, with its tracks in order, even if we have only a few of them.
 If these songs were never sold together, each work is a recording of its own, without a `name`.
 
-How to tell? A name such as *Messiaen, Organ works*, of a composer and a sort of music, is a label that somebody made up, though the songs under it may well be one
+How to tell? A name that is only a composer and a sort of music, like *Composer, Organ works*, is a label that somebody made up, though the songs under it may well be one
 disc, or several. A name that reads like a title, with tracks that fit together, is real, even if the lookup doesn't have it: then `mb` is `none`. Look for the
 release among those by the same performers. If you can't find it, each work is a recording of its own. So is a single song from an album, filed under a made-up name.
 
@@ -712,7 +723,7 @@ recordings:
         tracks: {S19: W14.1, S20: W14.2}
 ```
 
-Two performances of one work on one album need parts to keep them apart, even by the same people, and even if each is only one track. So do two arias from *Tosca* by two singers.
+Two performances of one work on one album need parts to keep them apart, even by the same people, and even if each is only one track. So do two arias from one opera by two singers.
 If a record is all versions of one song, each is a part. If an album has a few alternate takes at the end, its usual tracks stay as they are, and only the others go in a part. One part can hold the alternate takes of several songs, if it has no more than one of each.
 That is because of [how the app finds performances](#performances). Discs, acts and works need no parts of their own if the same people play.
 
@@ -748,12 +759,12 @@ missing if we have only a few of its songs, or if the release may be another edi
 ### Jazz
 
 Who plays matters as much in jazz as what is played. The leader is the `soloists`, or the `vocalists` if they sing. **Everyone else who is named
-is one of the `performers`**, each by name, and so is the band, if it has a name of its own that isn't just the leader's: *The Modern Jazz Quartet*, but not *The Oscar Peterson Trio*.
+is one of the `performers`**, each by name, and so is the band, if it has a name of its own. One that is only the leader's name with *Trio*, *Quartet* or *Orchestra* after it isn't.
 If a source says what somebody plays, put it in their note, as in
 *Night Train* [above](#a-track-that-we-dont-have): `performers: {Ray Brown: double bass, Ed Thigpen: drums}`.
 
 If the players change from track to track, say so on the tracks, or make each session a part of the album. `./lookup tracks` says who plays on which. Look there before you
-leave a line-up out: naming only the leader of a jam session leaves out most of the music. If it has a line-up for some of the tracks, that is only confirmed for those.
+leave a line-up out: naming only the leader leaves out most of the music. If it has a line-up for some of the tracks, that is only confirmed for those.
 
 ### Pop, and whatever is like it
 
