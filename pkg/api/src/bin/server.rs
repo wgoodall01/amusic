@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use api::app::{App, GRACE};
 use api::args::Args;
 use api::http_server;
-use api::log::LogBuffer;
+use api::log::{DEFAULT_FILTER, LogBuffer};
 use api::service::user::needs_first_time_setup;
 use clap::Parser;
 use std::io::IsTerminal;
@@ -10,20 +10,24 @@ use std::net::SocketAddr;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::time::sleep;
-use tracing_subscriber::EnvFilter;
+use tracing_subscriber::filter::{FilterExt, LevelFilter};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
+use tracing_subscriber::{EnvFilter, Layer};
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    let filter =
+        |default| EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default));
     let logs = LogBuffer::default();
     let printed = tracing_subscriber::fmt::layer().with_ansi(std::io::stdout().is_terminal());
     tracing_subscriber::registry()
-        .with(filter)
-        .with(printed)
-        .with(logs.clone())
+        .with(printed.with_filter(filter("info")))
+        .with(
+            logs.clone()
+                .with_filter(filter(DEFAULT_FILTER).and(LevelFilter::DEBUG)),
+        )
         .init();
     let result = serve(args, logs.clone()).await;
     if let Err(error) = &result {

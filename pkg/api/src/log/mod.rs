@@ -27,6 +27,8 @@ use tracing_subscriber::registry::{LookupSpan, Scope};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+/// What it gets, unless `RUST_LOG` says otherwise. More than what's printed: whoever reads it can choose.
+pub const DEFAULT_FILTER: &str = "info,api=debug";
 /// Until the setting `log.buffer_size_bytes` is read.
 pub const DEFAULT_SIZE: usize = 1024 * 1024;
 /// How long the disk has for the last lines, when the server stops.
@@ -77,7 +79,6 @@ pub enum LogLevel {
     Warn,
     Info,
     Debug,
-    Trace,
 }
 
 impl From<tracing::Level> for LogLevel {
@@ -86,8 +87,8 @@ impl From<tracing::Level> for LogLevel {
             tracing::Level::ERROR => Self::Error,
             tracing::Level::WARN => Self::Warn,
             tracing::Level::INFO => Self::Info,
-            tracing::Level::DEBUG => Self::Debug,
-            tracing::Level::TRACE => Self::Trace,
+            // We don't get any at `TRACE`
+            tracing::Level::DEBUG | tracing::Level::TRACE => Self::Debug,
         }
     }
 }

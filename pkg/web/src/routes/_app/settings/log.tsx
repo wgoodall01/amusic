@@ -16,15 +16,14 @@ import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "r
 
 export const Route = createFileRoute("/_app/settings/log")({ component: Logs });
 
-/** From the worst. Choosing one shows those before it too. */
+/** From the worst. */
+const ORDER: LogLevel[] = ["error", "warn", "info", "debug"];
 const LEVELS: Record<LogLevel, string> = {
   error: "Errors",
-  warn: "Warnings",
-  info: "Info",
-  debug: "Debug",
-  trace: "Trace",
+  warn: "Warnings or higher",
+  info: "Info or higher",
+  debug: "Debug or higher",
 };
-const ORDER = Object.keys(LEVELS);
 
 const COMPONENTS: Record<LogComponent, string> = {
   http: "Requests",

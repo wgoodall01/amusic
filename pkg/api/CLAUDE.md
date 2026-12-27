@@ -162,7 +162,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   the files all have the same lines, as a `LogLine`. Never put a password, a token or an API key in one.
 - Every request has a span, `request`, with its `request_id`, its `path`, who asks (`user_id` or `api_key_id`), and
   the `library_id`. If that's only in the body, call `log_library`.
-- Each protocol's monitor runs in a span, `media_player`, and each speaker has a task of its own inside, in a span
+- Each protocol's monitor runs in a span, `media_player`, which there's only while it's enabled, and each speaker has a task of its own inside, in a span
   with its name, address and serial number. A command to a speaker is in that same kind of span, inside its request.
   So whatever changed a speaker without a line that says who asked came from another app.
 - `tokio::spawn` leaves the span behind. Use `.in_current_span()`.
@@ -171,7 +171,8 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - "started" comes from the span itself. `STARTS`, in `log/mod.rs`, has the names of the spans that do that.
 - `GET /admin/log/watch` only says how far the log goes. Whoever follows it asks for everything after the last line
   they have, so nothing is lost with the connection.
-- `RUST_LOG` changes what's logged, everywhere. In tests, `LogBuffer::test_listen` gets what a thread logs.
+- `info` and above is printed. The page and the files get our own `debug` lines too. `RUST_LOG` changes both, but
+  `trace` is only ever printed. In tests, `LogBuffer::test_listen` gets what a thread logs.
 
 ## Build and test
 

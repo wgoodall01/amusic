@@ -311,7 +311,7 @@ export type ListFormat = {
  */
 export type LogComponent = 'http' | 'library' | 'media' | 'media_player' | 'server';
 
-export type LogLevel = 'error' | 'warn' | 'info' | 'debug' | 'trace';
+export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
 
 export type LogLine = {
     /**

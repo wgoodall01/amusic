@@ -107,23 +107,23 @@ impl Players {
     /// Follows every protocol until `shutdown`, and then for at most `grace` more.
     pub async fn run(&self, shutdown: &CancellationToken, grace: Duration) {
         let all = self.protocols.iter();
-        let all = all.map(|protocol| {
-            let protocol_id = protocol.player.protocol_id();
-            let span = tracing::info_span!("media_player", protocol_id);
-            self.supervise(protocol, shutdown, grace).instrument(span)
-        });
+        let all = all.map(|protocol| self.supervise(protocol, shutdown, grace));
         join_all(all).await;
     }
 
     async fn supervise(&self, protocol: &Protocol, shutdown: &CancellationToken, grace: Duration) {
         let name = protocol.player.name();
+        let protocol_id = protocol.player.protocol_id();
         let mut failures = 0;
         while !shutdown.is_cancelled() {
             let began = Instant::now();
             let end = match protocol.player.enabled().await {
                 Ok(true) => {
                     protocol.set(MonitorState::Running, None);
-                    self.follow(protocol, shutdown, grace).await
+                    let span = tracing::info_span!("media_player", protocol_id);
+                    self.follow(protocol, shutdown, grace)
+                        .instrument(span)
+                        .await
                 }
                 Ok(false) => {
                     self.turn_off(protocol, shutdown).await;
@@ -145,6 +145,7 @@ impl Players {
             let delay = DELAYS[failures.min(DELAYS.len() - 1)];
             failures += 1;
             tracing::error!(
+                protocol_id,
                 error,
                 "the {name} monitor failed. It begins again in {delay:?}"
             );
@@ -167,6 +168,11 @@ impl Players {
     async fn turn_off(&self, protocol: &Protocol, shutdown: &CancellationToken) {
         lock(&protocol.monitor).error = None;
         protocol.set(MonitorState::Off, None);
+        let protocol_id = protocol.player.protocol_id();
+        tracing::info!(
+            protocol_id,
+            "player backend {protocol_id} is not enabled, not starting monitor"
+        );
         self.apply(protocol, Event::Players(Vec::new()));
         tokio::select! {
             () = shutdown.cancelled() => {}
