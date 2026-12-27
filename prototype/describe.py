@@ -23,7 +23,7 @@ MOST = 60   # songs in a batch. An album is never split, so a big one makes a bi
 ABOUT = (HERE.parent / "METADATA_GUIDE.md").read_text()
 ASK = """You are describing somebody's songs for amusic, a music library. guide.md explains what that means and how to go about it: read all of it first.
 
-Here are your pages. Write page NN to batch/NN.yaml, by hand, all of them in one go. Then run ./check, which says what is wrong and what is still open, and put that right.
+Here are your pages. For each piece, first look up what the page doesn't confirm, many at once with ./lookup -. You may not write down anything that you only remember: what no source tells is unknown. Then write page NN to batch/NN.yaml, by hand, and run ./check, which says what is wrong and what is still open, and put that right.
 
 """
 
