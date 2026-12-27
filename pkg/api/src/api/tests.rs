@@ -1322,8 +1322,13 @@ async fn admins_read_the_log() {
         .fails(403, "POST", &fork, &key, json!({"name": "x"}))
         .await;
     let page = get("").await;
-    let line = &page["lines"][0];
-    assert_eq!(line["component"], "http");
+    // Who asks isn't known yet when it starts
+    assert_eq!(page["lines"][0]["message"], "started");
+    let line = &page["lines"][1];
+    assert_eq!(
+        (&line["component"], &line["message"]),
+        (&json!("http"), &json!("finished"))
+    );
     let said = facts(line);
     assert_eq!(said["api_key_id"], json!(key_id));
     assert_eq!(said["library_id"], library);
@@ -1336,7 +1341,7 @@ async fn admins_read_the_log() {
     let range = notice().await;
     assert_eq!(
         (&range["next_seq"], &range["boot_id"]),
-        (&json!(1), &page["boot_id"])
+        (&json!(2), &page["boot_id"])
     );
 
     // What a speaker does says which one it is, whoever wanted it
@@ -1344,7 +1349,7 @@ async fn admins_read_the_log() {
     let volume = json!({"volume": 33});
     let den = "/player/sonos_RINCON_0";
     server.ok("PATCH", den, &admin, volume).await;
-    let lines = get("?lo=1").await["lines"].clone();
+    let lines = get("?lo=2").await["lines"].clone();
     let lines = lines.as_array().unwrap();
     let find = |message: &str| {
         lines

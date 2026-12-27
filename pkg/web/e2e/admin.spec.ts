@@ -222,20 +222,21 @@ test("an admin follows the log", async ({ page, context }) => {
     await done;
   };
   const restarts = log.getByRole("button", { name: "path=/api/v1/admin/media_player/restart" });
+  // Two lines for each: it started, and it finished
   const before = await restarts.count();
   await restart();
-  await expect(restarts).toHaveCount(before + 1);
+  await expect(restarts).toHaveCount(before + 2);
   await page.route("**/admin/log?*", (route) => route.abort());
   await restart();
   await expect(status).toContainText("Connecting");
   await restart();
   await page.unroute("**/admin/log?*");
-  await expect(restarts).toHaveCount(before + 3);
+  await expect(restarts).toHaveCount(before + 6);
   await expect(status).toContainText("Live");
   await expect(log).not.toContainText("dropped");
 
   await restarts.first().click();
-  await expect(status).toContainText(`${before + 3} of `);
+  await expect(status).toContainText(`${before + 6} of `);
   await page.getByRole("button", { name: "Stop filtering by path" }).click();
   await page.getByRole("combobox", { name: "Component" }).click();
   await page.getByRole("option", { name: "Media files" }).click();

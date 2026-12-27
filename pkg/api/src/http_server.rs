@@ -1,6 +1,7 @@
 use crate::api;
 use crate::api::error::ApiError;
 use crate::app::App;
+use crate::log::is_about_log;
 use crate::model::LibraryId;
 use axum::Router;
 use axum::extract::{MatchedPath, Request};
@@ -105,22 +106,15 @@ fn route(request: &Request) -> &str {
     route.map_or(request.uri().path(), MatchedPath::as_str)
 }
 
-/// Says what came of a request, if it was to change something or a player getting its music. The others
-/// are many, and only matter when they fail.
+/// Says what came of a request.
 async fn log_request(request: Request, next: Next) -> Response {
-    let path = route(&request);
-    // Or reading the log would add to it, and there'd always be more to read
-    let is_log = path.starts_with("/api/v1/admin/log");
-    let matters = !request.method().is_safe() || path.starts_with("/api/v1/media/");
+    let is_about_log = is_about_log(route(&request));
     let began = Instant::now();
     let response = next.run(request).await;
     let status_code = response.status().as_u16();
     let latency_ms = began.elapsed().as_millis() as u64;
-    if is_log {
-    } else if matters {
+    if !is_about_log {
         tracing::info!(status_code, latency_ms, "finished");
-    } else {
-        tracing::debug!(status_code, latency_ms, "finished");
     }
     response
 }

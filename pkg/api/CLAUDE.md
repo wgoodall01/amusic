@@ -166,8 +166,9 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   with its name, address and serial number. A command to a speaker is in that same kind of span, inside its request.
   So whatever changed a speaker without a line that says who asked came from another app.
 - `tokio::spawn` leaves the span behind. Use `.in_current_span()`.
-- A request to change something is logged at `info`, and so is a player getting its music. Others are at `debug`.
-  Those that read the log aren't logged at all, or there'd always be more to read.
+- Every request has two lines, "started" and "finished", except those that read the log, or there'd always be more
+  to read. Who asks is only on the second: we don't know it yet at the first.
+- "started" comes from the span itself. `STARTS`, in `log/mod.rs`, has the names of the spans that do that.
 - `GET /admin/log/watch` only says how far the log goes. Whoever follows it asks for everything after the last line
   they have, so nothing is lost with the connection.
 - `RUST_LOG` changes what's logged, everywhere. In tests, `LogBuffer::test_listen` gets what a thread logs.

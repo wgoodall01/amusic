@@ -20,10 +20,10 @@ use std::time::Duration;
 use tokio::sync::watch;
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
-use tracing::{Event, Subscriber};
+use tracing::{Event, Metadata, Subscriber};
 use tracing_subscriber::Layer;
 use tracing_subscriber::layer::Context;
-use tracing_subscriber::registry::LookupSpan;
+use tracing_subscriber::registry::{LookupSpan, Scope};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -31,6 +31,15 @@ use uuid::Uuid;
 pub const DEFAULT_SIZE: usize = 1024 * 1024;
 /// How long the disk has for the last lines, when the server stops.
 const PATIENCE: Duration = Duration::from_secs(2);
+
+/// The spans that get a line of their own when they start, "started".
+const STARTS: [&str; 3] = ["request", "media_player", "speaker"];
+
+/// Whether a request is about the log. Those aren't logged, or reading it would add to it, and there'd
+/// always be more to read.
+pub fn is_about_log(path: &str) -> bool {
+    path.starts_with("/api/v1/admin/log")
+}
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct LogLine {
@@ -290,6 +299,20 @@ impl LogBuffer {
         }
     }
 
+    fn say(&self, about: &Metadata, message: String, fields: Fields, spans: Vec<LogSpan>) {
+        self.add(LogLine {
+            boot_id: self.0.boot_id,
+            seq: 0,
+            time: Utc::now(),
+            level: (*about.level()).into(),
+            component: LogComponent::of(about.target()),
+            target: about.target().into(),
+            message,
+            fields: fields.0,
+            spans,
+        });
+    }
+
     fn add(&self, mut line: LogLine) {
         let mut held = self.held();
         line.seq = held.next_seq;
@@ -326,12 +349,38 @@ impl LogBuffer {
 /// What a span knows, kept with it.
 struct SpanFields(Fields);
 
+/// From the outside in.
+fn known<'a, S: LookupSpan<'a>>(around: Option<Scope<'a, S>>) -> Vec<LogSpan> {
+    let spans = around.into_iter().flat_map(|scope| scope.from_root());
+    let spans = spans.map(|span| {
+        let extensions = span.extensions();
+        let fields = extensions.get().map(|SpanFields(fields)| fields.0.clone());
+        LogSpan {
+            name: span.name(),
+            fields: fields.unwrap_or_default(),
+        }
+    });
+    spans.collect()
+}
+
 impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for LogBuffer {
     fn on_new_span(&self, attributes: &Attributes<'_>, id: &Id, ctx: Context<'_, S>) {
         let mut fields = Fields::default();
         attributes.record(&mut fields);
+        let path = fields.0.get("path").and_then(Value::as_str);
+        let says_so =
+            STARTS.contains(&attributes.metadata().name()) && !path.is_some_and(is_about_log);
         if let Some(span) = ctx.span(id) {
             span.extensions_mut().insert(SpanFields(fields));
+            if says_so {
+                let spans = known(Some(span.scope()));
+                self.say(
+                    attributes.metadata(),
+                    "started".into(),
+                    Fields::default(),
+                    spans,
+                );
+            }
         }
     }
 
@@ -346,32 +395,12 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for LogBuffer {
     fn on_event(&self, event: &Event<'_>, ctx: Context<'_, S>) {
         let mut fields = Fields::default();
         event.record(&mut fields);
-        let around = ctx.event_scope(event).into_iter();
-        let spans = around.flat_map(|scope| scope.from_root()).map(|span| {
-            let extensions = span.extensions();
-            let fields = extensions.get().map(|SpanFields(fields)| fields.0.clone());
-            LogSpan {
-                name: span.name(),
-                fields: fields.unwrap_or_default(),
-            }
-        });
-        let spans = spans.collect();
         let message = match fields.0.remove("message") {
             Some(Value::String(message)) => message,
             _ => String::new(),
         };
-        let target = event.metadata().target();
-        self.add(LogLine {
-            boot_id: self.0.boot_id,
-            seq: 0,
-            time: Utc::now(),
-            level: (*event.metadata().level()).into(),
-            component: LogComponent::of(target),
-            target: target.into(),
-            message,
-            fields: fields.0,
-            spans,
-        });
+        let spans = known(ctx.event_scope(event));
+        self.say(event.metadata(), message, fields, spans);
     }
 }
 
@@ -438,8 +467,13 @@ mod tests {
             let _inside = tracing::info_span!("inside", n = 3).entered();
             tracing::warn!(target: "api::sonos::monitor", done = true, name = %"Den", "it {}", "works");
         });
-        let line = &lines[0];
-        assert_eq!((&line["seq"], &line["level"]), (&json!(0), &json!("warn")));
+        // Only some spans say that they start, with what they know by then
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0]["message"], "started");
+        let spans = json!([{"name": "request", "fields": {"path": "/x"}}]);
+        assert_eq!(lines[0]["spans"], spans);
+        let line = &lines[1];
+        assert_eq!((&line["seq"], &line["level"]), (&json!(1), &json!("warn")));
         assert_eq!(line["component"], "media_player");
         assert_eq!(line["message"], "it works");
         assert_eq!(line["fields"], json!({"done": true, "name": "Den"}));
