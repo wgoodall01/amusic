@@ -63,7 +63,7 @@ class Notes:
         for id, title, kind, key, comment, n in look.works(name, who, 2) or (look.works(name, None, 2) if who else []):
             if credits := look.credits("work_credit", "work_id", id, WROTE):
                 year = None if who else look.all("SELECT min(first_released) FROM recording JOIN recording_work ON recording_id = id WHERE work_id = ?", id)[0][0]
-                out.append((n, f"work, mb {id}: {title}" + (f" [{comment}]" if comment else "") + f": {'; '.join(credits)}"
+                out.append((n, f"work, mb {id}: {title}" + (f" [{comment}]" if comment else "") + f": {'; '.join(credits + look.originals(id)[:2])}"
                             + (f"; earliest release {year}" if year else "") + f"; {n} recordings"))
             if who and out:
                 break

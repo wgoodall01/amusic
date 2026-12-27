@@ -24,6 +24,21 @@ def plain(name):
     return " ".join(re.findall(r"\w+", name))
 
 
+def originals(all, work):
+    """What a work is an arrangement of, or based on: (relation, its name, who composed it: {id: name}). A part of a work is by who composed the whole."""
+    out = []
+    for relation, id, name in all("""SELECT DISTINCT l.relation, w.id, w.name FROM work_link l JOIN work w ON w.id = l.work_id
+            WHERE l.other_id = ? AND l.relation IN ('arrangement', 'orchestration', 'based on') ORDER BY ALL LIMIT 6""", work):
+        above, composers = [id], {}
+        for _ in range(6):
+            composers = dict(all("SELECT artist_id, any_value(artist) FROM work_credit WHERE list_contains(?::BIGINT[], work_id) AND role = 'composer' GROUP BY 1 ORDER BY 2", above))
+            if composers or not above:
+                break
+            above = [i for i, in all("SELECT DISTINCT work_id FROM work_link WHERE relation = 'parts' AND list_contains(?::BIGINT[], other_id)", above)]
+        out.append((relation, name, composers))
+    return out
+
+
 class MusicBrainz:
     def __init__(self, path=DB):
         import duckdb
@@ -58,6 +73,11 @@ class MusicBrainz:
         for a, b in self.all("SELECT DISTINCT begin_year, end_year FROM work_credit WHERE work_id = ?", work):
             written |= set(range(a or b, (b or a) + 1)) if a or b else set()
         return written, self.all("SELECT min(first_released) FROM recording JOIN recording_work ON recording_id = id WHERE work_id = ?", work)[0][0]
+
+    def originals(self, work):
+        """What it is an arrangement of, or based on: [(relation, name, its composers, every name that they go by)]"""
+        return [(relation, name, list(by.values()), {plain(n) for n, in self.all("""SELECT name FROM artist WHERE list_contains($1::BIGINT[], id)
+            UNION SELECT name FROM artist_alias WHERE list_contains($1::BIGINT[], artist_id)""", list(by))}) for relation, name, by in originals(self.all, work)]
 
     def by_isrc(self, isrc):
         found = self.all("SELECT DISTINCT r.gid FROM isrc JOIN recording r ON r.id = recording_id WHERE isrc = ?", isrc)

@@ -208,6 +208,13 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
         elif kind == "work" and many(who) and credited and not {plain(str(w)) for w in many(who)} & credited:
             problems.append(("warning", at, f"{out['name']} is by {', '.join(map(str, many(who)))}, but mb {number} is a {names[0]} by someone else"))
         out.setdefault("attrs", {})[attr] = gid
+        ours = {plain(str(w)) for w in many(who)}
+        for relation, name, composers, called in musicbrainz.originals(int(number)) if kind == "work" and ours and thing.get("period") else ():  # a jazz tune on another's chords is no arrangement
+            if composers and not ours & called:
+                original = ", ".join(composers)
+                problems.append(("warning", at, f"MusicBrainz says {out['name']} is {relation}{'' if relation == 'based on' else ' of'} {name}, by {original}, who isn't its composer here. "
+                    f"If it is an arrangement, the composer is {original}, and {', '.join(map(str, many(who)))} the arranger. If it is a new piece on their themes, leave it"))
+                break
 
     def work(at, thing):
         thing, notes = fields(at, {"name": thing} if isinstance(thing, str) else thing, WORK)

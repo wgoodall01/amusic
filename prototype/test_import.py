@@ -363,6 +363,9 @@ skipped: {S4: Silence.}
                         8: ("gid-x", ["Rusalka"], {"antonin dvorak"}), 9: ("gid-y", ["Symphony No. 5"], {"jean sibelius"})}.get(id)
             def years(self, work):
                 return {1901, 1902}, 1950
+            of = []
+            def originals(self, work):
+                return self.of
         def convert(mb):
             text = self.TEXT.replace("    composed: 1902\n", f"    composed: 1902\n    mb: {mb}\n" if mb else "    composed: 1902\n")
             songs = [{**SONGS[0], "mb_recording": "gid-r"}, *SONGS[1:]]
@@ -379,6 +382,10 @@ skipped: {S4: Silence.}
                 self.assertTrue(any(s == severity and message in m for s, _, m in convert(mb)[1]), convert(mb)[1])
         spec, problems, _ = convert(7)
         self.assertEqual(problems, [])
+        Fake.of = [("based on", "Rusalka: Act I", ["Antonín Dvořák"], {"antonin dvorak"})]
+        self.assertIn("based on Rusalka: Act I, by Antonín Dvořák, who isn't its composer here", convert(7)[1][0][2])
+        Fake.of = [("arrangement", "Symphony No. 5", ["Густав Малер"], {"gustav mahler"})]
+        self.assertEqual(convert(7)[1], [])
         self.assertEqual([p[:2] for p in convert("unknown")[1]], [("open", "mb")])
         batch = self.check(spec)
         batch.name_people(Fake.people)

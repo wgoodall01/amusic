@@ -666,7 +666,7 @@ Has somebody else, or the composer later, made something new out of a piece? Wha
 - **A new piece on somebody's themes**, such as variations, a fantasy or a paraphrase, is by whoever wrote the new piece. The other composer isn't credited, but is often in the title.
 - **It is still the same work** if the composer revised it, if it is merely played on another instrument, or if somebody orchestrated it for its first performances.
 
-Don't go by which role MusicBrainz gives somebody. It often has only the arranger or the completer, as the composer. A line such as `arrangement of` or `is the basis of` leads to the original: look that up for its composer.
+Don't go by which role MusicBrainz gives somebody. It often has only the arranger or the completer, as the composer. A line such as `arrangement of` or `based on` leads to the original, and says who composed it.
 
 An arrangement or a completion can be filed under the name of the original, and not under the title that the file has. So if you don't find it, look for the original with the other person: `work | NAME OF THE ORIGINAL | ARRANGER`. For a piece from an opera or a cycle, that is the name of the opera or the cycle.
 

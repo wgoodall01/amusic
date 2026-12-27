@@ -20,6 +20,8 @@ from pathlib import Path
 
 import duckdb
 
+from mbids import originals
+
 DB = Path(os.environ.get("MUSICBRAINZ") or Path(__file__).parent.parent / "data/musicbrainz.duckdb")
 BEHIND = {"producer", "sound", "balance", "engineer", "mix", "mastering", "recording", "editor", "audio", "programming", "art direction", "photography",
           "design/illustration", "liner notes", "misc", "phonographic copyright", "copyright", "design", "graphic design", "booklet editor", "publishing"}
@@ -60,6 +62,9 @@ class Lookup:
         rank = lambda r: (order.index(r) if r in order else 99, r)
         return [f"{role}: {', '.join(by[role][:14])}" + (f" and {len(by[role]) - 14} more" if len(by[role]) > 14 else "") for role in sorted(by, key=rank)]
 
+    def originals(self, id):
+        return [f"{relation if relation == 'based on' else relation + ' of'}: {name}" + (f", by {', '.join(by.values())}" if by else "") for relation, name, by in originals(self.all, id)]
+
     def works(self, name, person=None, limit=5):
         """The likeliest works of that name: by that person, and recorded the most."""
         p = self.plain(name)
@@ -98,8 +103,9 @@ class Lookup:
         for i, (id, title, kind, key, comment, n) in enumerate(found):
             out.append(f"WORK {title}" + "".join(f" [{x}]" for x in (kind, key, comment) if x) + f"  mb {id}, recorded {n} times")
             out += ["  " + c for c in self.credits("work_credit", "work_id", id, WROTE)]
-            for relation, other in self.all("""SELECT l.relation, w.name FROM work_link l JOIN work w ON w.id = l.work_id WHERE l.other_id = ? AND l.relation IN ('parts', 'arrangement', 'based on', 'other version') ORDER BY 1, 2 LIMIT 3""", id):
-                out.append(f"  {'part of' if relation == 'parts' else {'based on': 'is the basis of'}.get(relation, relation + ' of')}: {other}")
+            for relation, other in self.all("""SELECT l.relation, w.name FROM work_link l JOIN work w ON w.id = l.work_id WHERE l.other_id = ? AND l.relation IN ('parts', 'other version') ORDER BY 1, 2 LIMIT 3""", id):
+                out.append(f"  {'part of' if relation == 'parts' else 'other version of'}: {other}")
+            out += ["  " + line for line in self.originals(id)]
             if first := self.all("SELECT min(first_released) FROM recording JOIN recording_work ON recording_id = id WHERE work_id = ?", id)[0][0]:
                 out.append(f"  first release of any recording: {first}")
             if i == 0:
