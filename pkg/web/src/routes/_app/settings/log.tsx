@@ -19,10 +19,10 @@ export const Route = createFileRoute("/_app/settings/log")({ component: Logs });
 /** From the worst. */
 const ORDER: LogLevel[] = ["error", "warn", "info", "debug"];
 const LEVELS: Record<LogLevel, string> = {
-  error: "Errors",
-  warn: "Warnings or higher",
-  info: "Info or higher",
-  debug: "Debug or higher",
+  error: ">= Error",
+  warn: ">= Warning",
+  info: ">= Info",
+  debug: ">= Debug",
 };
 
 const COMPONENTS: Record<LogComponent, string> = {

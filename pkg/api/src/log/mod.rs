@@ -97,10 +97,10 @@ impl From<tracing::Level> for LogLevel {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LogComponent {
-    /// Requests.
+    /// Requests, except those for music files.
     Http,
     Library,
-    /// Music files, and converting them.
+    /// Music files, requests for them, and converting them.
     Media,
     MediaPlayer,
     /// Everything else.
@@ -108,7 +108,11 @@ pub enum LogComponent {
 }
 
 impl LogComponent {
-    fn of(target: &str) -> Self {
+    fn of(target: &str, spans: &[LogSpan]) -> Self {
+        let is_for_media = |span: &LogSpan| {
+            let path = span.fields.get("path").and_then(Value::as_str);
+            span.name == "request" && path.is_some_and(|path| path.starts_with("/api/v1/media/"))
+        };
         let is = |modules: &[&str]| {
             let mut modules = modules.iter();
             modules.any(|module| {
@@ -133,7 +137,11 @@ impl LogComponent {
         } else if is(&["api::libraries", "api::service::library"]) {
             Self::Library
         } else if is(&["api::http_server", "api::api", "tower_http"]) {
-            Self::Http
+            if spans.iter().any(is_for_media) {
+                Self::Media
+            } else {
+                Self::Http
+            }
         } else {
             Self::Server
         }
@@ -306,7 +314,7 @@ impl LogBuffer {
             seq: 0,
             time: Utc::now(),
             level: (*about.level()).into(),
-            component: LogComponent::of(about.target()),
+            component: LogComponent::of(about.target(), &spans),
             target: about.target().into(),
             message,
             fields: fields.0,
@@ -483,6 +491,22 @@ mod tests {
             {"name": "inside", "fields": {"n": 3}},
         ]);
         assert_eq!(line["spans"], spans);
+    }
+
+    #[test]
+    fn a_request_for_music_is_about_media() {
+        let (_, lines) = logged(|_| {
+            for path in ["/api/v1/media/{library_id}", "/api/v1/work"] {
+                let _request =
+                    tracing::info_span!(target: "api::http_server", "request", path).entered();
+                tracing::info!(target: "api::http_server", "finished");
+            }
+        });
+        let components = lines.iter().map(|line| line["component"].as_str().unwrap());
+        assert_eq!(
+            Vec::from_iter(components),
+            ["media", "media", "http", "http"]
+        );
     }
 
     #[test]
