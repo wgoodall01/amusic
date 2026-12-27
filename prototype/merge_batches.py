@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["duckdb==1.5.2", "pyyaml"]
+# dependencies = ["duckdb==1.5.2", "jsonschema", "pyyaml"]
 # ///
 """Make one batch of many that were written apart, so that everything in it is there once.
 
