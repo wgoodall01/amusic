@@ -59,9 +59,10 @@ and arm64.
 
 ### Speakers
 
-The server looks for Sonos speakers when it starts, and every 10 minutes. An admin sees what it found in
+The server looks for Sonos speakers when it starts, until it finds one, which knows the others. They have to
+work with the Sonos S2 app. An admin sees what it found in
 Server Settings → Media Players, and can make it start over. The speakers fetch the music from the server by
-themselves, and call it when something changes, so they have to be able to reach it. Give the server a
+themselves, so they have to be able to reach it. Give the server a
 fixed IP address, or set `api.host` to its DNS name: a queue on a speaker has that address in it, and stops
 working if it changes.
 

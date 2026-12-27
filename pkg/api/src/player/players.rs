@@ -256,14 +256,6 @@ impl Players {
         self.protocols.iter().map(info).collect()
     }
 
-    /// For whoever speaks this protocol.
-    pub fn callback(&self, protocol_id: &str, token: &str, body: String) -> Result<()> {
-        self.speaking(protocol_id)
-            .ok_or(Error::NotFound("callback"))?
-            .player
-            .callback(token, body)
-    }
-
     /// Who to talk to about a player.
     pub fn of(&self, id: &PlayerId) -> Result<&dyn MediaPlayer> {
         let protocol = self.speaking(id.protocol_id());

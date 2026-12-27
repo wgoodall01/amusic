@@ -116,28 +116,10 @@ impl App {
         (Self::new(Args::test(dir.path())).await.unwrap(), dir)
     }
 
-    /// Follows these speakers, and has found them. They can't reach it.
+    /// Follows these speakers, and has found them.
     #[cfg(test)]
     pub async fn test_with(house: &crate::sonos::fake::House) -> (Arc<Self>, tempfile::TempDir) {
         let (app, dir) = Self::test().await;
-        app.test_follow(house).await;
-        (app, dir)
-    }
-
-    /// The same, but it listens, so that they can tell it what they do.
-    #[cfg(test)]
-    pub async fn test_listening(
-        house: &crate::sonos::fake::House,
-    ) -> (Arc<Self>, tempfile::TempDir) {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let dir = tempfile::tempdir().unwrap();
-        let args = Args {
-            public_port: listener.local_addr().ok().map(|address| address.port()),
-            ..Args::test(dir.path())
-        };
-        let app = Self::new(args).await.unwrap();
-        let server = crate::http_server::build_server(app.clone());
-        tokio::spawn(async move { axum::serve(listener, server).await });
         app.test_follow(house).await;
         (app, dir)
     }

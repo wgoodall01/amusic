@@ -30,14 +30,16 @@ unicode-normalization = "0.1.26"
 reqwest = { version = "0.13", default-features = false }
 roxmltree = "0.21.3"
 async-trait = "0.1.92"
-if-addrs = "0.16.0"
-socket2 = "0.6.7"
+sinuous-client = "0.5"
+# It speaks TLS with whichever one of these there is
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 futures-util = "0.3.34"
 tokio-util = "0.7.20"
 blake3 = { version = "1", default-features = false, features = ["std", "pure"] }
 clap = { version = "4.6.10", features = ["derive"] }
 
 [dev-dependencies]
+axum = { version = "0.8", features = ["ws"] }
 http-body-util = "0.1"
 tempfile = "3"
 tokio = { version = "1", features = ["test-util"] }

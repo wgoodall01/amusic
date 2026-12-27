@@ -1,14 +1,18 @@
 //! Pretend speakers on this computer, that behave as we saw real ones do.
 
-use super::{QUEUE, soap};
+use super::soap;
 use axum::Router;
 use axum::extract::State;
-use axum::http::{HeaderMap, Method, StatusCode, Uri};
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
+use axum::routing::any;
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::net::TcpListener;
+use tokio::sync::mpsc;
 
 #[derive(Default, Clone)]
 pub struct Fake {
@@ -17,49 +21,50 @@ pub struct Fake {
     pub model: &'static str,
     pub address: Option<SocketAddr>,
     pub leader: usize,
+    /// How many groups it has led. Each has another id.
+    pub groups: usize,
     pub volume: u8,
     pub muted: bool,
     /// The address and the description of each file.
     pub queue: Vec<(String, String)>,
-    pub uri: String,
+    pub tv: bool,
+    /// As in `PLAYBACK_STATE_IDLE`.
     pub state: &'static str,
     /// From 1.
     pub track: usize,
-    pub time: String,
     /// Changes with the queue.
     pub version: usize,
-    /// Doesn't answer, like one that's asleep.
-    pub silent: bool,
+    /// It left the network.
+    pub asleep: bool,
 }
 
 #[derive(Clone)]
 pub struct House(Arc<Mutex<Inside>>);
 
+#[derive(Default)]
 pub struct Inside {
     pub speakers: Vec<Fake>,
     /// Every command that changes something: the speaker, and what it was told.
     pub log: Vec<String>,
     /// Fails the action with this name.
     pub broken: Option<&'static str>,
-    /// How often each action was asked for, also those that change nothing.
+    /// How often each thing was asked for, also those that change nothing.
     pub asked: HashMap<String, usize>,
-    /// By the subscription's id: which speaker, the path of its service, and where to send events.
-    pub subscribers: HashMap<String, (usize, String, String)>,
-    /// How many there have ever been.
-    pub subscriptions: usize,
+    /// Everyone who's connected.
+    pub sockets: Vec<Socket>,
+}
+
+pub struct Socket {
+    pub speaker: usize,
+    /// A namespace, and the id of the group or player, if it's about one.
+    pub subscribed: Vec<(String, String)>,
+    out: mpsc::UnboundedSender<Message>,
 }
 
 impl House {
     /// Each plays by itself, and is stopped, with an empty queue and a volume of 10.
     pub async fn new(names: &[&str]) -> Self {
-        let house = Self(Arc::new(Mutex::new(Inside {
-            speakers: Vec::new(),
-            log: Vec::new(),
-            broken: None,
-            asked: HashMap::new(),
-            subscribers: HashMap::new(),
-            subscriptions: 0,
-        })));
+        let house = Self(Arc::default());
         for (n, name) in names.iter().enumerate() {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             house.inside().speakers.push(Fake {
@@ -68,11 +73,12 @@ impl House {
                 address: listener.local_addr().ok(),
                 leader: n,
                 volume: 10,
-                state: "STOPPED",
-                model: "Sonos One",
+                state: "IDLE",
+                model: "One",
                 ..Fake::default()
             });
             let router = Router::new()
+                .route("/websocket/api", any(connect))
                 .fallback(answer)
                 .with_state((house.clone(), n));
             tokio::spawn(async move { axum::serve(listener, router).await });
@@ -93,173 +99,292 @@ impl House {
     pub fn log(&self) -> Vec<String> {
         std::mem::take(&mut self.inside().log)
     }
+
+    /// Changes something at the speaker itself, or with another app.
+    pub fn change(&self, n: usize, change: impl FnOnce(&mut Fake)) {
+        let mut inside = self.inside();
+        change(&mut inside.speakers[n]);
+        inside.tell();
+    }
 }
 
-impl House {
-    /// Sends an event to everyone who subscribed, with all there is to say. Real ones do that by
-    /// themselves. Here, a test that changes something behind our back has to.
-    pub fn tell(&self) {
-        let inside = self.inside();
-        for (n, path, callback) in inside.subscribers.values() {
-            let body = inside.event(*n, path);
-            let notify = reqwest::Method::from_bytes(b"NOTIFY").unwrap();
-            let request = reqwest::Client::new().request(notify, callback).body(body);
-            tokio::spawn(request.send());
-        }
+async fn connect(State((house, n)): State<(House, usize)>, upgrade: WebSocketUpgrade) -> Response {
+    if house.inside().speakers[n].asleep {
+        return StatusCode::NOT_FOUND.into_response();
     }
+    upgrade
+        .protocols(["v1.api.smartspeaker.audio"])
+        .on_upgrade(move |socket| talk(house, n, socket))
+}
 
-    fn subscribe(&self, n: usize, method: &str, path: &str, headers: &HeaderMap) -> Response {
-        let mut inside = self.inside();
-        let known = headers
-            .get("sid")
-            .map(|id| id.to_str().unwrap().to_string());
-        if method == "UNSUBSCRIBE" {
-            inside.subscribers.remove(&known.unwrap());
-            return StatusCode::OK.into_response();
-        }
-        let id = match known {
-            Some(id) if inside.subscribers.contains_key(&id) => id,
-            Some(_) => return StatusCode::PRECONDITION_FAILED.into_response(),
-            None => {
-                inside.subscriptions += 1;
-                let id = format!("uuid:{}", inside.subscriptions);
-                let callback = headers["callback"].to_str().unwrap();
-                let callback = callback.trim_matches(['<', '>']).to_string();
-                let subscriber = (n, path.to_string(), callback);
-                inside.subscribers.insert(id.clone(), subscriber);
-                drop(inside);
-                self.tell();
-                id
+async fn talk(house: House, n: usize, mut socket: WebSocket) {
+    let (out, mut wanted) = mpsc::unbounded_channel();
+    house.inside().sockets.push(Socket {
+        speaker: n,
+        subscribed: Vec::new(),
+        out: out.clone(),
+    });
+    loop {
+        tokio::select! {
+            Some(message) = wanted.recv() => {
+                if socket.send(message).await.is_err() { break }
             }
-        };
-        [("sid", id)].into_response()
+            message = socket.recv() => match message {
+                Some(Ok(Message::Text(text))) => {
+                    let [header, body]: [Value; 2] = serde_json::from_str(&text).unwrap();
+                    let mut inside = house.inside();
+                    let reply = inside.hear(n, &out, &header, &body);
+                    let _ = out.send(message_of(reply));
+                    inside.tell();
+                }
+                Some(Ok(_)) => {}
+                _ => break,
+            }
+        }
     }
+    house
+        .inside()
+        .sockets
+        .retain(|socket| !socket.out.same_channel(&out));
+}
+
+fn message_of((header, body): (Value, Value)) -> Message {
+    Message::text(json!([header, body]).to_string())
 }
 
 async fn answer(
     State((house, n)): State<(House, usize)>,
-    method: Method,
-    uri: Uri,
     headers: HeaderMap,
     body: String,
 ) -> Response {
-    if house.inside().speakers[n].silent {
-        std::future::pending::<()>().await;
-    }
-    if method == Method::GET {
-        let model = house.inside().speakers[n].model;
-        let about = format!("<root><device><modelName>{model}</modelName></device></root>");
-        return about.into_response();
-    }
-    if method != Method::POST {
-        return house.subscribe(n, method.as_str(), uri.path(), &headers);
-    }
     let action = headers["soapaction"].to_str().unwrap();
-    let action = action
-        .trim_matches('"')
-        .rsplit('#')
-        .next()
-        .unwrap()
-        .to_string();
+    let action = action.trim_matches('"').rsplit('#').next().unwrap();
     let mut inside = house.inside();
-    *inside.asked.entry(action.clone()).or_default() += 1;
-    let done = if inside.broken == Some(&action) {
-        None
-    } else {
-        inside.act(n, &action, &soap::parse(&body).unwrap())
+    *inside.asked.entry(action.into()).or_default() += 1;
+    let done = match inside.broken == Some(action) {
+        true => None,
+        false => inside.act(n, action, &soap::parse(&body).unwrap()),
     };
+    inside.tell();
     let (status, inner) = match done {
-        Some(values) => {
-            let values = values
-                .iter()
-                .map(|(name, value)| format!("<{name}>{}</{name}>", soap::escape(value)));
-            (StatusCode::OK, values.collect())
-        }
+        Some(inner) => (StatusCode::OK, inner),
         None => (
             StatusCode::INTERNAL_SERVER_ERROR,
-            "<errorCode>701</errorCode>".to_string(),
+            "<errorCode>701</errorCode>".into(),
         ),
     };
-    drop(inside);
-    if !["Get", "Browse"]
-        .iter()
-        .any(|read| action.starts_with(read))
-    {
-        house.tell();
-    }
     (status, format!("<Envelope><Body>{inner}</Body></Envelope>")).into_response()
 }
 
-type Values = Vec<(&'static str, String)>;
-
 impl Inside {
-    /// None if the speaker refuses.
-    fn act(&mut self, n: usize, action: &str, args: &soap::Answer) -> Option<Values> {
-        let arg = |name| args.get(name).unwrap_or_default();
-        let number = |name| args.number(name).unwrap_or_default();
-        let is_read = ["Get", "Browse"]
-            .iter()
-            .any(|read| action.starts_with(read));
-        if !is_read {
-            let what = ["DesiredVolume", "CurrentURI", "Target", "NumberOfURIs"]
-                .iter()
-                .find_map(|name| args.get(name));
-            let what = what.map(|what| format!(" {what}")).unwrap_or_default();
-            self.log
-                .push(format!("{}: {action}{what}", self.speakers[n].name));
-        }
+    fn group_id(&self, leader: usize) -> String {
+        let leader = &self.speakers[leader];
+        format!("{}:{}", leader.id, leader.groups)
+    }
+
+    /// Who this is about, if this speaker can answer for them.
+    fn target(&self, n: usize, header: &Value) -> bool {
+        let is = |name: &str, id: String| header.get(name).is_none_or(|value| *value == *id);
         let leads = self.speakers[n].leader == n;
-        let (topology, everyone) = (self.topology(), self.speakers.clone());
+        is("playerId", self.speakers[n].id.clone())
+            && is("groupId", self.group_id(n))
+            && (leads || header.get("groupId").is_none())
+    }
+
+    fn hear(
+        &mut self,
+        n: usize,
+        out: &mpsc::UnboundedSender<Message>,
+        header: &Value,
+        body: &Value,
+    ) -> (Value, Value) {
+        let text = |name: &str| header[name].as_str().unwrap_or_default().to_string();
+        let (namespace, command) = (text("namespace"), text("command"));
+        *self.asked.entry(command.clone()).or_default() += 1;
+        let mut success = true;
+        let id = text("groupId") + &text("playerId");
+        let reply = if id.is_empty() && header.get("householdId").is_none() {
+            success = false;
+            json!({"_objectType": "globalError", "errorCode": "ERROR_MISSING_PARAMETERS"})
+        } else if !self.target(n, header) {
+            success = false;
+            json!({"_objectType": "groupCoordinatorChanged", "groupStatus": "GROUP_STATUS_GONE"})
+        } else if command == "subscribe" {
+            let mut sockets = self.sockets.iter_mut();
+            let socket = sockets.find(|socket| socket.out.same_channel(out)).unwrap();
+            socket.subscribed.push((namespace.clone(), id));
+            json!({})
+        } else if command.starts_with("get") {
+            self.about(n, &namespace)
+        } else {
+            let volume = body["volume"].as_u64();
+            let what = volume.map(|volume| format!(" {volume}"));
+            let name = &self.speakers[n].name;
+            self.log
+                .push(format!("{name}: {command}{}", what.unwrap_or_default()));
+            let all = namespace == "groupVolume";
+            for (other, speaker) in self.speakers.iter_mut().enumerate() {
+                if let Some(volume) = volume
+                    && (other == n || (all && speaker.leader == n))
+                {
+                    speaker.volume = volume as u8;
+                }
+            }
+            let me = &mut self.speakers[n];
+            match command.as_str() {
+                "play" => me.state = "PLAYING",
+                "pause" => me.state = "PAUSED",
+                "skipToNextTrack" => me.track += 1,
+                "skipToPreviousTrack" => me.track -= 1,
+                "setMute" => me.muted = body["muted"] == true,
+                "setVolume" | "seek" => {}
+                other => panic!("no speaker does {other}"),
+            }
+            json!({})
+        };
+        let header = json!({
+            "namespace": namespace, "householdId": "home", "success": success,
+            "cmdId": header["cmdId"],
+        });
+        (header, reply)
+    }
+
+    /// Sends everyone all they subscribed to. Real ones only say what changed.
+    fn tell(&mut self) {
+        let speakers = &self.speakers;
+        self.sockets
+            .retain(|socket| !speakers[socket.speaker].asleep);
+        for socket in &self.sockets {
+            for (namespace, id) in &socket.subscribed {
+                let mut header = json!({"namespace": namespace, "householdId": "home"});
+                let of = if id.contains(':') {
+                    "groupId"
+                } else {
+                    "playerId"
+                };
+                if !id.is_empty() {
+                    header[of] = id.as_str().into();
+                }
+                let body = if self.target(socket.speaker, &header) {
+                    self.about(socket.speaker, namespace)
+                } else {
+                    json!({"_objectType": "groupCoordinatorChanged", "groupStatus": "GROUP_STATUS_GONE"})
+                };
+                header["name"] = body["_objectType"].clone();
+                let _ = socket.out.send(message_of((header, body)));
+            }
+        }
+    }
+
+    fn about(&self, n: usize, namespace: &str) -> Value {
+        let me = &self.speakers[n];
+        let entry = me.queue.get(me.track.wrapping_sub(1)).filter(|_| !me.tv);
+        match namespace {
+            "groups" => self.topology(),
+            "playerVolume" | "groupVolume" => {
+                json!({"_objectType": namespace, "volume": me.volume, "muted": me.muted})
+            }
+            "playback" => json!({
+                "_objectType": "playbackStatus",
+                "playbackState": format!("PLAYBACK_STATE_{}", me.state),
+                "queueVersion": (!me.tv).then(|| me.version.to_string()),
+                "itemId": entry.map(|_| me.track.to_string()),
+                "positionMillis": 0,
+                "availablePlaybackActions": {
+                    "_objectType": "playbackAction", "canPlay": true, "canSeek": !me.tv,
+                },
+            }),
+            "playbackMetadata" if me.tv => json!({"_objectType": "metadataStatus", "container": {
+                "_objectType": "container", "name": "TV Audio", "type": "linein.homeTheater.hdmi",
+            }}),
+            "playbackMetadata" => json!({"_objectType": "metadataStatus"}),
+            other => panic!("there's no namespace {other}"),
+        }
+    }
+
+    fn topology(&self) -> Value {
+        let awake = |n: &usize| !self.speakers[*n].asleep;
+        let all = || (0..self.speakers.len()).filter(awake);
+        let leaders = all().filter(|n| self.speakers[*n].leader == *n);
+        let group = |n: usize| {
+            let members = all().filter(|other| self.speakers[*other].leader == n);
+            json!({
+                "_objectType": "group", "id": self.group_id(n), "name": "",
+                "coordinatorId": self.speakers[n].id,
+                "playerIds": Vec::from_iter(members.map(|other| self.speakers[other].id.clone())),
+            })
+        };
+        let player = |n: usize| {
+            let Fake {
+                id,
+                name,
+                model,
+                address,
+                ..
+            } = &self.speakers[n];
+            let url = format!("ws://{}/websocket/api", address.unwrap());
+            json!({
+                "_objectType": "player", "id": id, "name": name, "websocketUrl": url,
+                "devices": [{
+                    "_objectType": "deviceInfo", "id": id, "modelDisplayName": model,
+                    "websocketUrl": url,
+                }],
+            })
+        };
+        json!({
+            "_objectType": "groups", "partial": false,
+            "groups": Vec::from_iter(leaders.map(group)),
+            "players": Vec::from_iter(all().map(player)),
+        })
+    }
+
+    /// What SOAP does. None if the speaker refuses.
+    fn act(&mut self, n: usize, action: &str, args: &HashMap<String, String>) -> Option<String> {
+        let arg = |name| args.get(name).map_or("", String::as_str);
+        let number = |name| arg(name).parse::<usize>().unwrap_or_default();
+        if action != "Browse" {
+            let mut what = ["CurrentURI", "Target", "NumberOfURIs"].iter();
+            let what = what.find_map(|name| args.get(*name));
+            let what = what.map(|what| format!(" {what}")).unwrap_or_default();
+            let name = &self.speakers[n].name;
+            self.log.push(format!("{name}: {action}{what}"));
+        }
+        let everyone = self.speakers.clone();
         let me = &mut self.speakers[n];
-        let mut answer = Vec::new();
         match action {
-            "GetZoneGroupState" => answer.push(("ZoneGroupState", topology)),
-            "GetVolume" => answer.push(("CurrentVolume", me.volume.to_string())),
-            "GetMute" => answer.push(("CurrentMute", u8::from(me.muted).to_string())),
-            "SetVolume" => me.volume = number("DesiredVolume") as u8,
-            "SetMute" => me.muted = arg("DesiredMute") == "1",
             "BecomeCoordinatorOfStandaloneGroup" => {
-                let heir =
-                    (0..everyone.len()).find(|other| *other != n && everyone[*other].leader == n);
+                let mut others = 0..everyone.len();
+                let heir = others.find(|other| *other != n && everyone[*other].leader == n);
                 me.leader = n;
+                me.groups += 1;
                 if let Some(heir) = heir {
-                    let queue = (me.queue.clone(), me.track, me.uri.clone());
-                    let state = std::mem::replace(&mut me.state, "STOPPED");
-                    for other in &mut self.speakers {
-                        if other.leader == n && other.id != everyone[n].id {
-                            other.leader = heir;
+                    me.state = "IDLE";
+                    for (other, speaker) in self.speakers.iter_mut().enumerate() {
+                        if speaker.leader == n && other != n {
+                            speaker.leader = heir;
                         }
                     }
                     let heir = &mut self.speakers[heir];
-                    (heir.queue, heir.track, heir.uri) = queue;
-                    heir.state = state;
+                    (heir.queue, heir.track) = (everyone[n].queue.clone(), everyone[n].track);
+                    (heir.state, heir.groups) = (everyone[n].state, heir.groups + 1);
                 }
             }
             "SetAVTransportURI" if arg("CurrentURI").starts_with("x-rincon:") => {
                 let id = arg("CurrentURI").trim_start_matches("x-rincon:");
                 me.leader = everyone.iter().position(|other| other.id == id)?;
-                me.uri = arg("CurrentURI").into();
+                me.groups += 1;
             }
-            // The rest is only for leaders
-            _ if !leads => return None,
-            "SetAVTransportURI" => {
-                me.uri = arg("CurrentURI").into();
-                me.track = me.track.max(1);
-            }
+            "SetAVTransportURI" => (me.tv, me.track) = (false, me.track.max(1)),
             "RemoveAllTracksFromQueue" => {
                 me.queue.clear();
                 me.version += 1;
-                me.track = 0;
-                me.state = "STOPPED";
+                (me.track, me.state) = (0, "IDLE");
             }
             "AddMultipleURIsToQueue" => {
-                let end = "</DIDL-Lite>";
-                let about = arg("EnqueuedURIsMetaData").split_inclusive(end);
-                let new: Vec<_> = arg("EnqueuedURIs")
-                    .split(' ')
-                    .zip(about.map(str::trim))
-                    .map(|(uri, about)| (uri.to_string(), about.to_string()))
-                    .collect();
+                let about = arg("EnqueuedURIsMetaData").split_inclusive("</DIDL-Lite>");
+                let new = arg("EnqueuedURIs").split(' ').zip(about.map(str::trim));
+                let new = new.map(|(uri, about)| (uri.to_string(), about.to_string()));
+                let new = Vec::from_iter(new);
                 if new.len() > 16 || new.len() != number("NumberOfURIs") {
                     return None;
                 }
@@ -270,105 +395,29 @@ impl Inside {
                 me.queue.splice(at..at, new);
                 me.version += 1;
             }
-            "SetPlayMode" | "SnapshotGroupVolume" => {}
+            "SetPlayMode" => {}
             "Play" => me.state = "PLAYING",
-            "Pause" => me.state = "PAUSED_PLAYBACK",
-            "Stop" => me.state = "STOPPED",
-            "Next" if me.track < me.queue.len() => me.track += 1,
-            "Previous" if me.track > 1 => me.track -= 1,
-            "Seek" if arg("Unit") == "REL_TIME" => me.time = arg("Target").into(),
+            "Stop" => me.state = "IDLE",
             "Seek" if (1..=me.queue.len()).contains(&number("Target")) => {
                 me.track = number("Target");
             }
-            "SetGroupVolume" => {
-                for speaker in self.speakers.iter_mut().filter(|other| other.leader == n) {
-                    speaker.volume = number("DesiredVolume") as u8;
-                }
-            }
-            "GetGroupVolume" => answer.push(("CurrentVolume", me.volume.to_string())),
-            "GetTransportInfo" => answer.push(("CurrentTransportState", me.state.into())),
-            "GetMediaInfo" => answer.push(("CurrentURI", me.uri.clone())),
-            "GetCurrentTransportActions" => {
-                let can = "Set, Stop, Pause, Play, X_DLNA_SeekTime, Next, X_DLNA_SeekTrackNr";
-                answer.push(("Actions", can.into()));
-            }
-            "GetPositionInfo" => {
-                let playing = me.queue.get(me.track.wrapping_sub(1));
-                let playing = playing.filter(|_| me.uri.starts_with(QUEUE));
-                answer.push(("Track", playing.map_or(0, |_| me.track).to_string()));
-                if let Some((uri, about)) = playing {
-                    answer.push(("TrackURI", uri.clone()));
-                    answer.push(("TrackMetaData", about.clone()));
-                    answer.push(("TrackDuration", "0:01:00".into()));
-                }
-                answer.push(("RelTime", me.time.clone()));
-            }
             "Browse" => {
-                let (from, limit) = (number("StartingIndex"), number("RequestedCount"));
-                let page = me.queue.iter().skip(from).take(limit);
-                let items = page.map(|(_, about)| {
+                let page = me.queue.iter().skip(number("StartingIndex"));
+                let items = page.take(number("RequestedCount")).map(|(_, about)| {
                     let start = about.find("<item").unwrap();
                     &about[start..about.rfind("</DIDL-Lite>").unwrap()]
                 });
-                let items: String = items.collect();
                 let about = "<DIDL-Lite xmlns:dc=\"dc\" xmlns:upnp=\"upnp\">";
-                answer.push(("Result", format!("{about}{items}</DIDL-Lite>")));
-                answer.push(("UpdateID", me.version.to_string()));
-                answer.push(("TotalMatches", me.queue.len().to_string()));
+                let result = format!("{about}{}</DIDL-Lite>", String::from_iter(items));
+                return Some(format!(
+                    "<Result>{}</Result><UpdateID>{}</UpdateID><TotalMatches>{}</TotalMatches>",
+                    soap::escape(&result),
+                    me.version,
+                    me.queue.len()
+                ));
             }
             _ => return None,
         }
-        Some(answer)
-    }
-
-    fn event(&self, n: usize, path: &str) -> String {
-        let me = &self.speakers[n];
-        let wrap = |values: String| {
-            let event = format!("<Event><InstanceID val=\"0\">{values}</InstanceID></Event>");
-            format!("<LastChange>{}</LastChange>", soap::escape(&event))
-        };
-        let values = match path.split('/').rev().nth(1).unwrap() {
-            // Real ones only say what changed
-            "RenderingControl" => wrap(format!(
-                "<Volume channel=\"Master\" val=\"{}\"/><Volume channel=\"LF\" val=\"100\"/>",
-                me.volume
-            )),
-            "AVTransport" => wrap(format!(
-                "<TransportState val=\"{}\"/><AVTransportURI val=\"{}\"/><AVTransportURIMetaData val=\"\"/>\
-                 <CurrentTransportActions val=\"Play, Pause, Next, X_DLNA_SeekTime\"/>",
-                me.state, me.uri
-            )),
-            "GroupRenderingControl" => format!("<GroupVolume>{}</GroupVolume>", me.volume),
-            "ContentDirectory" => format!(
-                "<ContainerUpdateIDs>Q:0,{}</ContainerUpdateIDs>",
-                me.version
-            ),
-            "ZoneGroupTopology" => {
-                let topology = soap::escape(&self.topology());
-                format!("<ZoneGroupState>{topology}</ZoneGroupState>")
-            }
-            other => panic!("there's no service {other}"),
-        };
-        format!("<propertyset><property>{values}</property></propertyset>")
-    }
-
-    fn topology(&self) -> String {
-        let mut groups = String::new();
-        for (n, leader) in self.speakers.iter().enumerate() {
-            if leader.leader != n {
-                continue;
-            }
-            groups += &format!("<ZoneGroup Coordinator=\"{}\" ID=\"x\">", leader.id);
-            for member in self.speakers.iter().filter(|member| member.leader == n) {
-                let (id, name) = (&member.id, soap::escape(&member.name));
-                let place = format!("http://{}/xml/device.xml", member.address.unwrap());
-                groups += &format!(
-                    "<ZoneGroupMember UUID=\"{id}\" ZoneName=\"{name}\" Location=\"{place}\"/>\
-                     <ZoneGroupMember UUID=\"{id}_R\" ZoneName=\"{name}\" Location=\"{place}\" Invisible=\"1\"/>"
-                );
-            }
-            groups += "</ZoneGroup>";
-        }
-        format!("<ZoneGroupState><ZoneGroups>{groups}</ZoneGroups></ZoneGroupState>")
+        Some(String::new())
     }
 }

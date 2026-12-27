@@ -263,17 +263,11 @@ pub trait MediaPlayer: Send + Sync {
     /// this, restart that.
     async fn enabled(&self) -> Result<bool>;
 
-    /// Finds the players, and reports what they do until `stop`. How it finds out is up to it. A
-    /// player that doesn't answer for about ten seconds is no longer on the network.
+    /// Finds the players, and reports what they do until `stop`. How it finds out is up to it. It
+    /// leaves out a player that's no longer on the network.
     ///
     /// Whoever runs this begins it again if it fails, or drops it if it takes too long to stop.
     async fn monitor(&self, events: mpsc::Sender<Event>, stop: CancellationToken) -> Result<()>;
-
-    /// Takes a request that somebody sent to `/player/callback/{protocol_id}/{token}`. Players can't log in,
-    /// so this has to check the token, which only the player should know.
-    fn callback(&self, _token: &str, _body: String) -> Result<()> {
-        Err(Error::NotFound("callback"))
-    }
 
     /// Replaces the queue, and plays it from `start_at`.
     async fn play(&self, leader: &PlayerId, items: &[QueueItem], start_at: usize) -> Result<()>;

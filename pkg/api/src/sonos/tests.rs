@@ -2,9 +2,10 @@ use super::fake::House;
 use super::*;
 use crate::app::App;
 use crate::context::Ctx;
-use crate::player::{Live, Seen};
+use crate::player::{ActionKind, Live, PlayState, PlayerIcon, Seen, Source, Status, Volume};
 use crate::service;
-use tokio::time::timeout;
+use std::time::Duration;
+use tokio::time::{sleep, timeout};
 
 /// A server that follows these speakers, whose commands go through `of`.
 struct Server {
@@ -99,11 +100,9 @@ async fn plays_from_anywhere_in_a_long_queue() {
     assert_eq!(current.url, "http://127.0.0.1:8080/20.m4a");
     assert_eq!(current.title.unwrap(), "20. \"Weia!\" & <Waga>");
     assert_eq!(current.artist.unwrap(), "Böhm’s");
-    assert_eq!(current.duration_ms, Some(60_000));
+    assert_eq!(current.duration_ms, Some(3_723_000));
     assert!(status.can.contains(&ActionKind::Seek));
     assert!(!status.can.contains(&ActionKind::Previous));
-    let queue = server.app.players.queue(&id(0)).unwrap();
-    assert_eq!(queue[5].duration_ms, Some(3_723_000));
 }
 
 #[tokio::test]
@@ -126,7 +125,7 @@ async fn adds_next_and_last() {
     server.until_queue(expected.collect()).await;
     assert!(!house.log().contains(&"Den: Play".into()));
 
-    house.inside().speakers[0].uri = "x-sonos-htastream:x:spdif".into();
+    house.change(0, |den| den.tv = true);
     let is_tv = |status: Status| (status.source, status.index) == (Source::Tv, None);
     server.until(|all| all[0].status().is_some_and(is_tv)).await;
     let refused = sonos.enqueue(&id(0), &items(1), Place::Next).await;
@@ -177,27 +176,17 @@ async fn groups_have_one_leader() {
     assert!(all_refused);
     assert_eq!(house.log(), [""; 0]);
 
-    // A drag of the slider remembers the differences once
     sonos.set_group_volume(&id(0), 5).await.unwrap();
-    sonos.set_group_volume(&id(0), 6).await.unwrap();
     sonos.set_volume(&id(1), 7).await.unwrap();
-    let expected = [
-        "Den: SnapshotGroupVolume",
-        "Den: SetGroupVolume 5",
-        "Den: SetGroupVolume 6",
-        "Porch: SetVolume 7",
-    ];
-    assert_eq!(house.log(), expected);
-    let expected = [6, 7, 6];
+    assert_eq!(house.log(), ["Den: setVolume 5", "Porch: setVolume 7"]);
     let is = |all: &[Live]| {
-        all.iter()
-            .map(|live| live.volume.unwrap().level)
-            .eq(expected)
+        let levels = all.iter().map(|live| live.volume.unwrap().level);
+        levels.eq([5, 7, 5])
     };
     server.until(is).await;
-    // They're different now
-    sonos.set_group_volume(&id(0), 8).await.unwrap();
-    assert_eq!(house.log()[0], "Den: SnapshotGroupVolume");
+    // It's there already
+    sonos.join(&id(1), &id(0)).await.unwrap();
+    assert_eq!(house.log(), [""; 0]);
 
     // Without its leader, the music goes on in the other rooms
     sonos.leave(&id(0)).await.unwrap();
@@ -207,50 +196,65 @@ async fn groups_have_one_leader() {
 }
 
 #[tokio::test]
-async fn sees_what_others_do() {
+async fn sees_what_others_do_without_asking() {
     let house = House::new(&["Den", "Porch"]).await;
     let server = server(&house).await;
     server.sonos().play(&id(0), &items(150), 0).await.unwrap();
     server.until_queue(Vec::from_iter(0..150)).await;
-    // Somebody turns it down at the speaker
+    sleep(Duration::from_millis(500)).await;
     house.inside().asked.clear();
-    house.inside().speakers[1].volume = 3;
+    house.change(1, |porch| (porch.volume, porch.muted) = (3, true));
     let quiet = Some(Volume {
         level: 3,
-        muted: false,
+        muted: true,
     });
     server.until(|all| all[1].volume == quiet).await;
-    // The queue is the same, so nobody read all of it again
-    while house.inside().asked.get("Browse").is_none_or(|n| *n < 4) {
-        tokio::time::sleep(Duration::from_millis(50)).await;
+    house.change(0, |den| den.state = "PAUSED");
+    let paused = |status: Status| status.state == PlayState::Paused;
+    server
+        .until(|all| all[0].status().is_some_and(paused))
+        .await;
+    sleep(Duration::from_secs(1)).await;
+    assert!(house.inside().asked.is_empty());
+
+    // Only a queue has to be read, and only once, however often it changed
+    for _ in 0..5 {
+        house.change(0, |den| {
+            den.queue.pop();
+            den.version += 1;
+        });
     }
-    let inside = house.inside();
-    assert!(inside.asked["Browse"] <= inside.asked["GetPositionInfo"]);
+    server.until_queue(Vec::from_iter(0..145)).await;
+    assert_eq!(house.inside().asked, [("Browse".to_string(), 2)].into());
 }
 
 #[tokio::test]
 async fn a_sleeping_speaker_leaves_and_comes_back() {
     let house = House::new(&["Den", "Move"]).await;
     let server = server(&house).await;
-    house.inside().speakers[1].silent = true;
-    let began = Instant::now();
-    let wait = Duration::from_secs(20);
-    let gone = async {
-        while server.app.players.list().len() == 2 {
-            tokio::time::sleep(Duration::from_millis(50)).await;
+    house.change(1, |speaker| speaker.asleep = true);
+    let left = server.until(|all| all.len() == 1).await;
+    assert_eq!(left[0].player.name, "Den");
+    house.change(1, |speaker| speaker.asleep = false);
+    server.until(|all| all.len() == 2).await;
+    // It follows it again
+    let volume = async {
+        loop {
+            house.change(1, |speaker| speaker.volume += 1);
+            let now = house.inside().speakers[1].volume;
+            sleep(Duration::from_millis(100)).await;
+            if server.app.players.list()[1].volume.map(|v| v.level) == Some(now) {
+                break;
+            }
         }
     };
-    timeout(wait, gone).await.unwrap();
-    assert!(began.elapsed() >= Duration::from_secs(9));
-    assert_eq!(server.app.players.list()[0].player.name, "Den");
-    house.inside().speakers[1].silent = false;
-    server.until(|all| all.len() == 2).await;
+    timeout(Duration::from_secs(10), volume).await.unwrap();
 }
 
 #[tokio::test]
 async fn icons_come_from_the_model() {
-    let models = ["Sonos Play:5", "Sonos Move 2", "Sonos PLAYBAR", "Sonos Amp"];
     let house = House::new(&["Den", "Porch", "Lounge", "Hall"]).await;
+    let models = ["Play:5", "Move 2", "Playbar", "Amp"];
     for (speaker, model) in house.inside().speakers.iter_mut().zip(models) {
         speaker.model = model;
     }
@@ -261,134 +265,77 @@ async fn icons_come_from_the_model() {
     assert_eq!(icons, [Speaker, Portable, Soundbar, Speaker]);
 }
 
+/// Turning it off has to leave nothing behind, whatever it was doing.
 #[tokio::test]
-async fn speakers_say_what_they_do() {
+async fn hangs_up_when_turned_off() {
     let house = House::new(&["Den", "Porch"]).await;
-    let (app, _dir) = App::test_listening(&house).await;
-    let server = Server { app, _dir };
-    // Four each, and one about the groups
-    let subscribed = async |expected: usize| {
+    let server = server(&house).await;
+    let connected = async |expected: usize| {
         let wait = async {
-            while house.inside().subscribers.len() != expected {
-                tokio::time::sleep(Duration::from_millis(10)).await;
+            while house.inside().sockets.len() != expected {
+                sleep(Duration::from_millis(10)).await;
             }
         };
-        let done = timeout(Duration::from_secs(5), wait).await;
-        let now = house.inside().subscribers.clone();
-        assert!(done.is_ok(), "expected {expected}, not {now:#?}");
+        timeout(Duration::from_secs(5), wait).await.unwrap();
     };
-    subscribed(9).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
-
-    // Nobody asks any more, and still we hear of it at once
-    house.inside().asked.clear();
-    let began = Instant::now();
-    house.inside().speakers[1].volume = 3;
-    house.inside().speakers[1].muted = true;
-    house.tell();
-    let all = server.until(|all| all[1].volume.unwrap().level == 3).await;
-    assert!(!all[1].volume.unwrap().muted, "the event didn't say that");
-    house.inside().speakers[0].state = "PLAYING";
-    house.tell();
-    let plays = |status: Status| status.state == PlayState::Playing;
-    server.until(|all| all[0].status().is_some_and(plays)).await;
-    assert!(began.elapsed() < Duration::from_secs(1));
-    tokio::time::sleep(Duration::from_secs(3)).await;
-    let asked = std::mem::take(&mut house.inside().asked);
-    assert_eq!(asked.get("GetZoneGroupState"), None, "{asked:?}");
-    assert_eq!(asked.get("GetVolume"), None, "{asked:?}");
-
-    // A member has nothing of its own to say but its volume
-    let sonos = server.sonos();
-    sonos.join(&id(1), &id(0)).await.unwrap();
-    server
-        .until(|all| all[1].player.grouped_to == Some(id(0)))
-        .await;
-    subscribed(6).await;
+    // One each, however much it does
+    connected(2).await;
     server.sonos().play(&id(0), &items(3), 0).await.unwrap();
-    server.until_queue(vec![0, 1, 2]).await;
+    server.sonos().set_volume(&id(1), 4).await.unwrap();
+    connected(2).await;
 
-    // Nobody else can say something for them
-    let refused = server
-        .app
-        .players
-        .callback(PROTOCOL_ID, "guess", "<x/>".into());
+    let mut ctx = Ctx::test(&server.app);
+    let enabled = async |value: bool, ctx: &mut Ctx| {
+        let value = serde_json::json!(value);
+        let value = service::config::SetConfig { value };
+        let name = "media_player.sonos.enabled".into();
+        service::config::set(name, value, ctx).await.unwrap();
+    };
+    let sonos = server.sonos();
+    let long = items(16_000);
+    let den = id(0);
+    let play = sonos.play(&den, &long, 0);
+    let off = async {
+        sleep(Duration::from_millis(100)).await;
+        enabled(false, &mut ctx).await;
+        connected(0).await;
+    };
+    let (stopped, ()) = tokio::join!(play, off);
+    assert!(stopped.is_err(), "it went on filling the queue");
+    house.log();
+    let refused = sonos.play(&id(0), &items(1), 0).await;
     assert!(matches!(refused, Err(Error::NotFound(_))));
-    // What's no event does no harm
-    let callback = house
-        .inside()
-        .subscribers
-        .values()
-        .next()
-        .unwrap()
-        .2
-        .clone();
-    let token = callback.rsplit('/').next().unwrap();
-    server
-        .app
-        .players
-        .callback(PROTOCOL_ID, token, "nonsense".into())
-        .unwrap();
+    assert_eq!(house.log(), [""; 0]);
 
-    server.app.shutdown.cancel();
-    subscribed(0).await;
-    assert_eq!(server.app.players.monitors()[0].error, None);
+    enabled(true, &mut ctx).await;
+    connected(2).await;
 }
 
 #[tokio::test]
 async fn speakers_get_the_name_that_we_set() {
     let house = House::new(&["Den"]).await;
-    let (app, _dir) = App::test_listening(&house).await;
-    let server = Server { app, _dir };
-    let called = async |start: &str| {
-        let wait = async {
-            loop {
-                let subscribers = house.inside().subscribers.clone();
-                let ours = subscribers.values().filter(|one| one.2.starts_with(start));
-                if subscribers.len() == 5 && ours.count() == 5 {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        };
-        timeout(Duration::from_secs(5), wait).await.unwrap();
-    };
-    called("http://127.0.0.1:").await;
-
+    let server = server(&house).await;
     let mut ctx = Ctx::test(&server.app);
     let value = serde_json::json!("localhost");
     let host = service::config::SetConfig { value };
     service::config::set("api.host".into(), host, &mut ctx)
         .await
         .unwrap();
-    called("http://localhost:").await;
-    server.sonos().play(&id(0), &items(1), 0).await.unwrap();
+    let play = async {
+        // It begins again with the new name
+        while server.app.players.of(&id(0)).is_err()
+            || server.sonos().play(&id(0), &items(1), 0).await.is_err()
+        {
+            sleep(Duration::from_millis(50)).await;
+        }
+    };
+    timeout(Duration::from_secs(5), play).await.unwrap();
     let address = house.inside().speakers[0].queue[0].0.clone();
     assert!(address.starts_with("http://localhost:"), "{address}");
-
-    service::config::reset("api.host".into(), &mut ctx)
-        .await
-        .unwrap();
-    called("http://127.0.0.1:").await;
 }
 
 #[test]
-fn reads_events() {
-    let change = "<Event><InstanceID val=\"0\"><Volume channel=\"Master\" val=\"5\"/>\
-        <Volume channel=\"LF\" val=\"100\"/><CurrentTrackMetaData val=\"\"/></InstanceID></Event>";
-    let event = format!(
-        "<a><b><LastChange>{}</LastChange></b></a>",
-        soap::escape(change)
-    );
-    let event = soap::parse_event(&event).unwrap();
-    assert_eq!(event.number("Volume"), Some(5));
-    assert_eq!(event.get("CurrentTrackMetaData"), None);
-    assert!(event.has("CurrentTrackMetaData") && !event.has("Mute"));
-}
-
-#[test]
-fn reads_and_writes_times() {
-    assert_eq!(soap::format_time(3_723_900), "1:02:03");
+fn reads_times() {
     assert_eq!(soap::parse_time("1:02:03.000"), Some(3_723_000));
     assert_eq!(soap::parse_time("NOT_IMPLEMENTED"), None);
 }

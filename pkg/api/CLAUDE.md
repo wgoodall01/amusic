@@ -135,8 +135,11 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   fail, and keeps the last of what they said in memory, in `player/live.rs`. Services read that.
 - An admin can turn a protocol off, with the setting `media_player.{protocol_id}.enabled`. `Players` asks
   `MediaPlayer::enabled` whenever a monitor would begin. If it's off, it has no players until a restart.
-- Players that call us do so at `/player/callback/{protocol_id}/{token}`, without logging in. The token is random,
-  and stands for one subscription. Sonos speakers do. If they can't reach us, the monitor asks them instead.
+- Sonos speakers tell us what they do over a WebSocket, one to each speaker, which `sinuous-client` keeps open.
+  Don't poll them, and don't use UPnP subscriptions: those outlive a server that didn't end them. SOAP is only for
+  what the socket can't do: queues and groups.
+- Every connection closes when the monitor ends, however it ends. `Sonos::household` is only there while it runs, so
+  no command gets out after that, not even the rest of a long queue.
 - A command changes a player and returns. It doesn't change what's in memory: the monitor sees what came of it.
 - `GET /player/watch` tells the web app what's different, as server-sent events. Each thing has a version, a
   `u16` that wraps around soon after the start. Compare two with `!=`, never with `<`.
