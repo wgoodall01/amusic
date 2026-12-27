@@ -1,13 +1,13 @@
 //! Follows the speakers. They say what they do, so we only ask now and then whether they're still there.
 
-use super::{PORT, PROTOCOL_ID, Queue, Sonos, lock, number_in_queue, soap};
+use super::{PORT, PROTOCOL_ID, Queue, Sonos, lock, number_in_queue, options, soap};
 use crate::config::{self, SonosBootstrapHost, SonosDiscovery};
 use crate::error::Result;
 use crate::player::{
     self, ActionKind, Battery, Event, FoundPlayer, Groupable, NowPlaying, Page, PageGroup,
     PlayerIcon, PlayerId, QueueEntry, QueueState, Source, TransportState, Volume,
 };
-use anyhow::{Context, anyhow};
+use anyhow::{Context, bail};
 use futures_util::future::select_ok;
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use reqwest::Url;
@@ -15,15 +15,14 @@ use reqwest::Url;
 use sinuous_client::hardware_status::ChargingState;
 use sinuous_client::playback::{PlaybackState, PlaybackStatus};
 use sinuous_client::playback_metadata::MetadataStatus;
-use sinuous_client::{
-    ConnectOptions, Connection, EventPayload, GroupId, Household, Subscription, Topology,
-};
+use sinuous_client::{Connection, EventPayload, GroupId, Household, Subscription, Topology};
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::net::SocketAddr;
+use std::pin::pin;
 use std::time::Duration;
-use tokio::sync::{broadcast, mpsc, watch};
-use tokio::time::{Instant, sleep, sleep_until, timeout};
+use tokio::sync::{mpsc, watch};
+use tokio::time::{Instant, MissedTickBehavior, interval_at, sleep, sleep_until, timeout};
 use tokio_util::sync::{CancellationToken, DropGuard};
 use tracing::{Instrument, Span};
 
@@ -33,8 +32,11 @@ const SEARCH: Duration = Duration::from_secs(30);
 const ANSWER: Duration = Duration::from_secs(3);
 /// How long until the other speakers surely know why one left.
 const SURE: Duration = Duration::from_millis(if cfg!(test) { 200 } else { 10_000 });
-/// How often to ask each speaker something. One that restarted only says so when asked.
+/// How often to ask each speaker something. One that restarted only says so when asked. Also the longest to wait
+/// before connecting again.
 const CHECK: Duration = Duration::from_secs(30);
+/// How long to wait before connecting again, at first.
+const AGAIN: Duration = Duration::from_millis(if cfg!(test) { 50 } else { 1000 });
 /// A queue often changes many times in a row, so read it once it has been the same for this long.
 const SETTLE: Duration = Duration::from_millis(500);
 /// But don't wait longer than this.
@@ -48,7 +50,7 @@ const RETRY_MAX: Duration = Duration::from_secs(60);
 /// How long to wait for the speakers to say goodbye.
 const HANG_UP: Duration = Duration::from_secs(3);
 
-/// Drops the only `Household` that outlives `run`, however that ends. That closes every connection.
+/// Drops the only `Household` that outlives `run`, however that ends. That closes its connection.
 struct Hold<'a>(&'a Sonos);
 
 impl Drop for Hold<'_> {
@@ -90,21 +92,12 @@ async fn find(sonos: &Sonos, events: &mpsc::Sender<Event>) -> Result<Household> 
             let mut found = sinuous_client::discover_stream(ANSWER).await?;
             ask.extend(found.next().await.map(|speaker| speaker.websocket_url));
         }
-        let options = ConnectOptions::default()
-            .connect_timeout(Duration::from_secs(3))
-            .request_timeout(Duration::from_secs(5));
-        let connect = ask.iter().map(|url| {
-            let options = options.clone();
-            Box::pin(async move {
-                let connection = Connection::connect_to(url, options.clone()).await?;
-                Household::with_options(connection, options).await
-            })
-        });
-        let connect = Vec::from_iter(connect);
+        let connect = Vec::from_iter(ask.iter().map(|url| Box::pin(join(url))));
         // The first one that answers knows all the others
         if !connect.is_empty()
             && let Ok((household, _)) = select_ok(connect).await
         {
+            let household = stay_awake(household).await;
             let count = household.topology().players.len();
             tracing::info!("found {count} Sonos speakers");
             return Ok(household);
@@ -112,6 +105,32 @@ async fn find(sonos: &Sonos, events: &mpsc::Sender<Event>) -> Result<Household> 
         send(events, Event::Players(Vec::new())).await;
         sleep(SEARCH).await;
     }
+}
+
+async fn join(speaker: &Url) -> Result<Household, sinuous_client::Error> {
+    let connection = Connection::connect_to(speaker, options()).await?;
+    Household::with_options(connection, options()).await
+}
+
+/// A portable speaker can't tell us about the others while it's asleep, so rather have another do that.
+async fn stay_awake(household: Household) -> Household {
+    let topology = household.topology();
+    let mut sleepy = topology.players.iter().filter(|player| is_portable(player));
+    let Ok(connection) = household.connection().await else {
+        return household;
+    };
+    if sleepy.any(|player| player.websocket_url == *connection.websocket_url())
+        && let Some(other) = topology.players.iter().find(|player| !is_portable(player))
+        && let Ok(better) = join(&other.websocket_url).await
+    {
+        return better;
+    }
+    household
+}
+
+fn is_portable(player: &sinuous_client::groups::Player) -> bool {
+    let device = player.devices.first();
+    device.is_some_and(|device| icon(&device.model_display_name) == PlayerIcon::Portable)
 }
 
 fn socket_url(speaker: SocketAddr) -> Option<Url> {
@@ -178,7 +197,7 @@ async fn follow(sonos: &Sonos, household: &Household, events: &mpsc::Sender<Even
             let (span, told) = (me.span(), told.subscribe());
             let speaker = async move {
                 tracing::info!("found a speaker");
-                let speaker = speaker(sonos, household, &me, told, events);
+                let speaker = speaker(sonos, &me, told, events);
                 let end = stop.run_until_cancelled(speaker).await;
                 if end.is_none() {
                     tracing::info!("the speaker is gone, or has another name or address");
@@ -282,15 +301,13 @@ impl Identity {
 /// The one task for a speaker. Only returns if it fails.
 async fn speaker(
     sonos: &Sonos,
-    household: &Household,
     me: &Identity,
     told: watch::Receiver<Topology>,
     events: &mpsc::Sender<Event>,
 ) -> Result<()> {
-    // First, since a speaker says how things are as soon as we ask it to keep us posted
-    let heard = household.events();
+    let (tell, heard) = mpsc::channel(16);
     tokio::select! {
-        never = keep_in_touch(household, me, told.clone()) => match never {},
+        never = keep_in_touch(sonos, me, told.clone(), tell) => match never {},
         result = listen(sonos, me, heard, told, events) => result,
     }
 }
@@ -301,18 +318,69 @@ fn leads(topology: &Topology, me: &Identity) -> Option<GroupId> {
     (group.coordinator_id == me.id).then(|| group.id.clone())
 }
 
-/// Asks a speaker to say what it does, and now and then whether it's still there.
+/// Stays connected to a speaker. Whoever drops this hangs up: a speaker that falls asleep doesn't, and would think
+/// afterwards that we still know how everything is.
 async fn keep_in_touch(
-    household: &Household,
+    sonos: &Sonos,
     me: &Identity,
     mut told: watch::Receiver<Topology>,
+    tell: mpsc::Sender<sinuous_client::Event>,
 ) -> Infallible {
+    let mut wait = AGAIN;
+    loop {
+        let mut answered = false;
+        let Err(error) = talk(sonos, me, &mut told, &tell, &mut answered).await;
+        if answered {
+            wait = AGAIN;
+        }
+        // Once, and not every time that it's still so
+        if wait == AGAIN {
+            tracing::warn!(
+                error = format!("{error:#}"),
+                "lost the speaker, connecting again"
+            );
+        }
+        sleep(wait).await;
+        wait = (wait * 2).min(CHECK);
+    }
+}
+
+/// Lets commands use this connection, for as long as it's there.
+struct Open<'a>(&'a Sonos, &'a sinuous_client::PlayerId);
+
+impl Drop for Open<'_> {
+    fn drop(&mut self) {
+        lock(&self.0.open).remove(self.1);
+    }
+}
+
+/// Connects to a speaker, asks it to say what it does, and passes that on. Asks now and then whether it's still
+/// there.
+async fn talk(
+    sonos: &Sonos,
+    me: &Identity,
+    told: &mut watch::Receiver<Topology>,
+    tell: &mpsc::Sender<sinuous_client::Event>,
+    answered: &mut bool,
+) -> anyhow::Result<Infallible> {
+    let topology = told.borrow().clone();
+    let speaker = topology.players.get(&me.id).context("it's gone")?;
+    let connection = Connection::connect_to(&speaker.websocket_url, options()).await?;
+    lock(&sonos.open).insert(me.id.clone(), connection.clone());
+    let _open = Open(sonos, &me.id);
+    // First, since a speaker says how things are as soon as we ask it to keep us posted
+    let mut heard = connection.events();
+    let mut closed = pin!(connection.closed());
+
+    let mut wanted = vec![Subscription::PlayerVolume(me.id.clone())];
+    // The others would only tell us about their Wi-Fi
+    if is_portable(speaker) {
+        wanted.push(Subscription::HardwareStatus(me.id.clone()));
+    }
     let mut led = None;
-    // A speaker that slept still knows what we asked it before, so it would only say what changes. Asked again, it
-    // says how everything is.
-    let mut asked = false;
     let mut leader = None;
-    let mut answers = true;
+    let mut checks = interval_at(Instant::now() + CHECK, CHECK);
+    checks.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         let topology = told.borrow_and_update().clone();
         let group = topology.group_of(&me.id);
@@ -329,63 +397,40 @@ async fn keep_in_touch(
         }
 
         let leads = leads(&topology, me);
-        let mut wanted = vec![Subscription::PlayerVolume(me.id.clone())];
-        let device = topology
-            .players
-            .get(&me.id)
-            .and_then(|me| me.devices.first());
-        // The others would only tell us about their Wi-Fi
-        if device.is_some_and(|device| icon(&device.model_display_name) == PlayerIcon::Portable) {
-            wanted.push(Subscription::HardwareStatus(me.id.clone()));
+        if leads != led {
+            // Those to the group that it led before end with that
+            if let Some(group) = &leads {
+                wanted.push(Subscription::Playback(group.clone()));
+                wanted.push(Subscription::PlaybackMetadata(group.clone()));
+                wanted.push(Subscription::GroupVolume(group.clone()));
+            }
+            led = leads;
         }
-        if let Some(group) = &leads {
-            wanted.push(Subscription::Playback(group.clone()));
-            wanted.push(Subscription::PlaybackMetadata(group.clone()));
-            wanted.push(Subscription::GroupVolume(group.clone()));
-        }
-        let have = household.subscriptions();
-        // Another speaker may have led this group before, and we don't know what it said
-        let new = |wanted: &Subscription| {
-            let of_group = !matches!(
-                wanted,
-                Subscription::PlayerVolume(_) | Subscription::HardwareStatus(_)
-            );
-            leads != led && of_group
-        };
-        wanted.retain(|wanted| !asked || new(wanted) || !have.contains(wanted));
         if !wanted.is_empty() {
             tracing::debug!(?wanted, "asking it to keep us posted");
         }
-        let mut problem = None;
-        for subscription in &wanted {
-            // It may be asleep. There's another try after the next check.
-            if let Err(error) = household.subscribe(subscription).await {
-                problem = Some(error);
-                break;
+        for subscription in wanted.drain(..) {
+            connection.subscribe(&subscription).await?;
+        }
+        *answered = true;
+
+        loop {
+            tokio::select! {
+                event = heard.recv() => {
+                    // Whoever listens drops us too when they stop
+                    let _ = tell.send(event.context("missed what it said")?).await;
+                }
+                () = &mut closed => bail!("it hung up"),
+                _ = told.changed() => break,
+                _ = checks.tick() => {
+                    let began = Instant::now();
+                    let check = connection.player(&me.id).get_volume().await;
+                    let latency_ms = began.elapsed().as_millis() as u64;
+                    tracing::debug!(latency_ms, answers = check.is_ok(), "checked that it's there");
+                    check?;
+                }
             }
         }
-        led = if problem.is_none() { leads } else { None };
-        asked |= problem.is_none();
-
-        if timeout(CHECK, told.changed()).await.is_err() {
-            let began = Instant::now();
-            let check = async { household.player(&me.id).await?.get_volume().await };
-            let error = check.await.err();
-            let latency_ms = began.elapsed().as_millis() as u64;
-            tracing::debug!(
-                latency_ms,
-                answers = error.is_none(),
-                "checked that it's there"
-            );
-            problem = error.or(problem);
-        }
-        // Once, and not every time that it's still so
-        match &problem {
-            Some(error) if answers => tracing::warn!(%error, "the speaker doesn't answer"),
-            None if !answers => tracing::info!("the speaker answers again"),
-            _ => {}
-        }
-        answers = problem.is_none();
     }
 }
 
@@ -541,7 +586,7 @@ impl Heard {
 async fn listen(
     sonos: &Sonos,
     me: &Identity,
-    mut heard: broadcast::Receiver<sinuous_client::Event>,
+    mut heard: mpsc::Receiver<sinuous_client::Event>,
     told: watch::Receiver<Topology>,
     events: &mpsc::Sender<Event>,
 ) -> Result<()> {
@@ -579,7 +624,7 @@ async fn listen(
                 }
             }
             event = heard.recv() => {
-                let event = event.map_err(|error| anyhow!("missed what a speaker said: {error}"))?;
+                let event = event.context("nobody listens to the speaker")?;
                 tracing::trace!(?event, "heard");
                 if let EventPayload::PlayerVolume(volume) = &event.payload
                     && event.player_id.as_ref() == Some(&me.id)

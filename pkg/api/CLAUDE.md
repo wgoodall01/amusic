@@ -137,14 +137,17 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
   fail, and keeps the last of what they said in memory, in `player/list.rs`. Services read that.
 - An admin can turn a protocol off, with the setting `media_player.{protocol_id}.enabled`. `Players` asks
   `PlayerProtocol::enabled` whenever a monitor would begin. If it's off, it has no players until a restart.
-- Sonos speakers tell us what they do over a WebSocket, one to each speaker, which `sinuous-client` keeps open.
+- Sonos speakers tell us what they do over a WebSocket. Each speaker's task owns the one to it, so when the task ends,
+  that closes. It ends when the others say that the speaker is gone or asleep: a sleeping one doesn't hang up, and
+  would believe afterwards that we still know everything. One more connection says who there is, to a speaker that
+  isn't portable if possible.
   Don't poll them, and don't use UPnP subscriptions: those outlive a server that didn't end them. SOAP is only for
   what the socket can't do: queues and groups.
 - Go easy on a speaker's queue. A speaker once stopped answering anyone after several long reads in a row, and
   came back with nothing in its queue. So the monitor only reads a queue when `queueVersion` isn't the one it has,
   once that stops changing, one speaker at a time, with a breath between pages and a rest of 5 seconds after. If
   that fails, it waits longer each time. Meanwhile `Status::queue` says that what we have is old.
-- Every connection closes when the monitor ends, however it ends. `Sonos::household` is only there while it runs, so
+- Every connection closes when the monitor ends, however it ends. `Sonos::household` and `Sonos::open` are only there while it runs, so
   no command gets out after that, not even the rest of a long queue.
 - A command changes a player and returns. It doesn't change what's in memory: the monitor sees what came of it.
 - `GET /player/watch` tells the web app what's different, as server-sent events, through `api/watch.rs`. The

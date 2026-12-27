@@ -13,6 +13,7 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::net::{TcpListener, UdpSocket};
 use tokio::sync::mpsc;
+use tokio_util::sync::{CancellationToken, DropGuard};
 
 #[derive(Default, Clone)]
 pub struct Fake {
@@ -36,8 +37,6 @@ pub struct Fake {
     pub track: usize,
     /// Changes with the queue.
     pub version: usize,
-    /// Whether it loses its connections while it sleeps. Whoever has one only finds out by using it.
-    pub forgets: bool,
     /// It left the network. The others say that it's asleep if it's a portable one, or else that it's off.
     pub asleep: bool,
     /// How many packets it takes no notice of before it wakes up.
@@ -65,6 +64,8 @@ pub struct Socket {
     /// A namespace, and the id of the group or player, if it's about one. With what we last said.
     pub subscribed: HashMap<(String, String), Value>,
     out: mpsc::UnboundedSender<Message>,
+    /// The speaker hangs up without this.
+    _open: DropGuard,
 }
 
 impl House {
@@ -144,13 +145,16 @@ async fn connect(State((house, n)): State<(House, usize)>, upgrade: WebSocketUpg
 
 async fn talk(house: House, n: usize, mut socket: WebSocket) {
     let (out, mut wanted) = mpsc::unbounded_channel();
+    let hung_up = CancellationToken::new();
     house.inside().sockets.push(Socket {
         speaker: n,
         subscribed: HashMap::new(),
         out: out.clone(),
+        _open: hung_up.clone().drop_guard(),
     });
     loop {
         tokio::select! {
+            () = hung_up.cancelled() => break,
             Some(message) = wanted.recv() => {
                 if socket.send(message).await.is_err() { break }
             }
@@ -158,9 +162,7 @@ async fn talk(house: House, n: usize, mut socket: WebSocket) {
                 Some(Ok(Message::Text(text))) => {
                     let [header, body]: [Value; 2] = serde_json::from_str(&text).unwrap();
                     let mut inside = house.inside();
-                    if !inside.sockets.iter().any(|socket| socket.out.same_channel(&out)) {
-                        break;
-                    }
+                    if hung_up.is_cancelled() { break }
                     let reply = inside.hear(n, &out, &header, &body);
                     let _ = out.send(message_of(reply));
                     inside.tell();
@@ -282,9 +284,6 @@ impl Inside {
 
     /// Sends everyone what changed of all they subscribed to.
     fn tell(&mut self) {
-        let speakers = &self.speakers;
-        let lost = |n: usize| speakers[n].asleep && speakers[n].forgets;
-        self.sockets.retain(|socket| !lost(socket.speaker));
         let mut sockets = std::mem::take(&mut self.sockets);
         // One that sleeps doesn't hang up, and carries on afterwards as if nothing had happened
         let awake = |socket: &&mut Socket| !self.speakers[socket.speaker].asleep;

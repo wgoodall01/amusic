@@ -1,8 +1,8 @@
 //! Sonos speakers, over the local network.
 //!
-//! `sinuous_client` keeps one connection to each speaker, and speakers send what happens over that. Once
-//! it's closed, they forget us. So there's nothing to renew, and nothing to leave behind. Sonos doesn't
-//! document this API.
+//! There's one connection to each speaker, and speakers send what happens over that. Once it's closed, they
+//! forget us. So there's nothing to renew, and nothing to leave behind. Each belongs to the speaker's task in
+//! `monitor`, and closes when that ends. Sonos doesn't document this API.
 //!
 //! What it can't do goes through `soap`: a queue, and who plays with whom.
 
@@ -23,7 +23,8 @@ use async_trait::async_trait;
 use monitor::Identity;
 use reqwest::Url;
 use sinuous_client::playback::{PlaybackState, PlaybackStatus};
-use sinuous_client::{GroupHandle, Household, PlayerHandle};
+use sinuous_client::{ConnectOptions, Connection, GroupHandle, Household, PlayerHandle};
+use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::num::NonZeroU16;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -49,8 +50,10 @@ pub struct Sonos {
     settings: Arc<AppDb>,
     /// Where they reach us, unless a setting says otherwise.
     port: u16,
-    /// Only while the monitor runs, so nothing can be sent when it doesn't.
+    /// Knows who there is. Only while the monitor runs, so nothing can be sent when it doesn't.
     household: Mutex<Option<Household>>,
+    /// The connections of the speakers' tasks, for commands.
+    open: Mutex<HashMap<sinuous_client::PlayerId, Connection>>,
     /// Where the speakers were, the last we heard.
     known: Mutex<Vec<Url>>,
     /// Only one queue is filled at a time, or two people's music would mix.
@@ -93,6 +96,12 @@ impl From<sinuous_client::Error> for Error {
     }
 }
 
+fn options() -> ConnectOptions {
+    ConnectOptions::default()
+        .connect_timeout(Duration::from_secs(3))
+        .request_timeout(Duration::from_secs(5))
+}
+
 /// Where the queue of a track is, from 1. None if it isn't from the speaker's own queue.
 fn number_in_queue(status: &PlaybackStatus) -> Option<usize> {
     status.queue_version.as_ref()?;
@@ -108,6 +117,7 @@ impl Sonos {
             settings,
             port: args.public_port(),
             household: Mutex::default(),
+            open: Mutex::default(),
             known: Mutex::default(),
             filling: tokio::sync::Mutex::default(),
             reading: tokio::sync::Mutex::default(),
@@ -130,20 +140,30 @@ impl Sonos {
     }
 
     async fn speaker(&self, id: &PlayerId) -> Result<PlayerHandle> {
-        let id = id.of_protocol(PROTOCOL_ID).ok_or(NO_PLAYER)?;
-        Ok(self.household()?.player(&id.into()).await?)
+        let id = id.of_protocol(PROTOCOL_ID).ok_or(NO_PLAYER)?.into();
+        Ok(self.connection(&id).await?.player(&id))
     }
 
     /// The group that it leads.
     async fn group(&self, leader: &PlayerId) -> Result<GroupHandle> {
-        let id = leader.of_protocol(PROTOCOL_ID).ok_or(NO_PLAYER)?;
-        let household = self.household()?;
-        let topology = household.topology();
-        let group = topology.group_of(&id.into()).ok_or(NO_PLAYER)?;
-        if group.coordinator_id.as_str() != id {
+        let id = leader.of_protocol(PROTOCOL_ID).ok_or(NO_PLAYER)?.into();
+        let topology = self.household()?.topology();
+        let group = topology.group_of(&id).ok_or(NO_PLAYER)?;
+        if group.coordinator_id != id {
             return Err(Error::NotLeader);
         }
-        Ok(household.group(&group.id).await?)
+        Ok(self.connection(&id).await?.group(&group.id))
+    }
+
+    /// Its task's connection. While that has none, one only for this.
+    async fn connection(&self, id: &sinuous_client::PlayerId) -> Result<Connection> {
+        let topology = self.household()?.topology();
+        let speaker = topology.players.get(id).ok_or(NO_PLAYER)?;
+        let open = lock(&self.open).get(id).cloned();
+        match open.filter(|connection| !connection.is_closed()) {
+            Some(connection) => Ok(connection),
+            None => Ok(Connection::connect_to(&speaker.websocket_url, options()).await?),
+        }
     }
 
     /// For SOAP, which would tell a speaker that has just joined a group to leave it. So this asks the
