@@ -60,8 +60,8 @@ pub struct Inside {
 
 pub struct Socket {
     pub speaker: usize,
-    /// A namespace, and the id of the group or player, if it's about one.
-    pub subscribed: Vec<(String, String)>,
+    /// A namespace, and the id of the group or player, if it's about one. With what we last said.
+    pub subscribed: HashMap<(String, String), Value>,
     out: mpsc::UnboundedSender<Message>,
 }
 
@@ -144,7 +144,7 @@ async fn talk(house: House, n: usize, mut socket: WebSocket) {
     let (out, mut wanted) = mpsc::unbounded_channel();
     house.inside().sockets.push(Socket {
         speaker: n,
-        subscribed: Vec::new(),
+        subscribed: HashMap::new(),
         out: out.clone(),
     });
     loop {
@@ -235,7 +235,10 @@ impl Inside {
         } else if command == "subscribe" {
             let mut sockets = self.sockets.iter_mut();
             let socket = sockets.find(|socket| socket.out.same_channel(out)).unwrap();
-            socket.subscribed.push((namespace.clone(), id));
+            // Whoever asks again is told again
+            socket
+                .subscribed
+                .insert((namespace.clone(), id), Value::Null);
             json!({})
         } else if command.starts_with("get") {
             self.about(n, &namespace)
@@ -272,13 +275,13 @@ impl Inside {
         (header, reply)
     }
 
-    /// Sends everyone all they subscribed to. Real ones only say what changed.
+    /// Sends everyone what changed of all they subscribed to.
     fn tell(&mut self) {
-        let speakers = &self.speakers;
-        self.sockets
-            .retain(|socket| !speakers[socket.speaker].asleep);
-        for socket in &self.sockets {
-            for (namespace, id) in &socket.subscribed {
+        let mut sockets = std::mem::take(&mut self.sockets);
+        // One that sleeps doesn't hang up, and carries on afterwards as if nothing had happened
+        let awake = |socket: &&mut Socket| !self.speakers[socket.speaker].asleep;
+        for socket in sockets.iter_mut().filter(awake) {
+            for ((namespace, id), said) in &mut socket.subscribed {
                 let mut header = json!({"namespace": namespace, "householdId": "home"});
                 let of = if id.contains(':') {
                     "groupId"
@@ -293,10 +296,15 @@ impl Inside {
                 } else {
                     json!({"_objectType": "groupCoordinatorChanged", "groupStatus": "GROUP_STATUS_GONE"})
                 };
+                if *said == body {
+                    continue;
+                }
+                *said = body.clone();
                 header["name"] = body["_objectType"].clone();
                 let _ = socket.out.send(message_of((header, body)));
             }
         }
+        self.sockets = sockets;
     }
 
     fn about(&self, n: usize, namespace: &str) -> Value {

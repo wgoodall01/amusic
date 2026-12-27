@@ -286,6 +286,12 @@ async fn a_new_group_member_doesnt_make_us_read_the_queue() {
     let server = server(&house).await;
     server.sonos().play(&id(0), &items(3), 0).await.unwrap();
     server.until_queue(vec![0, 1, 2]).await;
+    // The other one reads its own once
+    let read = |_: &[Player]| {
+        let queue = server.app.players.queue(&id(1));
+        queue.is_ok_and(|queue| queue.state == QueueState::Known)
+    };
+    server.until(read).await;
     house.inside().asked.clear();
     house.change(0, |den| den.groups += 1);
     house.change(1, |porch| porch.leader = 0);
@@ -344,6 +350,15 @@ async fn a_portable_speaker_sleeps_and_wakes_up() {
     server.until(says).await;
     // Nothing to do
     players.wake(&id(1)).await.unwrap();
+
+    // It says everything again after each time, such as its volume
+    asleep(1);
+    server.until(|all| all[1].requires_wake).await;
+    house.change(1, |porch| porch.volume = 33);
+    players.wake(&id(1)).await.unwrap();
+    let louder = |all: &[Player]| all[1].volume().is_some_and(|volume| volume.level == 33);
+    server.until(louder).await;
+    server.until(says).await;
     assert!(matches!(
         players.wake(&id(9)).await,
         Err(Error::NotFound(_))

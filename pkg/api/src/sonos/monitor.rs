@@ -308,6 +308,9 @@ async fn keep_in_touch(
     mut told: watch::Receiver<Topology>,
 ) -> Infallible {
     let mut led = None;
+    // A speaker that slept still knows what we asked it before, so it would only say what changes. Asked again, it
+    // says how everything is.
+    let mut asked = false;
     let mut leader = None;
     let mut answers = true;
     loop {
@@ -349,7 +352,7 @@ async fn keep_in_touch(
             );
             leads != led && of_group
         };
-        wanted.retain(|wanted| new(wanted) || !have.contains(wanted));
+        wanted.retain(|wanted| !asked || new(wanted) || !have.contains(wanted));
         if !wanted.is_empty() {
             tracing::debug!(?wanted, "asking it to keep us posted");
         }
@@ -362,6 +365,7 @@ async fn keep_in_touch(
             }
         }
         led = if problem.is_none() { leads } else { None };
+        asked |= problem.is_none();
 
         if timeout(CHECK, told.changed()).await.is_err() {
             let began = Instant::now();
