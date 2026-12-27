@@ -25,6 +25,8 @@ pub struct Fake {
     pub groups: usize,
     pub volume: u8,
     pub muted: bool,
+    /// Percent, and whether it's charging.
+    pub battery: (u8, bool),
     /// The address and the description of each file.
     pub queue: Vec<(String, String)>,
     pub tv: bool,
@@ -284,6 +286,12 @@ impl Inside {
             "playerVolume" | "groupVolume" => {
                 json!({"_objectType": namespace, "volume": me.volume, "muted": me.muted})
             }
+            // Asked of any other, the test should fail
+            "hardwareStatus" if me.model.starts_with("Move") => json!({
+                "_objectType": "battery",
+                "batteryPercentage": f64::from(me.battery.0),
+                "chargingState": if me.battery.1 { "CHARGING" } else { "NOT_CHARGING" },
+            }),
             "playback" => json!({
                 "_objectType": "playbackStatus",
                 "playbackState": format!("PLAYBACK_STATE_{}", me.state),

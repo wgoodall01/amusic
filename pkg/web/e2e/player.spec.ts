@@ -44,8 +44,7 @@ function speaker(id: string, name: string, doing?: Status, grouped_to: string | 
     muted: false,
     protocol_id: "sonos",
     groupable: "same_protocol",
-    serial: "00-00-00-00-00-00:0",
-    diagnostics_url: "http://192.0.2.1:1400/status",
+    battery: id === "porch" ? { percent: 43, charging: true } : null,
     status: grouped_to ? null : status,
   };
 }
@@ -443,6 +442,10 @@ test("the leader of a group can leave it, and the panel follows the music", asyn
   await expect(box("Den")).toHaveAttribute("aria-busy", "false");
   await expect(box("Hall")).toBeChecked();
 
+  await expect(box("Porch")).toContainText("43%");
+  await expect(box("Porch").getByLabel("Battery, charging")).toBeVisible();
+  await expect(box("Den")).not.toContainText("%");
+
   // The last one can't leave itself
   players[2] = speaker("porch", "Porch");
   await expect(box("Porch")).not.toBeChecked();
@@ -634,7 +637,14 @@ test("an admin sees how the server follows the speakers", async ({ page }) => {
     since: "2026-12-25T10:00:00Z",
     error: "The player doesn't answer",
     next_try_at: "2026-12-25T10:01:00Z" as string | null,
-    players: [den, speaker("hall", "Hall", undefined, "sonos_den")],
+    players: [den, speaker("hall", "Hall", undefined, "sonos_den")].map((player) => ({
+      ...player,
+      serial: "00-00-00-00-00-00:0",
+      ip: "192.0.2.1",
+      pages: [
+        { name: "Diagnostics", pages: [{ name: "Status", url: "http://192.0.2.1:1400/status" }] },
+      ],
+    })),
   };
   let restarts = 0;
   await withPlayers(page, [den]);
@@ -657,9 +667,12 @@ test("an admin sees how the server follows the speakers", async ({ page }) => {
     "Playing Wes Herd1:00"
   );
   await expect(main.getByRole("row", { name: "Hall" })).toContainText("Grouped to Den");
-  const page_of_den = main.getByRole("link", { name: den.serial }).first();
-  await expect(page_of_den).toHaveAttribute("href", den.diagnostics_url);
-  await expect(page_of_den).toHaveAttribute("target", "_blank");
+  await expect(main.getByRole("row", { name: "Den" }).first()).toContainText("192.0.2.1");
+  await main.getByRole("button", { name: "Pages of Den" }).click();
+  const status = page.getByRole("menuitem", { name: "Status" });
+  await expect(status).toHaveAttribute("href", "http://192.0.2.1:1400/status");
+  await expect(status).toHaveAttribute("target", "_blank");
+  await page.keyboard.press("Escape");
   await main.getByRole("button", { name: "Restart All" }).click();
   await expect(main).toContainText("Running since");
   expect(restarts).toBe(1);

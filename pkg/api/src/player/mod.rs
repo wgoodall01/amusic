@@ -16,6 +16,7 @@ pub use live::{Changes, Live, Seen};
 pub use players::{MonitorInfo, MonitorState, Players};
 use serde::{Deserialize, Serialize};
 use std::fmt;
+use std::net::IpAddr;
 use std::str::FromStr;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -105,10 +106,29 @@ pub struct Player {
     /// The player whose music this one plays, which plays its own. None if this one plays its own,
     /// alone or as the leader of a group.
     pub grouped_to: Option<PlayerId>,
+    pub device: Device,
+}
+
+/// What an admin wants to know about the thing itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Device {
     /// The maker's number for it.
     pub serial: Option<String>,
-    /// A page that the player itself has about how it's doing.
-    pub diagnostics_url: Option<String>,
+    pub ip: Option<IpAddr>,
+    /// Pages that it has about itself.
+    pub pages: Vec<PageGroup>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct PageGroup {
+    pub name: String,
+    pub pages: Vec<Page>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Page {
+    pub name: String,
+    pub url: String,
 }
 
 /// Which others a player can play together with.
@@ -142,6 +162,15 @@ pub struct Volume {
     pub muted: bool,
 }
 
+/// Only portable players have one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Battery {
+    /// From 0 to 100.
+    #[schema(maximum = 100)]
+    pub percent: u8,
+    pub charging: bool,
+}
+
 /// What a leader is doing, for its whole group.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Status {
@@ -166,6 +195,7 @@ pub enum Event {
     Status(PlayerId, Status),
     Volume(PlayerId, Volume),
     GroupVolume(PlayerId, u8),
+    Battery(PlayerId, Battery),
     Queue(PlayerId, Vec<QueueEntry>),
 }
 

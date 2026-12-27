@@ -123,6 +123,17 @@ export type AuthMetadata = {
     needs_first_time_setup: boolean;
 };
 
+/**
+ * Only portable players have one.
+ */
+export type Battery = {
+    charging: boolean;
+    /**
+     * From 0 to 100.
+     */
+    percent: number;
+};
+
 export type CompletePasswordReset = {
     code: string;
     /**
@@ -402,7 +413,7 @@ export type MediaPlayerInfo = {
     error: string | null;
     name: string;
     next_try_at: string | null;
-    players: Array<PlayerInfo>;
+    players: Array<PlayerDetails>;
     protocol_id: string;
     /**
      * When that began.
@@ -436,6 +447,16 @@ export type NewSession = {
  * Something that can have tags and values.
  */
 export type NodeKind = 'work' | 'rec' | 'tag';
+
+export type Page = {
+    name: string;
+    url: string;
+};
+
+export type PageGroup = {
+    name: string;
+    pages: Array<Page>;
+};
 
 export type PagedApiKeyInfo = {
     /**
@@ -662,6 +683,24 @@ export type PlayerChange = {
 };
 
 /**
+ * A player, and what only an admin wants to know.
+ */
+export type PlayerDetails = PlayerInfo & {
+    /**
+     * IPv4 or IPv6.
+     */
+    ip: string | null;
+    /**
+     * Pages that it has about itself, on the network it's on.
+     */
+    pages: Array<PageGroup>;
+    /**
+     * The maker's number for it.
+     */
+    serial: string | null;
+};
+
+/**
  * Something that a player has. It may come from another app.
  */
 export type PlayerEntry = {
@@ -683,10 +722,7 @@ export type PlayerIcon = 'speaker' | 'soundbar' | 'portable';
 export type PlayerId = string;
 
 export type PlayerInfo = {
-    /**
-     * A page that the player itself has about how it's doing.
-     */
-    diagnostics_url: string | null;
+    battery: null | Battery;
     groupable: Groupable;
     grouped_to: null | PlayerId;
     icon: PlayerIcon;
@@ -700,10 +736,6 @@ export type PlayerInfo = {
      * What the id begins with.
      */
     protocol_id: string;
-    /**
-     * The maker's number for it.
-     */
-    serial: string | null;
     status: null | PlayerStatus;
     /**
      * From 0 to 100. Null if it hasn't said yet.

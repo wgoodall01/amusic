@@ -1,6 +1,6 @@
 //! What every player on the network is doing, the last we heard.
 
-use super::{Event, PlayState, Player, PlayerId, QueueEntry, Status, Volume};
+use super::{Battery, Event, PlayState, Player, PlayerId, QueueEntry, Status, Volume};
 use crate::error::{Error, Result};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -38,6 +38,8 @@ pub struct Live {
     pub player: Player,
     /// None until it has said.
     pub volume: Option<Volume>,
+    /// None if it has none, or hasn't said.
+    pub battery: Option<Battery>,
     /// The rest is only for leaders.
     pub group_volume: Option<u8>,
     status: Option<(Status, Instant)>,
@@ -73,6 +75,7 @@ impl Live {
         Self {
             player,
             volume: None,
+            battery: None,
             group_volume: None,
             status: None,
             queue: None,
@@ -139,6 +142,9 @@ impl State {
             }),
             Event::Volume(id, volume) => {
                 self.change(&id, |live| live.volume.replace(volume) != Some(volume))
+            }
+            Event::Battery(id, battery) => {
+                self.change(&id, |live| live.battery.replace(battery) != Some(battery))
             }
             Event::GroupVolume(id, volume) => self.change(&id, |live| {
                 live.group_volume.replace(volume) != Some(volume)

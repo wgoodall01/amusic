@@ -4,13 +4,15 @@ use super::{PORT, PROTOCOL_ID, Queue, Sonos, lock, number_in_queue, soap};
 use crate::config::{self, SonosBootstrapHost, SonosDiscovery};
 use crate::error::Result;
 use crate::player::{
-    ActionKind, Event, Groupable, PlayState, Player, PlayerIcon, PlayerId, QueueEntry, QueueState,
-    Source, Status, Volume,
+    ActionKind, Battery, Device, Event, Groupable, Page, PageGroup, PlayState, Player, PlayerIcon,
+    PlayerId, QueueEntry, QueueState, Source, Status, Volume,
 };
 use anyhow::{Context, anyhow};
 use futures_util::future::select_ok;
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use reqwest::Url;
+
+use sinuous_client::hardware_status::ChargingState;
 use sinuous_client::playback::{PlaybackState, PlaybackStatus};
 use sinuous_client::playback_metadata::MetadataStatus;
 use sinuous_client::{
@@ -256,6 +258,14 @@ async fn keep_in_touch(
 
         let leads = leads(&topology, me);
         let mut wanted = vec![Subscription::PlayerVolume(me.id.clone())];
+        let device = topology
+            .players
+            .get(&me.id)
+            .and_then(|me| me.devices.first());
+        // The others would only tell us about their Wi-Fi
+        if device.is_some_and(|device| icon(&device.model_display_name) == PlayerIcon::Portable) {
+            wanted.push(Subscription::HardwareStatus(me.id.clone()));
+        }
         if let Some(group) = &leads {
             wanted.push(Subscription::Playback(group.clone()));
             wanted.push(Subscription::PlaybackMetadata(group.clone()));
@@ -264,7 +274,11 @@ async fn keep_in_touch(
         let have = household.subscriptions();
         // Another speaker may have led this group before, and we don't know what it said
         let new = |wanted: &Subscription| {
-            leads != led && !matches!(wanted, Subscription::PlayerVolume(_))
+            let of_group = !matches!(
+                wanted,
+                Subscription::PlayerVolume(_) | Subscription::HardwareStatus(_)
+            );
+            leads != led && of_group
         };
         wanted.retain(|wanted| new(wanted) || !have.contains(wanted));
         if !wanted.is_empty() {
@@ -307,22 +321,75 @@ fn players(topology: &Topology) -> Vec<Player> {
     let player = |player: &sinuous_client::groups::Player| {
         let group = topology.group_of(&player.id)?;
         let device = player.devices.first();
-        let mut page = soap::url(&player.websocket_url);
-        page.set_path("/status");
+        let icon = icon(device.map_or("", |device| &device.model_display_name));
         Some(Player {
             id: id(&player.id),
             name: player.name.clone(),
-            icon: icon(device.map_or("", |device| &device.model_display_name)),
             groupable: Groupable::SameProtocol,
             grouped_to: (group.coordinator_id != player.id).then(|| id(&group.coordinator_id)),
-            serial: device
-                .map(|device| device.serial_number.clone())
-                .filter(|serial| !serial.is_empty()),
-            diagnostics_url: Some(page.into()),
+            icon,
+            device: Device {
+                serial: device
+                    .map(|device| device.serial_number.clone())
+                    .filter(|serial| !serial.is_empty()),
+                // An IPv6 address is in brackets there
+                ip: player
+                    .websocket_url
+                    .host_str()
+                    .and_then(|host| host.trim_matches(['[', ']']).parse().ok()),
+                pages: pages(&soap::url(&player.websocket_url), icon),
+            },
         })
     };
     topology.players.iter().filter_map(player).collect()
 }
+
+/// What a speaker's own web server has. Not `/status/info`, which is empty on S2, nor `/tools.htm` and
+/// `/region.htm`, which are gone.
+fn pages(speaker: &Url, icon: PlayerIcon) -> Vec<PageGroup> {
+    let page = |name: &str, path: &str| {
+        let mut url = speaker.clone();
+        url.set_path(path);
+        Page {
+            name: name.into(),
+            url: url.into(),
+        }
+    };
+    let mut status = vec![
+        page("Status", "/status"),
+        page("Info", "/info"),
+        page("Support Review", "/support/review"),
+    ];
+    if icon == PlayerIcon::Portable {
+        status.push(page("Battery", "/status/batterystatus"));
+    }
+    let mut upnp = vec![page("Device Description", "/xml/device_description.xml")];
+    let only_for_tv = (icon == PlayerIcon::Soundbar).then_some("HTControl");
+    let services = SERVICES.iter().copied().chain(only_for_tv);
+    upnp.extend(services.map(|name| page(name, &format!("/xml/{name}1.xml"))));
+    let group = |name: &str, pages| PageGroup {
+        name: name.into(),
+        pages,
+    };
+    vec![group("Status & Diagnostics", status), group("UPnP", upnp)]
+}
+
+const SERVICES: [&str; 14] = [
+    "AlarmClock",
+    "AVTransport",
+    "ConnectionManager",
+    "ContentDirectory",
+    "DeviceProperties",
+    "GroupManagement",
+    "GroupRenderingControl",
+    "MusicServices",
+    "QPlay",
+    "Queue",
+    "RenderingControl",
+    "SystemProperties",
+    "VirtualLineIn",
+    "ZoneGroupTopology",
+];
 
 fn icon(model: &str) -> PlayerIcon {
     let is = |names: &[&str]| {
@@ -447,6 +514,16 @@ async fn listen(
                     let volume = Volume { level: volume.volume, muted: volume.muted };
                     tracing::debug!(volume = volume.level, muted = volume.muted, "the volume changed");
                     send(events, Event::Volume(id.clone(), volume)).await;
+                }
+                if let EventPayload::BatteryStatus(battery) = &event.payload
+                    && event.player_id.as_ref() == Some(&me.id)
+                {
+                    let battery = Battery {
+                        percent: battery.battery_percentage.round().clamp(0.0, 100.0) as u8,
+                        charging: battery.charging_state == ChargingState::Charging,
+                    };
+                    tracing::debug!(battery.percent, battery.charging, "its battery");
+                    send(events, Event::Battery(id.clone(), battery)).await;
                 }
                 let leads = leads(&told.borrow(), me);
                 if leads != group_id {
@@ -626,6 +703,21 @@ async fn send(events: &mpsc::Sender<Event>, event: Event) {
 mod tests {
     use super::*;
     use crate::error::Error;
+
+    #[test]
+    fn links_to_the_pages_that_a_speaker_has() {
+        let speaker = "http://[fe80::1]:1400/".parse().unwrap();
+        let names = |icon| {
+            let groups = pages(&speaker, icon);
+            let pages = groups.into_iter().flat_map(|group| group.pages);
+            Vec::from_iter(pages.map(|page| (page.name, page.url)))
+        };
+        let has = |icon, name: &str| names(icon).iter().any(|(page, _)| page == name);
+        let status = ("Status".into(), "http://[fe80::1]:1400/status".into());
+        assert_eq!(names(PlayerIcon::Speaker)[0], status);
+        assert!(has(PlayerIcon::Portable, "Battery") && !has(PlayerIcon::Speaker, "Battery"));
+        assert!(has(PlayerIcon::Soundbar, "HTControl") && !has(PlayerIcon::Speaker, "HTControl"));
+    }
 
     #[tokio::test(start_paused = true)]
     async fn a_speaker_rests_after_its_queue_was_read() {

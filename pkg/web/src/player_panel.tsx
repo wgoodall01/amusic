@@ -27,7 +27,7 @@ import { Problem } from "@/form";
 import { controlHere, HERE, updateHere, useHere } from "@/local_player";
 import { duration, pageOf } from "@/music";
 import { doing, isPlaying, PlayerList, roomsOf, usePlayer, useSmall } from "@/player";
-import { PlayerIcon, SpeakerGroupIcon, PlayerWell } from "@/player_icon";
+import { Battery, PlayerIcon, SpeakerGroupIcon, PlayerWell } from "@/player_icon";
 import type { LivePlayer } from "@/player_stream";
 import {
   CaretDownIcon,
@@ -458,6 +458,7 @@ function Member(props: { player: PlayerInfo; on: PlayerInfo; others: string[] })
       >
         <PlayerWell of={player} />
         <span className="min-w-0 flex-1 leading-snug wrap-anywhere">{player.name}</span>
+        <Battery of={player} />
         {busy ? (
           <Spinner aria-hidden className="size-6 shrink-0 text-primary" />
         ) : checked ? (

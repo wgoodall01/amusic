@@ -138,11 +138,10 @@ function look(): Here {
       name: "This Device",
       icon: "speaker",
       groupable: "never",
+      battery: null,
       grouped_to: null,
       volume: level,
       muted,
-      serial: null,
-      diagnostics_url: null,
       heardAt: Date.now(),
       status: {
         state: !entry ? "stopped" : !playing ? "paused" : ready ? "playing" : "loading",

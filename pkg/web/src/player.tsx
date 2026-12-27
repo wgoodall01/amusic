@@ -19,7 +19,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { PlayerWell } from "@/player_icon";
+import { Battery, PlayerWell } from "@/player_icon";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupSeparator } from "@/components/ui/button-group";
 import {
@@ -393,7 +393,10 @@ function PlayerSummary({ leader }: { leader: PlayerInfo }) {
     <span className="flex min-w-0 items-center gap-3">
       <PlayerWell of={leader} chosen={leader.id === chosen?.id} />
       <span className="block min-w-0">
-        <span className="block font-medium">{roomsOf(leader, all)}</span>
+        <span className="flex items-center gap-2 font-medium">
+          <span className="min-w-0">{roomsOf(leader, all)}</span>
+          {!all.some((player) => player.grouped_to === leader.id) && <Battery of={leader} />}
+        </span>
         <span className="block truncate text-sm font-normal text-muted-foreground">
           {doing(leader)}
         </span>

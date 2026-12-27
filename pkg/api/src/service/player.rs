@@ -10,8 +10,8 @@ use crate::error::{Error, Result};
 use crate::media_file;
 use crate::model::{LibraryId, RecId, TagId, WorkId};
 use crate::player::{
-    Action, ActionKind, Groupable, Live, MonitorInfo, MonitorState, Place, PlayState, PlayerIcon,
-    PlayerId, QueueEntry, QueueItem, QueueState, Seen, Source, Status,
+    Action, ActionKind, Battery, Groupable, Live, MonitorInfo, MonitorState, PageGroup, Place,
+    PlayState, PlayerIcon, PlayerId, QueueEntry, QueueItem, QueueState, Seen, Source, Status,
 };
 use crate::repo;
 use crate::repo::rec::RecRow;
@@ -19,6 +19,7 @@ use chrono::{DateTime, Utc};
 use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+use std::net::IpAddr;
 use utoipa::ToSchema;
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -39,12 +40,9 @@ pub struct PlayerInfo {
     pub volume: Option<u8>,
     pub muted: bool,
     pub groupable: Groupable,
-    /// The maker's number for it.
+    /// Null if it has none, or hasn't said yet.
     #[schema(required)]
-    pub serial: Option<String>,
-    /// A page that the player itself has about how it's doing.
-    #[schema(required)]
-    pub diagnostics_url: Option<String>,
+    pub battery: Option<Battery>,
     /// What it's doing. Null for one that's grouped to another, and one that hasn't said yet.
     #[schema(required)]
     pub status: Option<PlayerStatus>,
@@ -138,7 +136,22 @@ pub struct MediaPlayerInfo {
     pub error: Option<String>,
     #[schema(required)]
     pub next_try_at: Option<DateTime<Utc>>,
-    pub players: Vec<PlayerInfo>,
+    pub players: Vec<PlayerDetails>,
+}
+
+/// A player, and what only an admin wants to know.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PlayerDetails {
+    #[serde(flatten)]
+    pub player: PlayerInfo,
+    /// The maker's number for it.
+    #[schema(required)]
+    pub serial: Option<String>,
+    /// IPv4 or IPv6.
+    #[schema(required, value_type = Option<String>, example = "192.168.1.20")]
+    pub ip: Option<IpAddr>,
+    /// Pages that it has about itself, on the network it's on.
+    pub pages: Vec<PageGroup>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -249,6 +262,17 @@ pub async fn protocols(ctx: &Ctx) -> Result<Vec<MediaPlayerInfo>> {
             next_try_at,
             players,
         } = monitor;
+        let devices: Vec<_> = players
+            .iter()
+            .map(|live| live.player.device.clone())
+            .collect();
+        let players = infos(players, ctx).await?.into_iter().zip(devices);
+        let players = players.map(|(player, device)| PlayerDetails {
+            player,
+            serial: device.serial,
+            ip: device.ip,
+            pages: device.pages,
+        });
         all.push(MediaPlayerInfo {
             protocol_id: protocol_id.into(),
             name: name.into(),
@@ -257,7 +281,7 @@ pub async fn protocols(ctx: &Ctx) -> Result<Vec<MediaPlayerInfo>> {
             since,
             error,
             next_try_at,
-            players: infos(players, ctx).await?,
+            players: players.collect(),
         });
     }
     Ok(all)
@@ -360,8 +384,7 @@ async fn infos(players: Vec<Live>, ctx: &Ctx) -> Result<Vec<PlayerInfo>> {
         infos.push(PlayerInfo {
             protocol_id: player.id.protocol_id().into(),
             groupable: player.groupable,
-            serial: player.serial,
-            diagnostics_url: player.diagnostics_url,
+            battery: live.battery,
             id: player.id,
             name: player.name,
             icon: player.icon,

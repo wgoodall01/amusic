@@ -1,4 +1,4 @@
-import type { MediaPlayerInfo, PlayerInfo } from "@/api_client";
+import type { MediaPlayerInfo, PageGroup, PlayerDetails } from "@/api_client";
 import {
   mutationAdminConfigReset,
   mutationAdminMediaPlayerRestart,
@@ -8,6 +8,14 @@ import {
   queryAdminMediaPlayerList,
 } from "@/api_client/@tanstack/react-query.gen";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -22,6 +30,7 @@ import { onSubmit, Problem, TextField } from "@/form";
 import { duration } from "@/music";
 import { Section, Sections } from "@/page";
 import { doing } from "@/player";
+import { Battery } from "@/player_icon";
 import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -121,13 +130,14 @@ function State({ protocol }: { protocol: MediaPlayerInfo }) {
   );
 }
 
-function PlayerTable({ players }: { players: PlayerInfo[] }) {
+function PlayerTable({ players }: { players: PlayerDetails[] }) {
   if (players.length === 0) return <p className="text-muted-foreground">No players found.</p>;
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>Name</TableHead>
+          <TableHead>IP Address</TableHead>
           <TableHead>State</TableHead>
           <TableHead>Position</TableHead>
           <TableHead>Volume</TableHead>
@@ -135,26 +145,21 @@ function PlayerTable({ players }: { players: PlayerInfo[] }) {
       </TableHeader>
       <TableBody>
         {players.map((player) => {
-          const { id, name, grouped_to, status, volume, muted, serial, diagnostics_url } = player;
+          const { id, name, grouped_to, status, volume, muted, serial, ip, pages } = player;
           const leader = players.find((other) => other.id === grouped_to);
           return (
             <TableRow key={id}>
               <TableCell>
-                {name}
-                <span className="block text-xs text-muted-foreground">
-                  {diagnostics_url ? (
-                    <a
-                      href={diagnostics_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-foreground"
-                    >
-                      {serial ?? id}
-                      <ArrowSquareOutIcon aria-label="Opens in a new tab" />
-                    </a>
-                  ) : (
-                    (serial ?? id)
-                  )}
+                <span className="flex items-center gap-2">
+                  {name}
+                  <Battery of={player} />
+                </span>
+                <span className="block text-xs text-muted-foreground">{serial ?? id}</span>
+              </TableCell>
+              <TableCell>
+                <span className="flex items-center gap-1 tabular-nums">
+                  {ip}
+                  <Pages name={name} groups={pages} />
                 </span>
               </TableCell>
               <TableCell className="whitespace-normal">
@@ -172,6 +177,35 @@ function PlayerTable({ players }: { players: PlayerInfo[] }) {
         })}
       </TableBody>
     </Table>
+  );
+}
+
+/** What a player says about itself, on its own web server. */
+function Pages({ name, groups }: { name: string; groups: PageGroup[] }) {
+  if (groups.length === 0) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={<Button variant="ghost" size="icon-sm" aria-label={`Pages of ${name}`} />}
+      >
+        <ArrowSquareOutIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-60">
+        {groups.map((group) => (
+          <DropdownMenuGroup key={group.name}>
+            <DropdownMenuLabel>{group.name}</DropdownMenuLabel>
+            {group.pages.map(({ name, url }) => (
+              <DropdownMenuItem
+                key={url}
+                render={<a href={url} target="_blank" rel="noreferrer" />}
+              >
+                {name}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

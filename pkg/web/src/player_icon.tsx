@@ -1,6 +1,12 @@
 import type { PlayerInfo } from "@/api_client";
 import { HERE } from "@/local_player";
 import {
+  BatteryChargingIcon,
+  BatteryFullIcon,
+  BatteryHighIcon,
+  BatteryLowIcon,
+  BatteryMediumIcon,
+  BatteryWarningIcon,
   DeviceMobileIcon,
   DeviceTabletIcon,
   LaptopIcon,
@@ -74,6 +80,29 @@ export function PlayerIcon({ of, className }: { of?: PlayerInfo; className?: str
     default:
       return <SpeakerHifiIcon className={className} />;
   }
+}
+
+/** How full its battery is, if it has one. */
+export function Battery({ of }: { of: PlayerInfo }) {
+  if (!of.battery) return null;
+  const { percent, charging } = of.battery;
+  const Icon = charging
+    ? BatteryChargingIcon
+    : percent <= 10
+      ? BatteryWarningIcon
+      : percent <= 35
+        ? BatteryLowIcon
+        : percent <= 65
+          ? BatteryMediumIcon
+          : percent <= 90
+            ? BatteryHighIcon
+            : BatteryFullIcon;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground tabular-nums">
+      <Icon aria-label={charging ? "Battery, charging" : "Battery"} className="size-4" />
+      {percent}%
+    </span>
+  );
 }
 
 /** The icon in a box, which is colored in for the one that's `chosen`. */

@@ -3,7 +3,7 @@ use super::*;
 use crate::app::App;
 use crate::context::Ctx;
 use crate::player::{
-    ActionKind, Live, PlayState, PlayerIcon, QueueState, Seen, Source, Status, Volume,
+    ActionKind, Battery, Live, PlayState, PlayerIcon, QueueState, Seen, Source, Status, Volume,
 };
 use crate::service;
 use std::time::Duration;
@@ -327,6 +327,23 @@ async fn icons_come_from_the_model() {
     let icons: Vec<_> = all.iter().map(|live| live.player.icon).collect();
     use PlayerIcon::{Portable, Soundbar, Speaker};
     assert_eq!(icons, [Speaker, Portable, Soundbar, Speaker]);
+}
+
+#[tokio::test]
+async fn portable_speakers_say_how_full_they_are() {
+    let house = House::new(&["Den", "Porch"]).await;
+    house.change(1, |porch| {
+        (porch.model, porch.battery) = ("Move", (43, false))
+    });
+    let server = server(&house).await;
+    let is = |percent, charging| {
+        move |all: &[Live]| all.len() == 2 && all[1].battery == Some(Battery { percent, charging })
+    };
+    let all = server.until(is(43, false)).await;
+    assert_eq!(all[0].battery, None);
+    // Put on its charger
+    house.change(1, |porch| porch.battery = (43, true));
+    server.until(is(43, true)).await;
 }
 
 /// Turning it off has to leave nothing behind, whatever it was doing.

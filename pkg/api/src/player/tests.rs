@@ -13,8 +13,7 @@ fn player(name: &str) -> Player {
         name: name.into(),
         icon: PlayerIcon::Speaker,
         groupable: Groupable::SameProtocol,
-        serial: None,
-        diagnostics_url: None,
+        device: Device::default(),
         grouped_to: None,
     }
 }
