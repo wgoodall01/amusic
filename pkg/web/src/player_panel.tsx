@@ -714,13 +714,24 @@ function Queue({ on, jump }: { on: PlayerInfo; jump: (index: number) => void }) 
     const [all, here] = [list.current, current.current];
     if (all && here) all.scrollTop = here.offsetTop - all.clientHeight / 3;
   }, [index, known]);
-  if (!known) return null;
+  const state = on.status?.queue;
+  if (!known && state !== "unreadable" && state !== "reading") return null;
   return (
     <section className="flex min-h-48 flex-1 flex-col gap-2">
       <h2>
         Queue
-        <span className="ml-2 text-sm font-normal text-muted-foreground">{queue.length}</span>
+        <span className="ml-2 text-sm font-normal text-muted-foreground">
+          {known && queue.length}
+        </span>
       </h2>
+      {!known && state === "reading" && <Spinner aria-label="Reading the queue" />}
+      {state === "unreadable" && (
+        <p className="text-sm text-muted-foreground">
+          {known
+            ? `${on.name} changed its queue, but doesn’t say how. This is the last one it told us.`
+            : `${on.name} doesn’t say what’s in its queue.`}
+        </p>
+      )}
       <ScrollFade ref={list} axis="y" className="-mx-2 min-h-0 flex-1">
         <ol aria-label="Queue">
           {queue.map((entry, n) => (

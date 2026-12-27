@@ -1,11 +1,11 @@
 //! Follows the speakers. They say what they do, so we only ask now and then whether they're still there.
 
-use super::{PORT, PROTOCOL_ID, Queue, Sonos, lock, number_in_queue};
+use super::{PORT, PROTOCOL_ID, Queue, Sonos, lock, number_in_queue, soap};
 use crate::config::{self, SonosBootstrapHost, SonosDiscovery};
 use crate::error::Result;
 use crate::player::{
-    ActionKind, Event, Groupable, PlayState, Player, PlayerIcon, PlayerId, QueueEntry, Source,
-    Status, Volume,
+    ActionKind, Event, Groupable, PlayState, Player, PlayerIcon, PlayerId, QueueEntry, QueueState,
+    Source, Status, Volume,
 };
 use anyhow::{Context, anyhow};
 use futures_util::future::select_ok;
@@ -21,7 +21,7 @@ use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::sync::{broadcast, mpsc, watch};
-use tokio::time::{sleep, timeout};
+use tokio::time::{Instant, sleep, sleep_until, timeout};
 use tokio_util::sync::{CancellationToken, DropGuard};
 use tracing::{Instrument, Span};
 
@@ -31,8 +31,16 @@ const SEARCH: Duration = Duration::from_secs(30);
 const ANSWER: Duration = Duration::from_secs(3);
 /// How often to ask each speaker something. One that restarted only says so when asked.
 const CHECK: Duration = Duration::from_secs(30);
-/// A queue often changes many times in a row, so wait a little before reading it.
-const SETTLE: Duration = Duration::from_millis(250);
+/// A queue often changes many times in a row, so read it once it has been the same for this long.
+const SETTLE: Duration = Duration::from_millis(500);
+/// But don't wait longer than this.
+const SETTLE_MAX: Duration = Duration::from_secs(3);
+/// How long to leave a speaker alone after reading its queue, whatever happens to that. A long one can take
+/// minutes to fill, and changes all the while.
+const REST: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 5 });
+/// The same after it failed to say its queue. Twice as long each time.
+const RETRY: Duration = REST;
+const RETRY_MAX: Duration = Duration::from_secs(60);
 /// How long to wait for the speakers to say goodbye.
 const HANG_UP: Duration = Duration::from_secs(3);
 
@@ -60,7 +68,8 @@ pub async fn run(
         () = stop.cancelled() => Ok(()),
         result = follow(sonos, &household, events) => result,
     };
-    let _ = timeout(HANG_UP, household.close()).await;
+    let closed = timeout(HANG_UP, household.close()).await.is_ok();
+    tracing::info!(closed, "hung up on the speakers");
     result
 }
 
@@ -258,6 +267,9 @@ async fn keep_in_touch(
             leads != led && !matches!(wanted, Subscription::PlayerVolume(_))
         };
         wanted.retain(|wanted| new(wanted) || !have.contains(wanted));
+        if !wanted.is_empty() {
+            tracing::debug!(?wanted, "asking it to keep us posted");
+        }
         let mut problem = None;
         for subscription in &wanted {
             // It may be asleep. There's another try after the next check.
@@ -269,8 +281,16 @@ async fn keep_in_touch(
         led = if problem.is_none() { leads } else { None };
 
         if timeout(CHECK, told.changed()).await.is_err() {
+            let began = Instant::now();
             let check = async { household.player(&me.id).await?.get_volume().await };
-            problem = check.await.err().or(problem);
+            let error = check.await.err();
+            let latency_ms = began.elapsed().as_millis() as u64;
+            tracing::debug!(
+                latency_ms,
+                answers = error.is_none(),
+                "checked that it's there"
+            );
+            problem = error.or(problem);
         }
         // Once, and not every time that it's still so
         match &problem {
@@ -286,13 +306,19 @@ fn players(topology: &Topology) -> Vec<Player> {
     let id = |id: &sinuous_client::PlayerId| PlayerId::new(PROTOCOL_ID, id.as_str());
     let player = |player: &sinuous_client::groups::Player| {
         let group = topology.group_of(&player.id)?;
-        let model = player.devices.first();
+        let device = player.devices.first();
+        let mut page = soap::url(&player.websocket_url);
+        page.set_path("/status");
         Some(Player {
             id: id(&player.id),
             name: player.name.clone(),
-            icon: icon(model.map_or("", |device| &device.model_display_name)),
+            icon: icon(device.map_or("", |device| &device.model_display_name)),
             groupable: Groupable::SameProtocol,
             grouped_to: (group.coordinator_id != player.id).then(|| id(&group.coordinator_id)),
+            serial: device
+                .map(|device| device.serial_number.clone())
+                .filter(|serial| !serial.is_empty()),
+            diagnostics_url: Some(page.into()),
         })
     };
     topology.players.iter().filter_map(player).collect()
@@ -318,16 +344,56 @@ struct Heard {
     playback: Option<PlaybackStatus>,
     about: Option<MetadataStatus>,
     queue: Option<Queue>,
-    reading: bool,
+    /// When to read its queue, if we have to.
+    read: Option<Read>,
+    /// When we last read it.
+    read_at: Option<Instant>,
+    /// How often reading it has failed in a row.
+    failures: u32,
+}
+
+#[derive(Clone, Copy)]
+struct Read {
+    at: Instant,
+    /// `at` moves when the queue changes again, but not past this.
+    latest: Instant,
 }
 
 impl Heard {
+    fn queue_version(&self) -> Option<&String> {
+        self.playback.as_ref()?.queue_version.as_ref()
+    }
+
     fn queue_is_old(&self) -> bool {
-        let now = self
-            .playback
-            .as_ref()
-            .and_then(|p| p.queue_version.as_ref());
+        let now = self.queue_version();
         now.is_some() && now != self.queue.as_ref().map(|queue| &queue.version)
+    }
+
+    fn queue_state(&self) -> QueueState {
+        match self.failures {
+            _ if !self.queue_is_old() => QueueState::Known,
+            0 => QueueState::Reading,
+            _ => QueueState::Unreadable,
+        }
+    }
+
+    /// Plans to read the queue, once it stops changing. After a failure, the pause comes first.
+    fn read_soon(&mut self) {
+        let now = Instant::now();
+        self.read = Some(match self.read {
+            Some(planned) if self.failures > 0 => planned,
+            None if self.failures > 0 => {
+                let longer = 2_u32.saturating_pow(self.failures - 1);
+                let at = now + RETRY.saturating_mul(longer).min(RETRY_MAX);
+                Read { at, latest: at }
+            }
+            planned => {
+                let latest = planned.map_or(now + SETTLE_MAX, |planned| planned.latest);
+                let rested = self.read_at.map_or(now, |read_at| read_at + REST);
+                let at = latest.min(now + SETTLE).max(rested);
+                Read { at, latest }
+            }
+        });
     }
 }
 
@@ -345,12 +411,32 @@ async fn listen(
     // At most one
     let mut reads = FuturesUnordered::new();
     let mut logged = None;
+    // Whichever group it leads
+    let mut last_version: Option<String> = None;
     loop {
-        let read: Option<Result<Queue>> = tokio::select! {
-            Some((of, queue)) = reads.next() => {
-                group.reading = false;
+        let read_at = group.read.map(|read| read.at);
+        tokio::select! {
+            Some((of, began, queue)) = reads.next() => {
                 // It may lead another group by now, whose queue is still to be read
-                (of == group_id).then_some(queue)
+                if of == group_id {
+                    took_in(&mut group, began, queue);
+                }
+            }
+            () = sleep_until(read_at.unwrap_or_else(Instant::now)),
+                if read_at.is_some() && reads.is_empty() =>
+            {
+                group.read = None;
+                // By now we may have heard that ours is the newest
+                if group.queue_is_old() {
+                    let of = group_id.clone();
+                    let id = &id;
+                    reads.push(async move {
+                        let _turn = sonos.reading.lock().await;
+                        let began = Instant::now();
+                        let queue = async { sonos.queue(&sonos.soap_url(id)?, usize::MAX).await };
+                        (of, began, queue.await)
+                    });
+                }
             }
             event = heard.recv() => {
                 let event = event.map_err(|error| anyhow!("missed what a speaker said: {error}"))?;
@@ -364,8 +450,10 @@ async fn listen(
                 }
                 let leads = leads(&told.borrow(), me);
                 if leads != group_id {
-                    let reading = group.reading;
-                    group = Heard { reading, ..Heard::default() };
+                    // It keeps its queue when others join or leave
+                    let queue = group.queue.take().filter(|_| leads.is_some());
+                    let read_at = group.read_at;
+                    group = Heard { queue, read_at, ..Heard::default() };
                     group_id = leads;
                 }
                 if group_id.is_none() || event.group_id != group_id {
@@ -380,34 +468,19 @@ async fn listen(
                     EventPayload::MetadataStatus(about) => group.about = Some(about),
                     _ => continue,
                 }
-                None
+                let version = group.queue_version().cloned();
+                if version.is_some() && version != last_version {
+                    log_version(last_version.as_deref(), version.as_deref());
+                    last_version = version;
+                    group.read_soon();
+                }
             }
-        };
-        let mut failed = false;
-        match read {
-            Some(Ok(queue)) => {
-                tracing::debug!(tracks = queue.total, "read the queue");
-                group.queue = Some(queue);
-            }
-            // It says something again soon enough
-            Some(Err(error)) => {
-                let error: anyhow::Error = error.into();
-                tracing::warn!("can't read the queue: {error:#}");
-                failed = true;
-            }
-            None => {}
         }
-        if group.queue_is_old() && !group.reading && !failed {
-            group.reading = true;
-            let of = group_id.clone();
-            reads.push(async {
-                sleep(SETTLE).await;
-                let queue = async { sonos.queue(&sonos.soap_url(&id)?, usize::MAX).await };
-                (of, queue.await)
-            });
+        if group.queue_is_old() && group.read.is_none() && reads.is_empty() {
+            group.read_soon();
         }
         if let (Some(playback), Some(about)) = (&group.playback, &group.about) {
-            let status = status(playback, about, group.queue.as_ref());
+            let status = status(playback, about, &group);
             let title = status.current.as_ref().and_then(|now| now.title.clone());
             let now = (status.state, status.source, status.index, title);
             // Not only for a new position
@@ -424,7 +497,64 @@ async fn listen(
     }
 }
 
-fn status(playback: &PlaybackStatus, about: &MetadataStatus, queue: Option<&Queue>) -> Status {
+fn log_version(from: Option<&str>, to: Option<&str>) {
+    tracing::debug!(from, to, "its queue has another version");
+    let number = |version: Option<&str>| version?.parse::<u64>().ok();
+    if let (Some(from), Some(to)) = (number(from), number(to))
+        && to < from
+    {
+        tracing::warn!(
+            from,
+            to,
+            "its queue's version went back, so the speaker may have restarted"
+        );
+    }
+}
+
+fn took_in(group: &mut Heard, began: Instant, queue: Result<Queue>) {
+    let took_ms = began.elapsed().as_millis() as u64;
+    match queue {
+        Ok(queue) => {
+            tracing::info!(
+                tracks = queue.total,
+                tracks_before = group.queue.as_ref().map(|queue| queue.total),
+                version = queue.version,
+                version_before = group.queue.as_ref().map(|queue| queue.version.as_str()),
+                failures = group.failures,
+                took_ms,
+                "read the queue"
+            );
+            group.queue = Some(queue);
+            group.read_at = Some(Instant::now());
+            // Planned while we read, so without a rest. If it's still needed, there will be another.
+            group.read = None;
+            group.failures = 0;
+        }
+        Err(error) => {
+            let error = format!("{:#}", anyhow::Error::from(error));
+            group.failures = group.failures.saturating_add(1);
+            // A new plan, since the one that was there didn't know of this
+            group.read = None;
+            group.read_soon();
+            let failures = group.failures;
+            let wait = group.read.map(|read| read.at - Instant::now());
+            let retry_in_ms = wait.map(|wait| wait.as_millis() as u64);
+            if failures == 1 {
+                tracing::warn!(error, took_ms, retry_in_ms, "can't read the queue");
+            } else {
+                tracing::debug!(
+                    error,
+                    took_ms,
+                    failures,
+                    retry_in_ms,
+                    "still can't read the queue"
+                );
+            }
+        }
+    }
+}
+
+fn status(playback: &PlaybackStatus, about: &MetadataStatus, group: &Heard) -> Status {
     let number = number_in_queue(playback);
     let container = about.container.as_ref();
     let kind = container.and_then(|container| container.r#type.as_deref());
@@ -440,6 +570,7 @@ fn status(playback: &PlaybackStatus, about: &MetadataStatus, queue: Option<&Queu
         Source::Nothing
     };
     // The queue has the address of the file, which tells us what it is in a library
+    let queue = group.queue.as_ref();
     let queue = queue.filter(|queue| Some(&queue.version) == playback.queue_version.as_ref());
     let in_queue = queue.and_then(|queue| queue.entries.get(number? - 1).cloned());
     let described = || {
@@ -477,6 +608,7 @@ fn status(playback: &PlaybackStatus, about: &MetadataStatus, queue: Option<&Queu
         current: (source != Source::Nothing).then(|| in_queue.unwrap_or_else(described)),
         index: number.map(|number| number - 1),
         position_ms: playback.position_millis.map(|ms| ms as i64),
+        queue: group.queue_state(),
         can: can
             .iter()
             .filter(|(can, _)| *can)
@@ -488,4 +620,32 @@ fn status(playback: &PlaybackStatus, about: &MetadataStatus, queue: Option<&Queu
 async fn send(events: &mpsc::Sender<Event>, event: Event) {
     // Whoever listens drops us too when they stop
     let _ = events.send(event).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::Error;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_speaker_rests_after_its_queue_was_read() {
+        let queue = || Queue {
+            entries: Vec::new(),
+            total: 0,
+            version: "1".into(),
+        };
+        let mut group = Heard::default();
+        group.read_soon();
+        assert_eq!(group.read.unwrap().at - Instant::now(), SETTLE);
+        // It changes while we read
+        took_in(&mut group, Instant::now(), Ok(queue()));
+        group.read_soon();
+        assert_eq!(group.read.unwrap().at - Instant::now(), REST);
+
+        for wait in [RETRY, RETRY * 2, RETRY * 4] {
+            took_in(&mut group, Instant::now(), Err(Error::PlayerGone));
+            group.read_soon();
+            assert_eq!(group.read.unwrap().at - Instant::now(), wait);
+        }
+    }
 }

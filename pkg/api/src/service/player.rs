@@ -11,7 +11,7 @@ use crate::media_file;
 use crate::model::{LibraryId, RecId, TagId, WorkId};
 use crate::player::{
     Action, ActionKind, Groupable, Live, MonitorInfo, MonitorState, Place, PlayState, PlayerIcon,
-    PlayerId, QueueEntry, QueueItem, Seen, Source, Status,
+    PlayerId, QueueEntry, QueueItem, QueueState, Seen, Source, Status,
 };
 use crate::repo;
 use crate::repo::rec::RecRow;
@@ -39,6 +39,12 @@ pub struct PlayerInfo {
     pub volume: Option<u8>,
     pub muted: bool,
     pub groupable: Groupable,
+    /// The maker's number for it.
+    #[schema(required)]
+    pub serial: Option<String>,
+    /// A page that the player itself has about how it's doing.
+    #[schema(required)]
+    pub diagnostics_url: Option<String>,
     /// What it's doing. Null for one that's grouped to another, and one that hasn't said yet.
     #[schema(required)]
     pub status: Option<PlayerStatus>,
@@ -56,6 +62,8 @@ pub struct PlayerStatus {
     pub index: Option<usize>,
     #[schema(required)]
     pub position_ms: Option<i64>,
+    /// Whether the queue you can get is what's in there now.
+    pub queue: QueueState,
     /// What it can do now.
     pub can: Vec<ActionKind>,
     /// Of all the players in its group.
@@ -352,6 +360,8 @@ async fn infos(players: Vec<Live>, ctx: &Ctx) -> Result<Vec<PlayerInfo>> {
         infos.push(PlayerInfo {
             protocol_id: player.id.protocol_id().into(),
             groupable: player.groupable,
+            serial: player.serial,
+            diagnostics_url: player.diagnostics_url,
             id: player.id,
             name: player.name,
             icon: player.icon,
@@ -373,6 +383,7 @@ async fn status_info(status: Status, group_volume: Option<u8>, ctx: &Ctx) -> Res
             .pop(),
         index: status.index,
         position_ms: status.position_ms,
+        queue: status.queue,
         can: status.can,
         group_volume,
     })

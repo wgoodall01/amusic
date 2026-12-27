@@ -105,6 +105,10 @@ pub struct Player {
     /// The player whose music this one plays, which plays its own. None if this one plays its own,
     /// alone or as the leader of a group.
     pub grouped_to: Option<PlayerId>,
+    /// The maker's number for it.
+    pub serial: Option<String>,
+    /// A page that the player itself has about how it's doing.
+    pub diagnostics_url: Option<String>,
 }
 
 /// Which others a player can play together with.
@@ -148,6 +152,7 @@ pub struct Status {
     /// Where that is in the queue, from 0. None if it isn't from the queue.
     pub index: Option<usize>,
     pub position_ms: Option<i64>,
+    pub queue: QueueState,
     /// What `control` accepts now.
     pub can: Vec<ActionKind>,
 }
@@ -182,6 +187,17 @@ pub enum Source {
     /// Something without a queue here, such as radio or AirPlay.
     Other,
     Nothing,
+}
+
+/// Whether what we have of its queue is what's in there now. If not, we have an older one, or none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum QueueState {
+    Known,
+    /// It changed a moment ago.
+    Reading,
+    /// The player didn't say when asked. There will be another try.
+    Unreadable,
 }
 
 /// A file to play. A player knows nothing of libraries.

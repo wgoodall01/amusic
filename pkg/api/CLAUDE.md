@@ -139,6 +139,10 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - Sonos speakers tell us what they do over a WebSocket, one to each speaker, which `sinuous-client` keeps open.
   Don't poll them, and don't use UPnP subscriptions: those outlive a server that didn't end them. SOAP is only for
   what the socket can't do: queues and groups.
+- Go easy on a speaker's queue. A speaker once stopped answering anyone after several long reads in a row, and
+  came back with nothing in its queue. So the monitor only reads a queue when `queueVersion` isn't the one it has,
+  once that stops changing, one speaker at a time, with a breath between pages and a rest of 5 seconds after. If
+  that fails, it waits longer each time. Meanwhile `Status::queue` says that what we have is old.
 - Every connection closes when the monitor ends, however it ends. `Sonos::household` is only there while it runs, so
   no command gets out after that, not even the rest of a long queue.
 - A command changes a player and returns. It doesn't change what's in memory: the monitor sees what came of it.
@@ -196,7 +200,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 ```sh
 make build-api     # build
 make dev-api       # run, on http://localhost:8000, with docs at /api/docs. Restarts after a change
-make test          # all tests, in about a second
+make test          # all tests, in a few seconds
 cargo test NAME    # some of them
 make lint-api      # rustfmt and clippy, where a warning is an error
 ```

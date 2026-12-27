@@ -31,6 +31,10 @@ make lint test e2e                           # e2e is in a headless browser
 make e2e-docker                              # builds the container, and tests that
 ```
 
+`make dev` turns Sonos off each time the API restarts, which is after every change to its code. Otherwise the
+speakers would have to say everything again each time. To use them, turn Sonos on in
+Server Settings → Media Players.
+
 The web app calls the API with a client in `pkg/web/src/api_client`, which is generated and
 committed. After changing an endpoint, run `make codegen` and commit what changes. CI fails if you forget.
 
@@ -121,7 +125,7 @@ What the server needs before it can read its settings is on its command line, wh
 | `--media-root FOLDER` | required | The folder that has all the music. |
 | `--listen ADDRESS:PORT` | `127.0.0.1:8000` | Where it listens. |
 | `--public-port PORT` | the port in `--listen` | The port of the web server in front of it. |
-| `--set ID=VALUE` | | Saves a setting before it starts. Can be repeated. |
+| `-c ID=VALUE`, `--config ID=VALUE` | | Saves a setting before it starts. Can be repeated. |
 
 ## How the server is put together
 

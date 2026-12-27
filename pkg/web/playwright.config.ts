@@ -26,7 +26,7 @@ export default defineConfig({
           command:
             `rm -rf ${data} && mkdir -p ${data}/app ${data}/media && ` +
             `cargo run -- --app-dir ${data}/app --media-root ${data}/media --listen ${new URL(api).host} ` +
-            "--set media_player.sonos.discovery=false",
+            "--config media_player.sonos.discovery=false",
           url: `${api}/api/v1/version`,
           timeout: 300_000,
           gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },

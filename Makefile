@@ -40,7 +40,8 @@ dev-api:
 	cargo build --bin server
 	$(MAKE) -j2 dev-api-build dev-api-run
 
-# Speakers get their music from the web app's port. Two watchers, so that the server keeps running until a new one has been built
+# Speakers get their music from the web app's port. Each restart turns Sonos off, or every change to the code would
+# make the speakers say everything again. An admin can turn it on in the app's settings. Two watchers, so that the server keeps running until a new one has been built
 .PHONY: dev-api-build
 dev-api-build:
 	watchexec --postpone --watch pkg/api --watch Cargo.toml --watch Cargo.lock -- cargo build --bin server
@@ -49,7 +50,7 @@ dev-api-build:
 dev-api-run:
 	watchexec --restart --no-vcs-ignore --watch-non-recursive target/debug --filter server -- \
 		target/debug/server --app-dir _data/app --media-root "$(MEDIA_ROOT)" \
-		--public-port 3000
+		--public-port 3000 --config media_player.sonos.enabled=false
 
 .PHONY: dev-web
 dev-web: node_modules

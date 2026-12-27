@@ -2,7 +2,9 @@ use super::fake::House;
 use super::*;
 use crate::app::App;
 use crate::context::Ctx;
-use crate::player::{ActionKind, Live, PlayState, PlayerIcon, Seen, Source, Status, Volume};
+use crate::player::{
+    ActionKind, Live, PlayState, PlayerIcon, QueueState, Seen, Source, Status, Volume,
+};
 use crate::service;
 use std::time::Duration;
 use tokio::time::{sleep, timeout};
@@ -226,6 +228,68 @@ async fn sees_what_others_do_without_asking() {
     }
     server.until_queue(Vec::from_iter(0..145)).await;
     assert_eq!(house.inside().asked, [("Browse".to_string(), 2)].into());
+}
+
+#[tokio::test]
+async fn a_queue_that_cant_be_read_is_tried_again() {
+    let house = House::new(&["Den"]).await;
+    let server = server(&house).await;
+    server.sonos().play(&id(0), &items(3), 0).await.unwrap();
+    server.until_queue(vec![0, 1, 2]).await;
+    house.inside().broken = Some("Browse");
+    house.inside().asked.clear();
+    house.change(0, |den| {
+        den.queue.pop();
+        den.version += 1;
+    });
+    let is = |state| move |status: Status| status.queue == state;
+    let unreadable = is(QueueState::Unreadable);
+    server
+        .until(|all| all[0].status().is_some_and(unreadable))
+        .await;
+    // What we had is better than nothing
+    server.until_queue(vec![0, 1, 2]).await;
+    // Not at once, whatever else it says
+    house.change(0, |den| den.state = "PAUSED");
+    sleep(Duration::from_millis(500)).await;
+    assert_eq!(house.inside().asked["Browse"], 1);
+    house.inside().broken = None;
+    server.until_queue(vec![0, 1]).await;
+    let known = is(QueueState::Known);
+    server.until(|all| all[0].status().is_some_and(known)).await;
+}
+
+#[tokio::test]
+async fn jumps_without_choosing_the_queue_again() {
+    let house = House::new(&["Den"]).await;
+    let server = server(&house).await;
+    server.sonos().play(&id(0), &items(3), 0).await.unwrap();
+    server.until_queue(vec![0, 1, 2]).await;
+    house.log();
+    let jump = Action::Jump { index: 2 };
+    server.sonos().control(&id(0), jump).await.unwrap();
+    assert_eq!(house.log(), ["Den: Seek 3", "Den: Play"]);
+    house.change(0, |den| den.tv = true);
+    server.sonos().control(&id(0), jump).await.unwrap();
+    let queue = "Den: SetAVTransportURI x-rincon-queue:RINCON_0#0";
+    assert_eq!(house.log(), [queue, "Den: Seek 3", "Den: Play"]);
+}
+
+#[tokio::test]
+async fn a_new_group_member_doesnt_make_us_read_the_queue() {
+    let house = House::new(&["Den", "Porch"]).await;
+    let server = server(&house).await;
+    server.sonos().play(&id(0), &items(3), 0).await.unwrap();
+    server.until_queue(vec![0, 1, 2]).await;
+    house.inside().asked.clear();
+    house.change(0, |den| den.groups += 1);
+    house.change(1, |porch| porch.leader = 0);
+    server
+        .until(|all| all[1].player.grouped_to == Some(id(0)))
+        .await;
+    sleep(Duration::from_secs(1)).await;
+    assert!(!house.inside().asked.contains_key("Browse"));
+    server.until_queue(vec![0, 1, 2]).await;
 }
 
 #[tokio::test]

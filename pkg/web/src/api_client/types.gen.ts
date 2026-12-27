@@ -683,6 +683,10 @@ export type PlayerIcon = 'speaker' | 'soundbar' | 'portable';
 export type PlayerId = string;
 
 export type PlayerInfo = {
+    /**
+     * A page that the player itself has about how it's doing.
+     */
+    diagnostics_url: string | null;
     groupable: Groupable;
     grouped_to: null | PlayerId;
     icon: PlayerIcon;
@@ -696,6 +700,10 @@ export type PlayerInfo = {
      * What the id begins with.
      */
     protocol_id: string;
+    /**
+     * The maker's number for it.
+     */
+    serial: string | null;
     status: null | PlayerStatus;
     /**
      * From 0 to 100. Null if it hasn't said yet.
@@ -718,6 +726,10 @@ export type PlayerStatus = {
      */
     index: number | null;
     position_ms: number | null;
+    /**
+     * Whether the queue you can get is what's in there now.
+     */
+    queue: QueueState;
     source: Source;
     state: PlayState;
 };
@@ -761,6 +773,11 @@ export type ProgramInfo = {
     path: string | null;
     version: string | null;
 };
+
+/**
+ * Whether what we have of its queue is what's in there now. If not, we have an older one, or none.
+ */
+export type QueueState = 'known' | 'reading' | 'unreadable';
 
 export type RecDetail = RecInfo & {
     /**

@@ -68,7 +68,8 @@ pub async fn call(
         .header("soapaction", format!("\"{service}#{action}\""))
         .body(body);
     let gone = |error: reqwest::Error| {
-        tracing::debug!(action, %error, "a speaker doesn't answer");
+        let latency_ms = began.elapsed().as_millis() as u64;
+        tracing::debug!(action, latency_ms, %error, "a speaker doesn't answer");
         Error::PlayerGone
     };
     let response = request.send().await.map_err(gone)?;
@@ -79,6 +80,7 @@ pub async fn call(
         action,
         latency_ms,
         status_code = status.as_u16(),
+        bytes = text.len(),
         "the speaker answered"
     );
     tracing::trace!(action, text, "what it answered");

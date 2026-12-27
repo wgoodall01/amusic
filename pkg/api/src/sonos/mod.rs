@@ -26,8 +26,10 @@ use sinuous_client::{GroupHandle, Household, PlayerHandle};
 use std::net::{IpAddr, SocketAddr};
 use std::num::NonZeroU16;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
+use tokio::time::sleep;
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, Span};
 
@@ -37,6 +39,8 @@ const PORT: u16 = 1400;
 const BATCH: usize = 16;
 /// The most of its queue that a speaker says in one go.
 const PAGE: usize = 100;
+/// Between two pages. Asked for a long queue all at once, a speaker can stop answering anyone.
+const BREATH: Duration = Duration::from_millis(100);
 const NO_PLAYER: Error = Error::NotFound("player");
 
 pub struct Sonos {
@@ -50,6 +54,8 @@ pub struct Sonos {
     known: Mutex<Vec<Url>>,
     /// Only one queue is filled at a time, or two people's music would mix.
     filling: tokio::sync::Mutex<()>,
+    /// Only one queue is read at a time, to go easy on the speakers and their network.
+    reading: tokio::sync::Mutex<()>,
 }
 
 /// A speaker that led its group a moment ago.
@@ -103,6 +109,7 @@ impl Sonos {
             household: Mutex::default(),
             known: Mutex::default(),
             filling: tokio::sync::Mutex::default(),
+            reading: tokio::sync::Mutex::default(),
         }
     }
 
@@ -163,7 +170,10 @@ impl Sonos {
     /// queue.
     async fn tell(&self, speaker: &Url, action: &str, args: &[(&str, &str)]) -> Result<()> {
         self.household()?;
-        tracing::info!(action, "telling the speaker");
+        let details = ["CurrentURI", "Target", "NumberOfURIs", "NewPlayMode"];
+        let detail = args.iter().find(|(name, _)| details.contains(name));
+        let detail = detail.map(|(_, value)| *value);
+        tracing::info!(action, detail, "telling the speaker");
         soap::call(&self.http, speaker, action, args).await?;
         Ok(())
     }
@@ -251,7 +261,15 @@ impl Sonos {
     async fn queue(&self, speaker: &Url, limit: usize) -> Result<Queue> {
         let mut queue = soap::queue(&self.http, speaker, 0, limit.min(PAGE)).await?;
         while queue.entries.len() < queue.total.min(limit) {
+            sleep(BREATH).await;
             let page = soap::queue(&self.http, speaker, queue.entries.len(), PAGE).await?;
+            if page.version != queue.version {
+                tracing::debug!(
+                    from = queue.version,
+                    to = page.version,
+                    "the queue changed while we read it"
+                );
+            }
             if page.entries.is_empty() {
                 break;
             }
@@ -342,7 +360,10 @@ impl MediaPlayer for Sonos {
                 }
                 Action::Jump { index } => {
                     let leader = self.leader(leader).await?;
-                    self.use_queue(&leader).await?;
+                    // Choosing the queue again would first take it back to its beginning
+                    if number_in_queue(&leader.status).is_none() {
+                        self.use_queue(&leader).await?;
+                    }
                     self.play_from(&leader, index).await?;
                 }
             }

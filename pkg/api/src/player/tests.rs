@@ -13,6 +13,8 @@ fn player(name: &str) -> Player {
         name: name.into(),
         icon: PlayerIcon::Speaker,
         groupable: Groupable::SameProtocol,
+        serial: None,
+        diagnostics_url: None,
         grouped_to: None,
     }
 }
@@ -34,6 +36,7 @@ fn status(position_ms: i64) -> Status {
         current: None,
         index: Some(0),
         position_ms: Some(position_ms),
+        queue: QueueState::Known,
         can: Vec::new(),
     }
 }

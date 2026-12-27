@@ -141,6 +141,8 @@ function look(): Here {
       grouped_to: null,
       volume: level,
       muted,
+      serial: null,
+      diagnostics_url: null,
       heardAt: Date.now(),
       status: {
         state: !entry ? "stopped" : !playing ? "paused" : ready ? "playing" : "loading",
@@ -148,6 +150,7 @@ function look(): Here {
         current: entry ?? null,
         index: entry ? index : null,
         position_ms: entry ? position() : null,
+        queue: "known",
         can,
         group_volume: level,
       },

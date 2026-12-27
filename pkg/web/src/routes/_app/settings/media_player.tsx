@@ -22,6 +22,7 @@ import { onSubmit, Problem, TextField } from "@/form";
 import { duration } from "@/music";
 import { Section, Sections } from "@/page";
 import { doing } from "@/player";
+import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
@@ -134,13 +135,27 @@ function PlayerTable({ players }: { players: PlayerInfo[] }) {
       </TableHeader>
       <TableBody>
         {players.map((player) => {
-          const { id, name, grouped_to, status, volume, muted } = player;
+          const { id, name, grouped_to, status, volume, muted, serial, diagnostics_url } = player;
           const leader = players.find((other) => other.id === grouped_to);
           return (
             <TableRow key={id}>
               <TableCell>
                 {name}
-                <span className="block text-xs text-muted-foreground">{id}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {diagnostics_url ? (
+                    <a
+                      href={diagnostics_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-foreground"
+                    >
+                      {serial ?? id}
+                      <ArrowSquareOutIcon aria-label="Opens in a new tab" />
+                    </a>
+                  ) : (
+                    (serial ?? id)
+                  )}
+                </span>
               </TableCell>
               <TableCell className="whitespace-normal">
                 {grouped_to ? `Grouped to ${leader?.name ?? grouped_to}` : doing(player)}

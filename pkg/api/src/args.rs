@@ -30,8 +30,8 @@ pub struct Args {
     pub public_port: Option<u16>,
 
     /// Saves a setting before starting, as an admin could in the app. Can be repeated.
-    #[arg(long, value_name = "ID=VALUE", value_parser = parse_setting)]
-    pub set: Vec<(String, Value)>,
+    #[arg(short, long, value_name = "ID=VALUE", value_parser = parse_setting)]
+    pub config: Vec<(String, Value)>,
 }
 
 impl Args {
@@ -60,7 +60,7 @@ impl Args {
             app_dir,
             listen: ([127, 0, 0, 1], 0).into(),
             public_port: Some(8080),
-            set: Vec::new(),
+            config: Vec::new(),
         }
     }
 }
@@ -77,15 +77,15 @@ mod tests {
         assert_eq!(args.listen.to_string(), "127.0.0.1:8000");
         assert_eq!(args.public_port(), 8000);
         let args =
-            parse("--app-dir /a --media-root /m --public-port 3000 --set a.b=false --set c=d=e")
+            parse("--app-dir /a --media-root /m --public-port 3000 -c a.b=false --config c=d=e")
                 .unwrap();
         assert_eq!(args.public_port(), 3000);
         let set = [("a.b".into(), json!(false)), ("c".into(), json!("d=e"))];
-        assert_eq!(args.set, set);
+        assert_eq!(args.config, set);
         for bad in [
             "--listen [::]:80",
             "--app-dir /a --listen nope",
-            "--app-dir /a --set x",
+            "--app-dir /a --media-root /m -c x",
         ] {
             assert!(parse(bad).is_err(), "{bad}");
         }

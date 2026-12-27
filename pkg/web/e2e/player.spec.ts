@@ -31,6 +31,7 @@ function speaker(id: string, name: string, doing?: Status, grouped_to: string | 
     current: doing ? entry(doing) : null,
     index: doing?.source === "queue" ? 0 : null,
     position_ms: 60_000,
+    queue: "known",
     can: ["play", "pause", "stop", "next", "seek", "jump"],
     group_volume: 20,
   };
@@ -43,6 +44,8 @@ function speaker(id: string, name: string, doing?: Status, grouped_to: string | 
     muted: false,
     protocol_id: "sonos",
     groupable: "same_protocol",
+    serial: "00-00-00-00-00-00:0",
+    diagnostics_url: "http://192.0.2.1:1400/status",
     status: grouped_to ? null : status,
   };
 }
@@ -282,6 +285,20 @@ test("the panel controls the speaker and its group", async ({ page }) => {
   await expect(page).toHaveURL(`${L}/wrk_work`);
   await panel(page).getByRole("button", { name: "Close the player" }).click();
   await expect(panel(page)).toBeHidden();
+});
+
+test("the panel says when a speaker keeps its queue to itself", async ({ page }) => {
+  const den = speaker("den", "Den", herd);
+  await withPlayers(page, [den]);
+  await page.route("**/api/v1/player/sonos_den/queue", (route) => route.fulfill({ json: [] }));
+  den.status!.queue = "unreadable";
+  await page.goto(L);
+  await page.getByRole("button", { name: "Player" }).click();
+  await panel(page).getByText("Den").first().click();
+  await expect(panel(page)).toContainText("Den doesn’t say what’s in its queue.");
+  den.status!.queue = "reading";
+  await expect(panel(page).getByLabel("Reading the queue")).toBeVisible();
+  await expect(panel(page)).not.toContainText("doesn’t say");
 });
 
 test("the volume doesn't jump back while the speaker catches up", async ({ page }) => {
@@ -640,6 +657,9 @@ test("an admin sees how the server follows the speakers", async ({ page }) => {
     "Playing Wes Herd1:00"
   );
   await expect(main.getByRole("row", { name: "Hall" })).toContainText("Grouped to Den");
+  const page_of_den = main.getByRole("link", { name: den.serial }).first();
+  await expect(page_of_den).toHaveAttribute("href", den.diagnostics_url);
+  await expect(page_of_den).toHaveAttribute("target", "_blank");
   await main.getByRole("button", { name: "Restart All" }).click();
   await expect(main).toContainText("Running since");
   expect(restarts).toBe(1);

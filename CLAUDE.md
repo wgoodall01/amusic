@@ -47,7 +47,7 @@ Everything runs from the root, with `make`:
 | | |
 |---|---|
 | `make build` | Builds the API and the web app. One of them: `build-api`, `build-web` |
-| `make dev` | Runs both, on http://localhost:3000, and reloads the web app and rebuilds the API as they change. `HOST=::` lets other devices in |
+| `make dev` | Runs both, on http://localhost:3000, and reloads the web app and rebuilds the API as they change. `HOST=::` lets other devices in. Each restart of the API turns Sonos off |
 | `make lint` | Everything below, changing nothing. One of them: `lint-api`, `lint-web`, `lint-scripts` |
 | | Rust: `rustfmt`, and `clippy` with warnings as errors |
 | | TypeScript: `oxfmt`, `oxlint` and `tsc` |

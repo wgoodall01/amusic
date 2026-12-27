@@ -106,11 +106,11 @@ impl App {
 
     /// Those from the command line.
     async fn save_settings(&self) -> anyhow::Result<()> {
-        if self.args.set.is_empty() {
+        if self.args.config.is_empty() {
             return Ok(());
         }
         let txn = self.weird_write_app().await?;
-        for (id, value) in self.args.set.clone() {
+        for (id, value) in self.args.config.clone() {
             let Some(setting) = SettingInfo::find(&id) else {
                 bail!("There's no setting called {id}");
             };
