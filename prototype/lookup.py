@@ -8,7 +8,7 @@
     lookup.py parts NAME [PERSON]         all its parts: every act, scene, aria and movement
     lookup.py recording NAME [PERFORMER]  who performed it, when, and which work it is
     lookup.py release NAME [ARTIST]       an album: who is on it, in what role, and when it was recorded
-    lookup.py tracks NAME [ARTIST]        its tracks
+    lookup.py tracks NAME [ARTIST]        its tracks, and who plays on which
     lookup.py -                           many at once: a line for each, such as: work | Tosca | Puccini
 
 mb is the entry's number, to say which one you mean. Case, accents and punctuation don't matter. MusicBrainz is written by volunteers, so it has gaps and
@@ -131,13 +131,23 @@ class Lookup:
             on = self.all("SELECT disc, position, name, recording_id FROM track WHERE release_id = ? ORDER BY 1, 2", id)
             out.append(f"RELEASE {title} - {artist}  mb {id}" + (f", released {year}" if year else "") + f", {len(on)} tracks")
             out += ["  " + c for c in self.credits("release_credit", "release_id", id)]
-            by = defaultdict(set)
-            for *_, r in on:
-                for role, detail, a, b, y in self.all("SELECT role, detail, artist, begin_year, end_year FROM recording_credit WHERE recording_id = ?", r):
-                    if role not in BEHIND:
-                        by[role].add(a + (f" [{detail}]" if detail else "") + self.span(b, y))
-            out += [f"  on its tracks, {role}: {', '.join(sorted(v)[:30])}" for role, v in sorted(by.items())]
-            out += [f"    {d}.{n} {t}" for d, n, t, _ in on[:90]] if tracks else []
+            who_plays = {r: {(role, a + (f" [{detail}]" if detail else "") + self.span(b, y)) for role, detail, a, b, y in self.all(
+                "SELECT role, detail, artist, begin_year, end_year FROM recording_credit WHERE recording_id = ?", r) if role not in BEHIND} for *_, r in on}
+            all_of_it = set.intersection(*who_plays.values()) if tracks and who_plays else set().union(*who_plays.values())
+            by = defaultdict(list)
+            for role, a in sorted(all_of_it):
+                by[role].append(a)
+            out += [f"  on {'all' if tracks else 'its'} tracks, {role}: {', '.join(v[:30])}" for role, v in by.items()]
+            if tracks and any(who_plays.values()) and (silent := sum(not who_plays[r] for *_, r in on)):
+                out.append(f"  it doesn't say who plays on {silent} of the {len(on)} tracks, where there is no line below them")
+            before = None
+            for d, n, t, r in on[:90] if tracks else ():
+                out.append(f"    {d}.{n} {t}")
+                if (here := who_plays[r] - all_of_it) and here != before:
+                    out.append(f"        with {', '.join(sorted(a for _, a in here))}")
+                elif here:
+                    out.append("        with the same")
+                before = here
             others = self.all("""SELECT id, year, (SELECT count(*) FROM track WHERE release_id = r.id) AS n FROM release r
                 WHERE plain = plain(?) AND artist = ? AND id <> ? ORDER BY year NULLS LAST, id LIMIT 8""", title, artist, id)
             out += [f"  other editions: {', '.join(f'mb {i} ({y or chr(63)}, {n} tracks)' for i, y, n in others)}"] if others else []

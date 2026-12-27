@@ -142,7 +142,7 @@ composed. It has mistakes and gaps, so weigh it against what you know. What it h
 ./lookup parts Tosca Puccini                   every act, scene and aria
 ./lookup recording "Vissi d'arte" Callas       who performed it and when
 ./lookup release Tosca "de Sabata"             a whole album: its cast, when it was recorded, and its other editions
-./lookup tracks Tosca "de Sabata"              the album's tracks
+./lookup tracks Tosca "de Sabata"              the album's tracks, and who plays on which
 ```
 
 Each answer starts with a line like `WORK Tosca [Opera]  mb 12575323`. The number after `mb` is what goes in the field `mb`.
@@ -429,11 +429,12 @@ Number them from 1 without gaps, whichever they are: parts are matched with thos
 
 - **A track plays the smallest parts there are**, `W19.1.2` and not `W19.1`. If it plays several, list them. If a disc cuts
   a movement into several tracks, that is still one part, and they all play it. So does a track with only a bit of it.
-- **Name a movement as the score does**, in the original language, without its number: `Trauermarsch`, `Andante con moto`. Acts, scenes and books that
+- **Name a movement as the score does**, in the original language, without its number, even if the file or the performance has it in another: `Aria: Erbarme dich`, and not *Have mercy, Lord*; `Trauermarsch`, `Andante con moto`. Acts, scenes and books that
   have only a number are called `Act I`, `Scene 1`, `Book I`.
 - **An opera** has acts, and an act has scenes. Many songs can play one scene: a song is often
   named after the line that is sung first. If each act is a single scene, as in *Tosca*, the acts are enough. An opera without numbered scenes is
-  divided where the setting changes, with a note on the opera that says so.
+  divided where the setting changes, with a note on the opera that says so. If an act has no changes and yet many tracks, its parts are the main numbers that a listener would look for,
+  such as `Es gibt ein Reich` and `Großmächtige Prinzessin` in *Ariadne auf Naxos*, and what lies between belongs to the one before it. An act that is only one thing has no parts.
 - **An opera in numbers**, such as those by Mozart, Handel or Rossini, has those as the parts of an act, instead of scenes: the arias, duets and finales, as a lookup or the songs name them.
 - **An overture to the whole opera** is a part of its own before Act I, so Act I is then `W1.2`. So is a sung prologue. **The prelude to an act** is the first part of
   that act, before its first scene. Call it what the score does, such as `Vorspiel`.
@@ -442,11 +443,11 @@ Number them from 1 without gaps, whichever they are: parts are matched with thos
 ### One work, or several?
 
 - **A collection of short pieces is one work**, and the pieces are its parts: *Winterreise*, *The Well-Tempered Clavier*, *Catalogue d'oiseaux*, the Goldberg
-  Variations. That also goes for songs, or short piano pieces, that were published under one opus number: Schubert's songs op. 59 are one work with four songs in it.
-  The words, the date, the catalog number and the `mb` of each song go on its part. Give the whole its `opus_no`, and the name it was published under, such as *Vier Lieder*. Its `mb` is often `none`.
+  Variations. So is a set of piano pieces that is known as one: *Kinderszenen*, Schubert's Impromptus op. 90.
+  The words, the date, the catalog number and the `mb` of each song in a cycle go on its part.
 - **Complete works that were only published together are works of their own**, because they have movements themselves: the six quartets of op. 18 are six works, with
   `opus_no: 18/1` to `18/6`. So are the Brandenburg Concertos, the Cello Suites, and the operas of the *Ring*.
-- A song or short piece that is in no collection is a work of its own.
+- **A song that is in no cycle is a work of its own**, even if it was published together with others. *Du bist die Ruh* is a work with `opus_no: 59/3`, and not a part of an op. 59. So is a short piece.
 - **A song from a musical, a film or an opera is a work of its own when jazz or pop musicians play it**: *Summertime*, *My Favorite Things*. On a recording of the
   opera itself, or of an aria by a classical singer, the track plays a part of the opera.
 - Such a collection has another level only if it is itself in books that stand by themselves, like the *Clavier*. *Catalogue d'oiseaux* is thirteen pieces, and not seven books of pieces.
@@ -552,8 +553,11 @@ missing if we have only a few of its songs, or if the release may be another edi
 
 ### Which edition?
 
-An album is often sold again and again. `mb` and `released` are about the edition that we have. If the file's year and number of tracks fit one, it is that one. If they fit
-several, or none, take the latest of those with our tracks.
+An album is often sold again and again. `mb` and `released` are about the edition that we have. If the file's year and number of tracks fit one, it is that one.
+
+If you can't tell, `released` is the file's year, and `mb` the edition with our tracks that is nearest to it. Say so in these words:
+`notes: {released: "Year from the file, as the edition isn't certain"}`. If the file has no year for the album, or a different one for every song, take the latest edition, and say
+`notes: {released: "Year of the latest edition, as ours isn't certain"}`.
 
 ## Jazz
 
@@ -562,7 +566,8 @@ is one of the `performers`**, each by name, and so is the band, if it has a name
 session, and don't fill up a line-up by guessing. If the file or a lookup says what somebody plays, put it in their note, as in
 *Night Train* [above](#albums): `performers: {Ray Brown: double bass, Ed Thigpen: drums}`.
 
-If the players change from track to track, say so on the tracks, or make each session a part of the album.
+If the players change from track to track, say so on the tracks, or make each session a part of the album. `./lookup tracks` says who plays on which. Look there before you
+leave a line-up out: naming only the leader of a jam session leaves out most of the music.
 
 ## Pop, and whatever is like it
 
@@ -607,7 +612,8 @@ recordings:
 - `groups`, at the top of a page, says which of the names on it are groups. All others are people:
   `groups: [Berlin Philharmonic, The Beatles]`. Once is enough for all pages.
 - Applause, talk, comedy and whatever else isn't music play `none`.
-- If you can't tell what a piece is, describe it by the title that the file has, with what you don't know as `unknown`, and tag it *needs review*.
+- A title may be garbled, or name only the first words that are sung. Think of what the performer, the composer and the rest of the disc make likely, and look for that.
+- If you still can't tell what a piece is, describe it by the title that the file has, with what you don't know as `unknown`, and tag it *needs review*.
 - Quote a name with a colon, a comma or `#` in it: `W7.4: "Aria: Erbarme dich"`.
 
 The types are: concerto, song, overture, prelude, suite, rhapsody, march, variations, cycle, film
