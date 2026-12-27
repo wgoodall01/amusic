@@ -154,8 +154,8 @@ songs are recordings by themselves, without a name.
 | `conductor` | Who conducted? |
 | `vocalists` | Who sings, out in front? The singer of a song, the cast of an opera: their names are enough. The credit on a box set covers everything in the box, so not all of them need be in this one. |
 | `soloists` | Who plays out in front, without singing? The pianist, a concerto's violinist, a saxophonist who leads the band. It can be a group, such as a quartet that plays with an orchestra. |
-| `performers` | Who else is it by? The orchestra, choir, quartet or band, or a producer. Each person or group has only the closest of these four, or both of two that are true: Louis Armstrong sings and plays. |
-| `variant` | How does this differ from the usual recording of the work? *live*, *remix*, *instrumental*, *radio edit*, *extended*, *acoustic*, *cover*, *alternate take*. A list, if several are true. Leave it out if none is, as in most classical music. |
+| `performers` | Who else is it by? The orchestra, choir, quartet or band, or a producer. In jazz, also every player who is named, beside the band if it has a name: see [Jazz](#jazz). Each person or group has only the closest of these four, or both of two that are true: Louis Armstrong sings and plays. |
+| `variant` | How does this differ from the usual recording of the work? *live*, *remix*, *instrumental*, *radio edit*, *extended*, *acoustic*, *cover*, *alternate take*. A list, if several are true. Leave it out if none is, as in most classical music. It is *live* if there was an audience when it was recorded, in any kind of music: an opera taped at a festival is, and a studio recording isn't. |
 | `genre` | *jazz*, *pop* or *rock*. |
 
 These can also be said of one track, or of a [part of the album](#albums). These are only for the album, or for a single:
@@ -278,7 +278,8 @@ recordings:
     released: 1963
     mb: 1234567
     recorded: 1962
-    soloists: Oscar Peterson
+    soloists: {Oscar Peterson: piano}
+    performers: {Ray Brown: double bass, Ed Thigpen: drums}
     genre: jazz
     tracks:
       S23: W16
@@ -294,6 +295,15 @@ missing if we have only a few of its songs, or if the release may be another edi
 
 An album is often sold again and again: for `mb`, take the edition with the same tracks as ours, and the earliest of
 those if several do.
+
+## Jazz
+
+Who plays matters as much in jazz as what is played. The leader is the `soloists`, or the `vocalists` if they sing. **Everyone else who is named
+is one of the `performers`**, each by name, and so is the band. Take the names from the file, a lookup, or what you know for certain of that
+session, and don't fill up a line-up by guessing. If the file or a lookup says what somebody plays, put it in their note, as in
+*Night Train* [above](#albums): `performers: {Ray Brown: double bass, Ed Thigpen: drums}`.
+
+If the players change from track to track, say so on the tracks, or make each session a part of the album.
 
 ## Pop, and whatever is like it
 
