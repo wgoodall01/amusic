@@ -151,7 +151,7 @@ If no source says when it was written:
 - **For classical music**, a first release says nothing. If you remember the year, give it, with this note, in these words: `notes: {composed: "AI suggestion, may be inaccurate"}`. If the note says something else too, put these words last.
 - **If you don't remember it either**, it is `unknown`. Don't work out a year from the composer's life.
 
-This is the only field that you may fill from memory. `./check` says which years it can't find in MusicBrainz.
+This is the only field that you may fill from memory. `./check` looks for every year in the work's own entry and in the files. If it is in neither, there has to be a note: the one above, or where you found it, as in `notes: {composed: Year of its first recording, by Fletcher Henderson}`.
 
 #### `type`
 

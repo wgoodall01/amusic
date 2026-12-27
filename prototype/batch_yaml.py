@@ -218,16 +218,28 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False):
         confirm(at, out["name"], thing)
         return out
 
+    file_years = {}     # of each work: the years on the files that play it
+    def collect(tracks):
+        for key, t in tracks.items():
+            t = t if isinstance(t, dict) else {"plays": t}
+            if isinstance(t.get("tracks"), dict):
+                collect(t["tracks"])
+            for played in many(t.get("plays")) if key in by_song else ():
+                file_years.setdefault(str(played).split(".")[0], set()).add(year(by_song[key].get("year")))
+    collect(recs)
+
     def confirm(at, name, thing):
-        """Is `composed` in MusicBrainz? If not, only the file could have it."""
+        """Is `composed` in MusicBrainz, or in a file? If not, a note has to say where it is from."""
         when, number = year(thing.get("composed")), str(thing.get("mb") or "")
-        if not (musicbrainz and when) or number == UNKNOWN or remembered(thing):
+        if not (musicbrainz and when) or number == UNKNOWN:
             return
         written, released = musicbrainz.years(int(number)) if number.isdigit() else (set(), None)
-        if when in written or when == released and not thing.get("period"):
+        notes = thing.get("notes")
+        said = notes.get("composed") if isinstance(notes, dict) else notes
+        if said or when in written or when == released and not thing.get("period") or when in file_years.get(at.split(".")[0], ()):
             return
         has = "only has the year that a recording came out" if when == released else f"has {', '.join(map(str, sorted(written)))}" if written else f"has only a first release in {released}" if released else "doesn't say when"
-        problems.append(("warning", at, f"{name} was composed in {when}, but MusicBrainz {has}. Unless the file or another entry says {when}, give the note `composed: \"{REMEMBERED}\"`"))
+        bad(at, f"{name} was composed in {when}, but MusicBrainz {has}, and no file says it. Give the note `composed: \"{REMEMBERED}\"`, or if another entry has {when}, a note that says which")
 
     def look_at_dates(id, name, thing):
         """The date of a reissue, given as that of a recording, is long after the rest of the album."""

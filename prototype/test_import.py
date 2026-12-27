@@ -366,10 +366,13 @@ skipped: {S4: Silence.}
             text = self.TEXT.replace("    composed: 1902\n", f"    composed: 1902\n    mb: {mb}\n" if mb else "    composed: 1902\n")
             songs = [{**SONGS[0], "mb_recording": "gid-r"}, *SONGS[1:]]
             return batch_yaml.to_spec(text, songs, {(kind, name) for kind, name in self.db.execute("SELECT kind, name FROM tag")}, Fake())
-        changed = lambda a, b: [m for _, _, m in batch_yaml.to_spec(self.TEXT.replace("    composed: 1902\n", f"    composed: {a}\n    mb: 7\n").replace("Revised until 1911", b), SONGS, set(), Fake())[1] if "composed" in m]
-        self.assertIn("MusicBrainz has 1901, 1902", changed(1904, "x")[0])
-        self.assertIn("only has the year that a recording came out", changed(1950, "x")[0])
-        self.assertEqual(changed(1904, f'"Revised in 1911. {batch_yaml.REMEMBERED}"'), [])
+        def dated(when, note=None, on_file=None):
+            text = self.TEXT.replace("    composed: 1902\n", f"    composed: {when}\n    mb: 7\n").replace("    notes: {composed: Revised until 1911}\n", f'    notes: {{composed: "{note}"}}\n' if note else "")
+            return [m for severity, _, m in batch_yaml.to_spec(text, [{**song, "year": on_file} for song in SONGS], set(), Fake())[1] if severity == "error"]
+        self.assertIn("MusicBrainz has 1901, 1902, and no file says it", dated(1904)[0])
+        self.assertIn("only has the year that a recording came out", dated(1950)[0])
+        for fine in (dated(1901), dated(1904, batch_yaml.REMEMBERED), dated(1904, on_file=1904)):
+            self.assertEqual(fine, [])
         for mb, severity, message in ((None, "error", "doesn't say which MusicBrainz entry"), (3, "error", "no work 3"), ("Mahler", "error", "is the number"), (8, "warning", "but mb 8 is Rusalka"), (9, "warning", "by someone else")):
             with self.subTest(message):
                 self.assertTrue(any(s == severity and message in m for s, _, m in convert(mb)[1]), convert(mb)[1])
