@@ -1,0 +1,37 @@
+# The front of the container: the web app, with the API under /api.
+{
+	admin off
+	persist_config off
+	auto_https off
+
+	# There may be another proxy in front, such as the NAS's own. If it's on this network, it may say who
+	# asked it. The last range is for VPNs such as Tailscale.
+	servers {
+		trusted_proxies static private_ranges 100.64.0.0/10
+	}
+}
+
+:8080 {
+	encode zstd gzip
+
+	@api path /api /api/*
+	handle @api {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	# These names change whenever their contents do.
+	handle /assets/* {
+		root /srv
+		@exists file
+		header @exists Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Every other address is a page, which the web app makes sense of.
+	handle {
+		root /srv
+		header Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+}

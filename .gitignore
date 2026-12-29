@@ -1,6 +1,11 @@
-AJGiTunes.zip
-data/*.xml
-data/*.json
-data/*.sqlite
-data/*.sqlite-*
-target/
+/data/
+/_data/
+/target/
+node_modules/
+dist/
+.tanstack/
+test-results/
+__pycache__/
+.ruff_cache/
+.DS_Store
+.env

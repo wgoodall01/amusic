@@ -1,0 +1,5 @@
+{
+  "name": "amusic",
+  "private": true,
+  "workspaces": ["pkg/web"]
+}

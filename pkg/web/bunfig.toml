@@ -1,0 +1,3 @@
+# Run tools with Bun even when they ask for Node, so that Node is not needed.
+[run]
+bun = true
