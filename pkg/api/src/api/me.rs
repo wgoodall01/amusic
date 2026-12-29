@@ -5,6 +5,7 @@ use crate::context::Ctx;
 use crate::model::SessionId;
 use crate::service::session::{self, SessionInfo};
 use crate::service::user::{self, Me, SetMyPassword, UpdateMe};
+use crate::service::user_pin::{self, SetMyPin};
 use axum::Json;
 use axum::http::StatusCode;
 
@@ -44,6 +45,22 @@ pub async fn update(mut ctx: Ctx, Body(body): Body<UpdateMe>) -> ApiResult<Json<
 )]
 pub async fn set_password(mut ctx: Ctx, Body(body): Body<SetMyPassword>) -> ApiResult<StatusCode> {
     user::set_my_password(body, &mut ctx).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Chooses your PIN for the home screen, or to have none
+///
+/// Any change to your password deletes it.
+#[utoipa::path(
+    post,
+    path = "/me/pin",
+    tag = "Me",
+    operation_id = "me_pin_set",
+    request_body = SetMyPin,
+    responses((status = 204), (status = "default", body = ErrorResponse))
+)]
+pub async fn set_pin(mut ctx: Ctx, Body(body): Body<SetMyPin>) -> ApiResult<StatusCode> {
+    user_pin::set_mine(body, &mut ctx).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

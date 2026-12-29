@@ -34,7 +34,7 @@ pub async fn find_by_token(token: &str, txn: &AppReadTxn) -> Result<Option<(Pass
 }
 
 /// Weird: this gives a user a new password without asking for the old one. Only when `find_by_token`
-/// finds a link that's still good, in the same transaction. It can't be used again.
+/// finds a link that's still good, in the same transaction. It can't be used again. Their PIN goes too.
 pub async fn complete(
     user: &User,
     password: &UserPassword,
@@ -46,6 +46,7 @@ pub async fn complete(
     let id = user.id.to_string();
     txn.call(move |conn| {
         conn.execute("DELETE FROM password_reset WHERE user_id = ?", [&id])?;
+        conn.execute("DELETE FROM user_pin WHERE user_id = ?", [&id])?;
         if end_sessions {
             conn.execute("DELETE FROM session WHERE user_id = ?", [&id])?;
         }

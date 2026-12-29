@@ -7,6 +7,7 @@ use crate::page::{PageRef, Paged};
 use crate::service::password_reset::{self, NewPasswordReset};
 use crate::service::session::{self, SessionInfo};
 use crate::service::user::{self, CreateUser, SetPassword, UpdateUser, UserInfo};
+use crate::service::user_pin::{self, SetPin};
 use axum::Json;
 use axum::http::StatusCode;
 use serde::Deserialize;
@@ -137,6 +138,41 @@ pub async fn remove_password(
     Params(params): Params<RemovePassword>,
 ) -> ApiResult<StatusCode> {
     user::remove_password(id, params.end_sessions, &mut ctx).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Gives a user a PIN for the home screen, or none
+///
+/// They need a password first.
+#[utoipa::path(
+    post,
+    path = "/user/{id}/pin",
+    tag = "User",
+    operation_id = "admin_user_pin_set",
+    params(("id" = UserId, Path)),
+    request_body = SetPin,
+    responses((status = 204), (status = "default", body = ErrorResponse))
+)]
+pub async fn set_pin(
+    mut ctx: Ctx,
+    PathId(id): PathId<UserId>,
+    Body(body): Body<SetPin>,
+) -> ApiResult<StatusCode> {
+    user_pin::set(id, body, &mut ctx).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Removes a user's PIN, so that they choose one the next time they log in
+#[utoipa::path(
+    delete,
+    path = "/user/{id}/pin",
+    tag = "User",
+    operation_id = "admin_user_pin_remove",
+    params(("id" = UserId, Path)),
+    responses((status = 204), (status = "default", body = ErrorResponse))
+)]
+pub async fn remove_pin(mut ctx: Ctx, PathId(id): PathId<UserId>) -> ApiResult<StatusCode> {
+    user_pin::remove(id, &mut ctx).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

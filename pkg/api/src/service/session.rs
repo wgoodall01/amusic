@@ -2,12 +2,13 @@
 
 use super::new_secret;
 use crate::app::App;
-use crate::config::SessionExpiry;
+use crate::config::{LoginScreen, SessionExpiry};
 use crate::context::{Caller, Client, Ctx, Permission, Principal};
-use crate::db::AppWriteTxn;
+use crate::db::{AppReadTxn, AppWriteTxn};
 use crate::error::{Error, Result};
 use crate::log::note;
-use crate::model::{Session, SessionId, UserId, UserState};
+use crate::model::{Profile, Session, SessionId, UserId, UserState};
+use crate::text::sort_key;
 use crate::{password, repo};
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
@@ -122,26 +123,152 @@ async fn end_one(user_id: UserId, id: SessionId, ctx: &mut Ctx) -> Result<()> {
     txn.commit().await
 }
 
+/// What the login page should show.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AuthMetadata {
+    /// Whether there are no users yet, so that it's time for the first-time setup.
+    pub needs_first_time_setup: bool,
+    pub login_screen: LoginScreen,
+    /// Whom to choose from on the home screen. Empty if there isn't one.
+    pub profiles: Vec<Profile>,
+}
+
+/// Weird: the login page asks this. With a home screen, everyone may know who the users are.
+pub async fn metadata(app: &App) -> Result<AuthMetadata> {
+    let txn = app.weird_read_app().await?;
+    let login_screen: LoginScreen = app.setting(&txn).await?;
+    let mut profiles = match login_screen {
+        LoginScreen::Home => repo::user_pin::profiles(&txn).await?,
+        LoginScreen::Credentials => Vec::new(),
+    };
+    profiles.sort_by_cached_key(|profile| (sort_key(&profile.name), profile.user_id.to_string()));
+    Ok(AuthMetadata {
+        needs_first_time_setup: super::user::needs_first_time_setup(app).await?,
+        login_screen,
+        profiles,
+    })
+}
+
 /// Weird: this is how somebody becomes known.
 pub async fn log_in(input: CreateSession, client: Client, app: &App) -> Result<NewSession> {
-    let email = input.email.trim();
-    let find = async || {
-        let txn = app.weird_read_app().await?;
-        repo::user_password::find_by_email(email, &txn).await
+    let email = input.email.trim().to_ascii_lowercase();
+    check_and_start(Secret::Password(email), input.password, client, app).await
+}
+
+/// Someone from the home screen, and how they show that it's them.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateProfileSession {
+    pub user_id: UserId,
+    pub proof: Proof,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Proof {
+    /// For those who chose to have no PIN.
+    None,
+    Pin {
+        pin: String,
+    },
+    /// For those who have yet to choose a PIN. Works for the others too.
+    Password {
+        password: String,
+    },
+}
+
+/// Weird: this is how somebody becomes known, on the home screen. Without one, it refuses everybody.
+pub async fn log_in_as(
+    input: CreateProfileSession,
+    client: Client,
+    app: &App,
+) -> Result<NewSession> {
+    let CreateProfileSession { user_id, proof } = input;
+    let screen: LoginScreen = app.setting(&app.weird_read_app().await?).await?;
+    if screen != LoginScreen::Home {
+        return Err(Error::NoHomeScreen);
+    }
+    match proof {
+        Proof::None => {
+            let txn = app.weird_write_app().await?;
+            let pin = repo::user_pin::find(user_id, &txn).await?;
+            pin.filter(|pin| pin.bcrypt_hash.is_none())
+                .ok_or(Error::WrongPin)?;
+            start_and_commit(user_id, client, txn, app).await
+        }
+        Proof::Pin { pin } => check_and_start(Secret::PinOf(user_id), pin, client, app).await,
+        Proof::Password { password } => {
+            check_and_start(Secret::PasswordOf(user_id), password, client, app).await
+        }
+    }
+}
+
+/// What somebody has to know to log in.
+#[derive(Hash)]
+enum Secret {
+    /// Of whoever has this email.
+    Password(String),
+    PasswordOf(UserId),
+    PinOf(UserId),
+}
+
+impl Secret {
+    /// Weird: whose it is, and its hash. None if nobody can log in with it.
+    async fn find(&self, txn: &AppReadTxn) -> Result<Option<(UserId, String)>> {
+        let password = match self {
+            Self::Password(email) => repo::user_password::find_by_email(email, txn).await?,
+            Self::PasswordOf(user_id) => repo::user_password::find(*user_id, txn).await?,
+            Self::PinOf(user_id) => {
+                let pin = repo::user_pin::find(*user_id, txn).await?;
+                return Ok(pin.and_then(|pin| Some((pin.user_id, pin.bcrypt_hash?))));
+            }
+        };
+        Ok(password.map(|password| (password.user_id, password.bcrypt_hash)))
+    }
+
+    fn wrong(&self) -> Error {
+        match self {
+            Self::Password(_) => Error::WrongLogin,
+            Self::PasswordOf(_) => Error::WrongPassword,
+            Self::PinOf(_) => Error::WrongPin,
+        }
+    }
+}
+
+/// Weird: logs in whoever knows the secret.
+async fn check_and_start(
+    secret: Secret,
+    said: String,
+    client: Client,
+    app: &App,
+) -> Result<NewSession> {
+    let known = secret.find(&app.weird_read_app().await?).await?;
+    let verify = password::verify(said, known.as_ref().map(|(_, hash)| hash.clone()));
+    // Somebody who doesn't exist has a limit too, or else that would tell
+    let ok = match &known {
+        Some((user_id, _)) => app.attempts.limit(user_id, verify).await?,
+        None => app.attempts.limit(&secret, verify).await?,
     };
-    let known = find().await?;
-    let hash = known.as_ref().map(|p| p.bcrypt_hash.clone());
-    let ok = password::verify(input.password, hash).await?;
-    let known = known.filter(|_| ok).ok_or(Error::WrongLogin)?;
+    let known = known.filter(|_| ok).ok_or_else(|| secret.wrong())?;
 
     let txn = app.weird_write_app().await?;
-    // Checking took a while: the password may have changed, or the user may be gone
-    let now = repo::user_password::find_by_email(email, &txn).await?;
-    now.filter(|now| now.user_id == known.user_id && now.bcrypt_hash == known.bcrypt_hash)
-        .ok_or(Error::WrongLogin)?;
-    let session = start(known.user_id, client, &txn, app).await?;
+    // Checking took a while: the secret may have changed, or the user may be gone
+    if secret.find(&txn).await?.as_ref() != Some(&known) {
+        return Err(secret.wrong());
+    }
+    start_and_commit(known.0, client, txn, app).await
+}
+
+/// Weird: like `start`.
+async fn start_and_commit(
+    user_id: UserId,
+    client: Client,
+    txn: AppWriteTxn<'_>,
+    app: &App,
+) -> Result<NewSession> {
+    let session = start(user_id, client, &txn, app).await?;
     txn.commit().await?;
-    note("user_id", tracing::field::display(known.user_id));
+    note("user_id", tracing::field::display(user_id));
     tracing::info!("logged in");
     Ok(session)
 }

@@ -11,6 +11,7 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 | `service/` | What the app does: rules, permission checks and transactions, by kind of thing. |
 | `repo/` | All the SQL, by table. `validate` keeps what a table holds sensible, before every create and update. |
 | `args.rs` | `Args`: the command line, for only what the server needs before it can read settings. There are no environment variables. |
+| `attempts.rs` | `Attempts`: how many wrong passwords and PINs a user can have in a minute. |
 | `config.rs` | Every setting in the `config` table: its id, name, type and default. |
 | `app.rs` | `App`, which lasts as long as the server: command line, settings and databases. |
 | `context.rs` | `Ctx`, which lasts as long as a request: who is asking, and what they may do. |
@@ -96,7 +97,10 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - `admin` implies the other permissions, and a constraint makes sure. So only check for `admin`.
 - After a change that could take away the last admin who can log in, check
   `permission::any_admin_can_log_in` before you commit.
-- Don't log or return a password, a session token or an API key. An API key is shown once, on creation.
+- Check a password or a PIN only inside `app.attempts.limit`, which refuses after 10 wrong ones in a minute.
+- A user's PIN is only good while their password is the same: whatever changes that deletes the PIN. An admin can't
+  choose to have none. PINs only work while `auth.login_screen` is `home`.
+- Don't log or return a password, a PIN, a session token or an API key. An API key is shown once, on creation.
 
 ## Endpoints
 

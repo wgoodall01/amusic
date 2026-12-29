@@ -13,6 +13,8 @@ static files. There is no server rendering and no server code, so don't use TanS
 | `src/routes/_app/settings/`       | The tabs in Server Settings. `settings_/` has pages without the tabs. |
 | `src/routes/_app/lib_*/settings/` | The tabs in Library Settings.                                         |
 | `src/routes/reset.tsx`            | Where an invitation or a password reset link leads.                   |
+| `src/routes/login.tsx`            | Both login screens: the setting `auth.login_screen` says which one.   |
+| `src/pin.tsx`                     | Choosing a PIN, and typing it.                                        |
 | `src/users.tsx`                   | The dialogs for managing users.                                       |
 | `src/sessions.tsx`                | The list of someone's sessions, for admins and for Profile.           |
 | `src/auth.ts`                     | The session token: `useToken`, `setToken`, and logging out on a 401.  |
@@ -79,6 +81,7 @@ static files. There is no server rendering and no server code, so don't use TanS
 - For something to copy, use `CopyField`. Browsers have no `navigator.clipboard` over plain HTTP.
 - On a phone (narrower than `md`), the sidebar is a bar along the bottom. Anything at the edge of the screen has
   to leave room for `env(safe-area-inset-*)`.
+- iOS puts its keyboard over the page. `useAboveKeyboard` says what's left, and `Welcome` centers itself in that.
 - A page about one thing says what it is under its name: give `Page` a `kind`. A kind always has the same
   icon, from `src/kind.ts`. Under the name is a single line, never
   more: "Track · of Eleanor Rigby, in Revolver". If there's no room, it scrolls sideways.
@@ -155,6 +158,7 @@ make e2e        # the browser tests
 
 - The browser tests start their own servers with no data, so they can run beside `make dev`. The `setup`
   project runs first and creates the user in `e2e/user.ts`, and `logIn(page)` logs in as them.
+  `home_screen.spec.ts` changes how everyone logs in, so it runs last.
 - The same tests run against the container, so don't depend on the development server.
 - Find things by label, role or `data-testid`.
 - The tests' server never looks for speakers. `e2e/player.spec.ts` answers for it, with a stream of its own.

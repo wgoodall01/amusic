@@ -68,6 +68,27 @@ pub struct UserPassword {
     pub set_at: DateTime<Utc>,
 }
 
+#[derive(Serialize, Deserialize, Model)]
+#[derepo(table = "user_pin")]
+pub struct UserPin {
+    #[derepo(pk)]
+    pub user_id: UserId,
+    /// None if they chose to have no PIN.
+    pub bcrypt_hash: Option<String>,
+    pub length: u32,
+}
+
+/// Someone to log in as, on the home screen.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Profile {
+    pub user_id: UserId,
+    pub name: String,
+    /// 0 if they have no PIN, so that a click is enough. Null if they have yet to choose, which takes
+    /// their password.
+    #[schema(required)]
+    pub pin_length: Option<u32>,
+}
+
 /// A link for choosing a password without knowing the old one. A user has one at most.
 #[derive(Serialize, Deserialize, Model)]
 #[derepo(table = "password_reset")]

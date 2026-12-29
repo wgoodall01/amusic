@@ -272,6 +272,7 @@ async fn everything_needs_a_login_unless_it_says_otherwise() {
         "auth_metadata_get",
         "auth_password_reset_complete",
         "auth_password_reset_get",
+        "auth_profile_session_create",
         "auth_session_create",
         "health_get",
         "media_get",
@@ -569,6 +570,254 @@ async fn an_invited_user_chooses_a_password() {
     server.fails(404, "GET", &get(&code), "", Value::Null).await;
     server
         .fails(404, "POST", PATH, "", complete(&code, PASSWORD))
+        .await;
+}
+
+#[tokio::test]
+async fn the_home_screen_logs_in_with_a_pin() {
+    let (server, admin) = Server::with_admin().await;
+    let (bob, token) = server.add_user(&admin, "bob", READ).await;
+    let ada = server.ok("GET", "/me", &admin, Value::Null).await["id"].clone();
+    let invited =
+        json!({"name": "Eve", "email": "eve@example.com", "permission": permission(READ)});
+    server.ok("POST", "/admin/user", &admin, invited).await;
+    const PATH: &str = "/auth/profile_session";
+    let metadata = async || server.ok("GET", "/auth/metadata", "", Value::Null).await;
+    let pin = |pin: &str| json!({"user_id": bob, "proof": {"kind": "pin", "pin": pin}});
+    let none = |id: &str| json!({"user_id": id, "proof": {"kind": "none"}});
+    let password =
+        |said: &str| json!({"user_id": bob, "proof": {"kind": "password", "password": said}});
+    let choose = |pin: Option<&str>| json!({"current_password": PASSWORD, "pin": pin});
+
+    // It's off, and says nothing of who there is
+    let off =
+        json!({"needs_first_time_setup": false, "login_screen": "credentials", "profiles": []});
+    assert_eq!(metadata().await, off);
+    server
+        .ok("POST", "/me/pin", &token, choose(Some("0123")))
+        .await;
+    for body in [pin("0123"), password(PASSWORD), none(&bob)] {
+        server.fails(403, "POST", PATH, "", body).await;
+    }
+
+    const SETTING: &str = "/admin/config/auth.login_screen";
+    server
+        .fails(400, "PUT", SETTING, &admin, json!({"value": "family"}))
+        .await;
+    server
+        .ok("PUT", SETTING, &admin, json!({"value": "home"}))
+        .await;
+    let profiles = async || metadata().await["profiles"].clone();
+    let expected = |length: Value| {
+        json!([
+            {"user_id": ada, "name": "Ada", "pin_length": null},
+            {"user_id": bob, "name": "bob", "pin_length": length},
+        ])
+    };
+    assert_eq!(profiles().await, expected(json!(4)));
+    let session = server.ok("POST", PATH, "", pin("0123")).await;
+    server
+        .ok(
+            "GET",
+            "/me",
+            session["token"].as_str().unwrap(),
+            Value::Null,
+        )
+        .await;
+    server.fails(401, "POST", PATH, "", pin("123")).await;
+    server.fails(401, "POST", PATH, "", none(&bob)).await;
+
+    // Only with the password, and only a good one
+    for bad in ["", "123", "1234567890123", "12a4", "١٢٣٤"] {
+        server
+            .fails(400, "POST", "/me/pin", &token, choose(Some(bad)))
+            .await;
+    }
+    let wrong = json!({"current_password": "wrong", "pin": null});
+    server.fails(403, "POST", "/me/pin", &token, wrong).await;
+
+    // No PIN at all, but not for an admin
+    server.ok("POST", "/me/pin", &token, choose(None)).await;
+    assert_eq!(profiles().await, expected(json!(0)));
+    server.ok("POST", PATH, "", none(&bob)).await;
+    server.fails(401, "POST", PATH, "", pin("")).await;
+    server
+        .fails(400, "POST", "/me/pin", &admin, choose(None))
+        .await;
+    server
+        .fails(401, "POST", PATH, "", none(ada.as_str().unwrap()))
+        .await;
+    let user = format!("/admin/user/{bob}");
+    let promote = |allowed| json!({"permission": permission(allowed)});
+    server.ok("PATCH", &user, &admin, promote(ALL)).await;
+    assert_eq!(profiles().await, expected(Value::Null));
+    server.fails(401, "POST", PATH, "", none(&bob)).await;
+    server.ok("POST", PATH, "", password(PASSWORD)).await;
+    // One who has a PIN keeps it
+    server
+        .ok("POST", "/me/pin", &token, choose(Some("123456789012")))
+        .await;
+    server.ok("PATCH", &user, &admin, promote(ALL)).await;
+    assert_eq!(profiles().await, expected(json!(12)));
+
+    // Any change to the password deletes it
+    let mine =
+        json!({"current_password": PASSWORD, "new_password": PASSWORD, "end_sessions": false});
+    server.ok("POST", "/me/password", &token, mine).await;
+    assert_eq!(profiles().await, expected(Value::Null));
+    server
+        .ok("POST", "/me/pin", &token, choose(Some("1234")))
+        .await;
+    let set = json!({"password": PASSWORD, "end_sessions": false});
+    server
+        .ok("POST", &format!("{user}/password"), &admin, set)
+        .await;
+    assert_eq!(profiles().await, expected(Value::Null));
+    server
+        .ok("POST", "/me/pin", &token, choose(Some("1234")))
+        .await;
+    let link = format!("{user}/password_reset");
+    let code = server.ok("POST", &link, &admin, Value::Null).await["code"].clone();
+    let body = json!({"code": code, "password": PASSWORD, "end_sessions": false});
+    server.ok("POST", "/auth/password_reset", "", body).await;
+    assert_eq!(profiles().await, expected(Value::Null));
+
+    // Whoever can't log in isn't there
+    server
+        .ok("POST", "/me/pin", &token, choose(Some("1234")))
+        .await;
+    server
+        .ok("PATCH", &user, &admin, json!({"disabled": true}))
+        .await;
+    assert_eq!(profiles().await.as_array().unwrap().len(), 1);
+    server.fails(401, "POST", PATH, "", pin("1234")).await;
+    server
+        .ok("PATCH", &user, &admin, json!({"disabled": false}))
+        .await;
+    server.ok("POST", PATH, "", pin("1234")).await;
+    server
+        .ok("DELETE", &format!("{user}/password"), &admin, Value::Null)
+        .await;
+    assert_eq!(profiles().await.as_array().unwrap().len(), 1);
+    assert_eq!(server.sql("SELECT count(*) FROM user_pin").await, 0);
+}
+
+#[tokio::test]
+async fn admins_set_pins() {
+    let (server, admin) = Server::with_admin().await;
+    let (bob, _) = server.add_user(&admin, "bob", READ).await;
+    let user = format!("/admin/user/{bob}");
+    let path = format!("{user}/pin");
+    let pin = |pin: Option<&str>| json!({"pin": pin});
+    let length = async || {
+        let found = server
+            .ok("GET", "/admin/user/search?q=bob", &admin, Value::Null)
+            .await;
+        let user = server.ok("GET", &user, &admin, Value::Null).await;
+        assert_eq!(found["records"][0], user);
+        user["pin_length"].clone()
+    };
+    assert_eq!(length().await, Value::Null);
+    server
+        .fails(400, "POST", &path, &admin, pin(Some("12")))
+        .await;
+    server.ok("POST", &path, &admin, pin(Some("12345"))).await;
+    assert_eq!(length().await, 5);
+    server.ok("POST", &path, &admin, pin(None)).await;
+    assert_eq!(length().await, 0);
+    server.ok("DELETE", &path, &admin, Value::Null).await;
+    assert_eq!(length().await, Value::Null);
+
+    // Not to nobody, nor without a password, nor none for an admin
+    let nobody = "/admin/user/usr_00000000000000000000000000/pin";
+    server
+        .fails(404, "POST", nobody, &admin, pin(Some("1234")))
+        .await;
+    server
+        .fails(404, "DELETE", nobody, &admin, Value::Null)
+        .await;
+    let promote = json!({"permission": permission(ALL)});
+    server.ok("PATCH", &user, &admin, promote).await;
+    server.fails(400, "POST", &path, &admin, pin(None)).await;
+    server
+        .ok("DELETE", &format!("{user}/password"), &admin, Value::Null)
+        .await;
+    server
+        .fails(400, "POST", &path, &admin, pin(Some("1234")))
+        .await;
+}
+
+#[tokio::test]
+async fn guessing_is_slow() {
+    let (server, admin) = Server::with_admin().await;
+    let (bob, token) = server.add_user(&admin, "bob", READ).await;
+    let body = json!({"current_password": PASSWORD, "pin": "1234"});
+    server.ok("POST", "/me/pin", &token, body).await;
+    let home = json!({"value": "home"});
+    server
+        .ok("PUT", "/admin/config/auth.login_screen", &admin, home)
+        .await;
+    let email = |email: &str, password: &str| json!({"email": email, "password": password});
+    let pin = |pin: &str| json!({"user_id": bob, "proof": {"kind": "pin", "pin": pin}});
+
+    // Passwords and PINs count together, wherever they're asked for
+    for _ in 0..4 {
+        server
+            .fails(401, "POST", "/auth/profile_session", "", pin("0000"))
+            .await;
+        server
+            .fails(
+                401,
+                "POST",
+                "/auth/session",
+                "",
+                email("Bob@example.com", "wrong"),
+            )
+            .await;
+    }
+    let body = json!({"current_password": "wrong", "pin": "1234"});
+    for _ in 0..2 {
+        server
+            .fails(403, "POST", "/me/pin", &token, body.clone())
+            .await;
+    }
+    server
+        .fails(429, "POST", "/auth/profile_session", "", pin("1234"))
+        .await;
+    server
+        .fails(
+            429,
+            "POST",
+            "/auth/session",
+            "",
+            email("bob@example.com", PASSWORD),
+        )
+        .await;
+    server.fails(429, "POST", "/me/pin", &token, body).await;
+    // Whoever is logged in stays so, and it's nobody else's problem
+    server.ok("GET", "/me", &token, Value::Null).await;
+    server.login("ada@example.com", PASSWORD).await;
+
+    // It's the same for somebody who doesn't exist
+    for _ in 0..10 {
+        server
+            .fails(
+                401,
+                "POST",
+                "/auth/session",
+                "",
+                email("eve@example.com", "x"),
+            )
+            .await;
+    }
+    server
+        .fails(
+            429,
+            "POST",
+            "/auth/session",
+            "",
+            email("EVE@example.com", "x"),
+        )
         .await;
 }
 

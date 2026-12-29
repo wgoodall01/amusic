@@ -1,6 +1,7 @@
+import { useAboveKeyboard } from "@/keyboard";
 import { ScrollFade } from "@/components/scroll_fade";
 import type { Kind } from "@/kind";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 
 /** A page beside the sidebar, or above it on a phone. */
 export function Page({
@@ -95,13 +96,25 @@ export function Sections({ children }: { children: ReactNode }) {
 }
 
 /** A page without the sidebar, for before there's a login. */
-export function Welcome({ children }: { children: ReactNode }) {
+export function Welcome(props: { wide?: boolean; logo?: boolean; children?: ReactNode }) {
+  const { wide, logo = true, children } = props;
+  const area = useAboveKeyboard();
+  const height = area?.height;
+  useEffect(() => {
+    // If it doesn't all fit, what's being typed has to be in sight
+    if (height) document.activeElement?.scrollIntoView({ block: "center" });
+  }, [height]);
   return (
-    <main className="grid min-h-dvh place-items-center bg-muted/50 p-6">
-      <div className="w-full max-w-sm space-y-6">
-        <p className="text-center font-display text-5xl">amusic</p>
-        {children}
-      </div>
-    </main>
+    <div className="min-h-dvh bg-muted/50">
+      <main
+        style={area}
+        className={`grid place-items-center p-6 ${area ? "fixed inset-x-0 overflow-y-auto overscroll-contain py-3" : "min-h-dvh"}`}
+      >
+        <div className={`w-full space-y-6 ${wide ? "max-w-2xl" : "max-w-sm"}`}>
+          {logo && <p className="text-center font-display text-5xl">amusic</p>}
+          {children}
+        </div>
+      </main>
+    </div>
   );
 }

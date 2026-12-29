@@ -10,8 +10,9 @@ async function openSettings(page: Page) {
 /** Invites someone, and returns their link. */
 async function invite(page: Page, name: string, email: string) {
   await page.getByRole("button", { name: "Invite user" }).click();
-  await page.getByLabel("Name").fill(name);
-  await page.getByLabel("Email").fill(email);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Create link" }).click();
   const link = await page.getByRole("textbox", { name: "Link" }).inputValue();
   await page.getByRole("button", { name: "Done" }).click();
@@ -96,10 +97,11 @@ test("an admin manages a user", async ({ page, browser }) => {
   const email = "alan@example.com";
   await openSettings(page);
   await page.getByRole("button", { name: "Invite user" }).click();
-  await page.getByLabel("Name").fill("Alan");
-  await page.getByLabel("Email").fill(email);
-  await page.getByText("Set password").click();
-  await page.getByLabel("Password", { exact: true }).fill("battery staple");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Alan");
+  await dialog.getByLabel("Email").fill(email);
+  await dialog.getByText("Set password").click();
+  await dialog.getByLabel("Password", { exact: true }).fill("battery staple");
   await page.getByRole("button", { name: "Create user" }).click();
   await page.getByRole("link", { name: "Alan" }).click();
   await expect(page.getByRole("heading", { name: "Alan" })).toBeVisible();

@@ -25,7 +25,19 @@ pub async fn hash(password: String) -> Result<String> {
     if password.len() > MAX_BYTES {
         return Err(Error::Invalid("The password can't be longer than 72 bytes"));
     }
-    let hash = hashing(move || bcrypt::hash(password, BCRYPT_COST)).await?;
+    hash_any(password).await
+}
+
+/// Hashes a new PIN, if it's one.
+pub async fn hash_pin(pin: String) -> Result<String> {
+    if !(4..=12).contains(&pin.len()) || !pin.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(Error::Invalid("A PIN has from 4 to 12 digits"));
+    }
+    hash_any(pin).await
+}
+
+async fn hash_any(secret: String) -> Result<String> {
+    let hash = hashing(move || bcrypt::hash(secret, BCRYPT_COST)).await?;
     Ok(hash.map_err(anyhow::Error::from)?)
 }
 

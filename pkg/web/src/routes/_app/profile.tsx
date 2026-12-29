@@ -1,9 +1,9 @@
 import type { Me } from "@/api_client";
 import {
-  mutationAuthSessionDelete,
   mutationMeSessionEnd,
   mutationMeSessionEndAll,
   mutationMePasswordSet,
+  mutationMePinSet,
   mutationMeUpdate,
   queryMeGet,
   queryMeSessionList,
@@ -11,18 +11,21 @@ import {
 import { setToken } from "@/auth";
 import { Button } from "@/components/ui/button";
 import { onSubmit, Problem, TextField } from "@/form";
+import { useLogOut } from "@/log_out";
 import { Page, Section, Sections } from "@/page";
+import { chosenPin, PinFields } from "@/pin";
 import { Sessions } from "@/sessions";
-import { EndSessions, permissionNames } from "@/users";
+import { EndSessions, permissionNames, useHomeScreen } from "@/users";
 import { SignOutIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
 export const Route = createFileRoute("/_app/profile")({ component: Profile });
 
 function Profile() {
   const me = useQuery(queryMeGet());
+  const home = useHomeScreen();
 
   return (
     <Page title="Profile" actions={<LogOut />}>
@@ -30,7 +33,8 @@ function Profile() {
       {me.data && (
         <Sections>
           <Account me={me.data} />
-          <ChangePassword />
+          <ChangePassword hasPin={home} />
+          {home && <ChangePin admin={me.data.permission.admin} />}
           <MySessions />
         </Sections>
       )}
@@ -39,14 +43,7 @@ function Profile() {
 }
 
 function LogOut() {
-  const navigate = useNavigate();
-  const logOut = useMutation({
-    ...mutationAuthSessionDelete(),
-    onSettled: async () => {
-      await navigate({ to: "/library" }); // The next login, maybe somebody else's, doesn't start here
-      setToken();
-    },
-  });
+  const logOut = useLogOut();
   return (
     <Button variant="outline" disabled={logOut.isPending} onClick={() => logOut.mutate({})}>
       <SignOutIcon data-icon="inline-start" /> Log out
@@ -109,7 +106,7 @@ function Account({ me }: { me: Me }) {
   );
 }
 
-function ChangePassword() {
+function ChangePassword({ hasPin }: { hasPin: boolean }) {
   const [changes, setChanges] = useState(0);
   const [mismatch, setMismatch] = useState(false);
   const change = useMutation({
@@ -151,6 +148,7 @@ function ChangePassword() {
           autoComplete="new-password"
         />
         <EndSessions>Log me out everywhere, here too</EndSessions>
+        {hasPin && <p className="text-sm text-muted-foreground">This also deletes your PIN.</p>}
         <Problem
           error={mismatch ? { error: "The new passwords aren’t the same." } : change.error}
         />
@@ -159,6 +157,44 @@ function ChangePassword() {
             Change password
           </Button>
           {change.isSuccess && <p role="status">Your password has changed.</p>}
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+function ChangePin({ admin }: { admin: boolean }) {
+  const [changes, setChanges] = useState(0);
+  const [mismatch, setMismatch] = useState(false);
+  const change = useMutation({
+    ...mutationMePinSet(),
+    onSuccess: () => setChanges((n) => n + 1),
+  });
+  return (
+    <Section title="PIN">
+      <form
+        key={changes} // Empty again after a change
+        className="max-w-md space-y-4"
+        onSubmit={onSubmit((field) => {
+          const pin = chosenPin(field);
+          setMismatch(pin === undefined);
+          if (pin !== undefined)
+            change.mutate({ body: { current_password: field("current"), pin } });
+        })}
+      >
+        <TextField
+          label="Current password, to change your PIN"
+          name="current"
+          type="password"
+          autoComplete="current-password"
+        />
+        <PinFields none={admin ? undefined : "anyone can log in as me"} />
+        <Problem error={mismatch ? { error: "The PINs aren’t the same." } : change.error} />
+        <div className="flex items-center gap-4">
+          <Button type="submit" disabled={change.isPending}>
+            Change PIN
+          </Button>
+          {change.isSuccess && <p role="status">Your PIN has changed.</p>}
         </div>
       </form>
     </Section>

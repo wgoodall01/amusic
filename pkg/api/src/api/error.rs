@@ -42,10 +42,14 @@ impl From<Error> for ApiError {
     fn from(error: Error) -> Self {
         let code = match &error {
             Error::Invalid(_) | Error::BadSetting(_) => StatusCode::BAD_REQUEST,
-            Error::NotLoggedIn | Error::WrongToken | Error::WrongLogin => StatusCode::UNAUTHORIZED,
-            Error::Forbidden(_) | Error::NotForApiKeys | Error::WrongPassword => {
-                StatusCode::FORBIDDEN
+            Error::NotLoggedIn | Error::WrongToken | Error::WrongLogin | Error::WrongPin => {
+                StatusCode::UNAUTHORIZED
             }
+            Error::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
+            Error::Forbidden(_)
+            | Error::NotForApiKeys
+            | Error::WrongPassword
+            | Error::NoHomeScreen => StatusCode::FORBIDDEN,
             Error::NotFound(_) | Error::WrongResetCode => StatusCode::NOT_FOUND,
             Error::BadLibrary(_)
             | Error::AttrTaken

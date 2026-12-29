@@ -42,6 +42,16 @@ pub async fn which_have(
 }
 
 /// Weird: for logging in, which only active users can.
+pub async fn find(user_id: UserId, txn: &AppReadTxn) -> Result<Option<UserPassword>> {
+    match User::try_get(user_id, txn).await? {
+        Some(user) if user.state == UserState::Active => {
+            Ok(UserPassword::try_get(user_id, txn).await?)
+        }
+        _ => Ok(None),
+    }
+}
+
+/// Weird: like `find`.
 pub async fn find_by_email(email: &str, txn: &AppReadTxn) -> Result<Option<UserPassword>> {
     #[derive(Filter)]
     #[derepo(for = "User")]

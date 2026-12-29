@@ -96,6 +96,7 @@ is invalid, the server logs an error and uses the default.
 | `api.host` | the server's IP address | The name or IP address by which speakers reach the server. |
 | `api.port` | the server's port: 8080 in the container | The port that goes with it. |
 | `api.trust_proxy_headers` | `true` | Whether to believe the `X-Forwarded-*` headers, which say who sent a request and to which address. The container needs them. Turn it off if people reach the server directly. |
+| `auth.login_screen` | `credentials` | How people log in: `credentials` asks for an email and a password, and `home` shows [everyone to choose from](#the-home-screen). |
 | `library.favorite` | none | The id of the library that opens first. |
 | `log.buffer_size_bytes` | 1 MB | How much of the log to keep in memory, for Server Settings → ⋯ → Logs. |
 | `log.dir.enabled` | `true` | Whether to write the log to files too. |
@@ -223,5 +224,20 @@ refuses any change that would leave none.
 An admin invites someone, or resets their password, by choosing a password or by making a link to
 `/reset?code=...`. The server sends no email, so the admin passes the link on. It works once, for 48 hours
 (`password_reset.expiry_ms`), and making another one cancels it.
+
+After 10 wrong passwords or PINs for one user, the server refuses more, and then allows one every 6 seconds.
+
+### The home screen
+
+With the setting `auth.login_screen` at `home`, the login page shows everyone who can log in. Choose who you are, and type
+your PIN. The first time, it asks for your password and a new PIN, which has from 4 to 12 digits. You can change it
+under Profile. Anyone but an admin can choose to have no PIN, and then a click logs them in.
+An admin turns the home screen on, and sets or removes people's PINs, under Server Settings → Users.
+
+If you forget your PIN, log in with your email and password, and choose another under Profile. Any change to your
+password deletes your PIN, and you choose one the next time. PINs do nothing while the setting is `credentials`.
+
+**Only use it on a network that you trust.** Anyone who can reach the server sees everyone's names, and can log in as
+those without a PIN. A PIN is much easier to guess than a password.
 
 API keys and session tokens are in `amusic.db` as they are, not hashed, so keep that file private.

@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::net::SocketAddr;
 use std::num::NonZeroU16;
+use utoipa::ToSchema;
 
 /// A type of its own for each setting. Its default is what an unset one has, and what fails to
 /// deserialize can't be saved.
@@ -27,6 +28,7 @@ pub const SETTINGS: &[SettingInfo] = &[
     SettingInfo::of::<ApiHost>(),
     SettingInfo::of::<ApiPort>(),
     SettingInfo::of::<TrustProxyHeaders>(),
+    SettingInfo::of::<LoginScreen>(),
     SettingInfo::of::<FavoriteLibrary>(),
     SettingInfo::of::<LogBufferSize>(),
     SettingInfo::of::<LogDirEnabled>(),
@@ -144,6 +146,25 @@ impl Setting for TrustProxyHeaders {
     const DESCRIPTION: &'static str = "Whether to believe X-Forwarded-For, X-Forwarded-Host and \
         X-Forwarded-Proto, which say who sent a request, and to which address. The container needs them, since \
         everything goes through its own proxy. Turn this off if people reach the server directly.";
+}
+
+/// How people log in.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LoginScreen {
+    /// With an email and a password.
+    #[default]
+    Credentials,
+    /// By choosing who they are from everyone, and then with a PIN, if they have one.
+    Home,
+}
+
+impl Setting for LoginScreen {
+    const ID: &'static str = "auth.login_screen";
+    const NAME: &'static str = "Login screen";
+    const DESCRIPTION: &'static str = "With credentials, people log in with an email and a password. With home, \
+        they choose their name from a list, and type a PIN if they have one. Anyone who can reach the server sees \
+        that list, so only use home on a network that you trust.";
 }
 
 /// The library that the web app opens first. It may be gone.

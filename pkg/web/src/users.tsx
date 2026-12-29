@@ -5,7 +5,10 @@ import {
   mutationAdminUserDelete,
   mutationAdminUserPasswordRemove,
   mutationAdminUserPasswordSet,
+  mutationAdminUserPinRemove,
+  mutationAdminUserPinSet,
   mutationAdminUserUpdate,
+  queryAuthMetadataGet,
 } from "@/api_client/@tanstack/react-query.gen";
 import {
   AlertDialogAction,
@@ -28,8 +31,9 @@ import {
 import { RadioGroup } from "@/components/ui/radio-group";
 import { CheckField, CopyField, onSubmit, Problem, RadioCard, TextField } from "@/form";
 import { useDone } from "@/libraries";
+import { chosenPin, PinFields } from "@/pin";
 import { when } from "@/sessions";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 const permissions = [
@@ -303,6 +307,62 @@ export function PasswordDialog({ user, close }: { user: UserInfo; close: () => v
           )}
           <Button type="submit" disabled={set.isPending}>
             Set password
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  );
+}
+
+/** Whether people log in from the home screen. PINs do nothing otherwise. */
+export const useHomeScreen = () => useQuery(queryAuthMetadataGet()).data?.login_screen === "home";
+
+export const pinStatus = ({ pin_length }: UserInfo) =>
+  pin_length === null ? "PIN not chosen yet" : pin_length === 0 ? "No PIN" : "Has a PIN";
+
+export function PinDialog({ user, close }: { user: UserInfo; close: () => void }) {
+  const [mismatch, setMismatch] = useState(false);
+  const onSuccess = useDone(close);
+  const set = useMutation({ ...mutationAdminUserPinSet(), onSuccess });
+  const remove = useMutation({ ...mutationAdminUserPinRemove(), onSuccess });
+  const path = { id: user.id };
+  return (
+    <DialogContent>
+      <form
+        className="grid gap-6"
+        onSubmit={onSubmit((field) => {
+          const pin = chosenPin(field);
+          setMismatch(pin === undefined);
+          if (pin !== undefined) set.mutate({ path, body: { pin } });
+        })}
+      >
+        <DialogHeader>
+          <DialogTitle>Set {user.name}’s PIN</DialogTitle>
+          {user.pin_length !== null && (
+            <DialogDescription>
+              If you remove it, {user.name} chooses a new one at the next login, with their
+              password.
+            </DialogDescription>
+          )}
+        </DialogHeader>
+        <PinFields none={user.permission.admin ? undefined : `anyone can log in as ${user.name}`} />
+        <Problem
+          error={mismatch ? { error: "The PINs aren’t the same." } : (set.error ?? remove.error)}
+        />
+        <DialogFooter>
+          {user.pin_length !== null && (
+            <Button
+              type="button"
+              variant="destructive"
+              className="sm:mr-auto"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate({ path })}
+            >
+              Remove PIN
+            </Button>
+          )}
+          <Button type="submit" disabled={set.isPending}>
+            Set PIN
           </Button>
         </DialogFooter>
       </form>

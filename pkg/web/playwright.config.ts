@@ -17,7 +17,12 @@ export default defineConfig({
   use: { baseURL: baseURL ?? web },
   projects: [
     { name: "setup", testMatch: "setup.spec.ts" },
-    { name: "app", testIgnore: "setup.spec.ts", dependencies: ["setup"] },
+    {
+      name: "app",
+      testIgnore: ["setup.spec.ts", "home_screen.spec.ts"],
+      dependencies: ["setup"],
+    },
+    { name: "home_screen", testMatch: "home_screen.spec.ts", dependencies: ["app"] },
   ],
   webServer: baseURL
     ? undefined

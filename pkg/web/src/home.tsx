@@ -20,6 +20,7 @@ import {
   useCurrentLibrary,
   useLibraries,
 } from "@/libraries";
+import { useLogOut } from "@/log_out";
 import { usePermission } from "@/settings";
 import {
   ArrowsLeftRightIcon,
@@ -27,6 +28,7 @@ import {
   DotsThreeIcon,
   GearIcon,
   PlusIcon,
+  SignOutIcon,
   SlidersHorizontalIcon,
   StarIcon,
   TrashIcon,
@@ -39,6 +41,9 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 import { useState } from "react";
 
 const well = "grid shrink-0 place-items-center rounded-xl bg-foreground/5";
+// As tall as an item in any other menu
+const row =
+  "flex h-9 w-full items-center gap-2 rounded-xl px-2 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-[status=active]:font-medium data-[status=active]:text-primary";
 // It covers all of what it's in, except for what's `relative`
 const cover =
   "outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50";
@@ -49,6 +54,7 @@ export function Home({ close }: { close?: () => void }) {
   const permission = usePermission();
   const libraries = useLibraries();
   const current = useCurrentLibrary();
+  const logOut = useLogOut();
   const [creating, setCreating] = useState(false);
   // Newest first, but for the favorite
   const all = libraries.data?.records.toSorted((a, b) => +b.favorite - +a.favorite);
@@ -57,6 +63,9 @@ export function Home({ close }: { close?: () => void }) {
     <div className="space-y-4">
       <div>
         <Row icon={UserIcon} label="Profile" link={{ to: "/profile" }} close={close} />
+        <button disabled={logOut.isPending} onClick={() => logOut.mutate({})} className={row}>
+          <SignOutIcon className="size-4" /> Sign Out
+        </button>
         {permission?.admin && (
           <Row icon={GearIcon} label="Server Settings" link={{ to: "/settings" }} close={close} />
         )}
@@ -101,17 +110,8 @@ export function Home({ close }: { close?: () => void }) {
 function Row(props: { icon: Icon; label: string; link: LinkProps; close?: () => void }) {
   const { icon: Icon, label, link, close } = props;
   return (
-    <Link
-      {...link}
-      onClick={close}
-      className="group flex items-center gap-3 rounded-xl p-2 text-base outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-    >
-      <span
-        className={`${well} size-11 group-data-[status=active]:bg-primary group-data-[status=active]:text-primary-foreground`}
-      >
-        <Icon className="size-6" />
-      </span>
-      {label}
+    <Link {...link} onClick={close} className={row}>
+      <Icon className="size-4" /> {label}
     </Link>
   );
 }

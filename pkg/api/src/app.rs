@@ -1,4 +1,5 @@
 use crate::args::Args;
+use crate::attempts::Attempts;
 use crate::config::{
     self, LogBufferSize, LogDirEnabled, LogDirMaxFileSize, LogDirMaxFiles, Setting, SettingInfo,
     TrustProxyHeaders,
@@ -29,6 +30,7 @@ pub struct App {
     pub players: Players,
     pub transcoder: Transcoder,
     pub logs: LogBuffer,
+    pub attempts: Attempts,
     /// The setting `api.trust_proxy_headers`, which every request needs.
     trusts_proxy: AtomicBool,
     /// Cancelled when the server shuts down. Whatever would go on by itself has to end then, within
@@ -48,6 +50,7 @@ impl App {
         let app = Self {
             players,
             logs,
+            attempts: Attempts::default(),
             trusts_proxy: AtomicBool::new(true),
             transcoder: Transcoder::open(transcoded, shutdown.clone())?,
             shutdown,

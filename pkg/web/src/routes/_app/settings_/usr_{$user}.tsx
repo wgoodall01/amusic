@@ -21,7 +21,10 @@ import {
   linkName,
   PasswordDialog,
   PermissionFields,
+  PinDialog,
+  pinStatus,
   StateBadge,
+  useHomeScreen,
 } from "@/users";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -32,6 +35,7 @@ export const Route = createFileRoute("/_app/settings_/usr_{$user}")({ component:
 function UserPage() {
   const id = `usr_${Route.useParams().user}`;
   const user = useQuery(queryAdminUserGet({ path: { id } }));
+  const home = useHomeScreen();
   return (
     <Page
       kind={kinds.user}
@@ -49,6 +53,7 @@ function UserPage() {
         <Sections>
           <Account key={user.data.id} user={user.data} />
           <Password user={user.data} />
+          {home && user.data.has_password && <Pin user={user.data} />}
           <UserSessions id={id} />
           <Access user={user.data} />
         </Sections>
@@ -117,6 +122,21 @@ function Password({ user }: { user: UserInfo }) {
       </Dialog>
       <Dialog open={action === "link"} onOpenChange={close}>
         {action === "link" && <LinkDialog user={user} close={close} />}
+      </Dialog>
+    </Section>
+  );
+}
+
+function Pin({ user }: { user: UserInfo }) {
+  const [setting, setSetting] = useState(false);
+  return (
+    <Section title="PIN">
+      <p>{pinStatus(user)}</p>
+      <Button variant="outline" onClick={() => setSetting(true)}>
+        Set PIN…
+      </Button>
+      <Dialog open={setting} onOpenChange={setSetting}>
+        {setting && <PinDialog user={user} close={() => setSetting(false)} />}
       </Dialog>
     </Section>
   );

@@ -25,6 +25,7 @@ pub mod tag;
 #[cfg(test)]
 mod tests;
 pub mod user;
+pub mod user_pin;
 pub mod work;
 
 use crate::error::{Error, Result};

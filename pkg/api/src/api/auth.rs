@@ -4,20 +4,16 @@ use super::error::{ApiResult, Body, ErrorResponse, Params};
 use crate::app::App;
 use crate::context::{Client, Ctx};
 use crate::service::password_reset::{self, CompletePasswordReset, PasswordResetInfo};
-use crate::service::session::{self, CreateSession, NewSession};
+use crate::service::session::{
+    self, AuthMetadata, CreateProfileSession, CreateSession, NewSession,
+};
 use crate::service::user::{self, FirstTimeSetup};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::sync::Arc;
-use utoipa::{IntoParams, ToSchema};
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct AuthMetadata {
-    /// Whether there are no users yet, so that it's time for the first-time setup.
-    pub needs_first_time_setup: bool,
-}
+use utoipa::IntoParams;
 
 /// What the login page should show
 #[utoipa::path(
@@ -29,10 +25,7 @@ pub struct AuthMetadata {
     responses((status = 200, body = AuthMetadata), (status = "default", body = ErrorResponse))
 )]
 pub async fn metadata(State(app): State<Arc<App>>) -> ApiResult<Json<AuthMetadata>> {
-    let needs_first_time_setup = user::needs_first_time_setup(&app).await?;
-    Ok(Json(AuthMetadata {
-        needs_first_time_setup,
-    }))
+    Ok(Json(session::metadata(&app).await?))
 }
 
 /// Creates the first user, an admin, and logs them in
@@ -71,6 +64,26 @@ pub async fn log_in(
     Body(body): Body<CreateSession>,
 ) -> ApiResult<Json<NewSession>> {
     Ok(Json(session::log_in(body, client, &app).await?))
+}
+
+/// Logs in from the home screen
+///
+/// Only works while the setting `auth.login_screen` is `home`.
+#[utoipa::path(
+    post,
+    path = "/profile_session",
+    tag = "Login",
+    operation_id = "auth_profile_session_create",
+    security(()),
+    request_body = CreateProfileSession,
+    responses((status = 200, body = NewSession), (status = "default", body = ErrorResponse))
+)]
+pub async fn log_in_as(
+    State(app): State<Arc<App>>,
+    client: Client,
+    Body(body): Body<CreateProfileSession>,
+) -> ApiResult<Json<NewSession>> {
+    Ok(Json(session::log_in_as(body, client, &app).await?))
 }
 
 /// Logs out

@@ -116,11 +116,19 @@ export type AttrInfo = Attr & {
 
 export type AttrKind = 'tag' | 'text' | 'number' | 'date';
 
+/**
+ * What the login page should show.
+ */
 export type AuthMetadata = {
+    login_screen: LoginScreen;
     /**
      * Whether there are no users yet, so that it's time for the first-time setup.
      */
     needs_first_time_setup: boolean;
+    /**
+     * Whom to choose from on the home screen. Empty if there isn't one.
+     */
+    profiles: Array<Profile>;
 };
 
 /**
@@ -180,6 +188,14 @@ export type CreateApiKey = {
 
 export type CreateLibrary = {
     name: string;
+};
+
+/**
+ * Someone from the home screen, and how they show that it's them.
+ */
+export type CreateProfileSession = {
+    proof: Proof;
+    user_id: UserId;
 };
 
 export type CreateSession = {
@@ -383,6 +399,11 @@ export type LogSpan = {
 };
 
 /**
+ * How people log in.
+ */
+export type LoginScreen = 'credentials' | 'home';
+
+/**
  * Who is asking.
  */
 export type Me = {
@@ -568,6 +589,10 @@ export type PagedUserInfo = {
          */
         has_password: boolean;
         permission: Permission;
+        /**
+         * Of their PIN for the home screen. 0 if they have none, and null if they have yet to choose.
+         */
+        pin_length: number | null;
     }>;
 };
 
@@ -810,6 +835,19 @@ export type PlayerTrack = {
 
 export type PrincipalKind = 'user' | 'api_key';
 
+/**
+ * Someone to log in as, on the home screen.
+ */
+export type Profile = {
+    name: string;
+    /**
+     * 0 if they have no PIN, so that a click is enough. Null if they have yet to choose, which takes
+     * their password.
+     */
+    pin_length: number | null;
+    user_id: UserId;
+};
+
 export type ProgramInfo = {
     /**
      * All that it says about its version: how it was built, and its libraries.
@@ -825,6 +863,16 @@ export type ProgramInfo = {
      */
     path: string | null;
     version: string | null;
+};
+
+export type Proof = {
+    kind: 'none';
+} | {
+    kind: 'pin';
+    pin: string;
+} | {
+    kind: 'password';
+    password: string;
 };
 
 /**
@@ -1025,12 +1073,27 @@ export type SetMyPassword = {
     new_password: string;
 };
 
+export type SetMyPin = {
+    current_password: string;
+    /**
+     * From 4 to 12 digits. Null for no PIN, so that anyone can log in as the caller with a click.
+     */
+    pin: string | null;
+};
+
 export type SetPassword = {
     /**
      * Also logs them out everywhere.
      */
     end_sessions: boolean;
     password: string;
+};
+
+export type SetPin = {
+    /**
+     * From 4 to 12 digits. Null for no PIN, so that anyone can log in as them with a click.
+     */
+    pin: string | null;
 };
 
 export type Source = 'queue' | 'tv' | 'other' | 'nothing';
@@ -1229,6 +1292,10 @@ export type UserInfo = User & {
      */
     has_password: boolean;
     permission: Permission;
+    /**
+     * Of their PIN for the home screen. 0 if they have none, and null if they have yet to choose.
+     */
+    pin_length: number | null;
 };
 
 export type UserState = 'invited' | 'active' | 'disabled';
@@ -1412,6 +1479,25 @@ export type AuthPasswordResetCompleteResponses = {
 };
 
 export type AuthPasswordResetCompleteResponse = AuthPasswordResetCompleteResponses[keyof AuthPasswordResetCompleteResponses];
+
+export type AuthProfileSessionCreateData = {
+    body: CreateProfileSession;
+    path?: never;
+    query?: never;
+    url: '/api/auth/profile_session';
+};
+
+export type AuthProfileSessionCreateErrors = {
+    default: ErrorResponse;
+};
+
+export type AuthProfileSessionCreateError = AuthProfileSessionCreateErrors[keyof AuthProfileSessionCreateErrors];
+
+export type AuthProfileSessionCreateResponses = {
+    200: NewSession;
+};
+
+export type AuthProfileSessionCreateResponse = AuthProfileSessionCreateResponses[keyof AuthProfileSessionCreateResponses];
 
 export type AuthSessionDeleteData = {
     body?: never;
@@ -2074,6 +2160,48 @@ export type AdminUserPasswordResetCreateResponses = {
 
 export type AdminUserPasswordResetCreateResponse = AdminUserPasswordResetCreateResponses[keyof AdminUserPasswordResetCreateResponses];
 
+export type AdminUserPinRemoveData = {
+    body?: never;
+    path: {
+        id: UserId;
+    };
+    query?: never;
+    url: '/api/v1/admin/user/{id}/pin';
+};
+
+export type AdminUserPinRemoveErrors = {
+    default: ErrorResponse;
+};
+
+export type AdminUserPinRemoveError = AdminUserPinRemoveErrors[keyof AdminUserPinRemoveErrors];
+
+export type AdminUserPinRemoveResponses = {
+    204: void;
+};
+
+export type AdminUserPinRemoveResponse = AdminUserPinRemoveResponses[keyof AdminUserPinRemoveResponses];
+
+export type AdminUserPinSetData = {
+    body: SetPin;
+    path: {
+        id: UserId;
+    };
+    query?: never;
+    url: '/api/v1/admin/user/{id}/pin';
+};
+
+export type AdminUserPinSetErrors = {
+    default: ErrorResponse;
+};
+
+export type AdminUserPinSetError = AdminUserPinSetErrors[keyof AdminUserPinSetErrors];
+
+export type AdminUserPinSetResponses = {
+    204: void;
+};
+
+export type AdminUserPinSetResponse = AdminUserPinSetResponses[keyof AdminUserPinSetResponses];
+
 export type AdminUserSessionEndAllData = {
     body?: never;
     path: {
@@ -2617,6 +2745,25 @@ export type MePasswordSetResponses = {
 };
 
 export type MePasswordSetResponse = MePasswordSetResponses[keyof MePasswordSetResponses];
+
+export type MePinSetData = {
+    body: SetMyPin;
+    path?: never;
+    query?: never;
+    url: '/api/v1/me/pin';
+};
+
+export type MePinSetErrors = {
+    default: ErrorResponse;
+};
+
+export type MePinSetError = MePinSetErrors[keyof MePinSetErrors];
+
+export type MePinSetResponses = {
+    204: void;
+};
+
+export type MePinSetResponse = MePinSetResponses[keyof MePinSetResponses];
 
 export type MeSessionEndAllData = {
     body?: never;

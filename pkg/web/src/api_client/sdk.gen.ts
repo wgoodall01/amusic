@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AdminApiKeyCreateData, AdminApiKeyCreateErrors, AdminApiKeyCreateResponses, AdminApiKeyDeleteData, AdminApiKeyDeleteErrors, AdminApiKeyDeleteResponses, AdminApiKeyGetData, AdminApiKeyGetErrors, AdminApiKeyGetResponses, AdminApiKeySearchData, AdminApiKeySearchErrors, AdminApiKeySearchResponses, AdminApiKeyUpdateData, AdminApiKeyUpdateErrors, AdminApiKeyUpdateResponses, AdminConfigListData, AdminConfigListErrors, AdminConfigListResponses, AdminConfigResetData, AdminConfigResetErrors, AdminConfigResetResponses, AdminConfigSetData, AdminConfigSetErrors, AdminConfigSetResponses, AdminFfmpegGetData, AdminFfmpegGetErrors, AdminFfmpegGetResponses, AdminLibraryCreateData, AdminLibraryCreateErrors, AdminLibraryCreateResponses, AdminLibraryDeleteData, AdminLibraryDeleteErrors, AdminLibraryDeleteResponses, AdminLibraryForkData, AdminLibraryForkErrors, AdminLibraryForkResponses, AdminLibraryRefreshData, AdminLibraryRefreshErrors, AdminLibraryRefreshResponses, AdminLibraryReplaceWithData, AdminLibraryReplaceWithErrors, AdminLibraryReplaceWithResponses, AdminLibraryUpdateData, AdminLibraryUpdateErrors, AdminLibraryUpdateResponses, AdminLogGetData, AdminLogGetErrors, AdminLogGetResponses, AdminLogWatchData, AdminLogWatchErrors, AdminLogWatchResponse, AdminLogWatchResponses, AdminMediaPlayerListData, AdminMediaPlayerListErrors, AdminMediaPlayerListResponses, AdminMediaPlayerRestartData, AdminMediaPlayerRestartErrors, AdminMediaPlayerRestartResponses, AdminMediaPlayerUpdateData, AdminMediaPlayerUpdateErrors, AdminMediaPlayerUpdateResponses, AdminServerGetData, AdminServerGetErrors, AdminServerGetResponses, AdminUserCreateData, AdminUserCreateErrors, AdminUserCreateResponses, AdminUserDeleteData, AdminUserDeleteErrors, AdminUserDeleteResponses, AdminUserGetData, AdminUserGetErrors, AdminUserGetResponses, AdminUserPasswordRemoveData, AdminUserPasswordRemoveErrors, AdminUserPasswordRemoveResponses, AdminUserPasswordResetCreateData, AdminUserPasswordResetCreateErrors, AdminUserPasswordResetCreateResponses, AdminUserPasswordSetData, AdminUserPasswordSetErrors, AdminUserPasswordSetResponses, AdminUserSearchData, AdminUserSearchErrors, AdminUserSearchResponses, AdminUserSessionEndAllData, AdminUserSessionEndAllErrors, AdminUserSessionEndAllResponses, AdminUserSessionEndData, AdminUserSessionEndErrors, AdminUserSessionEndResponses, AdminUserSessionListData, AdminUserSessionListErrors, AdminUserSessionListResponses, AdminUserUpdateData, AdminUserUpdateErrors, AdminUserUpdateResponses, AuthFirstTimeSetupData, AuthFirstTimeSetupErrors, AuthFirstTimeSetupResponses, AuthMetadataGetData, AuthMetadataGetErrors, AuthMetadataGetResponses, AuthPasswordResetCompleteData, AuthPasswordResetCompleteErrors, AuthPasswordResetCompleteResponses, AuthPasswordResetGetData, AuthPasswordResetGetErrors, AuthPasswordResetGetResponses, AuthSessionCreateData, AuthSessionCreateErrors, AuthSessionCreateResponses, AuthSessionDeleteData, AuthSessionDeleteErrors, AuthSessionDeleteResponses, HealthGetData, HealthGetErrors, HealthGetResponses, LibraryAttrCreateData, LibraryAttrCreateErrors, LibraryAttrCreateResponses, LibraryAttrDeleteData, LibraryAttrDeleteErrors, LibraryAttrDeleteResponses, LibraryAttrGetData, LibraryAttrGetErrors, LibraryAttrGetResponses, LibraryAttrUpdateData, LibraryAttrUpdateErrors, LibraryAttrUpdateResponses, LibraryConfigGetData, LibraryConfigGetErrors, LibraryConfigGetResponses, LibraryGetData, LibraryGetErrors, LibraryGetResponses, LibraryRecGetData, LibraryRecGetErrors, LibraryRecGetResponses, LibraryRecRelatedGetData, LibraryRecRelatedGetErrors, LibraryRecRelatedGetResponses, LibraryRecSearchData, LibraryRecSearchErrors, LibraryRecSearchResponses, LibrarySearchData, LibrarySearchErrors, LibrarySearchResponses, LibraryTagGetData, LibraryTagGetErrors, LibraryTagGetResponses, LibraryTagSearchData, LibraryTagSearchErrors, LibraryTagSearchResponses, LibraryWorkGetData, LibraryWorkGetErrors, LibraryWorkGetResponses, LibraryWorkRelatedGetData, LibraryWorkRelatedGetErrors, LibraryWorkRelatedGetResponses, LibraryWorkSearchData, LibraryWorkSearchErrors, LibraryWorkSearchResponses, MediaGetData, MediaGetErrors, MediaGetResponses, MeGetData, MeGetErrors, MeGetResponses, MePasswordSetData, MePasswordSetErrors, MePasswordSetResponses, MeSessionEndAllData, MeSessionEndAllErrors, MeSessionEndAllResponses, MeSessionEndData, MeSessionEndErrors, MeSessionEndResponses, MeSessionListData, MeSessionListErrors, MeSessionListResponses, MeUpdateData, MeUpdateErrors, MeUpdateResponses, PlayerControlData, PlayerControlErrors, PlayerControlResponses, PlayerListData, PlayerListErrors, PlayerListResponses, PlayerPlayData, PlayerPlayErrors, PlayerPlayResponses, PlayerQueueGetData, PlayerQueueGetErrors, PlayerQueueGetResponses, PlayerUpdateData, PlayerUpdateErrors, PlayerUpdateResponses, PlayerWakeData, PlayerWakeErrors, PlayerWakeResponses, PlayerWatchData, PlayerWatchErrors, PlayerWatchResponse, PlayerWatchResponses, TracksToPlayListData, TracksToPlayListErrors, TracksToPlayListResponses, VersionGetData, VersionGetResponses } from './types.gen';
+import type { AdminApiKeyCreateData, AdminApiKeyCreateErrors, AdminApiKeyCreateResponses, AdminApiKeyDeleteData, AdminApiKeyDeleteErrors, AdminApiKeyDeleteResponses, AdminApiKeyGetData, AdminApiKeyGetErrors, AdminApiKeyGetResponses, AdminApiKeySearchData, AdminApiKeySearchErrors, AdminApiKeySearchResponses, AdminApiKeyUpdateData, AdminApiKeyUpdateErrors, AdminApiKeyUpdateResponses, AdminConfigListData, AdminConfigListErrors, AdminConfigListResponses, AdminConfigResetData, AdminConfigResetErrors, AdminConfigResetResponses, AdminConfigSetData, AdminConfigSetErrors, AdminConfigSetResponses, AdminFfmpegGetData, AdminFfmpegGetErrors, AdminFfmpegGetResponses, AdminLibraryCreateData, AdminLibraryCreateErrors, AdminLibraryCreateResponses, AdminLibraryDeleteData, AdminLibraryDeleteErrors, AdminLibraryDeleteResponses, AdminLibraryForkData, AdminLibraryForkErrors, AdminLibraryForkResponses, AdminLibraryRefreshData, AdminLibraryRefreshErrors, AdminLibraryRefreshResponses, AdminLibraryReplaceWithData, AdminLibraryReplaceWithErrors, AdminLibraryReplaceWithResponses, AdminLibraryUpdateData, AdminLibraryUpdateErrors, AdminLibraryUpdateResponses, AdminLogGetData, AdminLogGetErrors, AdminLogGetResponses, AdminLogWatchData, AdminLogWatchErrors, AdminLogWatchResponse, AdminLogWatchResponses, AdminMediaPlayerListData, AdminMediaPlayerListErrors, AdminMediaPlayerListResponses, AdminMediaPlayerRestartData, AdminMediaPlayerRestartErrors, AdminMediaPlayerRestartResponses, AdminMediaPlayerUpdateData, AdminMediaPlayerUpdateErrors, AdminMediaPlayerUpdateResponses, AdminServerGetData, AdminServerGetErrors, AdminServerGetResponses, AdminUserCreateData, AdminUserCreateErrors, AdminUserCreateResponses, AdminUserDeleteData, AdminUserDeleteErrors, AdminUserDeleteResponses, AdminUserGetData, AdminUserGetErrors, AdminUserGetResponses, AdminUserPasswordRemoveData, AdminUserPasswordRemoveErrors, AdminUserPasswordRemoveResponses, AdminUserPasswordResetCreateData, AdminUserPasswordResetCreateErrors, AdminUserPasswordResetCreateResponses, AdminUserPasswordSetData, AdminUserPasswordSetErrors, AdminUserPasswordSetResponses, AdminUserPinRemoveData, AdminUserPinRemoveErrors, AdminUserPinRemoveResponses, AdminUserPinSetData, AdminUserPinSetErrors, AdminUserPinSetResponses, AdminUserSearchData, AdminUserSearchErrors, AdminUserSearchResponses, AdminUserSessionEndAllData, AdminUserSessionEndAllErrors, AdminUserSessionEndAllResponses, AdminUserSessionEndData, AdminUserSessionEndErrors, AdminUserSessionEndResponses, AdminUserSessionListData, AdminUserSessionListErrors, AdminUserSessionListResponses, AdminUserUpdateData, AdminUserUpdateErrors, AdminUserUpdateResponses, AuthFirstTimeSetupData, AuthFirstTimeSetupErrors, AuthFirstTimeSetupResponses, AuthMetadataGetData, AuthMetadataGetErrors, AuthMetadataGetResponses, AuthPasswordResetCompleteData, AuthPasswordResetCompleteErrors, AuthPasswordResetCompleteResponses, AuthPasswordResetGetData, AuthPasswordResetGetErrors, AuthPasswordResetGetResponses, AuthProfileSessionCreateData, AuthProfileSessionCreateErrors, AuthProfileSessionCreateResponses, AuthSessionCreateData, AuthSessionCreateErrors, AuthSessionCreateResponses, AuthSessionDeleteData, AuthSessionDeleteErrors, AuthSessionDeleteResponses, HealthGetData, HealthGetErrors, HealthGetResponses, LibraryAttrCreateData, LibraryAttrCreateErrors, LibraryAttrCreateResponses, LibraryAttrDeleteData, LibraryAttrDeleteErrors, LibraryAttrDeleteResponses, LibraryAttrGetData, LibraryAttrGetErrors, LibraryAttrGetResponses, LibraryAttrUpdateData, LibraryAttrUpdateErrors, LibraryAttrUpdateResponses, LibraryConfigGetData, LibraryConfigGetErrors, LibraryConfigGetResponses, LibraryGetData, LibraryGetErrors, LibraryGetResponses, LibraryRecGetData, LibraryRecGetErrors, LibraryRecGetResponses, LibraryRecRelatedGetData, LibraryRecRelatedGetErrors, LibraryRecRelatedGetResponses, LibraryRecSearchData, LibraryRecSearchErrors, LibraryRecSearchResponses, LibrarySearchData, LibrarySearchErrors, LibrarySearchResponses, LibraryTagGetData, LibraryTagGetErrors, LibraryTagGetResponses, LibraryTagSearchData, LibraryTagSearchErrors, LibraryTagSearchResponses, LibraryWorkGetData, LibraryWorkGetErrors, LibraryWorkGetResponses, LibraryWorkRelatedGetData, LibraryWorkRelatedGetErrors, LibraryWorkRelatedGetResponses, LibraryWorkSearchData, LibraryWorkSearchErrors, LibraryWorkSearchResponses, MediaGetData, MediaGetErrors, MediaGetResponses, MeGetData, MeGetErrors, MeGetResponses, MePasswordSetData, MePasswordSetErrors, MePasswordSetResponses, MePinSetData, MePinSetErrors, MePinSetResponses, MeSessionEndAllData, MeSessionEndAllErrors, MeSessionEndAllResponses, MeSessionEndData, MeSessionEndErrors, MeSessionEndResponses, MeSessionListData, MeSessionListErrors, MeSessionListResponses, MeUpdateData, MeUpdateErrors, MeUpdateResponses, PlayerControlData, PlayerControlErrors, PlayerControlResponses, PlayerListData, PlayerListErrors, PlayerListResponses, PlayerPlayData, PlayerPlayErrors, PlayerPlayResponses, PlayerQueueGetData, PlayerQueueGetErrors, PlayerQueueGetResponses, PlayerUpdateData, PlayerUpdateErrors, PlayerUpdateResponses, PlayerWakeData, PlayerWakeErrors, PlayerWakeResponses, PlayerWatchData, PlayerWatchErrors, PlayerWatchResponse, PlayerWatchResponses, TracksToPlayListData, TracksToPlayListErrors, TracksToPlayListResponses, VersionGetData, VersionGetResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -49,6 +49,20 @@ export const authPasswordResetGet = <ThrowOnError extends boolean = false>(optio
  */
 export const authPasswordResetComplete = <ThrowOnError extends boolean = false>(options: Options<AuthPasswordResetCompleteData, ThrowOnError>): RequestResult<AuthPasswordResetCompleteResponses, AuthPasswordResetCompleteErrors, ThrowOnError> => (options.client ?? client).post<AuthPasswordResetCompleteResponses, AuthPasswordResetCompleteErrors, ThrowOnError>({
     url: '/api/auth/password_reset',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Logs in from the home screen
+ *
+ * Only works while the setting `auth.login_screen` is `home`.
+ */
+export const authProfileSessionCreate = <ThrowOnError extends boolean = false>(options: Options<AuthProfileSessionCreateData, ThrowOnError>): RequestResult<AuthProfileSessionCreateResponses, AuthProfileSessionCreateErrors, ThrowOnError> => (options.client ?? client).post<AuthProfileSessionCreateResponses, AuthProfileSessionCreateErrors, ThrowOnError>({
+    url: '/api/auth/profile_session',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -395,6 +409,30 @@ export const adminUserPasswordResetCreate = <ThrowOnError extends boolean = fals
 });
 
 /**
+ * Removes a user's PIN, so that they choose one the next time they log in
+ */
+export const adminUserPinRemove = <ThrowOnError extends boolean = false>(options: Options<AdminUserPinRemoveData, ThrowOnError>): RequestResult<AdminUserPinRemoveResponses, AdminUserPinRemoveErrors, ThrowOnError> => (options.client ?? client).delete<AdminUserPinRemoveResponses, AdminUserPinRemoveErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/user/{id}/pin',
+    ...options
+});
+
+/**
+ * Gives a user a PIN for the home screen, or none
+ *
+ * They need a password first.
+ */
+export const adminUserPinSet = <ThrowOnError extends boolean = false>(options: Options<AdminUserPinSetData, ThrowOnError>): RequestResult<AdminUserPinSetResponses, AdminUserPinSetErrors, ThrowOnError> => (options.client ?? client).post<AdminUserPinSetResponses, AdminUserPinSetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/admin/user/{id}/pin',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Logs a user out everywhere
  */
 export const adminUserSessionEndAll = <ThrowOnError extends boolean = false>(options: Options<AdminUserSessionEndAllData, ThrowOnError>): RequestResult<AdminUserSessionEndAllResponses, AdminUserSessionEndAllErrors, ThrowOnError> => (options.client ?? client).delete<AdminUserSessionEndAllResponses, AdminUserSessionEndAllErrors, ThrowOnError>({
@@ -598,6 +636,21 @@ export const meUpdate = <ThrowOnError extends boolean = false>(options: Options<
 export const mePasswordSet = <ThrowOnError extends boolean = false>(options: Options<MePasswordSetData, ThrowOnError>): RequestResult<MePasswordSetResponses, MePasswordSetErrors, ThrowOnError> => (options.client ?? client).post<MePasswordSetResponses, MePasswordSetErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/me/password',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Chooses your PIN for the home screen, or to have none
+ *
+ * Any change to your password deletes it.
+ */
+export const mePinSet = <ThrowOnError extends boolean = false>(options: Options<MePinSetData, ThrowOnError>): RequestResult<MePinSetResponses, MePinSetErrors, ThrowOnError> => (options.client ?? client).post<MePinSetResponses, MePinSetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/me/pin',
     ...options,
     headers: {
         'Content-Type': 'application/json',

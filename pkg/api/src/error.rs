@@ -15,6 +15,12 @@ pub enum Error {
     WrongToken,
     #[error("The email or password is wrong")]
     WrongLogin,
+    #[error("The PIN is wrong")]
+    WrongPin,
+    #[error("Too many attempts. Try again in a minute")]
+    TooManyAttempts,
+    #[error("Log in with your email instead")]
+    NoHomeScreen,
 
     #[error("This needs the {0} permission")]
     Forbidden(Permission),

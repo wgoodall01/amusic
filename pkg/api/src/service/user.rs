@@ -23,6 +23,9 @@ pub struct UserInfo {
     pub user: User,
     /// Whether they can log in with a password.
     pub has_password: bool,
+    /// Of their PIN for the home screen. 0 if they have none, and null if they have yet to choose.
+    #[schema(required)]
+    pub pin_length: Option<u32>,
     pub permission: PermissionSet,
 }
 
@@ -33,10 +36,12 @@ pub async fn search(q: String, page: PageRef, ctx: &Ctx) -> Result<Paged<UserInf
     let users = repo::user::search(q, page, &txn, ctx).await?;
     let ids = users.records.iter().map(|user| user.id);
     let passwords = repo::user_password::which_have(ids.clone(), &txn, ctx).await?;
+    let pins = repo::user_pin::lengths(ids.clone(), &txn, ctx).await?;
     let ids = ids.map(|id| id.to_string()).collect();
     let permissions = repo::permission::get_many(ids, &txn, ctx).await?;
     let info = |user: User| UserInfo {
         has_password: passwords.contains(&user.id.to_string()),
+        pin_length: pins.get(&user.id.to_string()).copied(),
         permission: permissions[&user.id.to_string()],
         user,
     };
@@ -122,7 +127,11 @@ pub async fn update(id: UserId, input: UpdateUser, ctx: &mut Ctx) -> Result<User
     }
     repo::user::save(&user, &txn, ctx).await?;
     if let Some(permission) = input.permission {
-        repo::permission::save(id, permission.implied(), &txn, ctx).await?;
+        let permission = permission.implied();
+        repo::permission::save(id, permission, &txn, ctx).await?;
+        if permission.admin {
+            repo::user_pin::delete_if_none(id, &txn, ctx).await?;
+        }
     }
     if input.permission.is_some() || input.disabled.is_some() {
         require_an_admin(&txn, ctx).await?;
@@ -175,6 +184,7 @@ pub async fn remove_password(id: UserId, end_sessions: bool, ctx: &mut Ctx) -> R
     let (txn, ctx) = ctx.write_app().await?;
     find(id, &txn, ctx).await?;
     repo::user_password::delete(id, &txn, ctx).await?;
+    repo::user_pin::delete(id, &txn, ctx).await?;
     require_an_admin(&txn, ctx).await?;
     password_reset::cancel(id, &txn, ctx).await?;
     if end_sessions {
@@ -284,13 +294,14 @@ pub async fn set_my_password(input: SetMyPassword, ctx: &mut Ctx) -> Result<()> 
     Ok(())
 }
 
-async fn check_my_password(password: String, id: UserId, ctx: &Ctx) -> Result<()> {
+pub(super) async fn check_my_password(password: String, id: UserId, ctx: &Ctx) -> Result<()> {
     let current = {
         let txn = ctx.read_app().await?;
         repo::user_password::get(id, &txn, ctx).await?
     };
     let hash = current.map(|p| p.bcrypt_hash);
-    if password::verify(password, hash).await? {
+    let verify = password::verify(password, hash);
+    if ctx.app().attempts.limit(id, verify).await? {
         Ok(())
     } else {
         Err(Error::WrongPassword)
@@ -305,6 +316,7 @@ async fn change_password(
     ctx: &Ctx,
 ) -> Result<()> {
     repo::user_password::save(password, txn, ctx).await?;
+    repo::user_pin::delete(password.user_id, txn, ctx).await?;
     password_reset::cancel(password.user_id, txn, ctx).await?;
     if end_sessions {
         session::end_all_of(password.user_id, txn, ctx).await?;
@@ -353,8 +365,10 @@ pub async fn needs_first_time_setup(app: &App) -> Result<bool> {
 }
 
 async fn info(user: User, txn: &AppReadTxn, ctx: &Ctx) -> Result<UserInfo> {
+    let pins = repo::user_pin::lengths([user.id], txn, ctx).await?;
     Ok(UserInfo {
         has_password: repo::user_password::get(user.id, txn, ctx).await?.is_some(),
+        pin_length: pins.into_values().next(),
         permission: repo::permission::get(user.id, txn, ctx).await?,
         user,
     })

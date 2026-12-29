@@ -41,12 +41,14 @@ pub fn router() -> OpenApiRouter<Arc<App>> {
             auth::get_password_reset,
             auth::complete_password_reset
         ))
-        .routes(routes!(auth::log_in, auth::log_out));
+        .routes(routes!(auth::log_in, auth::log_out))
+        .routes(routes!(auth::log_in_as));
     let admin = OpenApiRouter::new()
         .routes(routes!(user::search))
         .routes(routes!(user::create))
         .routes(routes!(user::get, user::update, user::delete))
         .routes(routes!(user::set_password, user::remove_password))
+        .routes(routes!(user::set_pin, user::remove_pin))
         .routes(routes!(user::create_password_reset))
         .routes(routes!(user::sessions, user::end_sessions))
         .routes(routes!(user::end_session))
@@ -72,6 +74,7 @@ pub fn router() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(system::version))
         .routes(routes!(me::get, me::update))
         .routes(routes!(me::set_password))
+        .routes(routes!(me::set_pin))
         .routes(routes!(me::sessions, me::end_sessions))
         .routes(routes!(me::end_session))
         .routes(routes!(library::search))

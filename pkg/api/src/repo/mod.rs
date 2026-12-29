@@ -21,6 +21,7 @@ pub mod tag;
 pub mod tagging;
 pub mod user;
 pub mod user_password;
+pub mod user_pin;
 pub mod work;
 
 use derepo::sqlite::rusqlite::Row;
