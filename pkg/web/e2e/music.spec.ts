@@ -167,6 +167,11 @@ test("composers and tags lead to what has them", async ({ page }) => {
   await expect(page).toHaveURL(`${L}/tag_wagner`);
   await expect(page.getByRole("heading", { name: "Works as composer" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Die Walküre" })).toBeVisible();
+  // The rest comes when it's asked for
+  await expect(page.getByRole("link", { name: "Parsifal" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Show all 2 works" }).click();
+  await expect(page.getByRole("link", { name: "Parsifal" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Show all/ })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Tags" }).click();
   await expect(page.getByRole("heading", { level: 2 })).toHaveText([

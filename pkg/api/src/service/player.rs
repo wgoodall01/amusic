@@ -2,20 +2,19 @@
 
 use super::config::{self, SetConfig};
 use super::rec::{RecRef, Recs};
-use super::work::{WorkPath, Works};
-use crate::attr::COMPOSER;
+use super::work::WorkPath;
 use crate::context::{Ctx, Permission};
 use crate::db::LibReadTxn;
 use crate::error::{Error, Result};
 use crate::media_file;
-use crate::model::{LibraryId, RecId, TagId, WorkId};
+use crate::model::{LibraryId, Playable, RecId, WorkId};
 use crate::player::{
     Action, ActionKind, Battery, Groupable, MonitorInfo, MonitorState, NowPlaying, PageGroup,
     Place, PlaybackState, Player, PlayerIcon, PlayerId, QueueEntry, QueueItem, QueueState, Source,
     TransportState, WatchCursor,
 };
 use crate::repo;
-use crate::repo::rec::RecRow;
+use crate::repo::rec::{Queued, RecRow};
 use chrono::{DateTime, Utc};
 use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
@@ -189,22 +188,6 @@ pub struct PlayOn {
     /// there's only one, its tracks are shuffled.
     #[serde(default)]
     pub shuffle: bool,
-}
-
-/// Something to play, all of it.
-#[derive(Debug, Deserialize, ToSchema)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Playable {
-    /// An album, a part of one, or a track.
-    Rec { rec_id: RecId },
-    /// A work, or a part of one. The longest performance of it, unless you choose another by the
-    /// recording it's in.
-    Work {
-        work_id: WorkId,
-        rec_id: Option<RecId>,
-    },
-    /// Every work, in alphabetical order, each in its longest performance.
-    Composer { tag_id: TagId },
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
@@ -534,11 +517,13 @@ async fn items(play: &PlayOn, ctx: &Ctx) -> Result<(Vec<QueueItem>, usize)> {
     if !has_folder {
         return Err(Error::NoMusicFolder);
     }
-    let tracks = tracks(&play.what, &txn, ctx).await?;
-    if tracks.is_empty() {
+    let queued = repo::rec::build_queue(&play.what, &txn, ctx).await?;
+    if queued.is_empty() {
         return Err(Error::Invalid("There's no recording of this to play"));
     }
-    let recs = Recs::some(&tracks, &txn, ctx).await?;
+    let ids: Vec<_> = queued.iter().map(|queued| queued.rec_id).collect();
+    let recs = Recs::some(&ids, &txn, ctx).await?;
+    let tracks = in_order(queued, &recs);
     let tracks = if play.shuffle {
         shuffled(tracks, &recs)
     } else {
@@ -579,6 +564,17 @@ fn work(track: RecId, recs: &Recs) -> Option<WorkPath> {
     Some(recs.works.info_path(*id))
 }
 
+/// The works, and then the rest. Both in the order of lists, and no track twice.
+fn in_order(mut queued: Vec<Queued>, recs: &Recs) -> Vec<RecId> {
+    queued.sort_by_cached_key(|Queued { rec_id, work_id }| {
+        let work = work_id.map(|id| recs.works.sort_key(id));
+        (work.is_none(), work, recs.sort_key(*rec_id))
+    });
+    let mut seen = HashSet::new();
+    let tracks = queued.into_iter().map(|queued| queued.rec_id);
+    tracks.filter(|track| seen.insert(*track)).collect()
+}
+
 /// Nobody wants the movements of ten symphonies mixed up, so each performance stays whole. If there's
 /// only one, its tracks are shuffled.
 fn shuffled(tracks: Vec<RecId>, recs: &Recs) -> Vec<RecId> {
@@ -610,40 +606,6 @@ fn shuffled(tracks: Vec<RecId>, recs: &Recs) -> Vec<RecId> {
         several => several.shuffle(&mut rand::rng()),
     }
     all.into_iter().flat_map(|p| p.tracks).collect()
-}
-
-/// In order.
-async fn tracks(what: &Playable, txn: &LibReadTxn, ctx: &Ctx) -> Result<Vec<RecId>> {
-    match what {
-        Playable::Rec { rec_id } => {
-            let recs = Recs::whole(&[*rec_id], txn, ctx).await?;
-            Ok(recs.tracks(*rec_id))
-        }
-        Playable::Work { work_id, rec_id } => of_work(*work_id, *rec_id, txn, ctx).await,
-        Playable::Composer { tag_id } => {
-            let attr = Some(COMPOSER.into());
-            let tagged = repo::tagging::nodes("wrk", *tag_id, attr, txn, ctx).await?;
-            let works = Works::some(&tagged, txn, ctx).await?;
-            let mut all = Vec::new();
-            for work in works.outermost(&tagged) {
-                all.extend(of_work(work, None, txn, ctx).await?);
-            }
-            Ok(all)
-        }
-    }
-}
-
-/// From one performance, in order. The longest, if it isn't said which.
-async fn of_work(
-    work: WorkId,
-    rec: Option<RecId>,
-    txn: &LibReadTxn,
-    ctx: &Ctx,
-) -> Result<Vec<RecId>> {
-    let mut recs = super::rec::of_work(work, txn, ctx).await?.into_iter();
-    let chosen = recs.find(|other| rec.is_none_or(|rec| other.id == rec));
-    let tracks = chosen.into_iter().flat_map(|rec| rec.tracks);
-    Ok(tracks.map(|track| track.id).collect())
 }
 
 async fn first(

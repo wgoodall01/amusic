@@ -10,6 +10,7 @@ from os.path import commonprefix
 import yaml
 
 from mbids import plain
+from vocabulary import titled
 
 WORK = {"name", "composer", "arranger", "librettist", "composed", "nickname", "opus_no", "catalog_no", "mb",
         "type", "genre", "period", "key", "instruments", "tags", "notes", "parts"}
@@ -140,10 +141,12 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False, since=N
         name = " ".join(str(name).split())
         if kind == "person" and name in groups:
             kind = "group"
-        if kind is None and ("variant", name) in library_tags:
-            kind = "variant"
         if kind is None and ":" in name and name.split(":")[0] in ("type", "genre", "period", "key", "instrument", "variant"):
             kind, name = (x.strip() for x in name.split(":", 1))
+        if name and kind not in ("person", "group"):
+            name = titled(name)
+        if kind is None and ("variant", name) in library_tags:
+            kind = "variant"
         if (kind, name) not in library_tags and (kind, name) not in new:
             new[kind, name] = {"kind": kind, "name": name} if kind else {"name": name}
             if kind not in ("person", "group"):
@@ -395,7 +398,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False, since=N
             bad(id, "has none of our songs")
             return None, []
         (first, only), *others = tracks.items()
-        single = "single" in many(thing.get("tags"))
+        single = "Single" in map(titled, map(str, many(thing.get("tags"))))
         if top and not others and first in ids and (single or not ALBUM & set(thing)):    # a song that belongs to nothing is a track by itself
             only = only if isinstance(only, dict) else {"plays": only}
             if not set(only) & set(thing):
@@ -444,7 +447,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False, since=N
             if not thing.get("released"):
                 problems.append(("warning", id, f"{name} doesn't say when it came out. Give `released`: a date, or `{UNKNOWN}`"))
             look_at_dates(id, name, thing)
-            if thing.get("album_artist") and len(genres := {g for _, t in nodes({id: thing}) for g in many(t.get("genre"))}) > 1:
+            if thing.get("album_artist") and len(genres := {titled(str(g)) for _, t in nodes({id: thing}) for g in many(t.get("genre"))}) > 1:
                 problems.append(("warning", id, f"{name} is by one artist, but its tracks are {', '.join(sorted(genres))}. Say one genre, of the whole"))
             if not thing.get("album_artist"):
                 problems.append(("warning", id, f"{name} has no album_artist. That says that it is by various artists. Is it?"))
@@ -482,7 +485,7 @@ def to_spec(texts, songs, library_tags, musicbrainz=None, partial=False, since=N
     is_a = lambda root: works[root].get("type") if isinstance(works[root], dict) else None
     known = lambda values: next((v for v in values if v not in (None, UNKNOWN)), UNKNOWN)
     asked.append(("recorded", "when these people played it", [(at, names[c], known(w for w, _ in said)) for (at, c), said in played.items()]))
-    asked.append(("vocalists", "who sings in it", [(at, names[c], known(str(s) if s else None for _, s in said)) for (at, c), said in played.items() if is_a(c) == "opera"]))
+    asked.append(("vocalists", "who sings in it", [(at, names[c], known(str(s) if s else None for _, s in said)) for (at, c), said in played.items() if titled(str(is_a(c))) == "Opera"]))
     on = {}
     for s in used:
         if s in by_song:

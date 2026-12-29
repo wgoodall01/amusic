@@ -231,9 +231,10 @@ pub struct Tag {
     #[derepo(pk)]
     pub id: TagId,
     /// What it is: `person`, `group`, `genre`, `type`, `period`, `key` or `instrument`. Null for all
-    /// the rest, such as "live".
+    /// the rest, such as "Christmas".
     #[schema(required)]
     pub kind: Option<String>,
+    /// In title case: "String Quartet". But people and groups are written as they write themselves.
     pub name: String,
     /// "Mahler, Gustav"
     #[schema(required)]
@@ -256,7 +257,7 @@ pub const TAG_KINDS: [&str; 8] = [
     VARIANT,
 ];
 
-/// The kind of tag that says how a recording differs from the usual one of a work: live, remix, cover.
+/// The kind of tag that says how a recording differs from the usual one of a work: Live, Remix, Cover.
 pub const VARIANT: &str = "variant";
 
 /// Something said about a work, a rec, or anything else that takes tags. It has a tag or a value.
@@ -272,4 +273,36 @@ pub struct Tagging {
     pub value: Option<String>,
     #[schema(required)]
     pub note: Option<String>,
+}
+
+/// What a tag is used on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum TagUseOn {
+    Work,
+    Rec,
+}
+
+/// Something to play, all of it.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Playable {
+    /// An album, a part of one, or a track.
+    Rec { rec_id: RecId },
+    /// A work, or a part of one. The longest performance of it, unless you choose another by the
+    /// recording it's in.
+    Work {
+        work_id: WorkId,
+        rec_id: Option<RecId>,
+    },
+    /// Everything with this tag, or one that implies it: first the works, each in its longest
+    /// performance, and then the recordings. Both in the order of lists, and no track twice.
+    Tag {
+        tag_id: TagId,
+        /// Only what has it with this attribute, by its slug: `composer`. Empty for what has it
+        /// without one.
+        attr: Option<String>,
+        /// Only the works, or only the recordings.
+        on: Option<TagUseOn>,
+    },
 }

@@ -9,7 +9,7 @@ use super::player::{self, UpdatePlayer};
 use super::rec::{self, RecFilter, RecKind};
 use super::related::{self, Related};
 use super::session;
-use super::tag::{self, TagFilter, TagUseOn};
+use super::tag::{self, TagFilter};
 use super::user::{self, CreateUser, FirstTimeSetup, SetPassword, UpdateUser};
 use super::work::{self, WorkFilter};
 use crate::app::App;
@@ -20,7 +20,7 @@ use crate::error::Error;
 use crate::libraries::LibraryProblem;
 use crate::log::LogBuffer;
 use crate::model::{
-    ApiKeyId, LibraryId, PermissionSet, SessionId, Tag, TagId, Tagging, UserId, WorkId,
+    ApiKeyId, LibraryId, PermissionSet, SessionId, Tag, TagId, TagUseOn, Tagging, UserId, WorkId,
 };
 use crate::page::PageRef;
 use crate::player::{Action, WatchCursor};
@@ -1382,6 +1382,7 @@ async fn players_play_what_you_choose() {
         Vec::from_iter(queue.entries.iter().enumerate().map(show)).join(", ")
     };
     let work = |n| json!({"kind": "work", "work_id": id("wrk", n)});
+    let tag = |n, attr: Option<&str>| json!({"kind": "tag", "tag_id": id("tag", n), "attr": attr});
     let cases = [
         (json!({"what": rec(5)}), "[Zed, 1990 I], Zed, 1990 II"),
         (
@@ -1405,7 +1406,27 @@ async fn players_play_what_you_choose() {
         ),
         // One of the two works has no recording
         (
-            json!({"what": {"kind": "composer", "tag_id": id("tag", 1)}, "start_at": id("wrk", 1)}),
+            json!({"what": tag(1, Some("composer")), "start_at": id("wrk", 1)}),
+            "[Zed, 1990 I], Zed, 1990 II",
+        ),
+        // Also of a tag that implies it
+        (json!({"what": tag(3, None)}), "[Zed, 1990 I], Zed, 1990 II"),
+        // Recordings that have it, whatever it says of them
+        (
+            json!({"what": tag(4, None)}),
+            "[Zed, 1980 II], Zed, 1990 I, Zed, 1990 II",
+        ),
+        // The works, and then the rest of an album that also has them
+        (
+            json!({"what": tag(1, None)}),
+            "[Zed, 1990 I], Zed, 1990 II, Nine Largo",
+        ),
+        (
+            json!({"what": {"kind": "tag", "tag_id": id("tag", 1), "on": "rec"}}),
+            "[Nine Largo], Zed, 1990 I, Zed, 1990 II",
+        ),
+        (
+            json!({"what": {"kind": "tag", "tag_id": id("tag", 1), "on": "work"}}),
             "[Zed, 1990 I], Zed, 1990 II",
         ),
         (
@@ -1523,6 +1544,26 @@ async fn players_play_what_you_choose() {
     assert!(matches!(refused, Err(Error::Forbidden(Permission::Read))));
     let refused = player::list(&only(false, true)).await;
     assert!(matches!(refused, Err(Error::Forbidden(Permission::Play))));
+
+    // A part that has the tag as well is played with its work, though the longest performance of only
+    // that part is another
+    let (txn, _) = ctx.write_library(library).await.unwrap();
+    let sql = "UPDATE asset SET duration_ms = 2500 WHERE id = 'ast_#3';
+        INSERT INTO tagging (node_id, attr, tag_id, value, note) VALUES ('wrk_#2', NULL, 'tag_#2', NULL, NULL);";
+    let sql = sql.replace('#', ZEROS);
+    txn.call(move |conn| conn.execute_batch(&sql))
+        .await
+        .unwrap();
+    txn.commit().await.unwrap();
+    for (what, tracks) in [(tag(2, None), vec![1, 2]), (work(2), vec![3])] {
+        let body = json!({"library_id": library, "what": what});
+        let found = player::tracks_to_play(serde_json::from_value(body).unwrap(), &ctx).await;
+        let found = found.unwrap().entries.into_iter();
+        let ids: Vec<_> = found
+            .map(|entry| entry.track.unwrap().id.to_string())
+            .collect();
+        assert_eq!(ids, Vec::from_iter(tracks.iter().map(|n| id("rec", *n))));
+    }
 }
 
 #[tokio::test]

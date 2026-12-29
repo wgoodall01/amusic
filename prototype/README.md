@@ -91,7 +91,7 @@ top, if it's a song that belongs to nothing. Several tracks can share an asset.
 with 51 tracks, and has no recs for its acts. Add a level only if there's something to say about it: other performers,
 another date, a second take, or an album within a box. Discs aren't a level.
 
-It doesn't matter whether a rec was ever sold. It's whatever belongs together, and *album* is a tag.
+It doesn't matter whether a rec was ever sold. It's whatever belongs together, and *Album* is a tag.
 
 One file normally plays one work. If it plays several, we record which and in
 what order, but not where each begins. If one work runs over several files,
@@ -113,15 +113,15 @@ value. A node is a work, rec or tag.
 
 | node | attribute | value |
 |---|---|---|
-| Symphony No. 5 | | *symphony* |
-| Symphony No. 5 | | *late romantic* |
+| Symphony No. 5 | | *Symphony* |
+| Symphony No. 5 | | *Late Romantic* |
 | Symphony No. 5 | composer | *Gustav Mahler* |
 | Symphony No. 5 | composed | 1902 |
-| Trauermarsch | | *C-sharp minor* |
+| Trauermarsch | | *C-sharp Minor* |
 | Mahler: Symphony No. 5 | performer | *Chicago Symphony Orchestra* |
 | Mahler: Symphony No. 5 | conductor | *Georg Solti* |
 | Mahler: Symphony No. 5 | recorded | 1970-03 |
-| 1989 (Deluxe) | | *album* |
+| 1989 (Deluxe) | | *Album* |
 | 1989 (Deluxe) | album_artist | *Taylor Swift* |
 | 1989 (Deluxe) | released | 2014-10-27 |
 | *Gustav Mahler* | born | 1860-07-07 |
@@ -133,32 +133,35 @@ A **tag** (in italics) is what is said. Its **kind** says what the tag itself is
 | kind | |
 |---|---|
 | person, group | *Georg Solti*, *Berlin Philharmonic* |
-| genre | *classical*, *jazz*, *pop*, *rock* |
-| type | *symphony*, *concerto*, *opera*, *song* |
-| period | *baroque*, *classical*, *late romantic* |
-| key | *C-sharp minor* |
-| instrument | *piano*, *orchestra* |
-| variant | how a recording differs from the usual one of a work: *live*, *remix*, *cover* |
-| none | everything else: *commentary*, *christmas*, *traditional*, *minor* |
+| genre | *Classical*, *Jazz*, *Pop*, *Rock* |
+| type | *Symphony*, *Concerto*, *Opera*, *Song* |
+| period | *Baroque*, *Classical*, *Late Romantic* |
+| key | *C-sharp Minor* |
+| instrument | *Piano*, *Orchestra* |
+| variant | how a recording differs from the usual one of a work: *Live*, *Remix*, *Cover* |
+| none | everything else: *Commentary*, *Christmas*, *Traditional*, *Minor* |
 
-Names are unique within a kind, so *classical* can be both a genre and a period.
+Names are in title case: *String Quartet*, *Late Romantic*, *D Major*, *F-sharp Minor*. Only people and groups
+are written as they write themselves, such as *eden ahbez*. `titled` in `vocabulary.py` does this.
+
+Names are unique within a kind, so *Classical* can be both a genre and a period.
 
 **A tag can imply others**, in `tag_implies`, and that chains. *Symphony* implies the
-genre *classical*, *C-sharp minor* implies *minor*, and *late romantic* implies *romantic*.
-A search for *classical* finds every symphony. *Concerto* implies no genre: Stravinsky
+genre *Classical*, *C-sharp Minor* implies *Minor*, and *Late Romantic* implies *Romantic*.
+A search for *Classical* finds every symphony. *Concerto* implies no genre: Stravinsky
 wrote one for a jazz band.
 
 This is worked out when queried; only the most specific tag is stored. Tagging a
-symphony *classical* as well is refused, and tagging something *symphony* replaces a
-*classical* already there, note and all.
+symphony *Classical* as well is refused, and tagging something *Symphony* replaces a
+*Classical* already there, note and all.
 
-**A tag on a tag is only about that tag.** Tag *Gustav Mahler* as *austrian*, and his
+**A tag on a tag is only about that tag.** Tag *Gustav Mahler* as *Austrian*, and his
 symphonies are not. Nothing but `tag_implies` carries over.
 
 ### Attributes
 
 An **attribute** says in what capacity a tag is said, or what a value means. Use one only
-where it adds something: the same person can be a composer or a conductor, but *baroque*
+where it adds something: the same person can be a composer or a conductor, but *Baroque*
 can only be a period, so it needs none.
 
 | attribute | on | value |
@@ -276,21 +279,21 @@ Copy-protected files can be hashed and probed, but not fingerprinted or played.
 - If performers alternate, tag the tracks. A part is for tracks that are next to each other.
 - A rec at the top has a name. Below, only what has a name of its own does, such as an album in a box. A track is
   called after what it plays.
-- A disc of highlights is tagged *excerpt*.
-- Commentary is a track that plays nothing, tagged *commentary*. A lecture on an opera doesn't play the opera.
+- A disc of highlights is tagged *Excerpt*.
+- Commentary is a track that plays nothing, tagged *Commentary*. A lecture on an opera doesn't play the opera.
 - `album_artist` is about the cover and isn't inherited, so say who plays as well.
 - Every version of a song, such as a remix, plays the same work, and has a tag that says which variant it is.
 - A work's `composer`, `composed` and period go on the whole work. If it took years, use the
   one it was finished in.
 - An arrangement is a work of its own, with an `arranger`. The organ and orchestral
-  *L'Ascension* are two works. So is a completion, which is by both composers and tagged *completion*.
+  *L'Ascension* are two works. So is a completion, which is by both composers and tagged *Completion*.
 - `recorded` is the earliest date, and `released` the latest: that of the edition we have.
 - A set that is known as one, like the *Well-Tempered Clavier* or *Winterreise*, is one work with parts. Songs that only
   share an opus are works of their own, and so are six quartets of one opus.
 - The period is the work's, not the composer's: a composer can outlive one.
 - Two people with one name need telling apart: *John Williams (guitarist)*.
 - Two copies of the same track: import the better file, and let both tracks use it.
-- Anything guessed gets tagged *needs review*, with the reason in the `note`.
+- Anything guessed gets tagged *Needs Review*, with the reason in the `note`.
 
 # Importing
 
@@ -373,7 +376,7 @@ takes the works, people and dates from there. The first rule that finds a file h
 
 If MusicBrainz has the recording but not what it plays, or nothing finds the file, the file's title is all there is. *Symphony No.1 in
 A flat major, Op.55 - III. Adagio* is then looked for among Elgar's works, by its numbers, words and key. Otherwise it becomes a work of that name.
-A file that no rule found is tagged *needs review*.
+A file that no rule found is tagged *Needs Review*.
 
 The rules can't weigh one source against another, as an agent does: a wrong date in MusicBrainz is a wrong date here. People and
 groups have MusicBrainz's names (*Wiener Philharmoniker*), which the [guide](../METADATA_GUIDE.md) would have in English.
@@ -467,8 +470,8 @@ const query: Query = {
 };
 ```
 
-**One `IN` is about one container.** Above, a single rec has to be both *live* and
-an *album*. It sees what the container inherits from above it in its own tree, so the conductor can be said of the album
+**One `IN` is about one container.** Above, a single rec has to be both *Live* and
+an *Album*. It sees what the container inherits from above it in its own tree, so the conductor can be said of the album
 and the date of a part. Two `IN`s can be satisfied by two: the work is a symphony, and the
 movement is in a minor key. "Solti" and "symphony" are always two, since one is said of a rec and the other of a work.
 
@@ -511,7 +514,7 @@ each thing its number under `road trip`, then find `IN` `HAS` *road trip* and so
 [`query.py`](query.py) writes SQL for each query and keeps nothing in memory between them: the
 database is the only copy. The search
 
-1. turns each tag into the ids that imply it: *minor* becomes *C minor* and so on;
+1. turns each tag into the ids that imply it: *Minor* becomes *C Minor* and so on;
 2. starts from the condition with the fewest taggings, and walks down from there;
 3. walks up from those nodes, to see which other conditions hold around them.
 

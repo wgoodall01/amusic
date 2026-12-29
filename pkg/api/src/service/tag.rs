@@ -3,7 +3,7 @@
 use crate::attr::tag_sort_key as sort_key;
 use crate::context::{Ctx, Permission};
 use crate::error::{Error, Result};
-use crate::model::{LibraryId, Tag, TagId, Tagging};
+use crate::model::{LibraryId, Tag, TagId, TagUseOn, Tagging};
 use crate::page::{PageRef, Paged};
 use crate::repo;
 use crate::text::Query;
@@ -42,13 +42,6 @@ pub struct TagUse {
     #[schema(required)]
     pub attr: Option<String>,
     pub count: i64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum TagUseOn {
-    Work,
-    Rec,
 }
 
 /// What to look for.

@@ -211,7 +211,7 @@ export async function withMusic(page: Page) {
         taggings: [],
         implies: [],
         implied_by: [],
-        uses: [],
+        uses: [{ on: "rec", attr: null, count: 1 }],
       }),
       "/tag/tag_wagner": () => ({
         ...wagner,
@@ -219,7 +219,7 @@ export async function withMusic(page: Page) {
         implies: [],
         implied_by: [],
         uses: [
-          { on: "work", attr: "composer", count: 1 },
+          { on: "work", attr: "composer", count: 2 },
           { on: "rec", attr: "_album_artist", count: 1 },
         ],
       }),

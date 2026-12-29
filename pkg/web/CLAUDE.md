@@ -93,8 +93,8 @@ static files. There is no server rendering and no server code, so don't use TanS
 - The player is down the right of every page, with a divider to resize it. Below `lg` there's no room, so it's
   a page itself, at `/player`. From `lg` up, the page and
   the player each scroll by themselves, and the window never does. Below it, the window scrolls.
-- What a play button queues depends on the page: all of the work, recording or composer that it's
-  about, from what was tapped. "Play next" and "Play last" add only the thing itself.
+- What a play button queues depends on the page: all of the work, recording or tag that it's
+  about, from what was tapped. For a composer, that's only what they composed. "Play next" and "Play last" add only the thing itself.
   The server shuffles, and keeps each performance whole unless there's only one.
 - Wherever a work or a recording is shown, it has a `MoreMenu` that ends with `GoTo`. "Go to Work" on a work,
   or "Go to Recording" on a recording, always opens its own page. The API works out where the rest

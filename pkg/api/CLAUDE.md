@@ -114,7 +114,8 @@ under `/api`, and generates the OpenAPI spec that the web app's client is made f
 - `getWork` has all the parts, at any depth, and all the performances with their tracks, without pages. No
   work has more than a few hundred. `getRec` has everything in a recording in the same way.
 - A **track** is a `rec` with an asset, which is its file. A **performance** of a work is all the tracks with the
-  same parent that play some of it. It isn't stored: `service/rec.rs` works it out.
+  same parent that play some of it. It isn't stored: `service/rec.rs` works it out, and `repo::rec::build_queue`
+  does in SQL, for thousands of works at once.
 - What's said of an album holds for its tracks if the attribute, or the plain tag, is `inheritable`. That's never
   stored either. `Recs::said` has it, and answers keep it apart in `inherited`.
 - `/related`, of a work or a recording, is what its menu leads to. `service/related.rs` decides what counts.

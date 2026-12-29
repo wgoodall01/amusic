@@ -662,7 +662,13 @@ export type Playable = {
     rec_id?: null | RecId;
     work_id: WorkId;
 } | {
-    kind: 'composer';
+    /**
+     * Only what has it with this attribute, by its slug: `composer`. Empty for what has it
+     * without one.
+     */
+    attr?: string | null;
+    kind: 'tag';
+    on?: null | TagUseOn;
     tag_id: TagId;
 };
 
@@ -1039,9 +1045,12 @@ export type Tag = {
     inheritable: boolean;
     /**
      * What it is: `person`, `group`, `genre`, `type`, `period`, `key` or `instrument`. Null for all
-     * the rest, such as "live".
+     * the rest, such as "Christmas".
      */
     kind: string | null;
+    /**
+     * In title case: "String Quartet". But people and groups are written as they write themselves.
+     */
     name: string;
     notes: string | null;
     /**
@@ -1092,6 +1101,9 @@ export type TagUse = {
     on: TagUseOn;
 };
 
+/**
+ * What a tag is used on.
+ */
 export type TagUseOn = 'work' | 'rec';
 
 /**

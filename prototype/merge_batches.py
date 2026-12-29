@@ -29,6 +29,7 @@ import yaml
 import batch_yaml
 from batch_yaml import MISSING, NONE, REMEMBERED, UNKNOWN, many, nodes, order, remembered, year
 from mbids import DB, MusicBrainz, plain
+from vocabulary import titled
 
 PEOPLE = {"works": ("composer", "arranger", "librettist"), "recordings": ("album_artist", "conductor", "soloists", "vocalists", "performers")}
 PLAYED = ("recorded", "conductor", "soloists", "vocalists", "performers", "variant", "genre")
@@ -148,7 +149,7 @@ def bare(title):
 
 
 def is_song(work):
-    return "song" in many(work.get("type")) and not work.get("parts") and not many(work.get("arranger"))
+    return "Song" in map(titled, map(str, many(work.get("type")))) and not work.get("parts") and not many(work.get("arranger"))
 
 
 def numbers_differ(a, b):

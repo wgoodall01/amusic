@@ -56,16 +56,16 @@ class Mechanical(unittest.TestCase):
             says = lambda name: {(a or "", v) for a, v in rows("""SELECT a.name, coalesce(t.name, g.value) FROM tagging g LEFT JOIN attr a ON a.id = g.attr_id LEFT JOIN tag t ON t.id = g.tag_id
                 JOIN (SELECT id, name FROM work WHERE parent_id IS NULL UNION ALL SELECT id, name FROM rec) n ON n.id = g.node_id WHERE n.name = ?""", name)}
             # What the CD says of every track is said of the album
-            self.assertEqual(says("Symphonie Nr. 1"), {("", "album"), ("", "live"), ("mbid", "l1"), ("released", "1968"), ("recorded", "1967"), ("conductor", "Rafael Kubelík"), ("performer", "Bavarian RSO"),
+            self.assertEqual(says("Symphonie Nr. 1"), {("", "Album"), ("", "Live"), ("mbid", "l1"), ("released", "1968"), ("recorded", "1967"), ("conductor", "Rafael Kubelík"), ("performer", "Bavarian RSO"),
                                                        ("album_artist", "Rafael Kubelík"), ("album_artist", "Bavarian RSO")})
             self.assertEqual(rows("SELECT a.path, w.name, p.name FROM asset a JOIN rec r ON r.asset_id = a.id JOIN rec_work x ON x.rec_id = r.id JOIN work w ON w.id = x.work_id LEFT JOIN work p ON p.id = w.parent_id ORDER BY 1"),
                              [("cd/1.m4a", "Langsam", "Symphony No. 1"), ("cd/2.m4a", "Kräftig bewegt", "Symphony No. 1"), ("cd/3.m4a", "Feierlich", "Symphony No. 1"),
                               ("x/4.m4a", "Adagio", "Symphony No. 1"),      # by its title alone: Elgar's, not Mahler's
                               ("x/5.m4a", "Doodle", None)])
-            self.assertEqual(says("Symphony No. 1"), {("", v) for v in ("symphony", "late romantic", "D major", "A-flat major")} | {      # which imply classical, romantic and major
+            self.assertEqual(says("Symphony No. 1"), {("", v) for v in ("Symphony", "Late Romantic", "D Major", "A-flat Major")} | {      # which imply classical, romantic and major
                 ("composer", "Gustav Mahler"), ("composer", "Edward Elgar"), ("composed", "1888"), ("composed", "1908"), ("nickname", "Titan"), ("opus_no", "55"), ("mbid", "w1"), ("mbid", "w5")})
-            self.assertEqual(says("Doodle"), {("composer", "Ann Onym"), ("", "rock")})
-            self.assertEqual(rows("SELECT count(*) FROM tagging g JOIN tag t ON t.id = g.tag_id WHERE t.name = 'needs review'"), [(1,)])     # of the album they are both on
+            self.assertEqual(says("Doodle"), {("composer", "Ann Onym"), ("", "Rock")})
+            self.assertEqual(rows("SELECT count(*) FROM tagging g JOIN tag t ON t.id = g.tag_id WHERE t.name = 'Needs Review'"), [(1,)])     # of the album they are both on
             found.close()
             db.close()
 

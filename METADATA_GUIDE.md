@@ -85,7 +85,8 @@ There are also lists of all works, recordings, composers and tags, to browse and
 What is known of a work or a recording is written on it in two ways:
 
 - **An attribute** has a name and a value: `composed: 1900`. The value is a date, a text, or a person or group. Some attributes can have several values, such as `composer`, and others only one, such as `recorded`.
-- **A tag** has no name of its own. It just holds: *opera*, *jazz*, *live*. Tags come in kinds, such as `type`, `genre`, `period`, `key`, `instrument` and `variant`, and some have none.
+- **A tag** has no name of its own. It just holds: *Opera*, *Jazz*, *Live*. Tags come in kinds, such as `type`, `genre`, `period`, `key`, `instrument` and `variant`, and some have none.
+  Its name is in title case, whatever its kind: *String Quartet*, *Late Romantic*, *D Major*, *F-sharp Minor*. Only people and groups are written as they write themselves, such as *eden ahbez*.
 
 Either can have a **note**, which the app shows beside it. People and groups are tags too, so each is there once, with a page that has all that they wrote and played.
 [Attributes](#attributes) goes through them one by one, and says which tags there are.
@@ -99,7 +100,7 @@ an album conducts all its tracks. So say each thing once, as high up as it is tr
   back lower down. A drummer who is on nine tracks out of ten doesn't go on the album, but on those nine.
 - **On a work, the closest answer counts.** If a song cycle has three poets, and one song says who wrote its words, that song has only that poet.
 - **Of a date, the closest counts, on both.** An album `recorded` in 1966 can have a track that says 1965.
-- **Some things stay where they are**, because they are about the thing itself: `name`, `album_artist`, `mb`, `nickname`, `opus_no`, `catalog_no`, `key`, `type`, and whether a record is an *album* or a *single*.
+- **Some things stay where they are**, because they are about the thing itself: `name`, `album_artist`, `mb`, `nickname`, `opus_no`, `catalog_no`, `key`, `type`, and whether a record is an *Album* or a *Single*.
 
 ## Attributes
 
@@ -163,28 +164,28 @@ This is the only field that you may fill from memory. `./check` looks for every 
 
 What sort of piece is it? One of these:
 
-> concerto, song, overture, prelude, suite, rhapsody, march, variations, cycle, film
-> score, symphony, opera, sonata, quartet, sextet, trio sonata, cantata, oratorio, mass, motet,
-> fugue, toccata, chorale, scherzo, nocturne, étude, symphonic poem, ballet, invention, string
-> quartet, string sextet, song cycle, requiem, lied
+> Concerto, Song, Overture, Prelude, Suite, Rhapsody, March, Variations, Cycle, Film
+> Score, Symphony, Opera, Sonata, Quartet, Sextet, Trio Sonata, Cantata, Oratorio, Mass, Motet,
+> Fugue, Toccata, Chorale, Scherzo, Nocturne, Étude, Symphonic Poem, Ballet, Invention, String
+> Quartet, String Sextet, Song Cycle, Requiem, Lied
 
-A jazz or pop tune is a *song*, with words or without. An art song by a classical composer is a *lied*, in any language. A Passion is an *oratorio*. Of two that fit, take the narrower: *string quartet*, and not *quartet*.
+A jazz or pop tune is a *Song*, with words or without. An art song by a classical composer is a *Lied*, in any language. A Passion is an *Oratorio*. Of two that fit, take the narrower: *String Quartet*, and not *Quartet*.
 Leave it out if none fits.
 
 #### `period`
 
-For classical music, which period is this piece? *medieval, renaissance, baroque, classical, romantic, late romantic* or *modern*. The last goes on until today.
-Go by the style that its composer is known for, and give all of their pieces the same, so that they stay together. For those on a border we have settled it: Beethoven is classical, Schubert
-romantic, Mahler and Strauss late romantic, Debussy modern.
+For classical music, which period is this piece? *Medieval*, *Renaissance*, *Baroque*, *Classical*, *Romantic*, *Late Romantic* or *Modern*. The last goes on until today.
+Go by the style that its composer is known for, and give all of their pieces the same, so that they stay together. For those on a border we have settled it: Beethoven is *Classical*, Schubert
+*Romantic*, Mahler and Strauss *Late Romantic*, Debussy *Modern*.
 
 #### `genre`
 
-Of a work, only ever `classical`. Write it for a classical piece that has no type, or one that other music has too: concerto, overture, prelude, suite, rhapsody, march, variations, cycle, song cycle. The other classical types already say it.
+Of a work, only ever `Classical`. Write it for a classical piece that has no type, or one that other music has too: *Concerto*, *Overture*, *Prelude*, *Suite*, *Rhapsody*, *March*, *Variations*, *Cycle*, *Song Cycle*. The other classical types already say it.
 [Of a recording](#genre-of-a-recording), it is something else.
 
 #### `key`, `opus_no`, `catalog_no`, `nickname`, `instruments`
 
-Whatever it has: `A minor`, `1/3`, `B. 47`, `Little Suite`, `[violin, orchestra]`.
+Whatever it has: `A Minor`, `1/3`, `B. 47`, `Little Suite`, `[Violin, Orchestra]`.
 
 #### `mb` of a work
 
@@ -238,16 +239,16 @@ How does this differ from the usual recording of the work? It can be a list. Lea
 
 | | |
 |---|---|
-| *live* | There was an audience when it was recorded, in any kind of music: an opera taped at a festival is, and a studio recording isn't. |
-| *standard* | A jazz standard: a song from the common repertoire that everybody plays in their own way. It goes for whoever plays it, and is never a *cover* or an *instrumental*. A piece that jazz musicians wrote and recorded for themselves isn't one on that recording. |
-| *cover* | In pop and rock: somebody else's version of a song that is known by its first performer. |
-| *instrumental* | In pop and rock: a version without the words that the song has. |
-| *alternate take* | Another take from the same session. |
-| *remix*, *radio edit*, *extended*, *acoustic* | What the record calls it. |
+| *Live* | There was an audience when it was recorded, in any kind of music: an opera taped at a festival is, and a studio recording isn't. |
+| *Standard* | A jazz standard: a song from the common repertoire that everybody plays in their own way. It goes for whoever plays it, and is never a *Cover* or an *Instrumental*. A piece that jazz musicians wrote and recorded for themselves isn't one on that recording. |
+| *Cover* | In pop and rock: somebody else's version of a song that is known by its first performer. |
+| *Instrumental* | In pop and rock: a version without the words that the song has. |
+| *Alternate Take* | Another take from the same session. |
+| *Remix*, *Radio Edit*, *Extended*, *Acoustic* | What the record calls it. |
 
 #### `genre` of a recording
 
-`jazz`, `pop` or `rock`, whichever is nearest. An album by one artist has one, said once of the whole, even if the files differ. Electronic music and soul are `pop`. A singer of standards with a jazz or dance band is `jazz`. Leave it out for classical music, where the work says it.
+`Jazz`, `Pop` or `Rock`, whichever is nearest. An album by one artist has one, said once of the whole, even if the files differ. Electronic music and soul are `Pop`. A singer of standards with a jazz or dance band is `Jazz`. Leave it out for classical music, where the work says it.
 
 ### Of a record
 
@@ -286,12 +287,12 @@ For what has no field of its own. Use these, and a new one only if somebody woul
 
 | | |
 |---|---|
-| *album*, *single*, *EP*, *compilation* | What sort of record it is. Every recording with a `name` has one of them. |
-| *excerpt* | A record that only has a selection of a work, such as a disc of highlights. Not one of which we happen to have a few tracks. |
-| *completion* | A work that its composer left unfinished, and somebody else [completed](#arrangements-and-completions). |
-| *christmas* | A work for Christmas. |
-| *commentary* | A track where somebody talks about the music: `S9: {plays: none, tags: commentary}`. A lecture about an opera does not play the opera. |
-| *needs review* | Something important is in doubt. Say what, in a note: `notes: {tags: The title is garbled}`. |
+| *Album*, *Single*, *EP*, *Compilation* | What sort of record it is. Every recording with a `name` has one of them. |
+| *Excerpt* | A record that only has a selection of a work, such as a disc of highlights. Not one of which we happen to have a few tracks. |
+| *Completion* | A work that its composer left unfinished, and somebody else [completed](#arrangements-and-completions). |
+| *Christmas* | A work for Christmas. |
+| *Commentary* | A track where somebody talks about the music: `S9: {plays: none, tags: Commentary}`. A lecture about an opera does not play the opera. |
+| *Needs Review* | Something important is in doubt. Say what, in a note: `notes: {tags: The title is garbled}`. |
 
 #### `notes`
 
@@ -436,7 +437,7 @@ These are sources:
 So what you know is for **finding**, and a source is for **confirming**. If you recognize a garbled title, or remember that a song is from a musical, or who the drummer must be, look that up. If the source agrees, write it.
 If it doesn't say, the answer is `unknown`, or you leave the field out. Don't write down what you suspect in a note either. The one exception is [`composed`](#composed).
 
-**What you may judge for yourself** is how to sort what is confirmed: its `type`, `genre` and `period`, whether it is a *standard*, who plays out in front, what makes a part, and whether an album is real.
+**What you may judge for yourself** is how to sort what is confirmed: its `type`, `genre` and `period`, whether it is a *Standard*, who plays out in front, what makes a part, and whether an album is real.
 
 MusicBrainz is written by volunteers, and has mistakes and gaps. If two entries disagree, or one can't be true, such as a recording from before the composer was born, look for a second entry that settles it.
 
@@ -558,8 +559,8 @@ works:
     librettist: [Luigi Illica, Giuseppe Giacosa]
     composed: 1900
     mb: 12575323
-    type: opera
-    period: late romantic
+    type: Opera
+    period: Late Romantic
     parts:
       W1.1: Act I
       W1.2: Act II
@@ -570,7 +571,7 @@ works:
     librettist: Arthur Hamilton
     composed: 1955
     mb: 306432
-    type: song
+    type: Song
 
 recordings:
   R1:
@@ -582,7 +583,7 @@ recordings:
     conductor: Victor de Sabata
     vocalists: [Maria Callas, Giuseppe Di Stefano, Tito Gobbi]
     performers: La Scala Orchestra
-    tags: [album, excerpt]
+    tags: [Album, Excerpt]
     tracks:
       S1: W1.1
       S2: W1.1
@@ -591,16 +592,16 @@ recordings:
     recorded: 1962
     vocalists: Ella Fitzgerald
     performers: {Paul Smith: piano, Wilfred Middlebrooks: bass, Stan Levey: drums}
-    genre: jazz
-    variant: [standard, live]
+    genre: Jazz
+    variant: [Standard, Live]
     tracks:
       S4: W2
   R3:
     recorded: 1955
     vocalists: Julie London
     performers: {Barney Kessel: guitar, Ray Leatherwood: bass}
-    genre: jazz
-    variant: standard
+    genre: Jazz
+    variant: Standard
     notes:
       recorded: Originally 2003, corrected to 1955 on import
     tracks:
@@ -622,13 +623,13 @@ within its own page.
 ```yaml
 shared:
   rh: &rh [Richard Rodgers]
-  ella: &ella {recorded: 1956, vocalists: Ella Fitzgerald, performers: Buddy Bregman Orchestra, genre: jazz, variant: standard}
+  ella: &ella {recorded: 1956, vocalists: Ella Fitzgerald, performers: Buddy Bregman Orchestra, genre: Jazz, variant: Standard}
 
 groups: [Buddy Bregman Orchestra]
 
 works:
-  W8: {name: Mountain Greenery, composer: *rh, librettist: Lorenz Hart, composed: 1926, mb: 7960733, type: song}
-  W9: {name: Ten Cents a Dance, composer: *rh, librettist: Lorenz Hart, composed: 1930, mb: 7699712, type: song}
+  W8: {name: Mountain Greenery, composer: *rh, librettist: Lorenz Hart, composed: 1926, mb: 7960733, type: Song}
+  W9: {name: Ten Cents a Dance, composer: *rh, librettist: Lorenz Hart, composed: 1930, mb: 7699712, type: Song}
 
 recordings:
   R9: {<<: *ella, tracks: {S11: W8}}
@@ -651,8 +652,8 @@ works:
     composed: 1878
     opus_no: 24
     mb: 12482942
-    type: opera
-    period: romantic
+    type: Opera
+    period: Romantic
     parts:
       W19.1: Introduction
       W19.2: Act I
@@ -669,9 +670,9 @@ works:
     composed: 1921
     opus_no: 118
     mb: 12693833
-    type: song cycle
-    genre: classical
-    period: late romantic
+    type: Song Cycle
+    genre: Classical
+    period: Late Romantic
     parts:
       W20.1: La mer est infinie
       W20.2: {name: Je me suis embarqué, mb: 12062625}
@@ -713,7 +714,7 @@ Has somebody else, or the composer later, made something new out of a piece? Wha
 
 - **An arrangement is a work of its own**, even by the same composer. It is one if somebody wrote the piece down for other forces than the original: a transcription, a reduction, an orchestration.
   It needs **both people**: the `composer` is whoever wrote the original, and the `arranger` whoever arranged or transcribed it. `composed` is when the arrangement was made. Put what it is for in the name, if the name is the same: *(organ)*. It has its own parts.
-- **A completion is a work of its own** too, as somebody composed new music for it. It needs **both people as `composer`**: whoever began it, and whoever completed it. `composed` is when it was completed, and it is tagged *completion*.
+- **A completion is a work of its own** too, as somebody composed new music for it. It needs **both people as `composer`**: whoever began it, and whoever completed it. `composed` is when it was completed, and it is tagged *Completion*.
   An unfinished work that is played with all of its movements is a completion: find out whose.
 - **A new piece on somebody's themes**, such as variations, a fantasy or a paraphrase, is by whoever wrote the new piece. The other composer isn't credited, but is often in the title.
 - **It is still the same work** if the composer revised it, if it is merely played on another instrument, or if somebody orchestrated it for its first performances.
@@ -749,7 +750,7 @@ recordings:
     recorded: 1983
     soloists: {Mark Knopfler: guitar}
     performers: {Alan Clark: piano}
-    tags: album
+    tags: Album
     tracks:
       S13: W10.1
       S14: {plays: W11, vocalists: Gerry Rafferty}
@@ -769,7 +770,7 @@ recordings:
     album_artist: [Czech Philharmonic, Charles Munch, Brno Philharmonic, Miloš Konvalinka]
     released: 1995
     mb: 1902953
-    tags: album
+    tags: Album
     tracks:
       R12.1:
         recorded: 1957
@@ -802,10 +803,10 @@ recordings:
     recorded: 1960
     soloists: {Hank Mobley: tenor saxophone}
     performers: {Wynton Kelly: piano, Paul Chambers: double bass, Art Blakey: drums}
-    genre: jazz
-    tags: album
+    genre: Jazz
+    tags: Album
     tracks:
-      S23: {plays: W16, variant: standard}
+      S23: {plays: W16, variant: Standard}
       M1: {name: This I Dig of You, plays: W17}
       S24: W18
 ```
@@ -832,8 +833,8 @@ In pop, rock and electronic music, people listen to a record, and seldom ask who
 hold it:
 
 - **Each release is a recording**: the single, the album, the deluxe edition of the album. Say which it is under `tags`:
-  *album*, *single*, *EP* or *compilation*.
-- **Each song is a work**, of the type *song*. It is there once, however many releases it is on. Their tracks all play it.
+  *Album*, *Single*, *EP* or *Compilation*.
+- **Each song is a work**, of the type *Song*. It is there once, however many releases it is on. Their tracks all play it.
 - **Every version of a song plays that one work**: the remix, the instrumental, the live recording and somebody else's cover.
   What sets it apart is its `variant`. If two versions are on one record, each is a [part](#albums) of it. The name of the work is the name of the song, without *(Zomboy Remix)* or *feat. Example*.
 - **Whoever made a remix** is one of its `performers`. Whoever it is a remix of is too, from the record if they are on all of it.
@@ -848,18 +849,18 @@ recordings:
     mb: none
     recorded: 2010
     performers: Flux Pavilion
-    genre: pop
+    genre: Pop
     tags: EP
     tracks:
       R14.1:
         tracks: {S21: W15}
       R14.2:
         performers: Doctor P
-        variant: remix
+        variant: Remix
         tracks: {S22: W15}
 ```
 
 ### A piece that you can't identify
 
-Describe it by the title that the file has, with what no source tells as `unknown`, and tag it *needs review*:
-`W21: {name: Untitled, composer: unknown, librettist: unknown, composed: unknown, mb: none, tags: needs review, notes: {tags: The file has no title}}`.
+Describe it by the title that the file has, with what no source tells as `unknown`, and tag it *Needs Review*:
+`W21: {name: Untitled, composer: unknown, librettist: unknown, composed: unknown, mb: none, tags: Needs Review, notes: {tags: The file has no title}}`.

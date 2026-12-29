@@ -571,7 +571,7 @@ impl Recs {
     }
 
     /// By the top one, and place in it.
-    fn sort_key(&self, id: RecId) -> String {
+    pub(super) fn sort_key(&self, id: RecId) -> String {
         let mut path: Vec<_> = self.up(id).collect();
         path.reverse();
         let mut key = String::new();

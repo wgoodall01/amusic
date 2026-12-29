@@ -2,8 +2,8 @@ use super::{id, json_ids};
 use crate::context::Ctx;
 use crate::db::LibReadTxn;
 use crate::error::Result;
-use crate::model::{RecId, WorkId};
-use derepo::sqlite::rusqlite::{Params, Statement};
+use crate::model::{Playable, RecId, TagUseOn, WorkId};
+use derepo::sqlite::rusqlite::{Params, Statement, named_params};
 
 /// A rec, with what its file says if it's a track.
 pub struct RecRow {
@@ -88,6 +88,91 @@ pub async fn playing(
         )?;
         let found = query.query_and_then([work.to_string()], |row| {
             anyhow::Ok((id(row, "rec_id")?, work_ids(row.get("works")?)?))
+        })?;
+        found.collect()
+    });
+    Ok(found.await?)
+}
+
+/// A track to play.
+pub struct Queued {
+    pub rec_id: RecId,
+    /// The work that it's played for. None if it's for a recording that was asked for itself.
+    pub work_id: Option<WorkId>,
+}
+
+/// What plays all of something: only tracks that have their file. In no order. A track is there once for
+/// each work that it's played for, and once more if its recording was asked for.
+///
+/// Of each work, it's one performance: all the tracks with the same parent that play some of it. That's
+/// the longest, unless `what` says which. One with a track of unknown length counts as the shortest.
+pub async fn build_queue(what: &Playable, txn: &LibReadTxn, _ctx: &Ctx) -> Result<Vec<Queued>> {
+    let (mut node, mut performance, mut tag, mut with, mut kind) = (None, None, None, None, None);
+    match what {
+        Playable::Rec { rec_id } => node = Some(rec_id.to_string()),
+        Playable::Work { work_id, rec_id } => {
+            node = Some(work_id.to_string());
+            performance = rec_id.map(|id| id.to_string());
+        }
+        Playable::Tag { tag_id, attr, on } => {
+            tag = Some(tag_id.to_string());
+            with = attr.clone();
+            kind = on.map(|on| match on {
+                TagUseOn::Work => "wrk",
+                TagUseOn::Rec => "rec",
+            });
+        }
+    }
+    let found = txn.call(move |conn| {
+        let mut query = conn.prepare_cached(
+            "WITH RECURSIVE
+               -- The tag, and those that imply it
+               narrower(id) AS (
+                 SELECT :tag
+                 UNION SELECT i.tag_id FROM narrower n CROSS JOIN tag_implies i ON i.implies_id = n.id),
+               -- The works and recs that were asked for
+               wanted(id) AS MATERIALIZED (
+                 SELECT :node WHERE :node IS NOT NULL
+                 UNION SELECT g.node_id FROM narrower n CROSS JOIN tagging g ON g.tag_id = n.id
+                  WHERE (:attr IS NULL OR coalesce(g.attr, '') = :attr)
+                    AND (:kind IS NULL OR substr(g.node_id, 1, 3) = :kind)),
+               -- A work in another that was asked for is played with that one
+               above(id, parent_id) AS (
+                 SELECT w.id, w.parent_id FROM wanted CROSS JOIN work w ON w.id = wanted.id
+                 UNION SELECT a.id, w.parent_id FROM above a CROSS JOIN work w ON w.id = a.parent_id),
+               part(work_id, id) AS (
+                 SELECT w.id, w.id FROM wanted CROSS JOIN work w ON w.id = wanted.id
+                  WHERE w.id NOT IN (SELECT id FROM above WHERE parent_id IN (SELECT id FROM wanted))
+                 UNION SELECT p.work_id, w.id FROM part p CROSS JOIN work w ON w.parent_id = p.id),
+               track AS (
+                 SELECT DISTINCT p.work_id, r.id, coalesce(r.parent_id, r.id) AS performance, a.duration_ms
+                   FROM part p CROSS JOIN rec_work rw ON rw.work_id = p.id
+                        CROSS JOIN rec r ON r.id = rw.rec_id CROSS JOIN asset a ON a.id = r.asset_id
+                  WHERE :performance IS NULL OR coalesce(r.parent_id, r.id) = :performance),
+               ranked AS (
+                 SELECT work_id, performance, row_number() OVER (
+                          PARTITION BY work_id ORDER BY
+                            CASE WHEN count(*) = count(duration_ms) THEN sum(duration_ms) END
+                              DESC NULLS LAST, performance) AS place
+                   FROM track GROUP BY work_id, performance),
+               inside(id) AS (
+                 SELECT r.id FROM wanted CROSS JOIN rec r ON r.id = wanted.id
+                 UNION SELECT r.id FROM inside i CROSS JOIN rec r ON r.parent_id = i.id)
+             SELECT t.id AS rec_id, t.work_id FROM ranked JOIN track t USING (work_id, performance)
+              WHERE place = 1
+             UNION ALL
+             SELECT r.id, NULL FROM inside i CROSS JOIN rec r ON r.id = i.id
+              WHERE r.asset_id IS NOT NULL",
+        )?;
+        let params = named_params! {
+            ":node": node, ":performance": performance, ":tag": tag, ":attr": with, ":kind": kind,
+        };
+        let found = query.query_and_then(params, |row| {
+            let work: Option<String> = row.get("work_id")?;
+            anyhow::Ok(Queued {
+                rec_id: id(row, "rec_id")?,
+                work_id: work.map(|id| id.parse()).transpose()?,
+            })
         })?;
         found.collect()
     });

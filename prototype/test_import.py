@@ -18,7 +18,7 @@ TRACK = lambda n, *plays: {"song": f"{n:016X}", "plays": list(plays)}
 GOOD = {
     "v": 1, "about": "A test.",
     "tags": [{"kind": "person", "name": "Gustav Mahler", "sort_name": "Mahler, Gustav"}, {"kind": "group", "name": "Berlin Philharmonic"}],
-    "works": [{"ref": "m5", "name": "Symphony No. 5", "tags": ["type:symphony", "period:late romantic"],
+    "works": [{"ref": "m5", "name": "Symphony No. 5", "tags": ["type:Symphony", "period:Late Romantic"],
                "attrs": {"composer": "person:Gustav Mahler", "composed": "1902"}, "parts": [{"name": "Trauermarsch"}, {"name": "Sturm"}]}],
     "recs": [{"name": "Mahler 5", "attrs": {"recorded": "1973", "performer": {"value": "group:Berlin Philharmonic", "note": "a note"}},
               "parts": [TRACK(1, "m5/1"), TRACK(2, "m5/2"), TRACK(3)]}],
@@ -82,7 +82,7 @@ class Import(unittest.TestCase):
             ("Did you mean person:Gustav Mahler", lambda s: work(s)["attrs"].update(composer="person:Mahler")),
             ("no attribute", lambda s: work(s)["attrs"].update(movement=1)),
             ("does not apply", lambda s: work(s)["attrs"].update(recorded="1973")),
-            ("does not accept", lambda s: work(s)["attrs"].update(composer="christmas")),
+            ("does not accept", lambda s: work(s)["attrs"].update(composer="Christmas")),
             ("wrong kind", lambda s: work(s)["attrs"].update(composed="1902-13")),
             ("single value", lambda s: work(s)["attrs"].update(composed=["1902", "1903"])),
             ("imply itself", lambda s: s["tags"].append({"name": "x", "implies": ["x"]})),
@@ -95,30 +95,30 @@ class Import(unittest.TestCase):
     def test_warnings(self):
         work, rec = lambda s: s["works"][0], lambda s: s["recs"][0]
         for message, change in (
-            ("a lot like type:symphony, in the library", lambda s: s["tags"].append({"kind": "type", "name": "Symphonie"})),
+            ("a lot like type:Symphony, in the library", lambda s: s["tags"].append({"kind": "type", "name": "Symphonie"})),
             ("a lot like person:Gustav Mahler, also new", lambda s: s["tags"].append({"kind": "person", "name": "Mahler"})),
             ("nothing uses", lambda s: s["tags"].append({"name": "x"})),
-            ("already in the library", lambda s: s["tags"].append({"kind": "genre", "name": "jazz"})),
+            ("already in the library", lambda s: s["tags"].append({"kind": "genre", "name": "Jazz"})),
             ("no sort_name", lambda s: s["tags"][0].pop("sort_name")),
-            ("implied by type:symphony", lambda s: work(s)["tags"].append("genre:classical")),
+            ("implied by type:Symphony", lambda s: work(s)["tags"].append("genre:Classical")),
             ("has no composer", lambda s: work(s)["attrs"].pop("composer")),
             ("no composed date", lambda s: work(s)["attrs"].pop("composed")),
             ("no period", lambda s: work(s)["tags"].pop()),
             ("no type", lambda s: work(s)["tags"].pop(0)),
-            ("more than one key", lambda s: work(s)["tags"].extend(["key:C major", "key:D major"])),
+            ("more than one key", lambda s: work(s)["tags"].extend(["key:C Major", "key:D Major"])),
             ("already has a work called", lambda s: s["works"].append(work(s) | {"ref": "again"})),
             ("no performers", lambda s: rec(s)["attrs"].pop("performer")),
             ("Is it a performer", lambda s: rec(s).update(tags=["group:Berlin Philharmonic"])),
             ("no recorded date", lambda s: rec(s).pop("attrs")),
             ("before Symphony No. 5 was composed", lambda s: rec(s)["attrs"].update(recorded="1899")),
-            ("Doesn't it belong on the work", lambda s: rec(s).update(tags=["key:C major"])),
-            ("no note to say why", lambda s: rec(s).update(tags=["needs review"])),
+            ("Doesn't it belong on the work", lambda s: rec(s).update(tags=["key:C Major"])),
+            ("no note to say why", lambda s: rec(s).update(tags=["Needs Review"])),
             ("comes before it in", lambda s: (rec(s)["parts"][0].update(plays=["m5/2"]), rec(s)["parts"][1].update(plays=["m5/1"]))),
             ("comes before the previous track", lambda s: rec(s)["parts"].reverse()),
             ("again, after other tracks", lambda s: rec(s)["parts"].append(TRACK(4, "m5/2")) or s.pop("skip")),
             ("another date or conductor", lambda s: rec(s)["parts"][0].update(attrs={"recorded": "1974"})),
             ("said there", lambda s: rec(s)["parts"][0].update(attrs={"recorded": "1973"})),
-            ("Say it once", lambda s: [t.update(tags=["variant:live"]) for t in rec(s)["parts"]]),
+            ("Say it once", lambda s: [t.update(tags=["variant:Live"]) for t in rec(s)["parts"]]),
             ("no track plays 1 part", lambda s: rec(s)["parts"][1].update(plays=[])),
         ):
             with self.subTest(message):
@@ -176,8 +176,8 @@ works:
     composer: Gustav Mahler
     librettist: none
     composed: 1902
-    type: symphony
-    period: late romantic
+    type: Symphony
+    period: Late Romantic
     notes: {composed: Revised until 1911}
     parts:
       W1.1: Part One
@@ -230,14 +230,18 @@ skipped: {S4: Silence.}
                 self.assertTrue(any(s == "error" and re.search(message, m) for s, _, m in self.convert(swap)[1]), self.convert(swap)[1])
 
     def test_a_cast_needs_no_roles(self):
-        spec, problems, _ = self.convert(("type: symphony", "type: opera"), ("    performers: Berlin", "    vocalists: [Maria Callas, Tito Gobbi]\n    performers: Berlin"))
+        spec, problems, _ = self.convert(("type: Symphony", "type: Opera"), ("    performers: Berlin", "    vocalists: [Maria Callas, Tito Gobbi]\n    performers: Berlin"))
         self.assertEqual(problems, [])
         self.assertEqual(spec["recs"][0]["attrs"]["vocalist"], ["person:Maria Callas", "person:Tito Gobbi"])
+
+    def test_tags_are_in_title_case(self):
+        spec, *_ = self.convert(("type: Symphony", "type: symphony"), ("period: Late Romantic", "period: late romantic"))
+        self.assertEqual(spec["works"][0]["tags"], ["type:Symphony", "period:Late Romantic"])
 
     def test_traditional(self):
         spec, problems, _ = self.convert(("composer: Gustav Mahler", "composer: traditional"), ("librettist: none", "librettist: traditional"))
         self.assertEqual(problems, [])
-        self.assertIn("traditional", spec["works"][0]["tags"])
+        self.assertIn("Traditional", spec["works"][0]["tags"])
         self.assertNotIn("composer", spec["works"][0]["attrs"])
         self.assertNotIn("librettist", spec["works"][0]["attrs"])
 
@@ -289,22 +293,22 @@ skipped: {S4: Silence.}
             batch = Batch(self.db, {s["song"]: dict(s) for s in SONGS}, self.dir, partial=True)
             batch.run(spec)
             return [m for s, _, m in batch.found if s == "error"]
-        found = errors("{S1: W1.1.1, S2: {plays: W1.1.1, variant: remix}}")
+        found = errors("{S1: W1.1.1, S2: {plays: W1.1.1, variant: Remix}}")
         self.assertEqual(len(found), 1, found)
-        self.assertIn("are remix, but the app takes them all for one performance", found[0])
+        self.assertIn("are Remix, but the app takes them all for one performance", found[0])
         self.db.rollback()
-        self.assertEqual(errors("{R1.1: {tracks: {S1: W1.1.1}}, R1.2: {variant: remix, tracks: {S2: W1.1.1}}}"), [])
+        self.assertEqual(errors("{R1.1: {tracks: {S1: W1.1.1}}, R1.2: {variant: Remix, tracks: {S2: W1.1.1}}}"), [])
 
     def test_a_song_alone_is_a_track(self):
-        spec, *_ = self.convert(("S1: W1.1.1, S2: [W1.1.1, W1.1.2], S3: W1.1.2", "S1: {plays: W1.1.1, variant: live}"))
+        spec, *_ = self.convert(("S1: W1.1.1, S2: [W1.1.1, W1.1.2], S3: W1.1.2", "S1: {plays: W1.1.1, variant: Live}"))
         rec, = spec["recs"]
-        self.assertEqual((rec["name"], rec["song"], "variant:live" in rec["tags"], rec["attrs"]["recorded"]), ("Symphony No. 5: Trauermarsch", SONGS[0]["song"], True, "1973-02"))
+        self.assertEqual((rec["name"], rec["song"], "variant:Live" in rec["tags"], rec["attrs"]["recorded"]), ("Symphony No. 5: Trauermarsch", SONGS[0]["song"], True, "1973-02"))
 
     def test_a_single_is_a_track(self):
         """With one song. It keeps what's said of a record. A record with one song that isn't a single has a track in it."""
         swap = lambda tags: ("    tracks: {S1: W1.1.1, S2: [W1.1.1, W1.1.2], S3: W1.1.2}", f"    name: Sturm!\n    album_artist: Berlin Philharmonic\n    released: 1974\n    tags: {tags}\n    tracks: {{S1: W1.1.1}}")
         rec, = self.convert(swap("single"))[0]["recs"]
-        self.assertEqual((rec["name"], rec["song"], rec["tags"]), ("Sturm!", SONGS[0]["song"], ["single"]))
+        self.assertEqual((rec["name"], rec["song"], rec["tags"]), ("Sturm!", SONGS[0]["song"], ["Single"]))
         self.assertEqual((rec["attrs"]["album_artist"], rec["attrs"]["released"]), ("group:Berlin Philharmonic", "1974"))
         rec, = self.convert(swap("album"))[0]["recs"]
         self.assertEqual(len(rec["parts"]), 1)
@@ -450,13 +454,13 @@ skipped: {S4: Silence.}
         reissue, = says("{S1: {plays: W1.1.1, recorded: 1953}, S2: {plays: W1.1.1, recorded: 1956}, S3: {plays: W1.1.2, recorded: 1993}}")
         self.assertIn("S3 (1993): recorded 37 years or more after the rest", reissue)
         self.assertIn("S1 were recorded later", says("{R1.1: {recorded: 1994, tracks: {S1: W1.1.1}}, S2: {plays: W1.1.1, recorded: 1993}, S3: {plays: W1.1.2, recorded: 1993}}")[0])
-        self.assertIn("jazz, pop", says("{S1: {plays: W1.1.1, recorded: 1993, genre: pop}, S2: {plays: W1.1.1, recorded: 1993, genre: jazz}, S3: {plays: W1.1.2, recorded: 1993}}")[0])
+        self.assertIn("Jazz, Pop", says("{S1: {plays: W1.1.1, recorded: 1993, genre: Pop}, S2: {plays: W1.1.1, recorded: 1993, genre: Jazz}, S3: {plays: W1.1.2, recorded: 1993}}")[0])
 
     def test_anchors(self):
-        spec, problems, _ = self.convert(("works:", "shared:\n  p: &p {period: modern, type: symphony}\nworks:"),
-                                         ("    type: symphony\n    period: late romantic", "    <<: *p\n    period: romantic"))
+        spec, problems, _ = self.convert(("works:", "shared:\n  p: &p {period: Modern, type: Symphony}\nworks:"),
+                                         ("    type: Symphony\n    period: Late Romantic", "    <<: *p\n    period: Romantic"))
         self.assertEqual(problems, [])
-        self.assertEqual(spec["works"][0]["tags"], ["type:symphony", "period:romantic"])
+        self.assertEqual(spec["works"][0]["tags"], ["type:Symphony", "period:Romantic"])
 
 
 if __name__ == "__main__":

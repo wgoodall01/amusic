@@ -140,15 +140,24 @@ export function Relations(props: {
   });
 }
 
-export function Section(props: { title: string; count?: number; children: ReactNode }) {
+export function Section(props: {
+  title: string;
+  count?: number;
+  /** To the right of the title. */
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section className="space-y-3">
-      <h2 className="text-lg">
-        {props.title}
-        {props.count !== undefined && (
-          <span className="ml-2 text-sm font-normal text-muted-foreground">{props.count}</span>
-        )}
-      </h2>
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-lg">
+          {props.title}
+          {props.count !== undefined && (
+            <span className="ml-2 text-sm font-normal text-muted-foreground">{props.count}</span>
+          )}
+        </h2>
+        {props.action}
+      </div>
       {props.children}
     </section>
   );

@@ -171,12 +171,12 @@ SELECT DISTINCT 'w' || root || ':' || root AS node, attr, artist_id FROM top
 UNION SELECT p.node, p.attr, unnest(p.who) FROM part_all p LEFT JOIN top_all t USING (root, attr) WHERE t.who IS DISTINCT FROM p.who;
 
 CREATE OR REPLACE TABLE genre AS
-SELECT coalesce(m.root::VARCHAR, nullif(regexp_extract(p.work, '^ow(\d+):', 1), ''), split_part(p.work, ':', 1)) AS root, mode(CASE WHEN regexp_matches(s.genre, 'Classical|Opera') THEN 'classical' WHEN regexp_matches(s.genre, 'Jazz') THEN 'jazz' WHEN s.genre IN ('Pop', 'Vocal', 'Singer/Songwriter') THEN 'pop'
-    WHEN s.genre IN ('Rock', 'Alternative & Punk') THEN 'rock' END) AS genre
+SELECT coalesce(m.root::VARCHAR, nullif(regexp_extract(p.work, '^ow(\d+):', 1), ''), split_part(p.work, ':', 1)) AS root, mode(CASE WHEN regexp_matches(s.genre, 'Classical|Opera') THEN 'Classical' WHEN regexp_matches(s.genre, 'Jazz') THEN 'Jazz' WHEN s.genre IN ('Pop', 'Vocal', 'Singer/Songwriter') THEN 'Pop'
+    WHEN s.genre IN ('Rock', 'Alternative & Punk') THEN 'Rock' END) AS genre
 FROM play p JOIN track t ON t.node = p.rec JOIN song s ON s.id = t.id LEFT JOIN mb_work m ON m.node = p.work GROUP BY 1;
 
 CREATE OR REPLACE TABLE heard AS
-WITH credit AS (SELECT t.node, t.rec, c.artist_id, a.kind, c.role, c.detail, g.genre = 'classical' AS art,
+WITH credit AS (SELECT t.node, t.rec, c.artist_id, a.kind, c.role, c.detail, g.genre = 'Classical' AS art,
         count(DISTINCT c.artist_id) FILTER (c.role = 'instrument' AND a.kind = 'Person') OVER (PARTITION BY t.node) AS players, max((c.role IN ('performing orchestra', 'conductor'))::INT) OVER (PARTITION BY t.node) AS led
     FROM track t JOIN mb.recording_credit c USING (recording_id) JOIN mb.artist a ON a.id = c.artist_id LEFT JOIN (SELECT rec, any_value(work) AS work FROM play GROUP BY 1) p ON p.rec = t.node LEFT JOIN mb_work m ON m.node = p.work
     LEFT JOIN genre g ON g.root = coalesce(m.root::VARCHAR, nullif(regexp_extract(p.work, '^ow(\d+):', 1), ''), split_part(p.work, ':', 1)) WHERE c.role IN ('instrument', 'vocal', 'performer', 'performing orchestra', 'conductor'))
@@ -241,23 +241,23 @@ credited AS (SELECT node, attr, 'a' || artist_id AS who, NULL AS note FROM wrote
 -- When it was recorded: the first year that anybody gives
 sung AS (SELECT t.node, min(year) AS year FROM track t JOIN (SELECT recording_id, coalesce(begin_year, end_year) AS year FROM mb.recording_credit WHERE role IN ('instrument', 'vocal', 'performer', 'performing orchestra', 'conductor', 'recording')
         UNION ALL SELECT recording_id, coalesce(begin_year, end_year) FROM mb.recording_work) y USING (recording_id) WHERE year > 1880 GROUP BY 1),
-kinds AS (SELECT * FROM (VALUES ('Symphony', 'symphony'), ('Opera', 'opera'), ('Concerto', 'concerto'), ('Sonata', 'sonata'), ('Quartet', 'quartet'), ('Cantata', 'cantata'), ('Mass', 'mass'), ('Oratorio', 'oratorio'), ('Motet', 'motet'), ('Overture', 'overture'),
-    ('Ballet', 'ballet'), ('Suite', 'suite'), ('Song-cycle', 'song cycle'), ('Symphonic poem', 'symphonic poem'), ('Étude', 'étude'), ('Soundtrack', 'film score'), ('Song', 'song')) v(mb_kind, type))
+kinds AS (SELECT * FROM (VALUES ('Symphony', 'Symphony'), ('Opera', 'Opera'), ('Concerto', 'Concerto'), ('Sonata', 'Sonata'), ('Quartet', 'Quartet'), ('Cantata', 'Cantata'), ('Mass', 'Mass'), ('Oratorio', 'Oratorio'), ('Motet', 'Motet'), ('Overture', 'Overture'),
+    ('Ballet', 'Ballet'), ('Suite', 'Suite'), ('Song-cycle', 'Song Cycle'), ('Symphonic poem', 'Symphonic Poem'), ('Étude', 'Étude'), ('Soundtrack', 'Film Score'), ('Song', 'Song')) v(mb_kind, type))
 SELECT DISTINCT * FROM (
     SELECT c.node, c.attr, CASE WHEN p.who IS NULL THEN ['person', c.who] ELSE [p.kind, p.name] END AS tag, NULL AS value, c.note FROM credited c LEFT JOIN person p USING (who) WHERE p.who IS NOT NULL OR NOT regexp_matches(c.who, '^a\d+$')
-    UNION ALL SELECT DISTINCT w.node, NULL, [NULL, 'traditional'], NULL, NULL FROM wrote w JOIN mb.artist a ON a.id = w.artist_id WHERE a.plain = 'traditional'
+    UNION ALL SELECT DISTINCT w.node, NULL, [NULL, 'Traditional'], NULL, NULL FROM wrote w JOIN mb.artist a ON a.id = w.artist_id WHERE a.plain = 'traditional'
     UNION ALL SELECT node, 'nickname', NULL, nickname, NULL FROM roots WHERE nickname IS NOT NULL
     UNION ALL SELECT node, 'opus_no', NULL, unnest(opus), NULL FROM roots
     UNION ALL SELECT node, 'catalog_no', NULL, unnest(catalog), NULL FROM roots
-    UNION ALL SELECT node, NULL, ['key', in_key], NULL, NULL FROM roots WHERE regexp_matches(in_key, ' (major|minor)$')
-    UNION ALL SELECT node, NULL, ['type', CASE WHEN type = 'quartet' AND regexp_matches(title, 'String Q|Streichq|Quatuor à cordes|2 V', 'i') THEN 'string quartet' WHEN type = 'song' AND genre = 'classical' THEN 'lied' WHEN type = 'mass' AND regexp_matches(title, 'requiem', 'i') THEN 'requiem' ELSE type END], NULL, NULL
+    UNION ALL SELECT node, NULL, ['key', replace(replace(in_key, 'major', 'Major'), 'minor', 'Minor')], NULL, NULL FROM roots WHERE regexp_matches(in_key, ' (major|minor)$')
+    UNION ALL SELECT node, NULL, ['type', CASE WHEN type = 'Quartet' AND regexp_matches(title, 'String Q|Streichq|Quatuor à cordes|2 V', 'i') THEN 'String Quartet' WHEN type = 'Song' AND genre = 'Classical' THEN 'Lied' WHEN type = 'Mass' AND regexp_matches(title, 'requiem', 'i') THEN 'Requiem' ELSE type END], NULL, NULL
         FROM roots JOIN kinds ON mb_kind = kind
     UNION ALL SELECT CASE WHEN g.root ~ '^\d+$' THEN 'w' || g.root || ':' || g.root ELSE g.root END, NULL, ['genre', genre], NULL, NULL FROM genre g WHERE genre IS NOT NULL
     -- The period goes by when the composer was born. With several, by the first
-    UNION ALL SELECT r.node, NULL, ['period', CASE WHEN born < 1390 THEN 'medieval' WHEN born < 1570 THEN 'renaissance' WHEN born < 1712 THEN 'baroque' WHEN born <= 1775 THEN 'classical' WHEN born <= 1855 THEN 'romantic' WHEN born <= 1873 THEN 'late romantic' ELSE 'modern' END], NULL, NULL
-        FROM (SELECT r.node, min(p.born) AS born FROM roots r JOIN wrote w ON w.node = r.node AND w.attr = 'composer' JOIN person p USING (artist_id) WHERE r.genre = 'classical' AND p.born IS NOT NULL GROUP BY 1) r
+    UNION ALL SELECT r.node, NULL, ['period', CASE WHEN born < 1390 THEN 'Medieval' WHEN born < 1570 THEN 'Renaissance' WHEN born < 1712 THEN 'Baroque' WHEN born <= 1775 THEN 'Classical' WHEN born <= 1855 THEN 'Romantic' WHEN born <= 1873 THEN 'Late Romantic' ELSE 'Modern' END], NULL, NULL
+        FROM (SELECT r.node, min(p.born) AS born FROM roots r JOIN wrote w ON w.node = r.node AND w.attr = 'composer' JOIN person p USING (artist_id) WHERE r.genre = 'Classical' AND p.born IS NOT NULL GROUP BY 1) r
     UNION ALL SELECT r.node, 'composed', NULL, lpad(coalesce(d.a, d.b)::VARCHAR, 4, '0'), NULL FROM roots r JOIN dated d USING (root) WHERE coalesce(d.a, d.b) > 800
-    UNION ALL SELECT r.node, 'composed', NULL, f.year::VARCHAR, 'Year of the first known recording' FROM roots r JOIN first_out f USING (root) LEFT JOIN dated d USING (root) WHERE coalesce(d.a, d.b) IS NULL AND r.genre IS DISTINCT FROM 'classical' AND f.year > 1880
+    UNION ALL SELECT r.node, 'composed', NULL, f.year::VARCHAR, 'Year of the first known recording' FROM roots r JOIN first_out f USING (root) LEFT JOIN dated d USING (root) WHERE coalesce(d.a, d.b) IS NULL AND r.genre IS DISTINCT FROM 'Classical' AND f.year > 1880
         AND NOT EXISTS (FROM wrote w JOIN mb.artist a ON a.id = w.artist_id WHERE w.node = r.node AND a.plain = 'traditional')
     UNION ALL SELECT node, 'mbid', NULL, gid, NULL FROM mb_work
     UNION ALL SELECT DISTINCT t.rec, 'mbid', NULL, r.gid, NULL FROM track t JOIN mb.release r ON r.id = t.release_id
@@ -265,10 +265,10 @@ SELECT DISTINCT * FROM (
     UNION ALL SELECT DISTINCT t.rec, 'released', NULL, r.year::VARCHAR, NULL FROM track t JOIN mb.release r ON r.id = t.release_id WHERE r.year > 1880
     UNION ALL SELECT t.rec, 'released', NULL, mode(s.year)::VARCHAR, 'The year in the files, which may be of another edition' FROM track t JOIN song s USING (id) LEFT JOIN mb.release r ON r.id = t.release_id
         WHERE (r.year IS NULL OR r.year <= 1880) AND s.year > 1880 GROUP BY 1
-    UNION ALL SELECT DISTINCT rec, NULL, [NULL, 'album'], NULL, NULL FROM track
+    UNION ALL SELECT DISTINCT rec, NULL, [NULL, 'Album'], NULL, NULL FROM track
     UNION ALL SELECT node, 'recorded', NULL, year::VARCHAR, NULL FROM sung
-    UNION ALL SELECT DISTINCT t.node, NULL, ['variant', v], NULL, NULL FROM plays p JOIN track t USING (id), unnest(['live', 'cover', 'instrumental']) AS x(v) WHERE contains(p.detail, v)
-    UNION ALL SELECT node, NULL, [NULL, 'needs review'], NULL, NULL FROM track WHERE how = 'nothing');
+    UNION ALL SELECT DISTINCT t.node, NULL, ['variant', v], NULL, NULL FROM plays p JOIN track t USING (id), unnest(['Live', 'Cover', 'Instrumental']) AS x(v) WHERE contains(p.detail, lower(v))
+    UNION ALL SELECT node, NULL, [NULL, 'Needs Review'], NULL, NULL FROM track WHERE how = 'nothing');
 
 -- What is true of every track of an album is said once, of the album
 CREATE OR REPLACE TABLE lifted AS

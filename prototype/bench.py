@@ -171,14 +171,14 @@ def build(tracks=100_000, composers=500, artists=10_000):
             db.execute("INSERT INTO tag_implies VALUES (?, ?)", (id, tags[t]))
         return id
 
-    for t in ("minor", "major", "live", "studio", "mono", "album", "compilation", "christmas"):
+    for t in ("Minor", "Major", "Live", "Studio", "Mono", "Album", "Compilation", "Christmas"):
         tag(t)
-    for t in ("classical", "popular"):
+    for t in ("Classical", "Popular"):
         tag(t, kind="genre")
-    for t in ("orchestral", "chamber", "vocal"):
-        tag(t, "classical", kind="type")
-    keys = [tag(f"{k} {m}", m, kind="key") for k in "C C# D Eb E F F# G Ab A Bb B".split() for m in ("minor", "major")]
-    types = [tag(f"Type {i}", ("orchestral", "chamber", "vocal")[i % 3], kind="type") for i in range(60)]
+    for t in ("Orchestral", "Chamber", "Vocal"):
+        tag(t, "Classical", kind="type")
+    keys = [tag(f"{k} {m}", m, kind="key") for k in "C C# D Eb E F F# G Ab A Bb B".split() for m in ("Minor", "Major")]
+    types = [tag(f"Type {i}", ("Orchestral", "Chamber", "Vocal")[i % 3], kind="type") for i in range(60)]
     who = [tag(f"Composer {i}", kind="person", sort=f"{i * 7919 % composers:03}") for i in range(composers)]
     act = [tag(f"Artist {i}", kind="person" if i % 5 else "group") for i in range(artists)]
     attrs = {}
@@ -226,7 +226,7 @@ def build(tracks=100_000, composers=500, artists=10_000):
             db.execute("INSERT INTO work(id, parent_id, position, name) VALUES (?, ?, ?, ?)", (parts[-1], root, i, f"Movement {i}"))
             tagging(parts[-1], None, rnd.choice(keys))
             if rnd.random() < 0.01:
-                tagging(parts[-1], None, tags["christmas"])
+                tagging(parts[-1], None, tags["Christmas"])
             if rnd.random() < 0.01:
                 tagging(parts[-1], "composer", often_first(who))
                 tagging(parts[-1], "composed", value=date(1600, 1990))
@@ -238,7 +238,7 @@ def build(tracks=100_000, composers=500, artists=10_000):
         tagging(node, "conductor", often_first(people))
         for i, a in enumerate({often_first(act) for _ in range(3)}):
             tagging(node, "soloist" if i == 0 else None, a)
-        tagging(node, None, tags[rnd.choice(("live", "studio", "studio"))])
+        tagging(node, None, tags[rnd.choice(("Live", "Studio", "Studio"))])
         tagging(node, "recorded", value=date(1930, 2020))
 
     while n < classical:
@@ -248,7 +248,7 @@ def build(tracks=100_000, composers=500, artists=10_000):
         box = rec(name=f"Box {n}") if rnd.random() < 0.05 else None
         album = rec(box, box and 0, f"Album {n}")
         tagging(box or album, "released", value=date(year, year))
-        tagging(album, None, tags["album"])
+        tagging(album, None, tags["Album"])
         if rnd.random() < 0.3:
             tagging(album, "album_artist", often_first(act))
         if rnd.random() < 0.3:
@@ -274,7 +274,7 @@ def build(tracks=100_000, composers=500, artists=10_000):
                 track(part, at)  # applause: plays nothing
                 at += 1
         if rnd.random() < 0.01:
-            tagging(album, None, tags["christmas"])
+            tagging(album, None, tags["Christmas"])
         if rnd.random() < 0.02:
             tagging(rnd.choice((album, t)), "road trip", value=rnd.randint(1, 50))
 
@@ -283,7 +283,7 @@ def build(tracks=100_000, composers=500, artists=10_000):
         songs.append(new_id("wrk"))
         db.execute("INSERT INTO work(id, name) VALUES (?, ?)", (songs[-1], f"Song {i}"))
         tagging(songs[-1], "composer", often_first(who))
-        tagging(songs[-1], None, tags["popular"])
+        tagging(songs[-1], None, tags["Popular"])
         tagging(songs[-1], "composed", value=date(1920, 2020))
 
     def release(name, kind, year, files, artist=None):
@@ -309,7 +309,7 @@ def build(tracks=100_000, composers=500, artists=10_000):
         files = [(song, artist, None) for song in rnd.sample(songs, 12)]
         albums += 1
         if rnd.random() < 0.9:
-            n += release(f"Album {albums}", "album", year, files, artist)
+            n += release(f"Album {albums}", "Album", year, files, artist)
         else:  # a song that belongs to nothing
             asset, single = new_id("ast"), new_id("rec")
             db.execute("INSERT INTO asset(id, path, mtime, title) VALUES (?, ?, 0, 'File')", (asset, f"{asset}.m4a"))
@@ -318,7 +318,7 @@ def build(tracks=100_000, composers=500, artists=10_000):
             tagging(single, None, artist)
             n += 1
         if rnd.random() < 0.2 and len(sung) > 12:  # with the same files
-            n += release(f"Hits {albums}", "compilation", rnd.randint(1980, 2020), rnd.sample(sung, 12))
+            n += release(f"Hits {albums}", "Compilation", rnd.randint(1980, 2020), rnd.sample(sung, 12))
     db.commit()
     return db
 
@@ -370,22 +370,22 @@ def examples(id):
     all_in = lambda *terms: both(*map(in_, terms))
     out = {
         "one composer": in_(tag("Composer 20", "composer")),
-        "one artist's albums": in_(tag("Artist 3", "album_artist"), tag("album")),
+        "one artist's albums": in_(tag("Artist 3", "album_artist"), tag("Album")),
         "composer, minor, recorded after 1960, not live": both(
-            in_(tag("Composer 5", "composer")), in_(tag("minor")), in_(attr("recorded", ">", "1960")), no(in_(tag("live")))),
-        "artist, classical, studio": all_in(tag("Artist 40"), tag("classical"), tag("studio")),
+            in_(tag("Composer 5", "composer")), in_(tag("Minor")), in_(attr("recorded", ">", "1960")), no(in_(tag("Live")))),
+        "artist, classical, studio": all_in(tag("Artist 40"), tag("Classical"), tag("Studio")),
         "composer 5 or 6, or conducted by artist 41": either(
             in_(tag("Composer 5", "composer")), in_(tag("Composer 6", "composer")), in_(tag("Artist 41", "conductor"))),
-        "popular, on a compilation released after 1990": both(in_(tag("popular")), in_(tag("compilation"), attr("released", ">", "1990"))),
-        "popular, not on any album": both(in_(tag("popular")), no(in_(has("released")))),
+        "popular, on a compilation released after 1990": both(in_(tag("Popular")), in_(tag("Compilation"), attr("released", ">", "1990"))),
+        "popular, not on any album": both(in_(tag("Popular")), no(in_(has("released")))),
         "conducted by, on a date from below": in_(tag("Artist 41", "conductor"), attr("recorded", ">", "1990")),
         "recorded in one year": in_(attr("recorded", "=", "1966")),
-        "christmas, on a work or a rec": in_(tag("christmas")),
+        "christmas, on a work or a rec": in_(tag("Christmas")),
         "ten broad conditions": both(all_in(
-            tag("classical"), tag("orchestral"), tag("minor"), has("composer"), attr("composed", ">", "1700"),
-            attr("composed", "<", "1950"), has("conductor"), tag("studio"), attr("recorded", ">", "1950")), no(in_(tag("mono")))),
-        "everything live": in_(tag("live")),
-        "everything classical": in_(tag("classical")),
+            tag("Classical"), tag("Orchestral"), tag("Minor"), has("composer"), attr("composed", ">", "1700"),
+            attr("composed", "<", "1950"), has("conductor"), tag("Studio"), attr("recorded", ">", "1950")), no(in_(tag("Mono")))),
+        "everything live": in_(tag("Live")),
+        "everything classical": in_(tag("Classical")),
         "road trip, in its own order": in_(has("road trip")),
     }
     out = {name: {"v": 1, "where": e} for name, e in out.items()}

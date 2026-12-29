@@ -69,20 +69,21 @@ CREATE TABLE asset_probe (
 
 -- Tagging ------------------------------------------------------------------
 
--- Something to say about other things: symphony, E major, live, Gustav Mahler.
+-- Something to say about other things: Symphony, E Major, Live, Gustav Mahler.
+-- Names are in title case, but people and groups are written as they write themselves: eden ahbez.
 CREATE TABLE tag (
   id        TEXT PRIMARY KEY CHECK (id GLOB 'tag_*'),
   kind      TEXT CHECK (kind IN ('person', 'group', 'genre', 'type', 'period', 'key', 'instrument', 'variant')),
-                                        -- what it is. NULL for all the rest: christmas, album
+                                        -- what it is. NULL for all the rest: Christmas, Album
   name      TEXT NOT NULL,
   sort_name TEXT,                       -- "Mahler, Gustav"
   inheritable INTEGER NOT NULL CHECK (inheritable IN (0, 1)),
                                         -- without an attr, does it hold for what's inside too?
   notes     TEXT
 ) STRICT;
-CREATE UNIQUE INDEX tag_name ON tag(name, coalesce(kind, ''));  -- classical is a genre and a period
+CREATE UNIQUE INDEX tag_name ON tag(name, coalesce(kind, ''));  -- Classical is a genre and a period
 
--- Whatever is tagged symphony is classical too. This chains.
+-- Whatever is tagged Symphony is Classical too. This chains.
 CREATE TABLE tag_implies (
   tag_id     TEXT NOT NULL REFERENCES tag(id) ON DELETE CASCADE,
   implies_id TEXT NOT NULL REFERENCES tag(id) ON DELETE CASCADE,

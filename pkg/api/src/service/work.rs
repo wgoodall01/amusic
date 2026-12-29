@@ -184,18 +184,6 @@ impl Works {
             .collect()
     }
 
-    /// Those that aren't in any of the others, in the order of lists.
-    pub(super) fn outermost(&self, ids: &[WorkId]) -> Vec<WorkId> {
-        let inside = |id: &WorkId| {
-            let path = self.path(*id);
-            let above = path.iter().rev().skip(1);
-            above.into_iter().any(|work| ids.contains(&work.id))
-        };
-        let mut found: Vec<_> = ids.iter().copied().filter(|id| !inside(id)).collect();
-        found.sort_by_cached_key(|id| self.sort_key(*id));
-        found
-    }
-
     pub(super) fn info(&self, id: WorkId) -> WorkInfo {
         let mut above = self.path(id);
         above.pop();

@@ -171,15 +171,26 @@ test("music plays on a speaker that you choose once", async ({ page }) => {
   await expect.poll(() => told.length).toBe(1);
   expect(told[0]![2]).toEqual({ library_id, what: whole, when: "now", shuffle: true });
 
-  // Recordings and composers play as a whole too
+  // Recordings and tags play as a whole too, and a composer only what they composed
   told.length = 0;
-  for (const place of ["rec_solti", "rec_ring", "tag_wagner"]) {
+  for (const [place, what] of [
+    ["rec_solti", { kind: "rec", rec_id: "rec_solti" }],
+    ["rec_ring", { kind: "rec", rec_id: "rec_ring" }],
+    ["tag_live", { kind: "tag", tag_id: "tag_live" }],
+    ["tag_wagner", { kind: "tag", tag_id: "tag_wagner", attr: "composer" }],
+  ] as const) {
     await page.goto(`${L}/${place}`);
     await play(page).click();
     await expect.poll(() => told.length).toBe(1);
-    const [, , body] = told.pop()!;
-    expect(Object.values((body as { what: object }).what)).toContain(place);
+    expect(told.pop()![2]).toMatchObject({ what });
   }
+  // So does each section of a tag's page
+  await page.getByRole("button", { name: "Shuffle Recordings as album artist" }).click();
+  await expect.poll(() => told.length).toBe(1);
+  expect(told.pop()![2]).toMatchObject({
+    what: { kind: "tag", tag_id: "tag_wagner", attr: "_album_artist", on: "rec" },
+    shuffle: true,
+  });
 });
 
 test("music waits for the speaker from last time", async ({ page }) => {

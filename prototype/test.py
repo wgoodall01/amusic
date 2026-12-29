@@ -22,9 +22,9 @@ class Library(unittest.TestCase):
         self.db.executescript((Path(__file__).parent / "schema.sql").read_text())
         self.id = {}
         for kind, name, *implies in (
-            ["genre", "classical"], ["type", "symphony", "classical"], ["type", "choral symphony", "symphony"],
-            [None, "minor"], ["key", "C-sharp minor", "minor"], [None, "live"], [None, "album"], [None, "compilation"],
-            [None, "austrian"], ["person", "Mahler"], ["person", "Swift"], ["person", "Solti"], ["group", "Chicago"]):
+            ["genre", "Classical"], ["type", "Symphony", "Classical"], ["type", "Choral Symphony", "Symphony"],
+            [None, "Minor"], ["key", "C-sharp Minor", "Minor"], [None, "Live"], [None, "Album"], [None, "Compilation"],
+            [None, "Austrian"], ["person", "Mahler"], ["person", "Swift"], ["person", "Solti"], ["group", "Chicago"]):
             self.add("tag", name, kind=kind, inheritable=inheritable(kind, name))
             for tag in implies:
                 self.implies(name, tag)
@@ -41,13 +41,13 @@ class Library(unittest.TestCase):
         for i, part in enumerate(("Trauermarsch", "Sturm")):
             self.add("wrk", part, parent_id=self.id["M5"], position=i)
         self.tag("M5", "composer", "Mahler")
-        self.tag("M5", None, "symphony")
+        self.tag("M5", None, "Symphony")
         self.tag("M5", "composed", value="1902")
-        self.tag("Trauermarsch", None, "C-sharp minor")
+        self.tag("Trauermarsch", None, "C-sharp Minor")
         self.rec("M5 Solti", "1970-03", ["Trauermarsch"], ["Sturm"], [])
         self.tag("M5 Solti", "conductor", "Solti")
         self.rec("M5 live", "1960-05", ["Trauermarsch", "Sturm"])  # one file
-        self.tag("M5 live", None, "live")
+        self.tag("M5 live", None, "Live")
 
         # Two editions of 1989 share files. Taylor's Version is a new recording of the same song.
         for song in ("Welcome", "Blank Space", "Wonderland"):
@@ -57,7 +57,7 @@ class Library(unittest.TestCase):
             ("1989 Deluxe", "2014", "2014-12", ("Welcome", "Blank Space", "Wonderland"), "1989"),
             ("1989 TV", "2023", "2023", ("Blank Space",), "1989 TV")):
             self.rec(name, recorded, *([song] for song in songs), files=files)
-            self.tag(name, None, "album")
+            self.tag(name, None, "Album")
             self.tag(name, None, "Swift")
             self.tag(name, "album_artist", "Swift")
             self.tag(name, "released", value=released)
@@ -102,14 +102,14 @@ class Library(unittest.TestCase):
 class Schema(Library):
     def test_attr_rules(self):
         self.refused("does not apply", "M5 Solti", "composer", "Mahler")
-        self.refused("does not accept", "Welcome", "composer", "symphony")
-        self.refused("does not accept", "Sturm", "home key", "minor")  # has no kind
+        self.refused("does not accept", "Welcome", "composer", "Symphony")
+        self.refused("does not accept", "Sturm", "home key", "Minor")  # has no kind
         self.refused("does not accept", "M5 Solti", "conductor", "Chicago")
         self.refused("wrong kind", "Welcome", "composer", value="Mahler")
         self.refused("wrong kind", "M5 live", "road trip", value="1")
         self.refused("wrong kind", "M5", "catalog_no", value=5)
         self.refused("single value", "M5", "composed", value="1903")
-        self.refused("no such node", "wrk_gone", None, "live")
+        self.refused("no such node", "wrk_gone", None, "Live")
         self.tag("M5", "composer", "Solti")  # not single
         self.tag("Mahler", "born", value="1860-07-07")  # tags are nodes too
 
@@ -121,24 +121,24 @@ class Schema(Library):
             self.db.execute("DELETE FROM tagging WHERE node_id = ? AND value = ?", (self.id["Welcome"], good))
 
     def test_only_the_most_specific_tag_is_kept(self):
-        self.refused("already tagged", "M5", None, "symphony")
-        self.refused("already tagged", "M5", None, "classical")
-        self.tag("M5", None, "choral symphony")
-        self.assertEqual(self.tags("M5"), {"choral symphony"})
+        self.refused("already tagged", "M5", None, "Symphony")
+        self.refused("already tagged", "M5", None, "Classical")
+        self.tag("M5", None, "Choral Symphony")
+        self.assertEqual(self.tags("M5"), {"Choral Symphony"})
 
     def test_tags_cannot_go_in_circles(self):
-        for tag, implied in (("symphony", "symphony"), ("classical", "choral symphony")):
+        for tag, implied in (("Symphony", "Symphony"), ("Classical", "Choral Symphony")):
             with self.assertRaisesRegex(sqlite3.IntegrityError, "imply itself"):
                 self.implies(tag, implied)
 
     def test_a_tag_on_a_tag_is_only_about_the_tag(self):
-        self.tag("Mahler", None, "austrian")
-        self.assertEqual(self.tags("Mahler"), {"austrian"})
-        self.assertEqual(App(self.db).search({"v": 1, "where": IN({"_op": "TAG", "tag": self.id["austrian"]})}), [])
+        self.tag("Mahler", None, "Austrian")
+        self.assertEqual(self.tags("Mahler"), {"Austrian"})
+        self.assertEqual(App(self.db).search({"v": 1, "where": IN({"_op": "TAG", "tag": self.id["Austrian"]})}), [])
 
     def test_names_are_unique_within_a_kind(self):
-        self.add("tag", "classical", kind="period")
-        for kind, name in (("period", "classical"), (None, "live"), ("form", "sonata form")):
+        self.add("tag", "Classical", kind="period")
+        for kind, name in (("period", "Classical"), (None, "Live"), ("form", "Sonata Form")):
             with self.subTest(name=name), self.assertRaises(sqlite3.IntegrityError):
                 self.add("tag", name, kind=kind)
 
@@ -151,10 +151,10 @@ class Schema(Library):
         implied = lambda kind, name: {n for n, in db.execute("""WITH RECURSIVE up(id) AS (
             SELECT id FROM tag WHERE kind IS ? AND name = ?
             UNION SELECT i.implies_id FROM up JOIN tag_implies i ON i.tag_id = up.id) SELECT name FROM up JOIN tag USING (id)""", (kind, name))}
-        self.assertEqual(implied("type", "symphony"), {"symphony", "classical"})
-        self.assertEqual(implied("type", "concerto"), {"concerto"})
-        self.assertEqual(implied("key", "E-flat major"), {"E-flat major", "major"})
-        self.assertEqual(implied("period", "late romantic"), {"late romantic", "romantic"})
+        self.assertEqual(implied("type", "Symphony"), {"Symphony", "Classical"})
+        self.assertEqual(implied("type", "Concerto"), {"Concerto"})
+        self.assertEqual(implied("key", "E-flat Major"), {"E-flat Major", "Major"})
+        self.assertEqual(implied("period", "Late Romantic"), {"Late Romantic", "Romantic"})
 
     def test_taggings_are_never_updated(self):
         with self.assertRaisesRegex(sqlite3.IntegrityError, "delete and insert"):
@@ -163,7 +163,7 @@ class Schema(Library):
 
     def test_deletes(self):
         self.tag("M5 live/0", "road trip", value=1)
-        self.tag("M5 live/0", None, "live")
+        self.tag("M5 live/0", None, "Live")
         self.add("tag", "unused")
         self.tag("unused", "born", value="1900")
         self.db.execute("DELETE FROM tag WHERE id = ?", (self.id["unused"],))
@@ -245,10 +245,10 @@ class Queries(Library):
     def test_the_biggest_match_is_found(self):
         mahler = IN(self.TAG("Mahler"))
         self.finds(mahler, ["M5"], ["M5 Solti/0", "M5 Solti/1", "M5 live/0"])
-        self.finds(AND(mahler, IN(self.TAG("minor"))), ["Trauermarsch"], ["M5 Solti/0", "M5 live/0"])
-        self.finds(AND(mahler, NOT(IN(self.TAG("live")))), ["M5 Solti/0", "M5 Solti/1"])  # not the applause
-        self.finds(AND(mahler, IN(self.TAG("live"))), ["M5 live"], ["M5 live/0"])
-        self.finds(IN(self.TAG("classical")), ["M5"])  # implied by symphony
+        self.finds(AND(mahler, IN(self.TAG("Minor"))), ["Trauermarsch"], ["M5 Solti/0", "M5 live/0"])
+        self.finds(AND(mahler, NOT(IN(self.TAG("Live")))), ["M5 Solti/0", "M5 Solti/1"])  # not the applause
+        self.finds(AND(mahler, IN(self.TAG("Live"))), ["M5 live"], ["M5 live/0"])
+        self.finds(IN(self.TAG("Classical")), ["M5"])  # implied by symphony
         self.finds(IN(self.TAG("Solti")), ["M5 Solti"], ["M5 Solti/0", "M5 Solti/1", "M5 Solti/2"])
         self.finds(OR(), [], [])
 
@@ -263,31 +263,31 @@ class Queries(Library):
         # The conductor is on the album, and the date on a part.
         self.add("rec", "Set")
         self.tag("Set", "conductor", "Solti")
-        self.tag("Set", None, "compilation")
+        self.tag("Set", None, "Compilation")
         self.rec("Set A", "1985", ["Trauermarsch"], ["Sturm"], parent_id=self.id["Set"], position=0)
         self.rec("Set B", "1990", ["Sturm"], parent_id=self.id["Set"], position=1)
-        solti, late, some = self.TAG("Solti", "conductor"), self.ATTR("recorded", "=", "1985"), self.TAG("compilation")
+        solti, late, some = self.TAG("Solti", "conductor"), self.ATTR("recorded", "=", "1985"), self.TAG("Compilation")
         self.finds(IN(solti, late), ["Set A"], ["Set A/0", "Set A/1"])
         self.finds(IN(some, late), ["Set A"])  # on a compilation, and from 1985
         self.finds(IN(solti, NOT(late), some), ["Set B"])
-        self.finds(IN(self.TAG("symphony"), solti), [])  # a work isn't conducted
-        self.finds(AND(IN(self.TAG("symphony")), IN(solti)), ["Set", "M5 Solti/0", "M5 Solti/1"])
-        self.finds(IN(self.TAG("symphony"), self.TAG("minor")), [])  # a symphony with a movement in minor
-        self.tag("M5", None, "live")
-        self.finds(IN(self.TAG("minor"), self.TAG("live"), self.TAG("Mahler")), ["Trauermarsch"])
+        self.finds(IN(self.TAG("Symphony"), solti), [])  # a work isn't conducted
+        self.finds(AND(IN(self.TAG("Symphony")), IN(solti)), ["Set", "M5 Solti/0", "M5 Solti/1"])
+        self.finds(IN(self.TAG("Symphony"), self.TAG("Minor")), [])  # a symphony with a movement in minor
+        self.tag("M5", None, "Live")
+        self.finds(IN(self.TAG("Minor"), self.TAG("Live"), self.TAG("Mahler")), ["Trauermarsch"])
 
     def test_the_closest_date_counts(self):
         self.tag("1989 Deluxe/2", "recorded", value="2013")
         self.finds(IN(self.ATTR("recorded", "=", "2014")), ["1989", "1989 Deluxe/0", "1989 Deluxe/1"])
         self.finds(IN(self.ATTR("recorded", "=", "2013")), ["1989 Deluxe/2"])
-        self.finds(IN({"_op": "HAS", "attr": self.id["recorded"]}, self.TAG("album")), ["1989", "1989 Deluxe", "1989 TV"])
+        self.finds(IN({"_op": "HAS", "attr": self.id["recorded"]}, self.TAG("Album")), ["1989", "1989 Deluxe", "1989 TV"])
 
     def test_where_not_goes(self):
         self.add("wrk", "Ours")
         self.rec("Hits", "2014", ["Welcome"], ["Ours"])
-        self.tag("Hits", None, "compilation")
+        self.tag("Hits", None, "Compilation")
         self.tag("Hits/0", None, "Swift")
-        swift, hits = self.TAG("Swift"), self.TAG("compilation")
+        swift, hits = self.TAG("Swift"), self.TAG("Compilation")
         self.finds(AND(IN(swift), NOT(IN(hits))), ["1989", "1989 Deluxe", "1989 TV"])
         # The track itself isn't tagged compilation, and that isn't inherited.
         self.finds(IN(swift, NOT(hits)), ["1989", "1989 Deluxe", "1989 TV", "Hits/0"])
@@ -307,7 +307,7 @@ class Queries(Library):
                    ["1989 TV/0", "M5 Solti/1", "1989/0"], sort=[{"attr": attr}])
 
     def test_refused(self):
-        live = self.TAG("live")
+        live = self.TAG("Live")
         for why, where in (
             ("say what to find", NOT(IN(live))), ("say what to find", AND()), ("say what to find", OR(IN(live), NOT(IN(live)))),
             ("outside IN", live), ("inside IN", IN(IN(live))),

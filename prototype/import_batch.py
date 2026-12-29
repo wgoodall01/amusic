@@ -50,7 +50,7 @@ def alike(a, b, words=False):
 
 
 def parse(ref):
-    """person:Georg Solti is ("person", "Georg Solti"), and christmas is (None, "christmas")."""
+    """person:Georg Solti is ("person", "Georg Solti"), and Christmas is (None, "Christmas")."""
     kind, colon, name = ref.partition(":")
     return (kind, name.strip()) if colon and kind in KINDS else (None, ref)
 
@@ -206,8 +206,8 @@ class Batch:
             if by := next((t for t in said if tag in self.ups(t)), None):
                 self.warn(where, f"{spell(tag)} is implied by {spell(by)}. Leave it out")
                 continue
-            if tag == (None, "needs review") and not note:
-                self.warn(where, "needs review has no note to say why")
+            if tag == (None, "Needs Review") and not note:
+                self.warn(where, "Needs Review has no note to say why")
             self.insert(where, "tagging", node_id=node, tag_id=self.tags[tag], note=note)
         for name, values in thing.get("attrs", {}).items():
             where = f"{at}.attrs.{name}"
@@ -258,8 +258,8 @@ class Batch:
         if "composer" not in w.get("attrs", {}):
             self.warn(at, f"{work.name} has no composer")
         if not any(t[0] == "type" for t in work.tags):
-            self.warn(at, f"{work.name} has no type, such as type:symphony or type:song. Leave it like that if none fits")
-        if ("genre", "classical") in every and not any(t[0] == "period" for t in every):
+            self.warn(at, f"{work.name} has no type, such as type:Symphony or type:Song. Leave it like that if none fits")
+        if ("genre", "Classical") in every and not any(t[0] == "period" for t in every):
             self.warn(at, f"{work.name} is classical, but has no period")
         if not work.attrs.get("composed"):
             self.warn(at, f"{work.name} has no composed date")

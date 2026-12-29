@@ -2,9 +2,10 @@ import type { ErrorResponse } from "@/api_client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { Problem } from "@/form";
 import { small } from "@/player";
-import { MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -81,14 +82,23 @@ export function usePages<T>(
 export function Results<T>({
   list,
   onScroll = false,
+  showAll,
   children,
 }: {
   list: UseInfiniteQueryResult<InfiniteData<Paged<T>>, ErrorResponse>;
   /** Get more on reaching the end, rather than with a button. Only for the last thing on a page. */
   onScroll?: boolean;
-  children: (records: T[]) => ReactNode;
+  /** Get all the rest at once, with a row that says this. It's what `children` get as `last`, for the
+   * end of their `Rows`. */
+  showAll?: string;
+  children: (records: T[], last: ReactNode) => ReactNode;
 }) {
-  const { hasNextPage, isFetching, fetchNextPage } = list;
+  const { hasNextPage, isFetching, isError, fetchNextPage } = list;
+  const [wantsAll, setWantsAll] = useState(false);
+  const getRest = wantsAll && hasNextPage && !isFetching && !isError;
+  useEffect(() => {
+    if (getRest) void fetchNextPage();
+  }, [getRest, fetchNextPage]);
   const end = useRef<HTMLDivElement>(null);
   const more = onScroll && hasNextPage && !isFetching;
   useEffect(() => {
@@ -105,14 +115,30 @@ export function Results<T>({
 
   if (list.isPending) return <Skeleton className="h-40 w-full rounded-2xl" />;
   const records = list.data?.pages.flatMap((page) => page.records) ?? [];
+  const last = showAll && hasNextPage && (
+    <li>
+      <button
+        type="button"
+        disabled={wantsAll && !isError}
+        className="flex w-full items-center gap-2 px-4 py-2 text-sm text-muted-foreground outline-none hover:bg-muted/50 focus-visible:bg-muted active:bg-muted"
+        onClick={() => {
+          setWantsAll(true);
+          if (isError) void fetchNextPage(); // Try again
+        }}
+      >
+        {wantsAll && !isError ? <Spinner aria-hidden /> : <CaretDownIcon className="size-4" />}
+        {showAll}
+      </button>
+    </li>
+  );
   return (
     <>
       <Problem error={list.error} />
       {list.data && records.length === 0 && (
         <p className="py-8 text-center text-muted-foreground">Nothing found.</p>
       )}
-      {records.length > 0 && children(records)}
-      {hasNextPage && !onScroll && (
+      {records.length > 0 && children(records, last)}
+      {hasNextPage && !onScroll && !showAll && (
         <Button variant="outline" disabled={isFetching} onClick={() => fetchNextPage()}>
           Show more
         </Button>

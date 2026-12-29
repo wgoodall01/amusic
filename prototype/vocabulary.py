@@ -29,44 +29,53 @@ ATTRS = (
 )
 
 # kind: {name: what it implies}. An implied tag comes earlier, as (kind, name).
-CLASSICAL, SONG = ("genre", "classical"), ("type", "song")
+CLASSICAL, SONG = ("genre", "Classical"), ("type", "Song")
 TAGS = {
     None: dict.fromkeys((
-        "major", "minor", "commentary", "excerpt", "christmas", "traditional", "completion",
-        "album", "single", "EP", "compilation", "needs review"), ()),
-    "genre": dict.fromkeys(("classical", "jazz", "pop", "rock"), ()),
+        "Major", "Minor", "Commentary", "Excerpt", "Christmas", "Traditional", "Completion",
+        "Album", "Single", "EP", "Compilation", "Needs Review"), ()),
+    "genre": dict.fromkeys(("Classical", "Jazz", "Pop", "Rock"), ()),
     "period": {
-        "medieval": (), "renaissance": (), "baroque": (), "classical": (), "romantic": (),
-        "late romantic": [("period", "romantic")], "modern": (),
+        "Medieval": (), "Renaissance": (), "Baroque": (), "Classical": (), "Romantic": (),
+        "Late Romantic": [("period", "Romantic")], "Modern": (),
     },
     "type": {
-        **dict.fromkeys(("concerto", "song", "overture", "prelude", "suite", "rhapsody", "march", "variations",
-                         "cycle", "film score"), ()),
+        **dict.fromkeys(("Concerto", "Song", "Overture", "Prelude", "Suite", "Rhapsody", "March", "Variations",
+                         "Cycle", "Film Score"), ()),
         **dict.fromkeys((
-            "symphony", "opera", "sonata", "quartet", "sextet", "trio sonata", "cantata", "oratorio", "mass", "motet",
-            "fugue", "toccata", "chorale", "scherzo", "nocturne", "étude", "symphonic poem", "ballet", "invention"), [CLASSICAL]),
-        "string quartet": [("type", "quartet")],
-        "string sextet": [("type", "sextet")],
-        "song cycle": [("type", "cycle")],
-        "requiem": [("type", "mass")],
-        "lied": [SONG, CLASSICAL],
+            "Symphony", "Opera", "Sonata", "Quartet", "Sextet", "Trio Sonata", "Cantata", "Oratorio", "Mass", "Motet",
+            "Fugue", "Toccata", "Chorale", "Scherzo", "Nocturne", "Étude", "Symphonic Poem", "Ballet", "Invention"), [CLASSICAL]),
+        "String Quartet": [("type", "Quartet")],
+        "String Sextet": [("type", "Sextet")],
+        "Song Cycle": [("type", "Cycle")],
+        "Requiem": [("type", "Mass")],
+        "Lied": [SONG, CLASSICAL],
     },
     "key": {f"{key} {mode}": [(None, mode)] for mode, keys in (
-        ("major", "C G D A E B F-sharp C-sharp F B-flat E-flat A-flat D-flat G-flat C-flat"),
-        ("minor", "A E B F-sharp C-sharp G-sharp D-sharp A-sharp D G C F B-flat E-flat A-flat")) for key in keys.split()},
+        ("Major", "C G D A E B F-sharp C-sharp F B-flat E-flat A-flat D-flat G-flat C-flat"),
+        ("Minor", "A E B F-sharp C-sharp G-sharp D-sharp A-sharp D G C F B-flat E-flat A-flat")) for key in keys.split()},
     # How a recording differs from the usual one of a work
-    "variant": dict.fromkeys(("live", "standard", "alternate take", "remix", "instrumental", "radio edit", "extended", "acoustic", "cover"), ()),
+    "variant": dict.fromkeys(("Live", "Standard", "Alternate Take", "Remix", "Instrumental", "Radio Edit", "Extended", "Acoustic", "Cover"), ()),
     "instrument": dict.fromkeys((
-        "voice", "choir", "orchestra", "piano", "organ", "harpsichord", "violin", "viola", "cello", "double bass", "flute",
-        "oboe", "clarinet", "bassoon", "horn", "trumpet", "trombone", "saxophone", "guitar", "harp", "drums"), ()),
+        "Voice", "Choir", "Orchestra", "Piano", "Organ", "Harpsichord", "Violin", "Viola", "Cello", "Double Bass", "Flute",
+        "Oboe", "Clarinet", "Bassoon", "Horn", "Trumpet", "Trombone", "Saxophone", "Guitar", "Harp", "Drums"), ()),
 }
 
 # Says something about the thing itself, not about the music inside it. The rest is inherited.
-NOT_INHERITED = {"major", "minor", "album", "single", "EP", "compilation", "needs review"}
+NOT_INHERITED = {"Major", "Minor", "Album", "Single", "EP", "Compilation", "Needs Review"}
 
 
 def inheritable(kind, name):
     return int(kind not in ("type", "key") and not (kind is None and name in NOT_INHERITED))
+
+
+SMALL = {"a", "and", "for", "in", "of", "the", "with"}
+
+
+def titled(name):
+    """How to write a tag, unless it's a person or a group: "string quartet" is String Quartet."""
+    words = name.split()
+    return " ".join(w if i and w in SMALL else w[0].upper() + w[1:] for i, w in enumerate(words))
 
 
 def base62(n):

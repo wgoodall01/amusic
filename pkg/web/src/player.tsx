@@ -495,6 +495,33 @@ export function PlayAll({ what }: ToPlay) {
   );
 }
 
+/** For the heading of a section: plays all that's in it. `name` is the section's. */
+export function PlaySection({ what, name }: ToPlay & { name: string }) {
+  const play = usePlay();
+  if (!play) return null;
+  return (
+    <ButtonGroup>
+      <Button
+        variant="secondary"
+        size="sm"
+        aria-label={`Play ${name}`}
+        onClick={() => play({ what })}
+      >
+        <PlayIcon weight="fill" data-icon="inline-start" /> Play
+      </Button>
+      <ButtonGroupSeparator />
+      <Button
+        variant="secondary"
+        size="icon-sm"
+        aria-label={`Shuffle ${name}`}
+        onClick={() => play({ what, shuffle: true })}
+      >
+        <ShuffleIcon weight="bold" />
+      </Button>
+    </ButtonGroup>
+  );
+}
+
 /** For a `MoreMenu`. `add` is what the last two add to the queue, if that's less than `Play` plays. */
 export function PlayItems({ add, ...now }: ToPlay & { add?: Playable }) {
   const play = usePlay();

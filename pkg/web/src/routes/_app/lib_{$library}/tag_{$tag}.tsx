@@ -5,7 +5,7 @@ import { Problem } from "@/form";
 import { tagKind } from "@/kind";
 import { Fact, Facts, Rows, Section, TagBadge, useLibrary } from "@/music";
 import { Page } from "@/page";
-import { PlayAll, PlayItems, usePlayer } from "@/player";
+import { PlayAll, PlayItems, PlaySection, usePlayer } from "@/player";
 import { RecRow, WorkRow } from "@/rows";
 import { Results, usePages } from "@/search";
 import { useQuery } from "@tanstack/react-query";
@@ -23,12 +23,17 @@ function TagPage() {
         <Problem error={error} />
       </main>
     );
+  // Of a composer, what they wrote, and not what they also perform
   const composed = tag.uses.some(({ on, attr }) => on === "work" && attr === "composer");
   return (
     <Page
       kind={tagKind(tag.kind)}
       title={tag.name}
-      actions={composed && <PlayAll what={{ kind: "composer", tag_id }} />}
+      actions={
+        tag.uses.length > 0 && (
+          <PlayAll what={{ kind: "tag", tag_id, attr: composed ? "composer" : undefined }} />
+        )
+      }
     >
       {tag.notes && <p>{tag.notes}</p>}
       <Facts taggings={tag.taggings}>
@@ -58,32 +63,47 @@ const things = { work: "Works", rec: "Recordings" };
 
 function Use({ use, tag_id }: { use: TagUse; tag_id: string }) {
   const { library_id } = useLibrary();
-  const query = { tag_id, attr: use.attr ?? "", limit: 25 };
-  const title = things[use.on];
+  const query = { tag_id, attr: use.attr ?? "" };
   const attr = useAttrs().get(use.attr ?? "");
+  const title = attr ? `${things[use.on]} as ${attr.name.toLowerCase()}` : things[use.on];
   const List = { work: Works, rec: Recs }[use.on];
   return (
-    <Section title={attr ? `${title} as ${attr.name.toLowerCase()}` : title} count={use.count}>
-      <List library_id={library_id} query={query} />
+    <Section
+      title={title}
+      count={use.count}
+      action={<PlaySection what={{ kind: "tag", ...query, on: use.on }} name={title} />}
+    >
+      <List
+        library_id={library_id}
+        query={query}
+        showAll={`Show all ${use.count} ${things[use.on].toLowerCase()}`}
+      />
     </Section>
   );
 }
 
-type ListProps = { library_id: string; query: { tag_id: string; attr: string; limit: number } };
+type ListProps = {
+  library_id: string;
+  query: { tag_id: string; attr: string };
+  showAll: string;
+};
 
-function Works({ library_id, query }: ListProps) {
+/** A few at first, and then the rest in as few requests as the API allows. */
+const limit = (page: { cursor: string }) => (page.cursor ? 200 : 20);
+
+function Works({ library_id, query, showAll }: ListProps) {
   const { allowed } = usePlayer();
   const works = usePages(["works", library_id, query], (page, signal) =>
     libraryWorkSearch({
       path: { library_id },
-      query: { ...query, ...page },
+      query: { ...query, ...page, limit: limit(page) },
       signal,
       throwOnError: true,
     })
   );
   return (
-    <Results list={works}>
-      {(all) => (
+    <Results list={works} showAll={showAll}>
+      {(all, last) => (
         <Rows>
           {all.map((work) => (
             <WorkRow
@@ -94,7 +114,7 @@ function Works({ library_id, query }: ListProps) {
                 allowed &&
                 query.attr === "composer" && (
                   <PlayItems
-                    what={{ kind: "composer", tag_id: query.tag_id }}
+                    what={{ kind: "tag", tag_id: query.tag_id, attr: "composer" }}
                     from={work.id}
                     add={{ kind: "work", work_id: work.id }}
                   />
@@ -102,28 +122,30 @@ function Works({ library_id, query }: ListProps) {
               }
             />
           ))}
+          {last}
         </Rows>
       )}
     </Results>
   );
 }
 
-function Recs({ library_id, query }: ListProps) {
+function Recs({ library_id, query, showAll }: ListProps) {
   const recs = usePages(["recs", library_id, query], (page, signal) =>
     libraryRecSearch({
       path: { library_id },
-      query: { ...query, ...page },
+      query: { ...query, ...page, limit: limit(page) },
       signal,
       throwOnError: true,
     })
   );
   return (
-    <Results list={recs}>
-      {(all) => (
+    <Results list={recs} showAll={showAll}>
+      {(all, last) => (
         <Rows>
           {all.map((rec) => (
             <RecRow key={rec.id} rec={rec} by={query.tag_id} />
           ))}
+          {last}
         </Rows>
       )}
     </Results>
